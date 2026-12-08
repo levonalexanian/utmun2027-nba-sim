@@ -17,6 +17,4 @@
   caqti-lwt
   caqti-driver-sqlite3
   sqlite3
-  digestif
-  ppx_rapper
-  ppx_rapper_lwt))
+  digestif))

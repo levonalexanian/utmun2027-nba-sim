@@ -2,8 +2,6 @@
  (name main)
  (public_name nba-sim)
  (package nba_sim)
- (preprocess
-  (pps ppx_rapper))
  (libraries
   sim
   migrate
@@ -12,6 +10,6 @@
   yojson
   unix
   caqti
+  caqti.classic
   caqti-lwt
-  caqti-driver-sqlite3
-  ppx_rapper_lwt))
+  caqti-driver-sqlite3))

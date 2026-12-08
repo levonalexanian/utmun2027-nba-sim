@@ -14,21 +14,17 @@ let required name =
    backend applies at start. The Makefile and the EC2 set both. *)
 let db_path = required "DB_PATH"
 let migrations_dir = required "MIGRATIONS_DIR"
-
 let db_uri = "sqlite3:" ^ db_path
 
-let or_fail = function
-  | Ok x -> Lwt.return x
-  | Error e -> Lwt.fail (Caqti_error.Exn e)
-
 module Q = struct
+  open Caqti_request.Infix
+
   let list_teams =
-    [%rapper
-      get_many
-        {sql| SELECT @int{id}, @string{name}, @int{wins} FROM "Team" ORDER BY name |sql}]
+    Caqti_type.(unit ->* t3 int string int)
+      {sql| SELECT id, name, wins FROM "Team" ORDER BY name |sql}
 
   (* A consistent copy of the whole database, taken while the app runs. *)
-  let vacuum_into = [%rapper execute {sql| VACUUM INTO %string{path} |sql}]
+  let vacuum_into = Caqti_type.(string ->. unit) "VACUUM INTO ?"
 end
 
 let migrate () =
@@ -36,8 +32,7 @@ let migrate () =
   | [] ->
       Dream.log "SQLite %s is up to date at %s" db_path
         (Migrate.head ~migrations_dir)
-  | applied ->
-      List.iter (Dream.log "Applied the migration %s") applied
+  | applied -> List.iter (Dream.log "Applied the migration %s") applied
   | exception Migrate.Error msg ->
       prerr_endline ("Cannot migrate the database: " ^ msg);
       exit 1
@@ -49,9 +44,9 @@ let timestamp () =
 
 let list_teams req =
   let* teams =
-    Dream.sql req (fun db ->
-        let* r = Q.list_teams () db in
-        or_fail r)
+    Dream.sql req (fun (module Db : Caqti_lwt.CONNECTION) ->
+        let* r = Db.collect_list Q.list_teams () in
+        Caqti_lwt.or_fail r)
   in
   let team (id, name, wins) =
     `Assoc [ ("id", `Int id); ("name", `String name); ("wins", `Int wins) ]
@@ -70,9 +65,9 @@ let dump req =
       let name = Printf.sprintf "nba-sim-%s.db" (timestamp ()) in
       let path = Filename.concat (Filename.get_temp_dir_name ()) name in
       let* () =
-        Dream.sql req (fun db ->
-            let* r = Q.vacuum_into ~path db in
-            or_fail r)
+        Dream.sql req (fun (module Db : Caqti_lwt.CONNECTION) ->
+            let* r = Db.exec Q.vacuum_into path in
+            Caqti_lwt.or_fail r)
       in
       let data = In_channel.with_open_bin path In_channel.input_all in
       Sys.remove path;
