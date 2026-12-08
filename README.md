@@ -13,11 +13,14 @@ The NBA Simulation for the UTMUN 2027 NBA Committee. It handles the simulation l
 
 ## Getting started
 
-Open the repository in its devcontainer (`.devcontainer/`), which has every tool. Then:
+`mise.toml` pins every tool. With [mise](https://mise.jdx.dev) installed:
 
 ```sh
-make help   # list the commands
-make dev    # backend on :8080, frontend on :5173
+mise trust
+mise install      # Node, opam, Terraform, tflint, AWS CLI, gh
+mise run setup    # OCaml 5.3.0 in a local switch (_opam/), then make install
+make help         # list the commands
+make dev          # backend on :8080, frontend on :5173
 ```
 
 After each session, `make db-dump` downloads a snapshot of the database into `local/dumps/`.

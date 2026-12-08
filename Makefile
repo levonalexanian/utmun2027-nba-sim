@@ -1,5 +1,5 @@
-# The commands of the repository. Run them inside the devcontainer, which has
-# every tool (Node, opam/dune, Terraform, tflint, AWS CLI).
+# The commands of the repository. Run `mise run setup` once first: mise
+# provides every tool (Node, opam/dune, Terraform, tflint, AWS CLI).
 
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c

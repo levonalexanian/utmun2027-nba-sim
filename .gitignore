@@ -4,6 +4,7 @@ dist/
 
 # Backend
 _build/
+_opam/
 *.install
 
 # Terraform
