@@ -31,9 +31,9 @@ let create_migrations_table =
 
 let migration_file = "migration.sql"
 
-(** The migrations of [dir], in name order, as prisma migrate deploy reads
-    them: each folder is a migration and holds migration.sql. The files
-    beside the folders, such as migration_lock.toml, are not migrations. *)
+(** The migrations of [dir], in name order, as prisma migrate deploy reads them:
+    each folder is a migration and holds migration.sql. The files beside the
+    folders, such as migration_lock.toml, are not migrations. *)
 let read_migrations dir =
   if not (Sys.file_exists dir && Sys.is_directory dir) then
     fail "the migrations folder %s does not exist" dir;
@@ -42,12 +42,12 @@ let read_migrations dir =
     |> List.filter (fun name -> Sys.is_directory (Filename.concat dir name))
     |> List.sort String.compare
     |> List.map (fun name ->
-           let path = Filename.concat (Filename.concat dir name) migration_file in
-           if not (Sys.file_exists path) then
-             fail "the migration %s has no %s" name migration_file;
-           let sql = In_channel.with_open_bin path In_channel.input_all in
-           let checksum = Digestif.SHA256.(digest_string sql |> to_hex) in
-           { name; sql; checksum })
+        let path = Filename.concat (Filename.concat dir name) migration_file in
+        if not (Sys.file_exists path) then
+          fail "the migration %s has no %s" name migration_file;
+        let sql = In_channel.with_open_bin path In_channel.input_all in
+        let checksum = Digestif.SHA256.(digest_string sql |> to_hex) in
+        { name; sql; checksum })
   in
   if all = [] then fail "the app has no migration in %s" dir;
   all
@@ -57,13 +57,12 @@ let read_migrations dir =
 let check db what rc =
   match rc with
   | Sqlite3.Rc.OK | Sqlite3.Rc.DONE -> ()
-  | rc ->
-      fail "%s: %s (%s)" what (Sqlite3.Rc.to_string rc) (Sqlite3.errmsg db)
+  | rc -> fail "%s: %s (%s)" what (Sqlite3.Rc.to_string rc) (Sqlite3.errmsg db)
 
 let exec db what sql = check db what (Sqlite3.exec db sql)
 
-(** Runs [sql] with the text parameters [params], and returns the rows, each
-    an array of its columns as text ([None] for NULL). *)
+(** Runs [sql] with the text parameters [params], and returns the rows, each an
+    array of its columns as text ([None] for NULL). *)
 let query db what sql params =
   let stmt = Sqlite3.prepare db sql in
   List.iteri
@@ -80,7 +79,9 @@ let query db what sql params =
         in
         rows (row :: acc)
     | Sqlite3.Rc.DONE -> List.rev acc
-    | rc -> check db what rc; List.rev acc
+    | rc ->
+        check db what rc;
+        List.rev acc
   in
   let result = rows [] in
   check db what (Sqlite3.finalize stmt);
@@ -93,9 +94,11 @@ let uuid () =
   let b = Bytes.init 16 (fun _ -> Char.chr (Random.int 256)) in
   Bytes.set b 6 (Char.chr (0x40 lor (Char.code (Bytes.get b 6) land 0x0f)));
   Bytes.set b 8 (Char.chr (0x80 lor (Char.code (Bytes.get b 8) land 0x3f)));
-  let h = Bytes.to_string b |> String.to_seq
-          |> Seq.map (fun c -> Printf.sprintf "%02x" (Char.code c))
-          |> List.of_seq |> String.concat "" in
+  let h =
+    Bytes.to_string b |> String.to_seq
+    |> Seq.map (fun c -> Printf.sprintf "%02x" (Char.code c))
+    |> List.of_seq |> String.concat ""
+  in
   Printf.sprintf "%s-%s-%s-%s-%s" (String.sub h 0 8) (String.sub h 8 4)
     (String.sub h 12 4) (String.sub h 16 4) (String.sub h 20 12)
 
@@ -114,26 +117,26 @@ let read_applied db =
       FROM "_prisma_migrations" ORDER BY started_at, migration_name|}
     []
   |> List.map (fun row ->
-         let text i = Option.value row.(i) ~default:"" in
-         {
-           a_name = text 0;
-           a_checksum = text 1;
-           finished = text 2 = "1";
-           rolled_back = text 3 = "1";
-         })
+      let text i = Option.value row.(i) ~default:"" in
+      {
+        a_name = text 0;
+        a_checksum = text 1;
+        finished = text 2 = "1";
+        rolled_back = text 3 = "1";
+      })
 
-(** The names of the migrations that the database has. A row that Prisma
-    marked as rolled back does not count, as for prisma migrate deploy. Fails
-    on a failed migration that is not resolved, an applied migration that
-    [all] does not have, and an applied migration whose file changed. *)
+(** The names of the migrations that the database has. A row that Prisma marked
+    as rolled back does not count, as for prisma migrate deploy. Fails on a
+    failed migration that is not resolved, an applied migration that [all] does
+    not have, and an applied migration whose file changed. *)
 let applied_migrations db all =
   List.fold_left
     (fun done_ record ->
       if record.rolled_back then done_
       else if not record.finished then
         fail
-          "the migration %s failed in the database and is not resolved: \
-           repair the database, then mark it with prisma migrate resolve"
+          "the migration %s failed in the database and is not resolved: repair \
+           the database, then mark it with prisma migrate resolve"
           record.a_name
       else
         match List.find_opt (fun m -> m.name = record.a_name) all with
@@ -144,16 +147,15 @@ let applied_migrations db all =
               record.a_name
         | Some m when m.checksum <> record.a_checksum ->
             fail
-              "the migration %s changed after the database applied it: \
-               restore its file, and write a new migration instead"
+              "the migration %s changed after the database applied it: restore \
+               its file, and write a new migration instead"
               m.name
         | Some m -> m.name :: done_)
     [] (read_applied db)
 
 let record db m ~started =
   ignore
-    (query db
-       ("record " ^ m.name)
+    (query db ("record " ^ m.name)
        {|INSERT INTO "_prisma_migrations"
            (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
          VALUES (?1, ?2, ?3, ?4, ?5, 1)|}
