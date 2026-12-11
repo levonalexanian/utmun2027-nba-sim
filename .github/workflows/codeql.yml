@@ -20,11 +20,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      security-events: write # CodeQL uploads SARIF to code scanning.
+      security-events: write # The analyzer must publish SARIF even when the scan runs on a fork.
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, actions]
+        language: [javascript-typescript, actions, python]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
