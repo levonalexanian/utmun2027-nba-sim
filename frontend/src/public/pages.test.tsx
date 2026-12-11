@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import App from "../App";
+import { Bracket } from "./playoffs";
 
 afterEach(cleanup);
 
@@ -33,6 +34,18 @@ describe("delegate pages", () => {
     await user.click(screen.getByRole("link", { name: "Jayson Tatum" }));
     expect(await screen.findByRole("heading", { name: "Jayson Tatum" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Season history" })).toBeTruthy();
+  });
+
+  it("shows a public playoff matchup while the series is in progress", () => {
+    render(<Bracket series={[{
+      id: 1, slot: "E1", round: "FIRST_ROUND", conference: "EAST",
+      higherSeedTeam: "BOS", lowerSeedTeam: "TOR", higherSeed: 1, lowerSeed: 8,
+      higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: null, revealed: false, games: [],
+    }]} />);
+    const [series] = screen.getAllByRole("article", { name: "BOS versus TOR" });
+    expect(within(series!).getByText("BOS")).toBeTruthy();
+    expect(within(series!).getByText("TOR")).toBeTruthy();
+    expect(within(series!).queryByLabelText("Series winner")).toBeNull();
   });
 
   it("steps through the day range from a simulation", async () => {

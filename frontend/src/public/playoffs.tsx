@@ -29,14 +29,13 @@ function SeriesCard({ series }: { series: Series }) {
 export function Bracket({ series, projector = false }: { series: Series[]; projector?: boolean }) {
   const [round, setRound] = useState("FIRST_ROUND");
   const tabsId = useId();
-  const visible = series.filter((item) => item.revealed);
-  if (!visible.length) return <div className="panel"><Empty>Matchups appear when the League Office reveals the playoff round.</Empty></div>;
+  if (!series.length) return <div className="panel"><Empty>Matchups appear when the League Office reveals the playoff round.</Empty></div>;
   const bySlot = (items: Series[]) => [...items].sort((a, b) => a.slot.localeCompare(b.slot, undefined, { numeric: true }));
   return <>
     {!projector && <div className="bracket-mobile grid gap-3">
       <Tabs id={tabsId} label="Playoff round" options={rounds} selected={round} select={setRound} className="cluster" />
       {rounds.map(([key]) => {
-        const matchups = bySlot(visible.filter((item) => item.round === key));
+        const matchups = bySlot(series.filter((item) => item.round === key));
         return <div key={key} role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`}
           tabIndex={0} hidden={key !== round}>
           <div className="grid gap-3">{matchups.length ? matchups.map((series) => <SeriesCard key={series.id} series={series} />) :
@@ -49,18 +48,18 @@ export function Bracket({ series, projector = false }: { series: Series[]; proje
         <h3>Eastern Conference</h3>
         <div className="bracket-side-rounds">{rounds.slice(0, 3).map(([key, label]) => <div className="bracket-round" key={key}>
           <p className="eyebrow">{label}</p>
-          <div>{bySlot(visible.filter((series) => series.conference === "EAST" && series.round === key)).map((series) => <SeriesCard key={series.id} series={series} />)}</div>
+          <div>{bySlot(series.filter((series) => series.conference === "EAST" && series.round === key)).map((series) => <SeriesCard key={series.id} series={series} />)}</div>
         </div>)}</div>
       </div>
       <div className="bracket-final">
         <p className="eyebrow">The Finals</p>
-        {visible.filter(({ round }) => round === "FINALS").map((series) => <SeriesCard key={series.id} series={series} />)}
+        {series.filter(({ round }) => round === "FINALS").map((series) => <SeriesCard key={series.id} series={series} />)}
       </div>
       <div className="bracket-side">
         <h3>Western Conference</h3>
         <div className="bracket-side-rounds">{[...rounds.slice(0, 3)].reverse().map(([key, label]) => <div className="bracket-round" key={key}>
           <p className="eyebrow">{label}</p>
-          <div>{bySlot(visible.filter((series) => series.conference === "WEST" && series.round === key)).map((series) => <SeriesCard key={series.id} series={series} />)}</div>
+          <div>{bySlot(series.filter((series) => series.conference === "WEST" && series.round === key)).map((series) => <SeriesCard key={series.id} series={series} />)}</div>
         </div>)}</div>
       </div>
     </div>
