@@ -70,6 +70,14 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
     sheet.current?.close();
     window.scrollTo(0, 0);
   }, [location.pathname]);
+  useEffect(() => {
+    const desktop = matchMedia("(min-width: 1024px)");
+    function closeOnDesktop(event: MediaQueryListEvent) {
+      if (event.matches) sheet.current?.close();
+    }
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
   const close = () => sheet.current?.close();
   const modeLabel = theme.theme === "dark" ? "Light mode" : "Dark mode";
 
