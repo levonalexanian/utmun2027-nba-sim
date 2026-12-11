@@ -35,8 +35,8 @@ export function StandingTable({ caption, rows, names, compact = false, divide = 
     { id: "last10", label: "L10", numeric: true, cell: (row) => `${row.lastTenWins}–${row.lastTenLosses}` },
   );
   return rows.length ? <>
-    <DataTable rows={rows} columns={columns} caption={caption} rowKey={(row) => row.team}
-      rowClass={({ seed }) => divide ? seed === 6 ? "seed-cut" : seed === 10 ? "play-in-cut" : undefined : undefined} />
+    <div className="standings-table-shell"><DataTable rows={rows} columns={columns} caption={caption} rowKey={(row) => row.team}
+      rowClass={({ seed }) => divide ? seed === 6 ? "seed-cut" : seed === 10 ? "play-in-cut" : undefined : undefined} /></div>
     {divide && !compact && <div className="flex gap-4 border-t border-line px-4 py-2 text-xs text-muted">
       <span className="flex items-center gap-2"><i className="w-4 border-t border-rule" />Playoffs 1–6</span>
       <span className="flex items-center gap-2"><i className="w-4 border-t border-dashed border-rule" />Play-in 7–10</span>

@@ -95,7 +95,7 @@ export type SimulationPreview = { mode: SimulationMode; fromDay: number | null; 
 export type ApiProblem = { code: string; message: string; details: unknown };
 export type SimulationJob = SimulationPreview & {
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
-  completedGames: number; gameIds: number[]; auditId: number | null; error: ApiProblem | null;
+  completedGames: number; completedBatches: number; gameIds: number[]; auditId: number | null; error: ApiProblem | null;
 };
 export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; pickId?: never } | { playerSlug?: never; pickId: number });
 export type TradeRequest = { participants: { team: string; signed: boolean }[]; assets: TradeAsset[]; notes: string };

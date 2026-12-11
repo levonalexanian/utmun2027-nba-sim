@@ -1,10 +1,11 @@
 import type {
-  Audit, Draft, Expansion, Game, OfficeFreeAgent, Pick, PlayerCard, Playoffs, PopularityChange,
-  RosterPlayer, Settings, Staff, Standing, Status, Tactics, Trade,
+  Audit, Contract, Draft, Expansion, Game, OfficeFreeAgent, Pick, PlayerCard, Playoffs, PopularityChange,
+  RosterPlayer, Settings, SimulationJob, Staff, Standing, Status, Tactics, Trade,
 } from "../types";
 import { alignment, openingRosters } from "./alignment";
 
 const startYear = 2026;
+const openingDemo = import.meta.env.VITE_FIXTURE_PHASE === "expansion";
 export const asOf = "2027-02-12T18:00:00.000Z";
 export const defaultTactics: Tactics = { pace: 0, threePointEmphasis: 0, defensiveFocus: "BALANCED", loadManagement: 0, developmentPlan: "BALANCED", notes: null };
 const nameOverrides: Record<string, string> = {
@@ -108,9 +109,12 @@ export type FixtureLeague = {
   audit: Audit[];
   publicIds: number[];
   trades: Trade[];
+  contracts: Record<string, Contract>;
   tactics: Record<string, Tactics>;
   staff: Record<string, Staff[]>;
   lotteryOrder: string[];
+  recovery: Record<number, Partial<FixtureLeague>>;
+  jobs: Record<number, { job: SimulationJob; ids: number[]; startedAt: number }>;
 };
 
 export function initialLeague(): FixtureLeague {
@@ -126,7 +130,7 @@ export function initialLeague(): FixtureLeague {
     status: "AVAILABLE", protectionNotes: index === 20 ? "Top-10 protected" : null, resolutionNotes: null,
     playerSlug: null, moraleBoost: false,
   })));
-  for (const abbr of ["SEA", "LVJ"]) {
+  for (const abbr of openingDemo ? [] : ["SEA", "LVJ"]) {
     const incoming = roster.filter((person) => person.rotationOrder === (abbr === "SEA" ? 15 : 14)).slice(abbr === "SEA" ? 0 : 12, abbr === "SEA" ? 12 : 24);
     incoming.forEach((person, index) => {
       person.team = abbr;
@@ -135,9 +139,9 @@ export function initialLeague(): FixtureLeague {
     });
   }
   return {
-    status: { seasonYear: startYear, phase: "REGULAR_SEASON", simDay: 41, popularity: 63, tradeDeadlinePassed: false },
+    status: { seasonYear: startYear, phase: openingDemo ? "EXPANSION_DRAFT" : "REGULAR_SEASON", simDay: openingDemo ? 0 : 41, popularity: openingDemo ? 50 : 63, tradeDeadlinePassed: false },
     settings: { seasonYear: startYear, salaryCap: 45, maxIndividualSalary: 4, rosterMin: 12, rosterMax: 15 },
-    roster, games,
+    roster, games: [...games, ...Array.from({ length: 40 }, (_, index) => game(700 + index, 43 + index, ranked[0]![index % 16]!, ranked[1]![index % 16]!))],
     playoffs: { seasonYear: startYear, playIn: [], series: [] },
     draft: {
       year: startYear, lottery: { ran: false, revealedCount: 0, total: 16, teams: ordered.slice(0, 16).map((team, index) => ({ team, weight: 16 - index })), slots: [] },
@@ -154,21 +158,20 @@ export function initialLeague(): FixtureLeague {
       id: 800 + index, status: "AVAILABLE", player: { ...player(800 + index, slug, null, index + 5), freeAgent: true },
       allowedTeams: index === 0 ? ["SEA", "LVJ", "TOR", "LAL"] : [], signedTeam: null, salaryCost: null, notes: null, bids: [],
     })),
-    history, audit, publicIds: audit.map((entry) => entry.id), trades: [], tactics: {}, staff: {}, lotteryOrder: [],
+    history, audit, publicIds: audit.map((entry) => entry.id), trades: [], contracts: {}, tactics: {}, staff: {}, lotteryOrder: [], recovery: {}, jobs: {},
   };
 }
 
-const storage = "league-fixture-v1";
+const storage = "league-fixture-v2";
 let memory: FixtureLeague | undefined;
 
 export function readLeague(): FixtureLeague {
   try {
     const raw = localStorage.getItem(storage);
-    if (raw) return JSON.parse(raw) as FixtureLeague;
+    return raw ? JSON.parse(raw) as FixtureLeague : structuredClone(initialLeague());
   } catch {
     return structuredClone(memory ?? initialLeague());
   }
-  return structuredClone(memory ?? initialLeague());
 }
 
 export function saveLeague(state: FixtureLeague) {

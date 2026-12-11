@@ -114,6 +114,10 @@ function seasonStats(year: number, games: number, id: number): SeasonStats {
   };
 }
 
+function publicGame(game: Game): Game {
+  return game.revealed ? game : { ...game, status: "SCHEDULED", homeScore: null, awayScore: null, overtimePeriods: 0 };
+}
+
 function daysDescending(a: Game, b: Game) { return b.day - a.day || a.id - b.id; }
 
 export function publicRead(state: FixtureLeague, path: string, query: Query = {}): unknown {
@@ -139,13 +143,13 @@ export function publicRead(state: FixtureLeague, path: string, query: Query = {}
       const day = query.day ? Number(query.day) : query.team ? null : state.games.filter((game) => game.revealed).sort(daysDescending)[0]?.day ?? 1;
       const list = state.games.filter((game) => (day === null || game.day === day) && (!query.team || involved(game, String(query.team))) && (!query.stage || game.stage === query.stage));
       const { items: games, nextOffset } = page(list, query);
-      return { seasonYear: state.status.seasonYear, day, games, nextOffset };
+      return { seasonYear: state.status.seasonYear, day, games: games.map(publicGame), nextOffset };
     }
     case "games": {
       const game = [...state.games, ...state.playoffs.playIn, ...state.playoffs.series.flatMap((series) => series.games)].find(({ id }) => id === Number(resource));
       if (!game) return notFound("Game");
       return {
-        game, home: box(state, game, game.homeTeam), away: box(state, game, game.awayTeam),
+        game: publicGame(game), home: box(state, game, game.homeTeam), away: box(state, game, game.awayTeam),
         injuries: game.revealed && involved(game, "BOS") ? [{ playerSlug: "jayson-tatum", description: "Ankle soreness", gamesOut: 2 }] : [],
       };
     }
@@ -170,7 +174,7 @@ export function publicRead(state: FixtureLeague, path: string, query: Query = {}
           yearsPro: player.prospect ? 0 : 3 + player.id % 9, salary2025Usd: null, noHistoryReason: player.prospect ? "Incoming draft prospect." : null,
         };
         return { player, bio, historicalStats, currentSeasonStats, seasonStats: currentSeasonStats ? [currentSeasonStats] : [], gameLog, ratings: null,
-          contract: player.team ? { status: "ACTIVE", salaryCost: player.salaryCost, startSeasonYear: 2026, endSeasonYear: null } : null };
+          contract: player.team ? state.contracts[player.slug] ?? { status: "ACTIVE", salaryCost: player.salaryCost, startSeasonYear: 2026, endSeasonYear: null } : null };
       }
       const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
       const search = normalize(String(query.q ?? ""));
@@ -197,7 +201,10 @@ export function publicRead(state: FixtureLeague, path: string, query: Query = {}
       ...series, games: series.games.map((game) => game.revealed ? game : { ...game, status: "SCHEDULED", homeScore: null, awayScore: null }),
     })).filter((series) => series.revealed),
     playIn: state.playoffs.playIn.map((game) => game.revealed ? game : { ...game, status: "SCHEDULED", homeScore: null, awayScore: null }) };
-    case "draft": return state.draft;
+    case "draft": return { ...state.draft, lottery: {
+      ...state.draft.lottery, slots: state.lotteryOrder.slice(0, state.draft.lottery.revealedCount)
+        .map((team, index) => ({ team, pickNumber: state.lotteryOrder.length - index })),
+    } };
     case "free-agents": return { seasonYear: state.status.seasonYear, freeAgents: state.freeAgents.map(({ bids, ...entry }) => {
       void bids;
       return entry;

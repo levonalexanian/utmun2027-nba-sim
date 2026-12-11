@@ -52,14 +52,17 @@ export function SchedulePage() {
   const dayParam = Number(params.get("day"));
   const team = params.get("team") ?? "";
   const stage = params.get("stage") ?? "";
-  const day = Number.isInteger(dayParam) && dayParam > 0 ? dayParam : Math.max(1, status?.simDay ?? 1);
+  const requestedDay = Number.isInteger(dayParam) && dayParam > 0 ? dayParam : undefined;
   const { names } = useTeams();
-  const query = useQuery(`schedule:${day}:${team}:${stage}`, (signal) => api.schedule({ day, team, stage }, signal), publicPoll, 250);
+  const filteredDay = requestedDay ?? (team ? Math.max(1, status?.simDay ?? 1) : undefined);
+  const query = useQuery(`schedule:${filteredDay}:${team}:${stage}`, (signal) => api.schedule({ day: filteredDay, team, stage }, signal), publicPoll, 250);
+  const day = requestedDay ?? query.data?.day ?? Math.max(1, status?.simDay ?? 1);
   const standings = useQuery("schedule-standings", api.standings, publicPoll, 500);
   const records = Object.fromEntries(standings.data?.conferences.flatMap(({ teams }) => teams.map((row) => [row.team, row])) ?? []);
   function change(key: string, value: string | number) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, String(value)); else next.delete(key);
+    if (key === "team" && value && !next.has("day")) next.set("day", String(day));
     setParams(next);
   }
   return <>

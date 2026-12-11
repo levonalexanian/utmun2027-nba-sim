@@ -1,6 +1,6 @@
 import { httpTransport, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
-  Audit, Bid, Contract, Draft, Expansion, FreeAgent, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, Bid, Contract, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
@@ -40,17 +40,18 @@ export function createClient(request: Transport) {
       }
       return {
         overview: (signal?: AbortSignal) => admin<Overview>("/overview", { signal }),
-        simulatePreview: (mode: SimulationMode, signal?: AbortSignal) => admin<SimulationPreview>("/simulate/preview", { method: "POST", body: { mode }, signal }),
-        simulate: (body: { mode: SimulationMode; confirmed?: boolean; confirmation?: string }) => admin<SimulationJob>("/simulate", { method: "POST", body }),
+        simulatePreview: (mode: SimulationMode, signal?: AbortSignal, seriesId?: number) => admin<SimulationPreview>("/simulate/preview", { method: "POST", body: { mode, seriesId }, signal }),
+        simulate: (body: { mode: SimulationMode; seriesId?: number; confirmed?: boolean; confirmation?: string }) => admin<SimulationJob>("/simulate", { method: "POST", body }),
         job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(`/simulate/${id}`, { signal }),
         cancelJob: (id: number) => admin<SimulationJob>(`/simulate/${id}/cancel`, { method: "POST" }),
+        playoffs: (signal?: AbortSignal) => admin<{ seasonYear: number; games: Game[] }>("/playoffs", { signal }),
         revealGames: (gameIds: number[]) => write<{ revealedGameIds: number[] }>("/playoffs/reveal", { gameIds }),
         phase: (body: { confirmation: string; expectedPhase: Status["phase"] }) => write<Status>("/phase/advance", body),
         trades: (query?: Query, signal?: AbortSignal) => admin<{ trades: Trade[]; nextOffset: number | null }>("/trades", { query, signal }),
         trade: (id: number, signal?: AbortSignal) => admin<Trade>(`/trades/${id}`, { signal }),
         validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body, signal }),
         proposeTrade: (body: TradeRequest) => write<Trade>("/trades", body),
-        approveTrade: (id: number, signatures: string[]) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures }),
+        approveTrade: (id: number, signatures: string[], overrideReason?: string) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures, overrideReason }),
         rejectTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/reject`, { reason }),
         revertTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/revert`, { reason }),
         expansion: (signal?: AbortSignal) => admin<Expansion>("/expansion", { signal }),
@@ -74,6 +75,8 @@ export function createClient(request: Transport) {
         closeFreeAgent: (id: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/close`, { reason }),
         release: (slug: string, reason: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason }),
         rotation: (team: string, players: Rotation[]) => write<RosterPlayer[]>(`/teams/${key(team)}/rotation`, { players }, "PUT"),
+        correctRoster: (team: string, body: { playerSlug: string; fromTeam: string; reason: string }) =>
+          write<RosterPlayer[]>(`/teams/${key(team)}/roster`, body, "PATCH"),
         contract: (slug: string, body: PickContract) => write<Contract>(`/players/${key(slug)}/contract`, body, "PATCH"),
         tactics: (team: string, body: Tactics) => write<Tactics>(`/teams/${key(team)}/tactics`, body, "PUT"),
         staff: (team: string, { role, ...body }: Staff) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, body, "PUT"),
