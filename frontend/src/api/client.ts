@@ -1,4 +1,4 @@
-import { httpTransport, type Query, type RequestOptions, type Transport } from "./transport";
+import { ApiError, httpTransport, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
   Audit, Bid, Contract, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
@@ -7,6 +7,18 @@ import type {
 } from "./types";
 
 const key = encodeURIComponent;
+
+function optionalText(value: string | null | undefined) {
+  return value?.trim() || undefined;
+}
+
+function tradeBody({ participants, assets, notes }: TradeRequest) {
+  return {
+    participants,
+    assets: assets.map(({ fromTeam, toTeam, playerSlug, pickId }) => ({ fromTeam, toTeam, playerSlug, pickId })),
+    notes: optionalText(notes),
+  };
+}
 
 export function createClient(request: Transport) {
   function get<T>(path: string, query?: Query, signal?: AbortSignal) {
@@ -31,9 +43,14 @@ export function createClient(request: Transport) {
     freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
     transactions: (query?: Query, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>("/transactions", query, signal),
     popularity: (signal?: AbortSignal) => get<Popularity>("/popularity", undefined, signal),
-    office(token: string) {
-      function admin<T>(path: string, options: RequestOptions = {}) {
-        return request<T>(`/admin${path}`, { ...options, token });
+    office(token: string, unauthorized?: () => void) {
+      async function admin<T>(path: string, options: RequestOptions = {}) {
+        try {
+          return await request<T>(`/admin${path}`, { ...options, token });
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) unauthorized?.();
+          throw error;
+        }
       }
       function write<T>(path: string, body?: object, method: RequestOptions["method"] = "POST") {
         return admin<Write<T>>(path, { method, body });
@@ -49,10 +66,12 @@ export function createClient(request: Transport) {
         phase: (body: { confirmation: string; expectedPhase: Status["phase"] }) => write<Status>("/phase/advance", body),
         trades: (query?: Query, signal?: AbortSignal) => admin<{ trades: Trade[]; nextOffset: number | null }>("/trades", { query, signal }),
         trade: (id: number, signal?: AbortSignal) => admin<Trade>(`/trades/${id}`, { signal }),
-        validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body, signal }),
-        proposeTrade: (body: TradeRequest) => write<Trade>("/trades", body),
+        validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body: tradeBody(body), signal }),
+        proposeTrade: (body: TradeRequest) => write<Trade>("/trades", tradeBody(body)),
+        approveNewTrade: (body: TradeRequest, overrideReason?: string) =>
+          write<Trade & { checklist: TradeAsset[] }>("/trades/approve", { ...tradeBody(body), overrideReason }),
         approveTrade: (id: number, signatures: string[], overrideReason?: string) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures, overrideReason }),
-        rejectTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/reject`, { reason }),
+        rejectTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/reject`, { reason: optionalText(reason) }),
         revertTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/revert`, { reason }),
         expansion: (signal?: AbortSignal) => admin<Expansion>("/expansion", { signal }),
         protections: (team: string, playerSlugs: string[]) => write<Expansion>(`/expansion/protections/${key(team)}`, { playerSlugs }, "PUT"),
@@ -69,10 +88,10 @@ export function createClient(request: Transport) {
         undoDraftPick: () => write<Draft>("/draft/picks/undo"),
         resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
-        listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", body),
-        bid: (id: number, body: { team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, body),
-        award: (id: number, bidId: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/award`, { bidId, reason }),
-        closeFreeAgent: (id: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/close`, { reason }),
+        listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
+        bid: (id: number, body: { team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
+        award: (id: number, bidId: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
+        closeFreeAgent: (id: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/close`, { reason: optionalText(reason) }),
         release: (slug: string, reason: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason }),
         rotation: (team: string, players: Rotation[]) => write<RosterPlayer[]>(`/teams/${key(team)}/rotation`, { players }, "PUT"),
         correctRoster: (team: string, body: { playerSlug: string; fromTeam: string; reason: string }) =>
@@ -86,7 +105,7 @@ export function createClient(request: Transport) {
         audit: (query?: Query, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot: (id: number, signal?: AbortSignal) => admin<{ snapshot: Audit; affectedEntries: Audit[] }>(`/snapshots/${id}`, { signal }),
         saveSnapshot: (reason: string) => write<Audit>("/snapshots", { reason }),
-        rollback: (id: number, confirmation: string, reason?: string) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason }),
+        rollback: (id: number, confirmation: string, reason: string) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason }),
         undo: (id: number) => write<Status>(`/audit/${id}/undo`),
       };
     },

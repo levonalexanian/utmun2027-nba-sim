@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import type { Trade, TradeAsset, TradeRequest, TradeValidation } from "../api/types";
-import { useQuery } from "../api/use-query";
 import { useTeams } from "../public/competition";
 import { PickDescription, TeamSelect } from "../public/components";
 import { QueryView } from "../ui/query-view";
@@ -17,7 +16,7 @@ function assetKey(asset: TradeAsset) {
 }
 
 function assetName(asset: TradeAsset) {
-  return asset.playerSlug ? words(asset.playerSlug.replaceAll("-", "_")) : `Pick asset #${asset.pickId}`;
+  return asset.playerSlug ? asset.playerName ?? "Player" : `Pick asset #${asset.pickId}`;
 }
 
 function TradeColumn({ names, item, position, participants, assets, disabled, onTeam, onSign, onAsset, onRemove }: {
@@ -30,13 +29,13 @@ function TradeColumn({ names, item, position, participants, assets, disabled, on
   const choices = Object.fromEntries(Object.entries(names).filter(([team]) => team === item.team || !participants.some((item) => item.team === team)));
   function checklist(asset: TradeAsset, label: React.ReactNode) {
     const selected = assets.find((item) => assetKey(item) === assetKey(asset));
-    return <li className="grid gap-1 border-t border-line py-1" key={assetKey(asset)}>
-      <label className="flex min-h-11 items-center gap-2">
+    return <li className="grid border-t border-line" key={assetKey(asset)}>
+      <label className="trade-asset-row">
         <input type="checkbox" checked={!!selected} className="accent-accent" disabled={disabled || !destinations.length}
           onChange={(event) => onAsset(asset, event.target.checked)} />
         <span>{label}</span>
       </label>
-      {selected && destinations.length > 1 && <label className="form-label ml-5">Send {assetName(asset)} to
+      {selected && destinations.length > 1 && <label className="form-label trade-destination">Send {assetName(asset)} to
         <select className="field" value={selected.toTeam} disabled={disabled} onChange={(event) => onAsset({ ...selected, toTeam: event.target.value }, true)}>
           {destinations.map((team) => <option key={team}>{team}</option>)}
         </select></label>}
@@ -51,7 +50,7 @@ function TradeColumn({ names, item, position, participants, assets, disabled, on
       </label>
       <QueryView query={query} rows={4}>{(data) => data && <>
         <details open><summary className="min-h-9 py-1 font-semibold">Roster · {data.roster.length}</summary>
-          <ul className="trade-assets">{data.roster.map((player) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", playerSlug: player.slug }, <>
+          <ul className="trade-assets">{data.roster.map((player) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", playerSlug: player.slug, playerName: player.name }, <>
             {player.name}<span className="ml-1 text-muted">{player.salaryCost} cost</span>
           </>))}</ul>
         </details>
@@ -72,8 +71,8 @@ function Validation({ result }: { result: TradeValidation }) {
       const invalid = team.rosterAfter > team.rosterMax || team.rosterAfter < team.rosterMin;
       return <div key={team.team} className="cluster">
         <TeamChip abbr={team.team} size={20} />
-        <span className={over ? "text-loss" : ""}>Cap {team.capBefore} → {team.capAfter} / {team.salaryCap}</span>
-        <span className={invalid ? "text-loss" : ""}>Roster {team.rosterBefore} → {team.rosterAfter}</span>
+        <span className={over ? "text-loss" : ""}>Cap {team.capBefore} → {team.capAfter} / {team.salaryCap}{over && " · Over cap"}</span>
+        <span className={invalid ? "text-loss" : ""}>Roster {team.rosterBefore} → {team.rosterAfter}{invalid && " · Outside limits"}</span>
       </div>;
     })}</div>}
     {result.issues.length > 0 && <ul className="ml-5 list-disc text-[13px]">{result.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
@@ -85,18 +84,20 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
 }) {
   const [form, setForm] = useState<TradeRequest>(selected ?? newTrade);
   const [reason, setReason] = useState("");
-  const [overrideReason, setOverrideReason] = useState("");
-  const [checklist, setChecklist] = useState<TradeAsset[]>();
+  const [checklist, setChecklist] = useState<{ id: number; assets: TradeAsset[] }>();
   const { status } = useLeagueStatus();
   const action = useOfficeAction();
+  const approvedTrade = useOfficeQuery(`confirmed-trade:${checklist?.id}`, (signal) =>
+    checklist ? action.api.trade(checklist.id, signal) : Promise.resolve(null));
   const open = !selected || selected.status === "PENDING";
   const complete = form.participants.every(({ team }) => team) && form.assets.length > 0;
-  const query = useQuery(`trade-validation:${JSON.stringify(form)}`, (signal) =>
+  const validationKey = JSON.stringify([form.participants, form.assets, status?.tradeDeadlinePassed]);
+  const query = useOfficeQuery(`trade-validation:${validationKey}`, (signal) =>
     open && complete ? action.api.validateTrade(form, signal) : Promise.resolve(null));
   const verdict = query.data;
   const allSigned = form.participants.every(({ signed }) => signed);
   const allowOverride = Boolean(verdict?.issues.length && verdict.issues.every((issue) => issue.overridable));
-  const approve = allSigned && ((verdict?.valid && !status?.tradeDeadlinePassed) || (allowOverride && overrideReason.trim() !== ""));
+  const approve = allSigned && (verdict?.valid || allowOverride);
 
   function setParticipant(position: number, team: string) {
     setForm((old) => ({
@@ -109,31 +110,28 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
     if (pending) onSaved(pending);
   }
   async function approveTrade() {
+    let overrideReason: string | undefined;
     const confirmation = {
       title: allowOverride ? "Approve with an override?" : "Approve this trade?",
-      detail: allowOverride ? overrideReason : "The listed players and picks will move to their destination teams.",
+      detail: allowOverride ? <ul className="list-disc pl-5">{verdict?.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul> :
+        "The listed players and picks will move to their destination teams.",
       label: allowOverride ? "Approve with override" : "Approve trade",
+      reason: allowOverride ? { label: "Override reason", accept: (reason: string) => { overrideReason = reason; } } : undefined,
     };
     const signatures = form.participants.filter(({ signed }) => signed).map(({ team }) => team);
-    const finished = await action.perform(async () => {
-      let id = selected?.id;
-      if (!id) {
-        const pending = await action.api.proposeTrade(form);
-        id = pending.data.id;
-        action.changed(pending, "Trade saved as pending.");
-        onSaved(pending.data);
-      }
-      return action.api.approveTrade(id, signatures, allowOverride ? overrideReason.trim() : undefined);
-    }, confirmation);
+    const finished = await action.perform(() => selected ?
+      action.api.approveTrade(selected.id, signatures, overrideReason) :
+      action.api.approveNewTrade(form, overrideReason), confirmation);
     if (finished) {
       action.changed(finished, "Trade approved.");
-      setChecklist(finished.data.checklist);
+      setChecklist({ id: finished.data.id, assets: finished.data.checklist.map((asset) => asset.playerSlug && !asset.playerName ?
+        { ...asset, playerName: form.assets.find((item) => assetKey(item) === assetKey(asset))?.playerName } : asset) });
     }
   }
 
-  if (checklist) return <Panel className="trade-print" title="Cards to swap" actions={
+  if (checklist && !approvedTrade.error && (!approvedTrade.data || approvedTrade.data.status === "APPROVED")) return <Panel className="trade-print" title="Cards to swap" actions={
     <button className="action" type="button" onClick={() => window.print()}>Print checklist</button>}>
-    <ul className="panel-pad grid gap-3">{checklist.map((asset) => <li key={assetKey(asset)}>□ {assetName(asset)} · {asset.fromTeam} → {asset.toTeam}</li>)}</ul>
+    <ul className="panel-pad grid gap-3">{checklist.assets.map((asset) => <li key={assetKey(asset)}>□ {assetName(asset)} · {asset.fromTeam} → {asset.toTeam}</li>)}</ul>
     <div className="panel-pad"><button className="action" type="button" onClick={onReset}>Start a new trade</button></div>
   </Panel>;
 
@@ -160,7 +158,7 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
     </div>
     <Panel title="Paper agreement"><div className="panel-pad grid gap-3">
       <label className="form-label">Pick protections and JPD notes
-        <textarea className="field" rows={2} value={form.notes} disabled={!!selected} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
+        <textarea className="field" rows={2} value={form.notes ?? ""} disabled={!!selected} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
       </label>
       {selected && <label className="form-label">Decision reason
         <input className="field" value={reason} onChange={(event) => setReason(event.target.value)} />
@@ -171,7 +169,6 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
       {action.error && <ErrorPanel error={action.error} />}
       {open && <>
         {complete ? <QueryView query={query} rows={2}>{(data) => data && <Validation result={data} />}</QueryView> : <p className="text-muted">Choose each participating team and add assets to preview league checks.</p>}
-        {allowOverride && <label className="form-label">Override reason<input className="field" value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} /></label>}
       </>}
       <div className="cluster">
         {open && <button className="action primary" type="button" disabled={!approve || action.busy} onClick={() => void approveTrade()}>{allowOverride ? "Override with reason" : "Approve trade"}</button>}
@@ -210,6 +207,6 @@ export function TradesPage() {
         {nextOffset !== null && <button type="button" className="action" onClick={() => setOffset(nextOffset)}>Next trades</button>}
       </div> : <Empty>Trades appear here after the first paper agreement is entered.</Empty>}</QueryView>
     </Panel>
-    <TradeEditor key={reset} names={names} selected={selected} onSaved={setSelected} onReset={clear} />
+    <TradeEditor key={reset} names={names} selected={list.data?.trades.find(({ id }) => id === selected?.id) ?? selected} onSaved={setSelected} onReset={clear} />
   </>;
 }

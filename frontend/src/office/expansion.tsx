@@ -4,7 +4,6 @@ import type { Expansion, PlayerCard } from "../api/types";
 import { useTeams } from "../public/competition";
 import { QueryView } from "../ui/query-view";
 import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
-import { words } from "../ui/format";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 
 function ProtectionForm({ team, draft }: { team: string; draft: Expansion }) {
@@ -86,7 +85,7 @@ function ExpansionBoard({ draft }: { draft: Expansion }) {
         <ol className="divide-y divide-line">{Array.from({ length: 12 }, (_, index) => {
           const pick = draft.picks.filter((pick) => pick.toTeam === abbr)[index];
           return <li key={index} className="flex min-h-9 items-center gap-2 px-2 py-1 text-xs"><span className="text-muted">{index + 1}</span>
-            {pick ? words(pick.playerSlug.replaceAll("-", "_")) : "–"}</li>;
+            {pick ? (pick.playerName ?? "Player selected") : "–"}</li>;
         })}</ol>
       </Panel>)}</div>
     </div>
