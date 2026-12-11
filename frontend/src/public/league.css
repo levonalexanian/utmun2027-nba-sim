@@ -1,0 +1,28 @@
+@layer components {
+  .results-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(156px, 1fr); overflow-x: auto; gap: 12px; padding: 4px; }
+  .home-header { display: grid; overflow: hidden; }
+  .home-title { background: linear-gradient(100deg, var(--color-raised), var(--color-surface) 88%); border-top: 3px solid var(--color-accent); padding: 24px 20px; }
+  .home-title h1 { margin: 8px 0 10px; font-size: clamp(65px, 10vw, 114px); line-height: .82; }
+  .home-title > :last-child { color: var(--color-muted); font-size: 15px; }
+  .home-popularity { display: grid; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--color-line); }
+  .home-section-link { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .home-popularity > a { min-height: 44px; }
+  .home-popularity > a:hover { text-decoration: underline; }
+  .home-leaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; }
+  .leader-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 78px; align-items: center; gap: 9px; min-height: 44px; border-bottom: 1px solid var(--color-line); padding: 2px 12px; font-size: 13px; }
+  .leader-list-compact li { grid-template-columns: 19px minmax(0, 1fr) 51px; gap: 6px; }
+  .leader-list li:last-child { border-bottom: 0; }
+  .leader-list li:first-child { min-height: 56px; font-size: 15px; font-weight: 650; }
+  .leader-rank { color: var(--color-muted); text-align: center; }
+  .leader-name { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .leader-name:hover { text-decoration: underline; }
+  .leader-value { position: relative; padding: 6px 5px; text-align: right; }
+  .leader-value span { position: absolute; inset: 2px 0 2px auto; background: var(--color-raised); border-right: 2px solid var(--color-rule); border-radius: 2px; }
+  .leader-value strong { position: relative; }
+  .leader-list li:first-child .leader-value strong { font-size: 29px; }
+  @media (min-width: 640px) {
+    .home-header { grid-template-columns: 1.75fr 1fr; }
+    .home-title { padding: 32px; }
+    .home-popularity { gap: 4px; padding: 16px 24px; border-top: 0; border-left: 1px solid var(--color-line); align-content: center; }
+  }
+}

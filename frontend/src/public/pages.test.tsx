@@ -1,8 +1,12 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { api } from "../api/client";
+import type { Game, PlayerDetail, Series } from "../api/types";
+import regular from "../api/fixtures/regular.json";
+import { SalaryPips } from "./components";
 import { Bracket } from "./playoffs";
 
 afterEach(cleanup);
@@ -11,17 +15,25 @@ function open(path: string) {
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
 }
 
+function phone() {
+  const match = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    Object.defineProperty(match(query), "matches", { value: false }));
+}
+
 describe("delegate pages", () => {
-  it("switches the conference and moves keyboard focus through the tabs", async () => {
+  it("switches the conference and wraps keyboard focus through the mobile tabs", async () => {
+    phone();
     open("/standings");
     const user = userEvent.setup();
     const east = await screen.findByRole("tab", { name: "Eastern" });
     expect(east.getAttribute("aria-selected")).toBe("true");
     east.focus();
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowLeft}");
     const west = screen.getByRole("tab", { name: "Western" });
     expect(west.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(west);
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
     expect(within(screen.getByRole("tabpanel", { name: "Western" })).getByRole("table")).toBeTruthy();
   });
 
@@ -34,30 +46,88 @@ describe("delegate pages", () => {
     await user.click(screen.getByRole("link", { name: "Jayson Tatum" }));
     expect(await screen.findByRole("heading", { name: "Jayson Tatum" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Season history" })).toBeTruthy();
+    await waitFor(() => expect(document.title).toBe("Jayson Tatum · The League"));
   });
 
-  it("shows a public playoff matchup while the series is in progress", () => {
-    render(<Bracket series={[{
-      id: 1, slot: "E1", round: "FIRST_ROUND", conference: "EAST",
+  it("shows one matchup and announces its winner after the series is revealed", () => {
+    const series: Series = {
+      id: 1, slot: "E-1-8", round: "FIRST_ROUND", conference: "EAST",
       higherSeedTeam: "BOS", lowerSeedTeam: "TOR", higherSeed: 1, lowerSeed: 8,
       higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: null, revealed: false, games: [],
-    }]} />);
-    const [series] = screen.getAllByRole("article", { name: "BOS versus TOR" });
-    expect(within(series!).getByText("BOS")).toBeTruthy();
-    expect(within(series!).getByText("TOR")).toBeTruthy();
-    expect(within(series!).queryByLabelText("Series winner")).toBeNull();
+    };
+    const view = render(<Bracket projector series={[series]} />);
+    const card = screen.getByRole("article", { name: "BOS versus TOR" });
+    expect(within(card).getByText("0")).toBeTruthy();
+    expect(within(card).queryByRole("img", { name: "Series winner" })).toBeNull();
+    view.rerender(<Bracket projector series={[{ ...series, higherSeedWins: 4, lowerSeedWins: 2, winnerTeam: "BOS", revealed: true }]} />);
+    expect(within(card).getByText("4")).toBeTruthy();
+    expect(within(card).getByText("2")).toBeTruthy();
+    expect(within(card).getByRole("img", { name: "Series winner" })).toBeTruthy();
   });
 
-  it("steps through the day range from a simulation", async () => {
-    open("/schedule?fromDay=40&toDay=41");
+  it("shows an accessible numeric salary and bounds decoration for large contracts", () => {
+    const { container } = render(<SalaryPips cost={401} />);
+    expect(container.textContent).toBe("Salary cost 401");
+    expect(container.querySelectorAll(".salary-pips i")).toHaveLength(4);
+  });
+
+  it("replaces a day by keyboard, requests the selected season and preserves filters", async () => {
+    const game = regular["/games/49"].game as Game;
+    const schedule = vi.spyOn(api, "schedule").mockImplementation(async (filters) => ({
+      day: Number(filters?.day), seasonYear: 2027, nextOffset: null,
+      games: filters?.day === 41 ? [{ ...game, day: 41 }] : [],
+    }));
+    open("/schedule?fromDay=40&toDay=41&team=BOS&stage=PLAYOFFS&season=2027");
     const user = userEvent.setup();
-    expect(screen.getByText("Simulation results · Days 40–41")).toBeTruthy();
-    const day = screen.getByRole("spinbutton", { name: "Day" }) as HTMLInputElement;
+    expect(await screen.findByText("Simulation results · Days 40–41")).toBeTruthy();
+    const day = await screen.findByRole<HTMLInputElement>("spinbutton", { name: "Day" });
     expect(day.valueAsNumber).toBe(40);
-    expect((screen.getByRole("button", { name: "Previous day" }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Next day" }));
-    expect(day.valueAsNumber).toBe(41);
-    expect((screen.getByRole("button", { name: "Next day" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole("link", { name: "All days" }).getAttribute("href")).toBe("/schedule?day=41");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous day" }).disabled).toBe(true);
+    await user.clear(day);
+    await user.type(day, "41{Enter}");
+    expect(await screen.findByRole("link", { name: /Final/ })).toBeTruthy();
+    expect(schedule).toHaveBeenLastCalledWith({ day: 41, season: 2027, stage: "PLAYOFFS", team: "BOS" }, expect.any(AbortSignal));
+    expect(screen.getByRole<HTMLInputElement>("spinbutton", { name: "Day" }).valueAsNumber).toBe(41);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next day" }).disabled).toBe(true);
+    const allDays = screen.getByRole<HTMLAnchorElement>("link", { name: "All days" });
+    expect(Object.fromEntries(new URL(allDays.href).searchParams)).toEqual({ day: "41", season: "2027", stage: "PLAYOFFS", team: "BOS" });
+  });
+
+  it("disables next day at the public API limit", async () => {
+    open("/schedule?day=10000");
+    expect((await screen.findByRole<HTMLInputElement>("spinbutton", { name: "Day" })).max).toBe("10000");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next day" }).disabled).toBe(true);
+  });
+
+  it("commits a trimmed search, clears its offset, and rejects an oversized UTF-8 term", async () => {
+    const players = vi.spyOn(api, "players").mockImplementation(async (query) => ({
+      players: query?.q === "Jayson" ? [regular["/players/jayson-tatum"].player] : [], nextOffset: null,
+    }));
+    open("/players?offset=9999");
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: "First page" })).toBeTruthy();
+    expect(screen.queryByText("10000–9999")).toBeNull();
+    const field = within(screen.getByRole("main")).getByRole("searchbox", { name: "Search" });
+    await user.type(field, " Jayson ");
+    expect(await screen.findByRole("link", { name: "Jayson Tatum" })).toBeTruthy();
+    expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "Jayson", offset: 0 }), expect.any(AbortSignal));
+    await user.clear(field);
+    await user.paste("é".repeat(41));
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter a search of at most 80 bytes.");
+    expect(players).not.toHaveBeenCalledWith(expect.objectContaining({ q: "é".repeat(41) }), expect.any(AbortSignal));
+  });
+
+  it("attributes the newest played simulation season to a league total after a trade", async () => {
+    const profile = regular["/players/jayson-tatum"] as PlayerDetail;
+    const stats = profile.currentSeasonStats ?? profile.historicalStats[0];
+    vi.spyOn(api, "player").mockResolvedValue({
+      ...profile, player: { ...profile.player, team: "TOR" }, currentSeasonStats: null,
+      seasonStats: [{ ...stats, seasonYear: 2026, games: 16 }, { ...stats, seasonYear: 2027, games: 5 }],
+    });
+    open("/players/traded-player");
+    expect(await screen.findByText("2027–28 · Simulation")).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Season statistics" });
+    expect(within(table).getAllByText("League total")).toHaveLength(2);
+    expect(within(table).queryByText("TOR")).toBeNull();
   });
 });
