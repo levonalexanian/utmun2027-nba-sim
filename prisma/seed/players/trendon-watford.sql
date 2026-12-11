@@ -8,7 +8,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'trendon-watford', 1630570, 'Trendon Watford', 'PF', 'SF',
-    80, 244, '2000-11-09', 'USA', 'LSU',
+    80, 245, '2000-11-09', 'USA', 'LSU',
     NULL, NULL, 5, '12', 2461463
 );
 
