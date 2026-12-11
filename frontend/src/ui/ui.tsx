@@ -1,0 +1,98 @@
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { teamColor } from "../teams";
+
+export function TeamChip({ abbr, size = 28 }: { abbr?: string | null; size?: 20 | 28 | 40 | 160 }) {
+  const color = teamColor(abbr);
+  return <span className="team-chip display" style={{
+    "--chip-size": `${size}px`, "--team-primary": color?.primary, "--team-on": color?.onPrimary,
+  } as CSSProperties}>{abbr || "TBD"}</span>;
+}
+
+export function PageTitle({ title, detail, actions }: { title: string; detail?: string; actions?: ReactNode }) {
+  return <header className="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 className="text-[40px] sm:text-[48px]">{title}</h1>
+      {detail && <p className="mt-2 text-muted">{detail}</p>}
+    </div>
+    {actions}
+  </header>;
+}
+
+export function Panel({ title, actions, children, className = "" }: {
+  title?: string; actions?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return <section className={`panel min-w-0 ${className}`}>
+    {(title || actions) && <div className="flex min-h-13 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+      {title && <h2 className="text-[24px]">{title}</h2>}
+      {actions}
+    </div>}
+    {children}
+  </section>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="panel-pad text-muted">{children}</p>;
+}
+
+export function ErrorPanel({ error, retry }: { error: Error | string; retry?: () => void }) {
+  return <div className="panel panel-pad border-loss" role="alert">
+    <p>{typeof error === "string" ? error : error.message}</p>
+    {retry && <button type="button" className="action mt-3" onClick={retry}>Retry</button>}
+  </div>;
+}
+
+export function Skeleton({ rows = 5 }: { rows?: number }) {
+  return <div className="grid gap-1" role="status">
+    <span className="sr-only">Loading</span>
+    {Array.from({ length: rows }, (_, index) => <div key={index} className="skeleton" aria-hidden="true" />)}
+  </div>;
+}
+
+export type TableColumn<Row> = {
+  id: string;
+  label: string;
+  cell: (row: Row) => ReactNode;
+  sort?: (row: Row) => string | number | null;
+  pinned?: boolean;
+  numeric?: boolean;
+};
+
+export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass, footer }: {
+  caption: string;
+  columns: TableColumn<Row>[];
+  rows: Row[];
+  rowKey: (row: Row) => string | number;
+  rowClass?: (row: Row) => string | undefined;
+  footer?: ReactNode;
+}) {
+  const [sort, setSort] = useState<{ id: string; descending: boolean }>();
+  const active = columns.find((column) => column.id === sort?.id);
+  const sortValue = active?.sort;
+  const sorted = sortValue ? [...rows].sort((a, b) => {
+    const left = sortValue(a);
+    const right = sortValue(b);
+    if (left == null || right == null) return Number(left == null) - Number(right == null);
+    const comparison = typeof left === "number" && typeof right === "number" ? left - right : String(left).localeCompare(String(right));
+    return sort?.descending ? -comparison : comparison;
+  }) : rows;
+  return <div className="table-scroll" tabIndex={0} role="region" aria-label={caption}>
+    <table className="stats-table">
+      <caption className="sr-only">{caption}</caption>
+      <thead><tr>{columns.map((column) => {
+        const selected = sort?.id === column.id;
+        return <th key={column.id} scope="col" className={`${column.pinned ? "pinned" : ""} ${column.numeric ? "number" : ""}`}
+          aria-sort={selected ? sort.descending ? "descending" : "ascending" : undefined}>
+          {column.sort ? <button type="button" onClick={() => setSort({ id: column.id, descending: selected ? !sort.descending : Boolean(column.numeric) })}>
+            {column.label} <span aria-hidden="true">{selected ? sort.descending ? "▾" : "▴" : "▿"}</span>
+          </button> : column.label}
+        </th>;
+      })}</tr></thead>
+      <tbody>{sorted.map((row) => <tr key={rowKey(row)} className={rowClass?.(row)}>
+        {columns.map((column) => column.pinned ?
+          <th key={column.id} className="pinned" scope="row">{column.cell(row)}</th> :
+          <td key={column.id} className={column.numeric ? "number" : undefined}>{column.cell(row)}</td>)}
+      </tr>)}</tbody>
+      {footer && <tfoot>{footer}</tfoot>}
+    </table>
+  </div>;
+}
