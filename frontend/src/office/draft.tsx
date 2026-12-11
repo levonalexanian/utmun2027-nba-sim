@@ -117,7 +117,7 @@ function ProspectPicker({ draft }: { draft: Draft }) {
       <label className="form-label">Find a prospect<input className="field" type="search" data-office-search value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !prospect) event.preventDefault();
       }} /></label>
-      {pool.length ? <div className="trade-assets divide-y divide-line">{pool.map((item) => <button key={item.id} type="button" className="pool-player"
+      {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((item) => <button key={item.id} type="button" className="pool-player"
         aria-pressed={prospect?.id === item.id} onClick={() => setProspect(item)} onKeyDown={(event) => {
           if (event.key === "Enter" && prospect?.id === item.id && clock) {
             event.preventDefault();

@@ -14,7 +14,7 @@ function ProtectionForm({ team, draft }: { team: string; draft: Expansion }) {
   const selected = edited ?? saved;
   return <QueryView query={roster} rows={5}>{({ roster }) => <>
     <p className="eyebrow">Protected players · {selected.length}/8</p>
-    <ul className="trade-assets divide-y divide-line">
+    <ul className="office-scroll-list divide-y divide-line">
       {roster.map((player) => <li key={player.slug}><label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" className="accent-accent" checked={selected.includes(player.slug)}
           disabled={draft.protectionsLockedAt !== null || (selected.length >= 8 && !selected.includes(player.slug))}
@@ -72,7 +72,7 @@ function ExpansionBoard({ draft }: { draft: Expansion }) {
       <Panel title="Available pool">
         <div className="panel-pad grid gap-3">
           <input className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or team" />
-          {pool.length ? <div className="trade-assets divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player" key={player.slug}
+          {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player" key={player.slug}
             disabled={!current || action.busy} onClick={() => select(player)}>
             <TeamChip abbr={player.team} size={20} /><span>{player.name}</span><span className="ml-auto text-muted">{player.salaryCost} cost</span>
           </button>)}</div> : <Empty>{search ? "No eligible players match your search." : "The pool fills as teams submit their protections."}</Empty>}

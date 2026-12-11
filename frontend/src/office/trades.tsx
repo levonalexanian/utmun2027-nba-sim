@@ -54,12 +54,12 @@ function TradeColumn({ names, item, position, participants, assets, disabled, ca
         </li>)}
       </ul> : <p className="text-muted">No outgoing assets.</p> : <QueryView query={query} rows={4}>{(data) => data && <>
         <details open><summary className="min-h-9 py-1 font-semibold">Roster · {data.roster.length}</summary>
-          <ul className="trade-assets">{data.roster.map((player) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", playerSlug: player.slug, playerName: player.name }, <>
+          <ul className="office-scroll-list">{data.roster.map((player) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", playerSlug: player.slug, playerName: player.name }, <>
             {player.name}{" "}<span className="text-muted">{player.salaryCost} cost</span>
           </>))}</ul>
         </details>
         <details><summary className="min-h-9 py-1 font-semibold">Draft picks · {data.picks.length}</summary>
-          <ul className="trade-assets">{data.picks.filter((pick) => pick.status !== "USED" && pick.status !== "FORFEITED")
+          <ul className="office-scroll-list">{data.picks.filter((pick) => pick.status !== "USED" && pick.status !== "FORFEITED")
             .map((pick) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", pickId: pick.id }, <PickDescription pick={pick} />))}</ul>
         </details>
       </>}</QueryView>}
