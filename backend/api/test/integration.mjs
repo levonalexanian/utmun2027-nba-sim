@@ -449,6 +449,10 @@ async function draftAndTrades(fixture) {
   const preview = await write("/trades/validate", proposal);
   assert.equal(preview.valid, false);
   assert.equal(preview.issues.find((issue) => issue.code === "MISSING_SIGNATURE").overridable, false);
+  const stale = await write("/trades/validate", {
+    ...proposal, assets: [{ ...proposal.assets[0], playerSlug: lal.slug }, ...proposal.assets.slice(2)],
+  });
+  assert.ok(stale.issues.find((issue) => issue.code === "ASSET_UNAVAILABLE").message.startsWith(lal.name));
   const unknown = await write("/trades/validate", {
     ...proposal, assets: [{ ...proposal.assets[0], playerSlug: "unknown-player" }, ...proposal.assets.slice(1)],
   }, 400);

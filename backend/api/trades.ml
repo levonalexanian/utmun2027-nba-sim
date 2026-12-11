@@ -99,9 +99,9 @@ let issue_json issue =
 
 let player_assets db season slugs =
   rows db
-    [ "id"; "slug"; "owner"; "salary" ]
+    [ "id"; "slug"; "name"; "owner"; "salary" ]
     {sql|
-      SELECT p.id,p.slug,t.abbreviation AS owner,c.salaryCost AS salary
+      SELECT p.id,p.slug,p.name,t.abbreviation AS owner,c.salaryCost AS salary
       FROM Player p LEFT JOIN RosterSpot r ON r.playerId=p.id
       LEFT JOIN Team t ON t.id=r.teamId LEFT JOIN PlayerContract c ON c.playerId=p.id
         AND c.startSeasonYear <= ? AND (c.endSeasonYear IS NULL OR c.endSeasonYear >= ?)
@@ -158,7 +158,7 @@ let resolve db season proposal =
                   entity_id = League.integer "id" row;
                   salary = League.integer "salary" row;
                 }
-          | Some _ -> reject slug
+          | Some row -> reject (League.string "name" row)
           | None ->
               Error.invalid ~field:"playerSlug" ("Unknown player " ^ slug ^ ".")
           )
