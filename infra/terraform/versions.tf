@@ -3,7 +3,8 @@ terraform {
   # Supply the state bucket/key/region at init time (make tf-init).
   backend "s3" {}
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+    cloudflare = { source = "cloudflare/cloudflare", version = "~> 5.30.0" }
+    aws        = { source = "hashicorp/aws", version = "~> 6.0" }
   }
 }
 
@@ -14,3 +15,5 @@ provider "aws" {
     tags = { Project = var.project_name, Environment = var.environment, ManagedBy = "Terraform" }
   }
 }
+
+provider "cloudflare" {}

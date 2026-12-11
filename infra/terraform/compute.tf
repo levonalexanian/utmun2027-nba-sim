@@ -3,7 +3,6 @@ data "aws_ssm_parameter" "al2023_arm64" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
 }
 
-# The instance role: Session Manager access only (no SSH keys).
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -19,9 +18,23 @@ resource "aws_iam_role" "app" {
   assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
 }
 
-resource "aws_iam_role_policy_attachment" "ssm" {
-  role       = aws_iam_role.app.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+data "aws_iam_policy_document" "ssm" {
+  statement {
+    actions = [
+      "ssm:UpdateInstanceInformation",
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ssm" {
+  name   = "session-manager"
+  role   = aws_iam_role.app.name
+  policy = data.aws_iam_policy_document.ssm.json
 }
 
 resource "aws_iam_instance_profile" "app" {
@@ -30,17 +43,37 @@ resource "aws_iam_instance_profile" "app" {
 }
 
 resource "aws_instance" "app" {
-  ami                    = data.aws_ssm_parameter.al2023_arm64.value
-  instance_type          = var.instance_type
-  iam_instance_profile   = aws_iam_instance_profile.app.name
-  vpc_security_group_ids = [aws_security_group.app.id]
+  ami                         = data.aws_ssm_parameter.al2023_arm64.value
+  instance_type               = var.instance_type
+  iam_instance_profile        = aws_iam_instance_profile.app.name
+  subnet_id                   = aws_subnet.app.id
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [aws_security_group.origin.id]
+  depends_on = [
+    aws_route_table_association.app,
+    aws_route.ipv6,
+    aws_iam_role_policy.ssm,
+    aws_iam_role_policy.backups,
+  ]
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    backup_bucket           = aws_s3_bucket.backups.bucket
-    backup_interval_minutes = var.backup_interval_minutes
+    backup_bucket    = aws_s3_bucket.backups.bucket
+    data_volume      = aws_ebs_volume.sqlite.id
+    secret_prefix    = local.secret_prefix
+    metric_namespace = local.backup_metrics
+    aws_region       = var.aws_region
   })
 
   metadata_options {
-    http_tokens = "required"
+    http_tokens                 = "required"
+    http_protocol_ipv6          = "enabled"
+    http_put_response_hop_limit = 1
+  }
+
+  dynamic "credit_specification" {
+    for_each = startswith(var.instance_type, "t4g.") ? [true] : []
+    content {
+      cpu_credits = "unlimited"
+    }
   }
 
   root_block_device {
@@ -57,8 +90,20 @@ resource "aws_instance" "app" {
   }
 }
 
-resource "aws_eip" "app" {
-  instance = aws_instance.app.id
-  domain   = "vpc"
-  tags     = { Name = "${var.project_name}-app" }
+resource "aws_ebs_volume" "sqlite" {
+  availability_zone = aws_subnet.app.availability_zone
+  size              = var.data_volume_gb
+  type              = "gp3"
+  encrypted         = true
+  tags              = { Name = "${var.project_name}-sqlite" }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_volume_attachment" "sqlite" {
+  device_name = "/dev/sdf"
+  volume_id   = aws_ebs_volume.sqlite.id
+  instance_id = aws_instance.app.id
 }
