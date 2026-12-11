@@ -253,8 +253,16 @@ dataset_path() {
     [[ $1 == "$store/datasets/"* && ${1##*/} =~ $uuid_pattern && ${1%/*} == "$store/datasets" ]]
 }
 
+start_origin() {
+    local dataset=$1 readiness=production
+    if [[ -f $dataset/isolated ]]; then readiness=isolated; fi
+    install_units "$dataset/release" &&
+        systemctl start nba-replica.service nba-app.service &&
+        wait_for_app "$readiness"
+}
+
 recover() {
-    local previous candidate id request mode old_recovery=production gate_value=maintenance
+    local previous candidate id request mode gate_value=maintenance
     local -a record
     if [[ -f $journal ]]; then
         mapfile -t record <"$journal" || return
@@ -263,6 +271,14 @@ recover() {
         dataset_path "$candidate" && [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]] || return
         if [[ -f $store/completed/$id ]]; then
             [[ $(readlink "$live") == "$candidate" ]] || fail 'Completed rollout has an unexpected live dataset.' || return
+            if ! { persist "$gate" maintenance &&
+                stop_if_installed nba-tunnel.service &&
+                start_origin "$candidate" &&
+                start_tunnel; }; then
+                persist "$gate" maintenance && rm -f -- "$permit"
+                fail 'Could not restart the completed rollout. Maintenance remains enabled.'
+                return 1
+            fi
             remove_record "$gate" "$journal" && rm -f -- "$permit"
             return
         fi
@@ -290,9 +306,7 @@ recover() {
         rm -rf -- "$candidate" || return
     fi
     if [[ -n $previous ]]; then
-        if [[ -f $previous/isolated ]]; then old_recovery=isolated; fi
-        if ! switch_link "$previous" "$live" || ! install_units "$previous/release" ||
-            ! systemctl start nba-replica.service nba-app.service || ! wait_for_app "$old_recovery"; then
+        if ! switch_link "$previous" "$live" || ! start_origin "$previous"; then
             fail 'Rollback could not start the previous origin. Maintenance remains enabled.'
             return 1
         fi

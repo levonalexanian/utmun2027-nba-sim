@@ -125,10 +125,13 @@ assert_failure() {
     if (( status == 0 )); then printf 'Unexpected success: %s\n' "${1##*/}" >&2; return 1; fi
 }
 host() { bash "$scratch/ops.sh" "$@"; }
+request_digest() {
+    printf '%s\n' "$@" | sha256sum | cut -d' ' -f1
+}
 rollout() {
     local release_path=$1 mode=$2 source=${3:-} archive=${4:-} expected=${5:-} id=${6:-}
     local request
-    request=$(printf '%s\n' "$release_path" "$mode" "$source" "$archive" "$expected" | sha256sum | cut -d' ' -f1)
+    request=$(request_digest "$release_path" "$mode" "$source" "$archive" "$expected")
     host deploy "$release_path" "$mode" "$source" "$archive" "${id:-$(deploy_id)}" "$request" "$expected"
 }
 stage() {
@@ -216,8 +219,12 @@ popularity 60
 admin "/snapshots/$mutation/rollback" '{"confirmation":"ROLLBACK","reason":"Recovered Undo from S3"}' >/dev/null
 popularity 50
 after=$(epoch)
+printf '%s\n' "$scratch/data/datasets/$before" "$(readlink "$live")" "$restore_id" \
+    "$(request_digest "$good" snapshot "$source_key" "$archive" "$before")" snapshot >"$scratch/data/rollout"
+touch "$scratch/data/deploying"
+systemctl stop nba-tunnel.service nba-app.service nba-replica.service
 rollout "$good" snapshot "$source_key" "$archive" "$before" "$restore_id"
-[[ $(epoch) == "$after" ]]
+[[ $(epoch) == "$after" && -f $scratch/run/tunnel && ! -e $scratch/data/rollout ]]
 popularity 50
 assert_failure rollout "$good" snapshot "$source_key" "$archive" "$before"
 
