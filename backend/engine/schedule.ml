@@ -66,7 +66,7 @@ let extra_rounds rng teams groups =
 
 let balance_venues first second =
   let opponents games =
-    let table = Hashtbl.create 32 in
+    let table = Hashtbl.create team_count in
     List.iter
       (fun (a, b) ->
         Hashtbl.add table a.id b;
@@ -76,7 +76,7 @@ let balance_venues first second =
   in
   let first_opponents = opponents first
   and second_opponents = opponents second in
-  let visited = Hashtbl.create 32 in
+  let visited = Hashtbl.create team_count in
   let rec orient team (first, second) =
     if Hashtbl.mem visited team.id then (first, second)
     else

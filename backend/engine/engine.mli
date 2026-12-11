@@ -234,6 +234,8 @@ module Db : sig
     | Conflict of string
     | Database of Caqti_error.t
 
+  exception Transaction_cleanup_failed of string
+
   val error_message : error -> string
 
   val standings :
