@@ -5,14 +5,7 @@ install -d -m 0755 /etc/nba-sim /opt/nba-sim/releases /var/lib/nba-sim
 getent passwd nba-sim >/dev/null || useradd --system --no-create-home --shell /sbin/nologin nba-sim
 getent passwd cloudflared >/dev/null || useradd --system --no-create-home --shell /sbin/nologin cloudflared
 cat >/etc/nba-sim/host.env <<'ENV'
-AWS_REGION=${aws_region}
-AWS_DEFAULT_REGION=${aws_region}
-AWS_USE_DUALSTACK_ENDPOINT=true
-AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE=IPv6
-BACKUP_BUCKET=${backup_bucket}
-DATA_VOLUME=${data_volume}
-SECRET_PREFIX=${secret_prefix}
-METRIC_NAMESPACE=${metric_namespace}
+${host_env}
 ENV
 cat >/etc/amazon/ssm/amazon-ssm-agent.json <<'JSON'
 {"Agent":{"Region":"${aws_region}","UseDualStackEndpoint":true}}

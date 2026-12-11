@@ -1,3 +1,7 @@
+data "cloudflare_zone" "app" {
+  zone_id = var.cloudflare_zone_id
+}
+
 resource "cloudflare_zero_trust_tunnel_cloudflared" "app" {
   account_id = var.cloudflare_account_id
   name       = "${var.project_name}-${var.environment}"
@@ -22,11 +26,21 @@ resource "cloudflare_dns_record" "app" {
   type    = "CNAME"
   ttl     = 1
   proxied = true
+
+  lifecycle {
+    precondition {
+      condition = var.hostname == data.cloudflare_zone.app.name || (
+        endswith(var.hostname, ".${data.cloudflare_zone.app.name}") &&
+        length(split(".", var.hostname)) == length(split(".", data.cloudflare_zone.app.name)) + 1
+      )
+      error_message = "hostname must be the configured zone apex or one level below it for Universal SSL."
+    }
+  }
 }
 
 resource "cloudflare_bot_management" "app" {
   zone_id    = var.cloudflare_zone_id
-  fight_mode = true
+  fight_mode = var.bot_fight_mode
 }
 
 locals {
