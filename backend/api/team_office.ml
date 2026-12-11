@@ -1,9 +1,10 @@
 open Db
+open Engine.Phase
 
-let roster_moves = [ "OFFSEASON"; "FREE_AGENCY"; "DRAFT"; "REGULAR_SEASON" ]
+let roster_moves = [ Offseason; Free_agency; Draft; Regular_season ]
 
 let rotation db season req body =
-  League.demand_phase season (roster_moves @ [ "PLAY_IN"; "PLAYOFFS" ]);
+  League.demand_phase season (roster_moves @ [ Play_in; Playoffs ]);
   let body = Input.object_ ~allow_actor:true [ "players" ] "body" body in
   let team = Input.param_team req in
   let decode name row =
@@ -311,7 +312,7 @@ let popularity db season _req body =
 
 let move_player db season req body =
   League.demand_phase season roster_moves;
-  if season.League.phase = "REGULAR_SEASON" && season.deadline then
+  if season.League.phase = Regular_season && season.deadline then
     Error.conflict "The regular-season roster deadline has passed.";
   let body =
     Input.object_ ~allow_actor:true

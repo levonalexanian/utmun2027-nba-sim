@@ -10,8 +10,4 @@
   digestif
   caqti.classic
   caqti-lwt
-  (select
-   engine_backend.ml
-   from
-   (nba_sim.engine -> engine_backend.real.ml)
-   (-> engine_backend.unavailable.ml))))
+  nba_sim.engine))

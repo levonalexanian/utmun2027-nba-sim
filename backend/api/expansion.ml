@@ -1,4 +1,5 @@
 open Db
+open Engine.Phase
 
 let header db season =
   one db
@@ -70,7 +71,7 @@ let read db season =
     ]
 
 let header_for_write db season =
-  League.demand_phase season [ "EXPANSION_DRAFT" ];
+  League.demand_phase season [ Expansion_draft ];
   header db season
 
 let replace_protections db season req body =

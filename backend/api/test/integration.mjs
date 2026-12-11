@@ -94,7 +94,7 @@ function prepare() {
       SELECT d.id, t.abbreviation FROM DraftPick d JOIN Team t ON d.ownerTeamId=t.id
       WHERE draftYear=2027 AND status='AVAILABLE' AND t.abbreviation IN ('BOS','LAL') ORDER BY d.id LIMIT 1
     `).get();
-    return { tradablePick, season };
+    return { tradablePick };
   });
 }
 
@@ -715,8 +715,16 @@ async function engineFlow(proposal, expiredSlug) {
   assert.ok((await get("/status")).simDay > beforeSeries.value.simDay);
   assert.equal((await get(`/players/${injuredPlayoffSlug}`)).player.injured, true);
   const finish = await job("FINISH_PLAYOFFS", { confirmation: "FINISH" });
+  assert.equal(finish.completion.seasonCompleted, true);
+  assert.equal(finish.completion.stageCompleted, true);
+  assert.ok(finish.completion.completedRounds.includes("FINALS"));
+  assert.ok(finish.completion.championTeamId > 0);
+  assert.ok((await get("/playoffs")).series.every((s) => s.round !== "FINALS" || s.winnerTeam === null));
   await write("/playoffs/reveal", { gameIds: finish.gameIds });
-  assert.equal((await get("/playoffs")).series.length, 15);
+  const finishedBracket = await get("/playoffs");
+  assert.equal(finishedBracket.series.length, 15);
+  const winner = finishedBracket.series.find((s) => s.round === "FINALS").winnerTeam;
+  assert.equal((await get(`/teams/${winner}`)).team.id, finish.completion.championTeamId);
   assert.equal((await advance("PLAYOFFS")).data.phase, "COMPLETE");
   assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
   assert.equal((await get(`/players/${expiredSlug}`)).contract, null);
@@ -758,26 +766,11 @@ try {
   await expansion(teams);
   const proposal = await draftAndTrades(fixture);
   assert.equal((await get("/teams/BOS")).cap.rosterCount, 14);
-  const firstSeason = await advance("DRAFT", [200, 503]);
-  if (firstSeason.data) {
-    await realLimits();
-    const expiredSlug = await freeAgencyAndTeams();
-    await engineFlow(proposal, expiredSlug);
-    console.log("HTTP smoke passed with regular season, play-in, playoffs, and the next lottery.");
-  } else {
-    assert.equal(firstSeason.error.code, "UNAVAILABLE");
-    assert.equal(existsSync("backend/engine/engine.mli"), false, "The engine library is present but the API did not link it");
-    await stop();
-    database((db) => {
-      db.prepare("UPDATE SimSeason SET phase='REGULAR_SEASON' WHERE id=?").run(fixture.season);
-    });
-    await start();
-    await realLimits();
-    await freeAgencyAndTeams();
-    const unavailable = await write("/simulate", { mode: "DAY" }, 503);
-    assert.equal(unavailable.error.code, "UNAVAILABLE");
-    console.log("HTTP smoke passed on the API-only build. Engine routes reported unavailable.");
-  }
+  assert.equal((await advance("DRAFT")).data.phase, "REGULAR_SEASON");
+  await realLimits();
+  const expiredSlug = await freeAgencyAndTeams();
+  await engineFlow(proposal, expiredSlug);
+  console.log("HTTP smoke passed with regular season, play-in, playoffs, and the next lottery.");
   database((db) => {
     assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);

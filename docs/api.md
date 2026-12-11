@@ -54,7 +54,7 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 - Leader stats are `PTS`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `MIN`, `FG_PCT`, `THREE_PCT`, and `FT_PCT`. The default is `PTS`. Counting stats are per game, percentages are fractions, and only revealed regular-season appearances count. Qualification requires at least one game and at least 50% of the average number of revealed games per team, rounded up. Percentages require at least one attempt. The default limit is 20, with a maximum of 100. Other paginated reads default to 50 and accept up to 100.
 - The draft board also accepts `year` as a legacy alias for `season`. Supply one query parameter.
 - Pending game results and box scores stay hidden until revealed. A hidden final has the same public shape as a scheduled game. Only visible postseason matchups are listed. Lottery slots appear from the highest number down to one as the office reveals them. Draft position fields that would disclose a hidden slot are `null`, including on team pages. Free-agent bid amounts and identities are visible only in the office until a signing.
-- Standings rank by win percentage and use a deterministic team-abbreviation tiebreak until seeds have been set. `seed` is always the conference rank, including in the division view. `gamesBack` is relative to the top of the displayed group.
+- Standings rank by win percentage and use the engine's head-to-head, conference record, point differential, and abbreviation tiebreakers. `seed` is always the conference rank, including in the division view. `gamesBack` is relative to the top of the displayed group.
 
 ### Shared types
 
@@ -165,13 +165,17 @@ Prefix the paths in this section with `/api/admin`. Mutation response shapes of 
 | POST `/playoffs/reveal` | `{"gameIds":[630,631]}` | `Write<{revealedGameIds:number[]}>` |
 | POST `/phase/advance` | `{"confirmation":"ADVANCE","expectedPhase":"REGULAR_SEASON"}` | `Write<Status>` |
 
-Simulation modes are `DAY`, `WEEK`, `TO_DEADLINE`, and `TO_END_OF_SEASON` in the regular season, `NEXT_GAME` and `FINISH_ROUND` in the play-in, and `NEXT_GAME`, `FINISH_SERIES`, `FINISH_ROUND`, and `FINISH_PLAYOFFS` in the playoffs. `FINISH_SERIES` accepts an optional `seriesId` on both simulation requests and otherwise selects the next scheduled series. `WEEK`, `TO_DEADLINE`, `FINISH_SERIES`, and `FINISH_ROUND` require `confirmed:true`. `TO_END_OF_SEASON` and `FINISH_PLAYOFFS` require `"confirmation":"FINISH"`. With the deadline at the end of the regular season, the two regular-season finish modes reach the same day. A run automatically records a recovery snapshot before simulating. Job IDs are integers. Poll a running job every second. A job reports its planned count and completed simulation batches while running. When finished, it includes the committed game IDs and count. After a restart, use the audit log for completed runs and the snapshots list for available recovery points.
+Simulation modes are `DAY`, `WEEK`, `TO_DEADLINE`, and `TO_END_OF_SEASON` in the regular season, `NEXT_GAME` and `FINISH_ROUND` in the play-in, and `NEXT_GAME`, `FINISH_SERIES`, `FINISH_ROUND`, and `FINISH_PLAYOFFS` in the playoffs. `FINISH_SERIES` accepts an optional `seriesId` on both simulation requests and otherwise selects the next scheduled series. `WEEK`, `TO_DEADLINE`, `FINISH_SERIES`, and `FINISH_ROUND` require `confirmed:true`. `TO_END_OF_SEASON` and `FINISH_PLAYOFFS` require `"confirmation":"FINISH"`. With the deadline at the end of the regular season, the two regular-season finish modes reach the same day. A run automatically records a recovery snapshot before simulating. Job IDs are integers. Poll a running job every second. A job reports its planned count and completed simulation batches while running. When finished, it includes the committed game IDs and count, stage, number of injuries, and completion details. The simulated champion is private until the Finals are revealed. After a restart, use the audit log for completed runs and the snapshots list for available recovery points.
 
 ```ts
 type SimulationJob = {
   id: number; mode: string; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
   fromDay: number | null; toDay: number | null; gameCount: number; completedGames: number; completedBatches: number;
-  gameIds: number[]; auditId: number | null; error: {code: string; message: string; details: unknown} | null;
+  gameIds: number[]; auditId: number | null;
+  stage: "REGULAR_SEASON" | "PLAY_IN" | "PLAYOFFS" | null; injuries: number | null;
+  completion: {stageCompleted: boolean; completedSeriesIds: number[]; completedRounds: string[];
+    seasonCompleted: boolean; championTeamId: number | null} | null;
+  error: {code: string; message: string; details: unknown} | null;
 };
 ```
 
@@ -261,4 +265,4 @@ Manual snapshots capture the state at creation. Simulations, phase changes, cap 
 
 Audit filters distinguish pending, approved, rejected, and reverted trades. Bids use `FREE_AGENT_BID`, closed listings use `FREE_AGENT_CLOSED`, postseason reveals use `POSTSEASON_REVEAL`, and manual snapshots use `SNAPSHOT_CREATED`.
 
-Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. The server keeps the 16 newest recovery files by default. Set `SNAPSHOT_LIMIT` to a positive integer to change that count. Pruning removes the snapshot reference and file while retaining the audit entry. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available. A build without the separate engine library returns `UNAVAILABLE` for engine-dependent actions.
+Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. The server keeps the 16 newest recovery files by default. Set `SNAPSHOT_LIMIT` to a positive integer to change that count. Pruning removes the snapshot reference and file while retaining the audit entry. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available.

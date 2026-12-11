@@ -1,4 +1,5 @@
 open Db
+open Engine.Phase
 
 type participant = { abbr : string; signed : bool }
 type asset_kind = Player of string | Pick of int
@@ -98,7 +99,7 @@ let issue_json issue =
 
 let approved_phase season =
   List.mem season.League.phase
-    [ "OFFSEASON"; "DRAFT_LOTTERY"; "DRAFT"; "FREE_AGENCY"; "REGULAR_SEASON" ]
+    [ Offseason; Draft_lottery; Draft; Free_agency; Regular_season ]
 
 let player_assets db season slugs =
   rows db

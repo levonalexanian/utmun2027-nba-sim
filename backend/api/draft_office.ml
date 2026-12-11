@@ -1,7 +1,8 @@
 open Db
+open Engine.Phase
 
 let admin db season = Catalog.draft ~admin:true db (Some season.League.year)
-let ensure_draft season = League.demand_phase season [ "DRAFT" ]
+let ensure_draft season = League.demand_phase season [ Draft ]
 
 let set_positions db year positions =
   let* () =
@@ -94,7 +95,10 @@ let initial_order db season _req body =
 
 let assign_lottery_positions db season =
   let* previous = League.find_season db (Some (season.League.year - 1)) in
-  let* order = Engine_backend.team_order db ~season_id:previous.id in
+  let* standings = Engine_backend.standings db ~season_id:previous.id in
+  let order =
+    List.map (fun (row : Engine.Standings.standing) -> row.team.id) standings
+  in
   let* lottery =
     query db
       "SELECT json_quote(teamId) FROM SeasonTeam WHERE seasonId=? AND \
@@ -135,7 +139,7 @@ let assign_lottery_positions db season =
   set_positions db season.year positions
 
 let run_lottery db season _req body =
-  League.demand_phase season [ "DRAFT_LOTTERY" ];
+  League.demand_phase season [ Draft_lottery ];
   let _ = Input.object_ ~allow_actor:true [] "body" body in
   let* before = admin db season in
   if League.boolean "ran" (Json.get "lottery" before) then
@@ -148,7 +152,7 @@ let run_lottery db season _req body =
     ~after:(Json.get "lottery" after) after
 
 let reveal_lottery db season _req body =
-  League.demand_phase season [ "DRAFT_LOTTERY" ];
+  League.demand_phase season [ Draft_lottery ];
   let body = Input.object_ ~allow_actor:true [ "count" ] "body" body in
   let count =
     Input.optional "count" (Input.int_field ~max:16) body |> Input.default 1

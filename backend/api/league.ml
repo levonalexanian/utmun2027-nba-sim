@@ -1,17 +1,20 @@
 open Db
+module Phase = Engine.Phase
 
 let phases =
-  [
-    "EXPANSION_DRAFT";
-    "DRAFT_LOTTERY";
-    "DRAFT";
-    "FREE_AGENCY";
-    "OFFSEASON";
-    "REGULAR_SEASON";
-    "PLAY_IN";
-    "PLAYOFFS";
-    "COMPLETE";
-  ]
+  Phase.
+    [
+      Expansion_draft;
+      Draft_lottery;
+      Draft;
+      Free_agency;
+      Offseason;
+      Regular_season;
+      Play_in;
+      Playoffs;
+      Complete;
+    ]
+  |> List.map Phase.to_string
 
 let kinds =
   [
@@ -47,7 +50,7 @@ let kinds =
 type season = {
   id : int;
   year : int;
-  phase : string;
+  phase : Phase.t;
   day : int;
   public_day : int;
   deadline : bool;
@@ -99,7 +102,7 @@ let find_season db year =
       {
         id = integer "id" row;
         year = integer "startYear" row;
-        phase = string "phase" row;
+        phase = string "phase" row |> Phase.of_string |> Option.get;
         day = integer "regularSeasonDay" row;
         public_day = integer "simDay" row;
         deadline = boolean "tradeDeadlinePassed" row;
@@ -117,7 +120,7 @@ let status season =
     obj
       [
         ("seasonYear", int season.year);
-        ("phase", string season.phase);
+        ("phase", string (Phase.to_string season.phase));
         ("simDay", int season.public_day);
         ("popularity", int season.popularity);
         ("tradeDeadlinePassed", bool season.deadline);
@@ -137,7 +140,7 @@ let settings season =
 let demand_phase season allowed =
   if not (List.mem season.phase allowed) then
     Error.conflict ~code:"INVALID_PHASE"
-      ("This action is unavailable in " ^ season.phase ^ ".")
+      ("This action is unavailable in " ^ Phase.to_string season.phase ^ ".")
 
 let team_fields =
   [

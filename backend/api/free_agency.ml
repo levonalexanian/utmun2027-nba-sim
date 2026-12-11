@@ -1,4 +1,5 @@
 open Db
+open Engine.Phase
 
 let bid_fields =
   [
@@ -89,8 +90,8 @@ let listing db season id =
   single agents
 
 let demand_free_agency season =
-  League.demand_phase season [ "FREE_AGENCY"; "OFFSEASON"; "REGULAR_SEASON" ];
-  if season.League.phase = "REGULAR_SEASON" && season.deadline then
+  League.demand_phase season [ Free_agency; Offseason; Regular_season ];
+  if season.League.phase = Regular_season && season.deadline then
     Error.conflict "The regular-season roster deadline has passed."
 
 let eligible db id team_id =
@@ -319,7 +320,7 @@ let close db season req body =
 
 let release db season req body =
   League.demand_phase season Team_office.roster_moves;
-  if season.League.phase = "REGULAR_SEASON" && season.deadline then
+  if season.League.phase = Regular_season && season.deadline then
     Error.conflict "The regular-season roster deadline has passed.";
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
   let reason = Input.require "reason" Input.note body in
@@ -333,7 +334,7 @@ let release db season req body =
   let* team_id = League.team_id db team in
   let* caps = League.caps db season in
   let count, _ = List.assoc team_id caps in
-  if season.phase = "REGULAR_SEASON" && count <= season.roster_min then
+  if season.phase = Regular_season && count <= season.roster_min then
     Error.conflict (team ^ " would fall below the roster minimum.");
   let* () =
     exec db "DELETE FROM RosterSpot WHERE playerId=?" [ int player_id ]

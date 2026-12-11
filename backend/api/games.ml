@@ -224,32 +224,21 @@ let playoffs db req =
     list db "g.seasonId = ? AND g.stage <> 'REGULAR_SEASON' ORDER BY day, g.id"
       [ int season.id ]
   in
-  let+ series =
-    rows ~booleans:[ "revealed" ] db
-      [
-        "id";
-        "slot";
-        "round";
-        "conference";
-        "higherSeedTeam";
-        "lowerSeedTeam";
-        "higherSeed";
-        "lowerSeed";
-        "winnerTeam";
-        "revealed";
-      ]
-      ({sql|
-        SELECT p.id, p.slot, p.round, p.conference, h.abbreviation AS higherSeedTeam,
-          l.abbreviation AS lowerSeedTeam, sh.playoffSeed AS higherSeed, sl.playoffSeed AS lowerSeed,
-          CASE WHEN p.revealedAt IS NOT NULL THEN w.abbreviation END AS winnerTeam,
-          p.revealedAt IS NOT NULL AS revealed
-        FROM PlayoffSeries p JOIN Team h ON p.higherSeedTeamId = h.id JOIN Team l ON p.lowerSeedTeamId = l.id
-        LEFT JOIN SeasonTeam sh ON sh.seasonId = p.seasonId AND sh.teamId = h.id
-        LEFT JOIN SeasonTeam sl ON sl.seasonId = p.seasonId AND sl.teamId = l.id
-        LEFT JOIN Team w ON p.winnerTeamId = w.id WHERE p.seasonId = ? AND
-      |sql}
-     ^ visible_series "p.slot" ^ " ORDER BY p.id")
-      [ int season.id ]
+  let* bracket = Engine_backend.bracket db ~season_id:season.id in
+  let* seeds = Engine_backend.seeds db ~season_id:season.id in
+  let+ teams = query db "SELECT json_array(id,abbreviation) FROM Team" [] in
+  let teams =
+    List.map
+      (function
+        | `List [ `Int id; `String team ] -> (id, team) | _ -> assert false)
+      teams
+  in
+  let abbr id = List.assoc id teams in
+  let playoff_seed id =
+    List.find_map
+      (fun (seed : Engine.Db.Seed.t) ->
+        if seed.team_id = id then seed.playoff_seed else None)
+      seeds
   in
   let game_series game = Json.get "seriesId" game in
   let played_for team (higher, lower) game =
@@ -267,21 +256,42 @@ let playoffs db req =
     | Some winner when winner = team -> (higher + 1, lower)
     | Some _ -> (higher, lower + 1)
   in
-  let augment series =
+  let public_series (entry : Engine.Db.Bracket.entry) =
+    let matchup = entry.matchup in
     let in_series =
-      List.filter (fun game -> game_series game = Json.get "id" series) games
+      List.filter (fun game -> game_series game = Json.int entry.id) games
     in
-    let h, l =
-      List.fold_left
-        (played_for (League.string "higherSeedTeam" series))
-        (0, 0) in_series
-    in
-    Json.add series
-      [
-        ("higherSeedWins", Json.int h);
-        ("lowerSeedWins", Json.int l);
-        ("games", Json.list in_series);
-      ]
+    match in_series with
+    | [] -> None
+    | _ ->
+        let higher = abbr matchup.higher_id in
+        let higher_wins, lower_wins =
+          List.fold_left (played_for higher) (0, 0) in_series
+        in
+        Some
+          Json.(
+            obj
+              [
+                ("id", int entry.id);
+                ("slot", string matchup.slot);
+                ("round", string (Engine_backend.round matchup.round));
+                ( "conference",
+                  option
+                    (fun conf -> string (Engine_backend.conference conf))
+                    matchup.conference );
+                ("higherSeedTeam", string higher);
+                ("lowerSeedTeam", string (abbr matchup.lower_id));
+                ("higherSeed", option int (playoff_seed matchup.higher_id));
+                ("lowerSeed", option int (playoff_seed matchup.lower_id));
+                ( "winnerTeam",
+                  if entry.revealed then
+                    option (fun id -> string (abbr id)) entry.winner_team_id
+                  else null );
+                ("revealed", bool entry.revealed);
+                ("higherSeedWins", int higher_wins);
+                ("lowerSeedWins", int lower_wins);
+                ("games", list in_series);
+              ])
   in
   Json.obj
     [
@@ -289,5 +299,5 @@ let playoffs db req =
       ( "playIn",
         Json.list (List.filter (fun game -> game_series game = Json.null) games)
       );
-      ("series", Json.list (List.map augment series));
+      ("series", Json.list (List.filter_map public_series bracket.series));
     ]

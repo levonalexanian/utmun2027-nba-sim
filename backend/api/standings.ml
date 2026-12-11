@@ -1,132 +1,112 @@
 open Db
 
 type team_record = {
-  team : string;
-  conference : string;
-  division : string;
-  stored_seed : int option;
-  playoff_seed : Json.t;
-  mutable home_wins : int;
-  mutable away_wins : int;
-  mutable home_losses : int;
-  mutable away_losses : int;
-  mutable recent : bool list;
+  record : Engine.Standings.standing;
+  seed : int;
+  playoff_seed : int option;
+  last_ten_wins : int;
+  last_ten_losses : int;
+  streak : string option;
 }
 
-let wins r = r.home_wins + r.away_wins
-let losses r = r.home_losses + r.away_losses
-let total r = wins r + losses r
-
-let pct r =
-  if total r = 0 then 0. else float_of_int (wins r) /. float_of_int (total r)
-
-let team_row row =
-  {
-    team = League.string "team" row;
-    conference = League.string "conference" row;
-    division = League.string "division" row;
-    stored_seed =
-      (match Json.get "conferenceSeed" row with `Int n -> Some n | _ -> None);
-    playoff_seed = Json.get "playoffSeed" row;
-    home_wins = 0;
-    away_wins = 0;
-    home_losses = 0;
-    away_losses = 0;
-    recent = [];
-  }
-
-let add team won home =
-  (match (home, won) with
-  | true, true -> team.home_wins <- team.home_wins + 1
-  | true, false -> team.home_losses <- team.home_losses + 1
-  | false, true -> team.away_wins <- team.away_wins + 1
-  | false, false -> team.away_losses <- team.away_losses + 1);
-  team.recent <- won :: team.recent
-
-let compare_teams a b =
-  match (a.stored_seed, b.stored_seed) with
-  | Some a, Some b -> compare a b
-  | _ ->
-      let order = compare (pct b) (pct a) in
-      if order <> 0 then order else String.compare a.team b.team
-
-let streak = function
-  | [] -> Json.null
-  | newest :: rest ->
-      let rec count n = function
-        | next :: rest when newest = next -> count (n + 1) rest
-        | _ -> n
-      in
-      Json.string
-        (Printf.sprintf "%c%d" (if newest then 'W' else 'L') (count 1 rest))
-
-let row seed leader team =
-  let last_ten = League.take 10 team.recent in
-  let last_ten_wins = List.length (List.filter Fun.id last_ten) in
-  let games_back =
-    float_of_int (wins leader - wins team + losses team - losses leader) /. 2.
-  in
-  Json.(
-    obj
-      [
-        ("team", string team.team);
-        ("seed", int seed);
-        ("playoffSeed", team.playoff_seed);
-        ("wins", int (wins team));
-        ("losses", int (losses team));
-        ("winPct", if total team = 0 then null else float (pct team));
-        ("gamesBack", float games_back);
-        ("homeWins", int team.home_wins);
-        ("homeLosses", int team.home_losses);
-        ("awayWins", int team.away_wins);
-        ("awayLosses", int team.away_losses);
-        ("lastTenWins", int last_ten_wins);
-        ("lastTenLosses", int (List.length last_ten - last_ten_wins));
-        ("streak", streak team.recent);
-      ])
+let recent db season =
+  rows db
+    [ "teamId"; "lastTenWins"; "lastTenLosses"; "streak" ]
+    {sql|
+      WITH finals AS (
+        SELECT id,day,homeTeamId,awayTeamId,homeScore>awayScore AS homeWon
+        FROM Game WHERE seasonId=? AND stage='REGULAR_SEASON' AND status='FINAL' AND revealedAt IS NOT NULL
+      ), results AS (
+        SELECT id,day,homeTeamId AS teamId,homeWon AS won FROM finals
+        UNION ALL SELECT id,day,awayTeamId,1-homeWon FROM finals
+      ), ranked AS (
+        SELECT teamId,won,
+          row_number() OVER (PARTITION BY teamId ORDER BY day DESC,id DESC) AS position,
+          row_number() OVER (PARTITION BY teamId,won ORDER BY day DESC,id DESC) AS sameResult
+        FROM results
+      )
+      SELECT teamId, SUM(position<=10 AND won=1) AS lastTenWins,
+        SUM(position<=10 AND won=0) AS lastTenLosses,
+        (CASE WHEN MAX(CASE WHEN position=1 THEN won END)=1 THEN 'W' ELSE 'L' END)
+          || SUM(position=sameResult) AS streak
+      FROM ranked GROUP BY teamId
+    |sql}
+    [ int season.League.id ]
 
 let data db season =
-  let* teams =
-    rows db
-      [ "team"; "conference"; "division"; "conferenceSeed"; "playoffSeed" ]
-      {sql|
-        SELECT t.abbreviation AS team, t.conference, t.division, st.conferenceSeed, st.playoffSeed
-        FROM Team t LEFT JOIN SeasonTeam st ON st.teamId = t.id AND st.seasonId = ?
-      |sql}
-      [ int season.League.id ]
+  let* east =
+    Engine_backend.standings ~conference:Engine.East db
+      ~season_id:season.League.id
   in
-  let teams = List.map team_row teams in
-  let by_abbr = Hashtbl.create (List.length teams) in
-  List.iter (fun team -> Hashtbl.add by_abbr team.team team) teams;
-  let+ scores =
-    query db
-      {sql|
-        SELECT json_array(h.abbreviation, a.abbreviation, g.homeScore > g.awayScore)
-        FROM Game g JOIN Team h ON h.id = g.homeTeamId JOIN Team a ON a.id = g.awayTeamId
-        WHERE g.seasonId = ? AND g.stage = 'REGULAR_SEASON' AND g.status = 'FINAL'
-          AND g.revealedAt IS NOT NULL ORDER BY g.day, g.id
-      |sql}
-      [ int season.id ]
+  let* west =
+    Engine_backend.standings ~conference:Engine.West db ~season_id:season.id
   in
-  List.iter
-    (function
-      | `List [ `String home; `String away; `Int result ] ->
-          add (Hashtbl.find by_abbr home) (result = 1) true;
-          add (Hashtbl.find by_abbr away) (result = 0) false
-      | _ -> assert false)
-    scores;
-  let group conference =
-    teams
-    |> List.filter (fun team -> team.conference = conference)
-    |> List.sort compare_teams
-    |> List.mapi (fun i team -> (i + 1, team))
+  let* seeds = Engine_backend.seeds db ~season_id:season.id in
+  let+ results = recent db season in
+  let results =
+    List.map (fun row -> (League.integer "teamId" row, row)) results
   in
-  List.map (fun conference -> (conference, group conference)) [ "EAST"; "WEST" ]
+  let seeds =
+    List.map (fun (seed : Engine.Db.Seed.t) -> (seed.team_id, seed)) seeds
+  in
+  let record (record : Engine.Standings.standing) =
+    let recent = List.assoc_opt record.team.id results in
+    let seed = List.assoc_opt record.team.id seeds in
+    {
+      record;
+      seed =
+        Option.bind seed (fun row -> row.conference_seed)
+        |> Option.value ~default:record.rank;
+      playoff_seed =
+        (match season.phase with
+        | League.Phase.Playoffs | Complete ->
+            Option.bind seed (fun row -> row.playoff_seed)
+        | _ -> None);
+      last_ten_wins =
+        Option.fold ~none:0 ~some:(League.integer "lastTenWins") recent;
+      last_ten_losses =
+        Option.fold ~none:0 ~some:(League.integer "lastTenLosses") recent;
+      streak = Option.map (League.string "streak") recent;
+    }
+  in
+  [ ("EAST", List.map record east); ("WEST", List.map record west) ]
+  |> List.map (fun (conference, teams) ->
+      (conference, List.sort (fun a b -> Int.compare a.seed b.seed) teams))
 
 let group_rows = function
   | [] -> []
-  | (_, leader) :: _ as teams ->
-      List.map (fun (seed, team) -> row seed leader team) teams
+  | leader :: _ as teams ->
+      List.map
+        (fun team ->
+          let record = team.record in
+          let total = record.wins + record.losses in
+          let games_back =
+            float_of_int
+              (leader.record.wins - record.wins + record.losses
+             - leader.record.losses)
+            /. 2.
+          in
+          Json.(
+            obj
+              [
+                ("team", string record.team.abbr);
+                ("seed", int team.seed);
+                ("playoffSeed", option int team.playoff_seed);
+                ("wins", int record.wins);
+                ("losses", int record.losses);
+                ( "winPct",
+                  if total = 0 then null
+                  else float (float_of_int record.wins /. float_of_int total) );
+                ("gamesBack", float games_back);
+                ("homeWins", int record.home_wins);
+                ("homeLosses", int record.home_losses);
+                ("awayWins", int record.away_wins);
+                ("awayLosses", int record.away_losses);
+                ("lastTenWins", int team.last_ten_wins);
+                ("lastTenLosses", int team.last_ten_losses);
+                ("streak", option string team.streak);
+              ]))
+        teams
 
 let standings db req =
   let* season = League.find_season db (Input.year req) in
@@ -147,7 +127,9 @@ let standings db req =
         List.map
           (fun division ->
             let teams =
-              List.filter (fun (_, team) -> team.division = division) teams
+              List.filter
+                (fun team -> team.record.team.division = division)
+                teams
             in
             Json.obj
               [
@@ -155,7 +137,7 @@ let standings db req =
                 ("division", Json.string division);
                 ("teams", Json.list (group_rows teams));
               ])
-          (List.map (fun (_, team) -> team.division) teams
+          (List.map (fun team -> team.record.team.division) teams
           |> List.sort_uniq String.compare))
       groups
   in
