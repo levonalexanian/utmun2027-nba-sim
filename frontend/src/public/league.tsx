@@ -13,7 +13,7 @@ import { ResultsPage } from "./pagination";
 import { PopularityChart, PopularityDelta, PopularityMeter } from "./popularity";
 import "./league.css";
 
-export { PopularityChart, PopularityMeter } from "./popularity";
+export { PopularityMeter } from "./popularity";
 
 const leaderStatLabels: Record<LeaderStat, string> = {
   PTS: "Points per game", REB: "Rebounds per game", AST: "Assists per game", STL: "Steals per game", BLK: "Blocks per game",

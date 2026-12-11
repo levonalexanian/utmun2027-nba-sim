@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { Bio, Cap, Conference, Game, PlayerCard as Player, SeasonStats, Standing, Transaction } from "../api/types";
-import { conferenceLabel } from "./data";
+import type { Bio, Cap, Game, PlayerCard as Player, SeasonStats, Standing, Transaction } from "../api/types";
 import { teamColor } from "../teams";
 import { decimal, fraction, missing, seasonLabel } from "../ui/format";
 import { DataTable, Empty, TeamChip, type TableColumn } from "../ui/ui";
@@ -84,7 +83,7 @@ export function releasedResults(games: Game[]) {
   return games.filter((game) => scorePresentation(game).final);
 }
 
-export function ScoreRows({ game, records }: { game: Game; records?: Record<string, Standing>; large?: boolean }) {
+export function ScoreRows({ game, records }: { game: Game; records?: Record<string, Standing> }) {
   const { final } = scorePresentation(game);
   const rows = [[game.awayTeam, game.awayScore, game.homeScore], [game.homeTeam, game.homeScore, game.awayScore]] as const;
   return <div className="score-rows">
@@ -243,5 +242,3 @@ export function TeamSelect({ names, value, onChange, error, retry, label = "Team
 export function RowList({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-line [&>li]:px-4 [&>li]:py-3">{children}</ul>;
 }
-
-export const groupLabel = (conference: Conference) => conferenceLabel(conference);
