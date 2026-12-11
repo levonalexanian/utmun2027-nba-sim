@@ -1,0 +1,535 @@
+open Domain
+
+type connection = (module Caqti_lwt.CONNECTION)
+
+type error =
+  | Invalid of string
+  | Conflict of string
+  | Database of Caqti_error.t
+
+let error_message = function
+  | Invalid message | Conflict message -> message
+  | Database error -> Caqti_error.show error
+
+let ( let* ) = Lwt_result.bind
+let ok = Lwt_result.return
+let fail = Lwt_result.fail
+let invalid message = fail (Invalid message)
+let conflict message = fail (Conflict message)
+
+let db_result result =
+  Lwt.map
+    (Result.map_error (fun error -> Database (error :> Caqti_error.t)))
+    result
+
+let exec (module Db : Caqti_lwt.CONNECTION) query data =
+  db_result (Db.exec query data)
+
+let find (module Db : Caqti_lwt.CONNECTION) query data =
+  db_result (Db.find query data)
+
+let find_opt (module Db : Caqti_lwt.CONNECTION) query data =
+  db_result (Db.find_opt query data)
+
+let collect (module Db : Caqti_lwt.CONNECTION) query data =
+  db_result (Db.collect_list query data)
+
+let rec iter f = function
+  | [] -> ok ()
+  | value :: rest ->
+      let* () = f value in
+      iter f rest
+
+let pure = function Ok value -> ok value | Error message -> invalid message
+let conference_sql = function East -> "EAST" | West -> "WEST"
+
+let conference_of_sql = function
+  | "EAST" -> East
+  | "WEST" -> West
+  | value -> invalid_arg value
+
+let stage_sql = function
+  | Regular_season -> "REGULAR_SEASON"
+  | Play_in -> "PLAY_IN"
+  | Playoffs -> "PLAYOFFS"
+
+let round_sql = function
+  | First_round -> "FIRST_ROUND"
+  | Conference_semifinals -> "CONFERENCE_SEMIFINALS"
+  | Conference_finals -> "CONFERENCE_FINALS"
+  | Finals -> "FINALS"
+
+let round_of_sql = function
+  | "FIRST_ROUND" -> First_round
+  | "CONFERENCE_SEMIFINALS" -> Conference_semifinals
+  | "CONFERENCE_FINALS" -> Conference_finals
+  | "FINALS" -> Finals
+  | value -> invalid_arg value
+
+let position_of_sql = function
+  | "PG" -> PG
+  | "SG" -> SG
+  | "SF" -> SF
+  | "PF" -> PF
+  | "C" -> C
+  | value -> invalid_arg value
+
+let focus_of_sql = function
+  | "BALANCED" -> Balanced
+  | "PERIMETER" -> Perimeter
+  | "INTERIOR" -> Interior
+  | value -> invalid_arg value
+
+let development_of_sql = function
+  | "BALANCED" -> General
+  | "SHOOTING" -> Shooting
+  | "PLAYMAKING" -> Playmaking
+  | "DEFENSE" -> Defense
+  | "REBOUNDING" -> Rebounding
+  | value -> invalid_arg value
+
+type season = {
+  id : int;
+  year : int;
+  seed : int64;
+  phase : string;
+  regular_day : int;
+  deadline : bool;
+  lottery_seed : int64 option;
+}
+
+type game = {
+  id : int;
+  day : int;
+  home : int;
+  away : int;
+  seed : int64;
+  slot : string option;
+  series_id : int option;
+  number : int option;
+  home_score : int option;
+  away_score : int option;
+}
+
+type series_row = { row_id : int; series : series; winner : int option }
+
+module Q = struct
+  open Caqti_request.Infix
+  open Caqti_type
+
+  let foreign_keys = (unit ->. unit) "PRAGMA foreign_keys = ON"
+  let begin_immediate = (unit ->. unit) "BEGIN IMMEDIATE"
+  let commit = (unit ->. unit) "COMMIT"
+  let rollback = (unit ->. unit) "ROLLBACK"
+
+  let season =
+    (int ->? t6 int int64 string int bool (option int64))
+      {|SELECT startYear, seed, phase, regularSeasonDay, tradeDeadlinePassed, lotterySeed
+        FROM SimSeason WHERE id = ?|}
+
+  let previous_season =
+    (int ->? t2 int string)
+      "SELECT id, phase FROM SimSeason WHERE startYear = ?"
+
+  let teams =
+    (unit ->* t4 int string string string)
+      "SELECT id, abbreviation, conference, division FROM Team ORDER BY \
+       abbreviation"
+
+  let stage_bounds =
+    (t2 int string ->! t3 int int int)
+      {|SELECT count(*), COALESCE(max(day), 0), COALESCE(max(CASE WHEN status = 'FINAL' THEN day END), 0)
+        FROM Game WHERE seasonId = ? AND stage = ?|}
+
+  let regular_pending =
+    (int ->! int)
+      "SELECT count(*) FROM Game WHERE seasonId = ? AND stage = \
+       'REGULAR_SEASON' AND status = 'SCHEDULED'"
+
+  let finals =
+    (int ->* t4 int int int int)
+      {|SELECT homeTeamId, awayTeamId, homeScore, awayScore FROM Game
+        WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND status = 'FINAL' ORDER BY id|}
+
+  let game =
+    (t8 int string int int int int64 (option string)
+       (t2 (option int) (option int))
+    ->. unit)
+      {|INSERT INTO Game (seasonId, stage, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)|}
+
+  let game_type =
+    t10 int int int int int64 (option string) (option int) (option int)
+      (option int) (option int)
+
+  let games =
+    (t2 int string ->* game_type)
+      {|SELECT id, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber, homeScore, awayScore
+        FROM Game WHERE seasonId = ? AND stage = ? ORDER BY day, id|}
+
+  let pending_day =
+    (t2 int int ->* game_type)
+      {|SELECT id, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber, homeScore, awayScore
+        FROM Game WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND day = ? AND status = 'SCHEDULED'
+        ORDER BY id|}
+
+  let finish_game =
+    (t5 int int int bool int ->. unit)
+      {|UPDATE Game SET status = 'FINAL', homeScore = ?, awayScore = ?, overtimePeriods = ?,
+        playedAt = CURRENT_TIMESTAMP, revealedAt = CASE WHEN ? THEN CURRENT_TIMESTAMP END
+        WHERE id = ? AND status = 'SCHEDULED'|}
+
+  let advance_regular =
+    (t3 int bool int ->. unit)
+      "UPDATE SimSeason SET regularSeasonDay = ?, tradeDeadlinePassed = ? \
+       WHERE id = ?"
+
+  let conference_seed =
+    (t3 int int int ->. unit)
+      {|INSERT INTO SeasonTeam (seasonId, teamId, conferenceSeed) VALUES (?, ?, ?)
+        ON CONFLICT (seasonId, teamId) DO UPDATE SET conferenceSeed = excluded.conferenceSeed|}
+
+  let playoff_seed =
+    (t3 int int int ->. unit)
+      "UPDATE SeasonTeam SET playoffSeed = ? WHERE seasonId = ? AND teamId = ?"
+
+  let seeds =
+    (int ->* t3 int (option int) (option int))
+      "SELECT teamId, conferenceSeed, playoffSeed FROM SeasonTeam WHERE \
+       seasonId = ?"
+
+  let insert_series =
+    (t6 int string (option string) string int int ->! int)
+      {|INSERT INTO PlayoffSeries (seasonId, round, conference, slot, higherSeedTeamId, lowerSeedTeamId)
+        VALUES (?, ?, ?, ?, ?, ?) RETURNING id|}
+
+  let series =
+    (int ->* t7 int string (option string) string int int (option int))
+      {|SELECT id, round, conference, slot, higherSeedTeamId, lowerSeedTeamId, winnerTeamId
+        FROM PlayoffSeries WHERE seasonId = ? ORDER BY id|}
+
+  let win_series =
+    (t2 int int ->. unit)
+      "UPDATE PlayoffSeries SET winnerTeamId = ? WHERE id = ?"
+
+  let tactics =
+    (t3 int int int ->! t9 int int string int string int int int bool)
+      {|SELECT COALESCE(t.pace, 0), COALESCE(t.threePointEmphasis, 0),
+          COALESCE(t.defensiveFocus, 'BALANCED'), COALESCE(t.loadManagement, 0),
+          COALESCE(t.developmentPlan, 'BALANCED'), COALESCE(coach.quality, 5),
+          COALESCE(dev.quality, 5), COALESCE(nutrition.quality, 5),
+          EXISTS (SELECT 1 FROM DraftPick d WHERE d.ownerTeamId = team.id AND d.draftYear = ?
+            AND d.status = 'USED' AND d.moraleBoost = 1 AND ? <= 20)
+        FROM Team team
+        LEFT JOIN TeamTactics t ON t.teamId = team.id
+        LEFT JOIN TeamStaff coach ON coach.teamId = team.id AND coach.role = 'HEAD_COACH'
+        LEFT JOIN TeamStaff dev ON dev.teamId = team.id AND dev.role = 'DEVELOPMENT'
+        LEFT JOIN TeamStaff nutrition ON nutrition.teamId = team.id AND nutrition.role = 'NUTRITION'
+        WHERE team.id = ?|}
+
+  let roster =
+    (t5 int int int int int
+    ->* t7 int string (option int) bool (option int)
+          (t7 int int int int int int int)
+          (t2 (option string) int))
+      {|WITH params AS (SELECT ? AS season_id, ? AS regular_length, ? AS playoff_offset,
+                ? AS calendar_day, ? AS team_id)
+        SELECT spot.playerId, p.position, spot.rotationOrder, spot.isStarter, spot.targetMinutes,
+          COALESCE(r.offense, 60), COALESCE(r.defense, 65), COALESCE(r.shooting, 61),
+          COALESCE(r.playmaking, 60), COALESCE(r.rebounding, 60), COALESCE(r.durability, 70),
+          COALESCE(r.overall, 62), i.description,
+          COALESCE((SELECT CAST(SUM(b.minutes) AS INTEGER) FROM BoxScoreLine b JOIN Game g ON g.id = b.gameId
+            WHERE b.playerId = spot.playerId AND g.seasonId = params.season_id AND g.status = 'FINAL'
+              AND g.day + CASE g.stage WHEN 'PLAY_IN' THEN params.regular_length WHEN 'PLAYOFFS' THEN params.playoff_offset ELSE 0 END
+                BETWEEN params.calendar_day - 2 AND params.calendar_day - 1), 0)
+        FROM params JOIN RosterSpot spot ON spot.teamId = params.team_id
+        JOIN Player p ON p.id = spot.playerId
+        LEFT JOIN PlayerRating r ON r.playerId = spot.playerId
+        LEFT JOIN Injury i ON i.playerId = spot.playerId AND i.gamesRemaining > 0
+        ORDER BY spot.playerId|}
+
+  let box =
+    (t2
+       (t6 int int int bool float (option string))
+       (t2
+          (t7 int int int int int int int)
+          (t9 int int int int int int int int int))
+    ->. unit)
+      {|INSERT INTO BoxScoreLine (gameId, playerId, teamId, isStarter, minutes, dnpReason,
+        points, rebounds, offensiveRebounds, defensiveRebounds, assists, steals, blocks, turnovers, fouls,
+        fieldGoalsMade, fieldGoalsAttempted, threesMade, threesAttempted, freeThrowsMade, freeThrowsAttempted, plusMinus)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)|}
+
+  let decrement_injury =
+    (int ->. unit)
+      "UPDATE Injury SET gamesRemaining = gamesRemaining - 1 WHERE playerId = \
+       ? AND gamesRemaining > 0"
+
+  let insert_injury =
+    (t6 int int int string int int ->. unit)
+      "INSERT INTO Injury (playerId, seasonId, gameId, description, gamesOut, \
+       gamesRemaining) VALUES (?, ?, ?, ?, ?, ?)"
+
+  let lottery =
+    (int ->* t3 int int int)
+      {|SELECT teamId, lotteryOrder, lotteryWeight FROM SeasonTeam
+        WHERE seasonId = ? AND lotteryOrder IS NOT NULL ORDER BY lotteryOrder|}
+
+  let update_lottery =
+    (t4 int int int int ->. unit)
+      {|INSERT INTO SeasonTeam (seasonId, teamId, lotteryOrder, lotteryWeight) VALUES (?, ?, ?, ?)
+        ON CONFLICT (seasonId, teamId) DO UPDATE
+        SET lotteryOrder = excluded.lotteryOrder, lotteryWeight = excluded.lotteryWeight|}
+
+  let mark_lottery =
+    (t2 int64 int ->. unit)
+      "UPDATE SimSeason SET lotterySeed = ?, lotteryRevealedCount = 0 WHERE id \
+       = ?"
+
+  let audit_by_snapshot =
+    (string ->? t6 int int string (option string) (option string) (option int))
+      {|SELECT id, seasonId, kind, CAST("before" AS TEXT), CAST("after" AS TEXT), rolledBackById
+        FROM LeagueTransaction WHERE snapshotFile = ?|}
+
+  let audit =
+    (t7 int string string string int (option string) string ->! int)
+      {|INSERT INTO LeagueTransaction (seasonId, kind, notes, "before", "after", simDay, actorNote, snapshotFile)
+        VALUES (?, 'SIM_RUN', ?, ?, ?, ?, ?, ?) RETURNING id|}
+
+  let audit_team =
+    (t2 int int ->. unit)
+      "INSERT INTO LeagueTransactionTeam (transactionId, teamId) VALUES (?, ?)"
+end
+
+let transaction connection action =
+  let* () = exec connection Q.foreign_keys () in
+  let* () = exec connection Q.begin_immediate () in
+  let committed = ref false in
+  Lwt.finalize
+    (fun () ->
+      let* value = action () in
+      let* () = exec connection Q.commit () in
+      committed := true;
+      ok value)
+    (fun () ->
+      if !committed then Lwt.return_unit
+      else Lwt.map (fun _ -> ()) (exec connection Q.rollback ()))
+
+let season db id =
+  let* row = find_opt db Q.season id in
+  match row with
+  | Some (year, seed, phase, regular_day, deadline, lottery_seed) ->
+      ok { id; year; seed; phase; regular_day; deadline; lottery_seed }
+  | None -> invalid "Unknown simulation season"
+
+let teams db =
+  let* rows = collect db Q.teams () in
+  ok
+    (List.map
+       (fun (id, abbr, conference, division) ->
+         ({ id; abbr; conference = conference_of_sql conference; division }
+           : team))
+       rows)
+
+let stage_bounds db (season : season) stage =
+  find db Q.stage_bounds (season.id, stage_sql stage)
+
+let regular_finals db (season : season) =
+  let* scores = collect db Q.finals season.id in
+  ok
+    (List.map
+       (fun (home_id, away_id, home_points, away_points) ->
+         { home_id; away_id; home_points; away_points })
+       scores)
+
+let insert_game db (season : season) stage ~day ~home ~away ~seed ?slot ?series
+    () =
+  let series_id = Option.map fst series and number = Option.map snd series in
+  exec db Q.game
+    ( season.id,
+      stage_sql stage,
+      day,
+      home,
+      away,
+      seed,
+      slot,
+      (series_id, number) )
+
+let read_game
+    (id, day, home, away, seed, slot, series_id, number, home_score, away_score)
+    =
+  { id; day; home; away; seed; slot; series_id; number; home_score; away_score }
+
+let games db (season : season) stage =
+  let* rows = collect db Q.games (season.id, stage_sql stage) in
+  ok (List.map read_game rows)
+
+let pending_regular_day db (season : season) day =
+  let* rows = collect db Q.pending_day (season.id, day) in
+  ok (List.map read_game rows)
+
+let winner game =
+  match (game.home_score, game.away_score) with
+  | Some home, Some away -> Some (if home > away then game.home else game.away)
+  | _ -> None
+
+let list_series db (season : season) =
+  let* rows = collect db Q.series season.id in
+  ok
+    (List.map
+       (fun (row_id, round, conference, slot, higher_id, lower_id, winner) ->
+         {
+           row_id;
+           series =
+             {
+               slot;
+               round = round_of_sql round;
+               conference = Option.map conference_of_sql conference;
+               higher_id;
+               lower_id;
+             };
+           winner;
+         })
+       rows)
+
+let tactics db (season : season) day team_id =
+  let* ( pace,
+         three_point_emphasis,
+         focus,
+         load_management,
+         development,
+         coaching,
+         development_staff,
+         nutrition,
+         morale ) =
+    find db Q.tactics (season.year, day, team_id)
+  in
+  ok
+    {
+      pace;
+      three_point_emphasis;
+      defensive_focus = focus_of_sql focus;
+      load_management;
+      development = development_of_sql development;
+      coaching;
+      development_staff;
+      nutrition;
+      morale = (if morale then clamp 0. 1. (float (21 - day) /. 20.) else 0.);
+    }
+
+let lineup db (season : season) ~regular_length ~play_in_length ~calendar_day
+    team_id =
+  let* tactics = tactics db season calendar_day team_id in
+  let playoff_offset = regular_length + play_in_length in
+  let* rows =
+    collect db Q.roster
+      (season.id, regular_length, playoff_offset, calendar_day, team_id)
+  in
+  let players =
+    List.map
+      (fun ( player_id,
+             position,
+             rotation_order,
+             starter,
+             target_minutes,
+             ( offense,
+               defense,
+               shooting,
+               playmaking,
+               rebounding,
+               durability,
+               overall ),
+             (injury, recent_minutes) ) ->
+        {
+          player_id;
+          position = position_of_sql position;
+          rotation_order;
+          starter;
+          target_minutes;
+          rating =
+            {
+              offense;
+              defense;
+              shooting;
+              playmaking;
+              rebounding;
+              durability;
+              overall;
+            };
+          injury;
+          recent_minutes;
+        })
+      rows
+  in
+  ok { team_id; players; tactics }
+
+let write_box db game_id (line : box_score) =
+  exec db Q.box
+    ( ( game_id,
+        line.player_id,
+        line.team_id,
+        line.starter,
+        float line.minutes,
+        line.dnp_reason ),
+      ( ( line.points,
+          line.offensive_rebounds + line.defensive_rebounds,
+          line.offensive_rebounds,
+          line.defensive_rebounds,
+          line.assists,
+          line.steals,
+          line.blocks ),
+        ( line.turnovers,
+          line.fouls,
+          line.field_goals_made,
+          line.field_goals_attempted,
+          line.threes_made,
+          line.threes_attempted,
+          line.free_throws_made,
+          line.free_throws_attempted,
+          line.plus_minus ) ) )
+
+let simulate db (season : season) stage ~regular_length ~play_in_length
+    (game : game) =
+  let calendar_day =
+    match stage with
+    | Regular_season -> game.day
+    | Play_in -> regular_length + game.day
+    | Playoffs -> regular_length + play_in_length + game.day
+  in
+  let load team_id =
+    lineup db season ~regular_length ~play_in_length ~calendar_day team_id
+  in
+  let* home = load game.home in
+  let* away = load game.away in
+  let* result =
+    pure (Basketball.simulate_game ~seed:game.seed ~stage ~home ~away)
+  in
+  let* () =
+    exec db Q.finish_game
+      ( result.home_score,
+        result.away_score,
+        result.overtime_periods,
+        stage = Regular_season,
+        game.id )
+  in
+  let* () = iter (write_box db game.id) result.box_scores in
+  let* () =
+    iter
+      (fun (player : player) -> exec db Q.decrement_injury player.player_id)
+      (List.filter
+         (fun (player : player) -> Option.is_some player.injury)
+         (home.players @ away.players))
+  in
+  let* () =
+    iter
+      (fun (injury : injury) ->
+        exec db Q.insert_injury
+          ( injury.player_id,
+            season.id,
+            game.id,
+            injury.description,
+            injury.games_out,
+            injury.games_out ))
+      result.injuries
+  in
+  ok result

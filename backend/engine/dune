@@ -1,0 +1,4 @@
+(library
+ (name engine)
+ (public_name nba_sim.engine)
+ (libraries caqti caqti.classic caqti-lwt digestif lwt yojson))
