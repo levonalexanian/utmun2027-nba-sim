@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1626174
--- https://www.basketball-reference.com/players/w/woodch01.html
--- https://www.salaryswish.com/players/christian-wood
--- https://basketball.realgm.com/player/Christian-Wood/Summary/41451
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

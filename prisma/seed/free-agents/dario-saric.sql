@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/203967
--- https://www.basketball-reference.com/players/s/saricda01.html
--- https://www.salaryswish.com/players/dario-saric
--- https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

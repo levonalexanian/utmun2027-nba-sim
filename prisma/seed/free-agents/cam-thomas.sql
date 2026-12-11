@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1630560
--- https://www.basketball-reference.com/players/t/thomaca02.html
--- https://www.salaryswish.com/players/cam-thomas
--- https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

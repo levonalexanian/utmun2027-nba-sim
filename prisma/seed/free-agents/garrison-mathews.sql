@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1629726
--- https://www.basketball-reference.com/players/m/mathega01.html
--- https://www.salaryswish.com/players/garrison-mathews
--- https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

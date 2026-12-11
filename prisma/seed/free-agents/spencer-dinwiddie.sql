@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/203915
--- https://www.basketball-reference.com/players/d/dinwisp01.html
--- https://www.salaryswish.com/players/spencer-dinwiddie
--- https://basketball.realgm.com/player/Spencer-Dinwiddie/Summary/30385
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
