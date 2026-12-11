@@ -1,5 +1,6 @@
 import {historyTotals, sameFacts, sameHistory} from "./inputs.mjs";
 import {opening} from "./league.mjs";
+import {checkProvenance} from "./provenance.mjs";
 import {playerRatings, salaryTier} from "./ratings.mjs";
 
 const draftYears = opening.seasons.map(({startYear}) => startYear);
@@ -213,6 +214,7 @@ export function checkSeed(db, {people, picks}, rosters, legacyTeams, expansionTe
     report(integrity.join() === "ok", `SQLite integrity check failed: ${integrity.join("; ")}`);
     report(!db.prepare("PRAGMA foreign_key_check").get(), "SQLite foreign key check failed");
 
+    checkProvenance(people, picks, report);
     const settings = checkLeague(db, legacyTeams, expansionTeams, report);
     checkPeople(db, people, rosters, settings, team, report);
     checkPicks(db, picks, new Set([...legacyTeams, ...expansionTeams]), mode, team, report);

@@ -1,0 +1,688 @@
+seed	sourceURLs
+draft-rank/2026	https://www.rookiescale.com/2026-consensus-board/ https://github.com/levonalexanian/utmun2027-nba-sim/pull/9
+draft-rank/2027	https://spreadsheetsports.com/draft/2027/
+draft-rank/2028	https://ultimatebigboard.com/nba/2028/ https://www.ultimatenba.com/en/draft/prospects/2028/
+published-picks/2026	https://pr.nba.com/2026-nba-draft-lottery-results/
+players/aaron-gordon.sql	https://www.basketball-reference.com/players/g/gordoaa01.html https://www.nba.com/stats/player/203932 https://www.salaryswish.com/players/aaron-gordon
+players/aaron-holiday.sql	https://www.basketball-reference.com/players/h/holidaa01.html https://www.nba.com/stats/player/1628988 https://www.salaryswish.com/players/aaron-holiday
+players/aaron-nesmith.sql	https://www.basketball-reference.com/players/n/nesmiaa01.html https://www.nba.com/stats/player/1630174 https://www.salaryswish.com/players/aaron-nesmith
+players/aaron-wiggins.sql	https://www.basketball-reference.com/players/w/wiggiaa01.html https://www.nba.com/stats/player/1630598 https://www.salaryswish.com/players/aaron-wiggins
+players/ace-bailey.sql	https://www.basketball-reference.com/players/b/baileac01.html https://www.nba.com/stats/player/1642846 https://www.salaryswish.com/players/ace-bailey
+players/adem-bona.sql	https://www.basketball-reference.com/players/b/bonaad01.html https://www.nba.com/stats/player/1641737 https://www.salaryswish.com/players/adem-bona
+players/adou-thiero.sql	https://www.basketball-reference.com/players/t/thierad01.html https://www.nba.com/stats/player/1642876 https://www.salaryswish.com/players/adou-thiero
+players/aj-green.sql	https://www.basketball-reference.com/players/g/greenaj01.html https://www.nba.com/stats/player/1631260 https://www.salaryswish.com/players/aj-green
+players/aj-johnson.sql	https://www.basketball-reference.com/players/j/johnsaj01.html https://www.nba.com/stats/player/1642358 https://www.salaryswish.com/players/aj-johnson
+players/aj-lawson.sql	https://gleague.nba.com/news/timberwolves-sign-a-j-lawson-to-two-way-contract-2 https://www.basketball-reference.com/players/l/lawsoaj01.html https://www.nba.com/stats/player/1630639 https://www.salaryswish.com/players/aj-lawson
+players/ajay-mitchell.sql	https://www.basketball-reference.com/players/m/mitchaj01.html https://www.nba.com/stats/player/1642349 https://www.salaryswish.com/players/ajay-mitchell
+players/al-horford.sql	https://www.basketball-reference.com/players/h/horfoal01.html https://www.nba.com/stats/player/201143 https://www.salaryswish.com/players/al-horford
+players/alex-caruso.sql	https://www.basketball-reference.com/players/c/carusal01.html https://www.nba.com/stats/player/1627936 https://www.salaryswish.com/players/alex-caruso
+players/alex-sarr.sql	https://www.basketball-reference.com/players/s/sarral01.html https://www.nba.com/stats/player/1642259?PerMode=Totals https://www.salaryswish.com/players/alexandre-sarr
+players/alperen-sengun.sql	https://www.basketball-reference.com/players/s/sengual01.html https://www.nba.com/stats/player/1630578 https://www.salaryswish.com/players/alperen-sengun
+players/amari-williams.sql	https://www.basketball-reference.com/players/w/william01.html https://www.nba.com/stats/player/1642873 https://www.salaryswish.com/players/amari-williams
+players/amen-thompson.sql	https://www.basketball-reference.com/players/t/thompam01.html https://www.nba.com/stats/player/1641708 https://www.salaryswish.com/players/amen-thompson
+players/amir-coffey.sql	https://www.basketball-reference.com/players/c/coffeam01.html https://www.nba.com/stats/player/1629599 https://www.salaryswish.com/players/amir-coffey
+players/andre-drummond.sql	https://www.basketball-reference.com/players/d/drumman01.html https://www.nba.com/stats/player/203083 https://www.salaryswish.com/players/andre-drummond
+players/andre-jackson-jr.sql	https://www.basketball-reference.com/players/j/jacksan01.html https://www.nba.com/stats/player/1641748 https://www.salaryswish.com/players/andre-jackson-jr
+players/andrew-nembhard.sql	https://www.basketball-reference.com/players/n/nembhan01.html https://www.nba.com/stats/player/1629614 https://www.salaryswish.com/players/andrew-nembhard
+players/andrew-wiggins.sql	https://www.basketball-reference.com/players/w/wiggian01.html https://www.nba.com/stats/player/203952?PerMode=Totals https://www.salaryswish.com/players/andrew-wiggins
+players/anfernee-simons.sql	https://www.basketball-reference.com/players/s/simonan01.html https://www.nba.com/sixers/news/philadelphia-76ers-sign-anfernee-simons https://www.nba.com/stats/player/1629014 https://www.salaryswish.com/players/anfernee-simons
+players/anthony-black.sql	https://www.basketball-reference.com/players/b/blackan01.html https://www.nba.com/stats/player/1641710?PerMode=Totals https://www.salaryswish.com/players/anthony-black
+players/anthony-davis.sql	https://www.basketball-reference.com/players/d/davisan02.html https://www.nba.com/stats/player/203076?PerMode=Totals https://www.salaryswish.com/players/anthony-davis
+players/anthony-edwards.sql	https://www.basketball-reference.com/players/e/edwaran01.html https://www.nba.com/stats/player/1630162 https://www.salaryswish.com/players/anthony-edwards
+players/anthony-gill.sql	https://basketball.realgm.com/nba/draft/past_drafts/2016 https://www.basketball-reference.com/players/g/gillan01.html https://www.nba.com/stats/player/1630264?PerMode=Totals https://www.salaryswish.com/players/anthony-gill
+players/ariel-hukporti.sql	https://www.basketball-reference.com/players/h/hukpoar01.html https://www.nba.com/draft/2024/prospects/ariel-hukporti-2 https://www.nba.com/stats/player/1630574 https://www.salaryswish.com/players/ariel-hukporti
+players/asa-newell.sql	https://www.basketball-reference.com/players/n/newelas01.html https://www.nba.com/stats/player/1642854?PerMode=Totals https://www.salaryswish.com/players/asa-newell
+players/ausar-thompson.sql	https://www.basketball-reference.com/players/t/thompau01.html https://www.nba.com/stats/player/1641709 https://www.salaryswish.com/players/ausar-thompson
+players/austin-reaves.sql	https://www.basketball-reference.com/players/r/reaveau01.html https://www.nba.com/stats/player/1630559 https://www.salaryswish.com/players/austin-reaves
+players/ayo-dosunmu.sql	https://www.basketball-reference.com/players/d/dosunay01.html https://www.nba.com/stats/player/1630245 https://www.salaryswish.com/players/ayo-dosunmu
+players/bam-adebayo.sql	https://www.basketball-reference.com/players/a/adebaba01.html https://www.nba.com/stats/player/1628389?PerMode=Totals https://www.salaryswish.com/players/bam-adebayo
+players/baylor-scheierman.sql	https://www.basketball-reference.com/players/s/scheiba01.html https://www.nba.com/stats/player/1631248 https://www.salaryswish.com/players/baylor-scheierman
+players/ben-saraf.sql	https://www.basketball-reference.com/players/s/sarafbe01.html https://www.nba.com/draft/2025/team-profiles/2025-brooklyn-nets https://www.nba.com/stats/player/1642879 https://www.salaryswish.com/players/ben-saraf
+players/ben-sheppard.sql	https://www.basketball-reference.com/players/s/sheppbe01.html https://www.nba.com/stats/player/1641767 https://www.salaryswish.com/players/ben-sheppard
+players/bennedict-mathurin.sql	https://www.basketball-reference.com/players/m/mathube01.html https://www.nba.com/stats/player/1631097 https://www.salaryswish.com/players/bennedict-mathurin
+players/bez-mbeng.sql	https://www.basketball-reference.com/players/m/mbengbe01.html https://www.nba.com/stats/player/1643016 https://www.salaryswish.com/players/bez-mbeng
+players/bilal-coulibaly.sql	https://www.basketball-reference.com/players/c/coulibi01.html https://www.nba.com/stats/player/1641731?PerMode=Totals https://www.salaryswish.com/players/bilal-coulibaly
+players/bismack-biyombo.sql	https://www.basketball-reference.com/players/b/biyombi01.html https://www.nba.com/stats/player/202687 https://www.salaryswish.com/players/bismack-biyombo
+players/blake-wesley.sql	https://www.basketball-reference.com/players/w/weslebl01.html https://www.nba.com/stats/player/1631104 https://www.salaryswish.com/players/blake-wesley
+players/bobby-portis.sql	https://www.basketball-reference.com/players/p/portibo01.html https://www.nba.com/stats/player/1626171 https://www.salaryswish.com/players/bobby-portis
+players/bogdan-bogdanovic.sql	https://www.basketball-reference.com/players/b/bogdabo01.html https://www.nba.com/stats/player/203992 https://www.salaryswish.com/players/bogdan-bogdanovic
+players/bones-hyland.sql	https://www.basketball-reference.com/players/h/hylanbo01.html https://www.nba.com/stats/player/1630538 https://www.salaryswish.com/players/nahshon-bones-hyland
+players/bradley-beal.sql	https://www.basketball-reference.com/players/b/bealbr01.html https://www.hoopshype.com/salaries/players/bradley-beal/606912/ https://www.nba.com/stats/player/203078 https://www.salaryswish.com/players/bradley-beal
+players/brandin-podziemski.sql	https://www.basketball-reference.com/players/p/podzibr01.html https://www.nba.com/stats/player/1641764 https://www.salaryswish.com/players/brandin-podziemski
+players/brandon-clarke.sql	https://www.basketball-reference.com/players/c/clarkbr01.html https://www.nba.com/stats/player/1629634 https://www.salaryswish.com/players/brandon-clarke
+players/brandon-ingram.sql	https://www.basketball-reference.com/players/i/ingrabr01.html https://www.nba.com/stats/player/1627742 https://www.salaryswish.com/players/brandon-ingram
+players/brandon-miller.sql	https://www.basketball-reference.com/players/m/millebr02.html https://www.nba.com/stats/player/1641706?PerMode=Totals https://www.salaryswish.com/players/brandon-miller
+players/brandon-williams.sql	https://gleague.nba.com/news/westchesters-brandon-william-signs-with-portland https://www.basketball-reference.com/players/w/willibr03.html https://www.nba.com/stats/player/1630314 https://www.salaryswish.com/players/brandon-williams
+players/brice-sensabaugh.sql	https://www.basketball-reference.com/players/s/sensabr01.html https://www.nba.com/stats/player/1641729 https://www.salaryswish.com/players/brice-sensabaugh
+players/bronny-james.sql	https://www.basketball-reference.com/players/j/jamesbr02.html https://www.nba.com/stats/player/1642355 https://www.salaryswish.com/players/bronny-james
+players/brook-lopez.sql	https://www.basketball-reference.com/players/l/lopezbr01.html https://www.nba.com/stats/player/201572 https://www.salaryswish.com/players/brook-lopez
+players/bruce-brown.sql	https://www.basketball-reference.com/players/b/brownbr01.html https://www.nba.com/stats/player/1628971 https://www.salaryswish.com/players/bruce-brown-jr
+players/bryce-mcgowens.sql	https://www.basketball-reference.com/players/m/mcgowbr01.html https://www.nba.com/stats/player/1631121 https://www.nba.com/stats/players/traditional?Season=2025-26&SeasonType=Regular%20Season&PerMode=Totals&TeamID=1610612740 https://www.salaryswish.com/players/bryce-mcgowens
+players/bub-carrington.sql	https://www.basketball-reference.com/players/c/carrica01.html https://www.nba.com/stats/player/1642267?PerMode=Totals https://www.salaryswish.com/players/carlton-carrington
+players/buddy-hield.sql	https://www.basketball-reference.com/players/h/hieldbu01.html https://www.nba.com/stats/player/1627741?PerMode=Totals https://www.salaryswish.com/players/buddy-hield
+players/cade-cunningham.sql	https://www.basketball-reference.com/players/c/cunnica01.html https://www.nba.com/stats/player/1630595 https://www.salaryswish.com/players/cade-cunningham
+players/caleb-martin.sql	https://www.basketball-reference.com/players/m/martica02.html https://www.nba.com/hornets/hornets-waive-caleb-martin https://www.nba.com/stats/player/1628997 https://www.salaryswish.com/players/caleb-martin
+players/cam-spencer.sql	https://www.basketball-reference.com/players/s/spencca01.html https://www.nba.com/stats/player/1642285 https://www.nba.com/stats/players/traditional?Season=2024-25&SeasonType=Regular%20Season&PerMode=Totals&TeamID=1610612763 https://www.salaryswish.com/players/cam-spencer
+players/cam-whitmore.sql	https://www.basketball-reference.com/players/w/whitmca01.html https://www.nba.com/stats/player/1641715?PerMode=Totals https://www.salaryswish.com/players/cam-whitmore
+players/cameron-christie.sql	https://www.basketball-reference.com/players/c/chrisca02.html https://www.nba.com/stats/player/1642353 https://www.salaryswish.com/players/cameron-christie
+players/cameron-johnson.sql	https://www.basketball-reference.com/players/j/johnsca02.html https://www.nba.com/stats/player/1629661 https://www.salaryswish.com/players/cameron-johnson
+players/caris-levert.sql	https://www.basketball-reference.com/players/l/leverca01.html https://www.nba.com/stats/player/1627747 https://www.salaryswish.com/players/caris-levert
+players/carter-bryant.sql	https://www.basketball-reference.com/players/b/bryanca01.html https://www.nba.com/stats/player/1642868 https://www.salaryswish.com/players/carter-bryant
+players/cason-wallace.sql	https://www.basketball-reference.com/players/w/wallaca01.html https://www.nba.com/stats/player/1641717 https://www.salaryswish.com/players/cason-wallace
+players/cedric-coward.sql	https://www.basketball-reference.com/players/c/cowarce01.html https://www.nba.com/stats/player/1642907 https://www.salaryswish.com/players/cedric-coward
+players/charles-bassey.sql	https://www.basketball-reference.com/players/b/bassech01.html https://www.nba.com/stats/player/1629646 https://www.salaryswish.com/players/charles-bassey
+players/chaz-lanier.sql	https://www.basketball-reference.com/players/l/laniech01.html https://www.nba.com/stats/player/1642404 https://www.salaryswish.com/players/chaz-lanier
+players/chet-holmgren.sql	https://www.basketball-reference.com/players/h/holmgch01.html https://www.nba.com/stats/player/1631096 https://www.salaryswish.com/players/chet-holmgren
+players/christian-braun.sql	https://www.basketball-reference.com/players/b/braunch01.html https://www.nba.com/stats/player/1631128 https://www.salaryswish.com/players/christian-braun
+players/cj-mccollum.sql	https://www.basketball-reference.com/players/m/mccolcj01.html https://www.nba.com/stats/player/203468?PerMode=Totals https://www.salaryswish.com/players/cj-mccollum
+players/clint-capela.sql	https://www.basketball-reference.com/players/c/capelca01.html https://www.nba.com/stats/player/203991 https://www.salaryswish.com/players/clint-capela
+players/coby-white.sql	https://www.basketball-reference.com/players/w/whiteco01.html https://www.nba.com/stats/player/1629632?PerMode=Totals https://www.salaryswish.com/players/coby-white
+players/cody-williams.sql	https://www.basketball-reference.com/players/w/willico04.html https://www.nba.com/stats/player/1642262 https://www.salaryswish.com/players/cody-williams
+players/collin-gillespie.sql	https://www.basketball-reference.com/players/g/gilleco01.html https://www.nba.com/stats/player/1631221 https://www.salaryswish.com/players/collin-gillespie
+players/collin-murray-boyles.sql	https://www.basketball-reference.com/players/m/murraco01.html https://www.nba.com/stats/player/1642867 https://www.salaryswish.com/players/collin-murray-boyles
+players/collin-sexton.sql	https://www.basketball-reference.com/players/s/sextoco01.html https://www.nba.com/stats/player/1629012 https://www.salaryswish.com/players/collin-sexton
+players/cooper-flagg.sql	https://www.basketball-reference.com/players/f/flaggco01.html https://www.nba.com/stats/player/1642843 https://www.salaryswish.com/players/cooper-flagg
+players/corey-kispert.sql	https://www.basketball-reference.com/players/k/kispeco01.html https://www.nba.com/stats/player/1630557?PerMode=Totals https://www.salaryswish.com/players/corey-kispert
+players/craig-porter-jr.sql	https://www.basketball-reference.com/players/p/portecr01.html https://www.nba.com/stats/player/1641854 https://www.salaryswish.com/players/craig-porter-jr
+players/dalano-banton.sql	https://www.basketball-reference.com/players/b/bantoda01.html https://www.nba.com/stats/player/1630625 https://www.salaryswish.com/players/dalano-banton
+players/dalen-terry.sql	https://www.basketball-reference.com/players/t/terryda01.html https://www.nba.com/stats/player/1631207 https://www.salaryswish.com/players/dalen-terry
+players/dalton-knecht.sql	https://www.basketball-reference.com/players/k/knechda01.html https://www.nba.com/stats/player/1642261 https://www.salaryswish.com/players/dalton-knecht
+players/damian-lillard.sql	https://www.basketball-reference.com/players/l/lillada01.html https://www.nba.com/stats/player/203081 https://www.salaryswish.com/players/damian-lillard
+players/dangelo-russell.sql	https://www.basketball-reference.com/players/r/russeda01.html https://www.nba.com/stats/player/1626156?PerMode=Totals https://www.salaryswish.com/players/dangelo-russell
+players/daniel-gafford.sql	https://www.basketball-reference.com/players/g/gaffoda01.html https://www.nba.com/stats/player/1629655 https://www.salaryswish.com/players/daniel-gafford
+players/daniss-jenkins.sql	https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/daniss-jenkins/1182387/ https://www.basketball-reference.com/players/j/jenkida01.html https://www.nba.com/stats/player/1642450 https://www.salaryswish.com/players/daniss-jenkins
+players/danny-wolf.sql	https://www.basketball-reference.com/players/w/wolfda01.html https://www.nba.com/stats/player/1642874 https://www.salaryswish.com/players/danny-wolf
+players/darius-garland.sql	https://www.basketball-reference.com/players/g/garlada01.html https://www.nba.com/stats/player/1629636 https://www.salaryswish.com/players/darius-garland
+players/daron-holmes-ii.sql	https://www.basketball-reference.com/players/h/holmeda01.html https://www.nba.com/stats/player/1641747 https://www.salaryswish.com/players/daron-holmes
+players/davion-mitchell.sql	https://www.basketball-reference.com/players/m/mitchda01.html https://www.nba.com/stats/player/1630558?PerMode=Totals https://www.salaryswish.com/players/davion-mitchell
+players/dayron-sharpe.sql	https://www.basketball-reference.com/players/s/sharpda01.html https://www.nba.com/stats/player/1630549 https://www.salaryswish.com/players/dayron-sharpe
+players/deaaron-fox.sql	https://www.basketball-reference.com/players/f/foxde01.html https://www.nba.com/stats/player/1628368 https://www.salaryswish.com/players/deaaron-fox
+players/dean-wade.sql	https://www.basketball-reference.com/players/w/wadede01.html https://www.nba.com/stats/player/1629731 https://www.salaryswish.com/players/dean-wade
+players/deandre-ayton.sql	https://www.basketball-reference.com/players/a/aytonde01.html https://www.hoopshype.com/salaries/players/deandre-ayton/1061507/ https://www.nba.com/stats/player/1629028 https://www.salaryswish.com/players/deandre-ayton
+players/deandre-hunter.sql	https://www.basketball-reference.com/players/h/huntede01.html https://www.nba.com/stats/player/1629631 https://www.salaryswish.com/players/deandre-hunter
+players/deandre-jordan.sql	https://www.basketball-reference.com/players/j/jordade01.html https://www.nba.com/stats/player/201599 https://www.salaryswish.com/players/deandre-jordan
+players/deanthony-melton.sql	https://www.basketball-reference.com/players/m/meltode01.html https://www.nba.com/stats/player/1629001 https://www.salaryswish.com/players/deanthony-melton
+players/dejounte-murray.sql	https://www.basketball-reference.com/players/m/murrade01.html https://www.nba.com/stats/player/1627749 https://www.salaryswish.com/players/dejounte-murray
+players/demar-derozan.sql	https://fanspo.com/nba/players/demar-derozan/201942/contract https://www.basketball-reference.com/players/d/derozde01.html https://www.nba.com/stats/player/201942 https://www.salaryswish.com/players/demar-derozan
+players/deni-avdija.sql	https://www.basketball-reference.com/players/a/avdijde01.html https://www.nba.com/stats/player/1630166 https://www.salaryswish.com/players/deni-avdija
+players/dennis-schroder.sql	https://www.basketball-reference.com/players/s/schrode01.html https://www.nba.com/stats/player/203471 https://www.salaryswish.com/players/dennis-schroder
+players/dereck-lively-ii.sql	https://www.basketball-reference.com/players/l/livelde01.html https://www.nba.com/stats/player/1641726 https://www.salaryswish.com/players/dereck-lively-ii
+players/derik-queen.sql	https://www.basketball-reference.com/players/q/queende01.html https://www.nba.com/stats/player/1642852 https://www.salaryswish.com/players/derik-queen
+players/derrick-jones-jr.sql	https://www.basketball-reference.com/players/j/jonesde02.html https://www.nba.com/stats/player/1627884 https://www.salaryswish.com/players/derrick-jonesjr
+players/derrick-white.sql	https://www.basketball-reference.com/players/w/whitede01.html https://www.nba.com/stats/player/1628401 https://www.salaryswish.com/players/derrick-white
+players/desmond-bane.sql	https://www.basketball-reference.com/players/b/banede01.html https://www.nba.com/stats/player/1630217?PerMode=Totals https://www.salaryswish.com/players/desmond-bane
+players/devin-booker.sql	https://www.basketball-reference.com/players/b/bookede01.html https://www.nba.com/stats/player/1626164 https://www.salaryswish.com/players/devin-booker
+players/devin-carter.sql	https://www.basketball-reference.com/players/c/cartede02.html https://www.nba.com/stats/player/1642269 https://www.salaryswish.com/players/devin-carter
+players/devin-vassell.sql	https://www.basketball-reference.com/players/v/vassede01.html https://www.nba.com/stats/player/1630170 https://www.salaryswish.com/players/devin-vassell
+players/dillon-brooks.sql	https://www.basketball-reference.com/players/b/brookdi01.html https://www.nba.com/stats/player/1628415 https://www.salaryswish.com/players/dillon-brooks
+players/domantas-sabonis.sql	https://www.basketball-reference.com/players/s/sabondo01.html https://www.nba.com/stats/player/1627734 https://www.salaryswish.com/players/domantas-sabonis
+players/dominick-barlow.sql	https://www.basketball-reference.com/players/b/barlodo01.html https://www.nba.com/player/1631230/bio https://www.nba.com/stats/player/1631230 https://www.salaryswish.com/players/dominick-barlow
+players/donovan-clingan.sql	https://www.basketball-reference.com/players/c/clingdo01.html https://www.nba.com/stats/player/1642270 https://www.salaryswish.com/players/donovan-clingan
+players/donovan-mitchell.sql	https://www.basketball-reference.com/players/m/mitchdo01.html https://www.nba.com/stats/player/1628378 https://www.salaryswish.com/players/donovan-mitchell
+players/donte-divincenzo.sql	https://www.basketball-reference.com/players/d/divindo01.html https://www.nba.com/stats/player/1628978 https://www.salaryswish.com/players/donte-divincenzo
+players/dorian-finney-smith.sql	https://www.basketball-reference.com/players/f/finnedo01.html https://www.nba.com/mavs/mavericks-sign-forward-dorian-finney-smith https://www.nba.com/stats/player/1627827 https://www.salaryswish.com/players/dorian-finneysmith
+players/doug-mcdermott.sql	https://www.basketball-reference.com/players/m/mcderdo01.html https://www.nba.com/stats/player/203926 https://www.salaryswish.com/players/doug-mcdermott
+players/drake-powell.sql	https://www.basketball-reference.com/players/p/poweldr01.html https://www.nba.com/stats/player/1642962 https://www.salaryswish.com/players/drake-powell
+players/draymond-green.sql	https://www.basketball-reference.com/players/g/greendr01.html https://www.nba.com/stats/player/203110 https://www.salaryswish.com/players/draymond-green
+players/drew-eubanks.sql	https://www.basketball-reference.com/players/e/eubandr01.html https://www.nba.com/stats/player/1629234 https://www.salaryswish.com/players/drew-eubanks
+players/dru-smith.sql	https://basketball.realgm.com/nba/draft/past_drafts/2021 https://www.basketball-reference.com/players/s/smithdr01.html https://www.nba.com/stats/player/1630696?PerMode=Totals https://www.salaryswish.com/players/dru-smith
+players/duncan-robinson.sql	https://www.basketball-reference.com/players/r/robindu01.html https://www.nba.com/stats/player/1629130 https://www.salaryswish.com/players/duncan-robinson
+players/dwight-powell.sql	https://www.basketball-reference.com/players/p/poweldw01.html https://www.nba.com/stats/player/203939 https://www.salaryswish.com/players/dwight-powell
+players/dylan-cardwell.sql	https://www.basketball-reference.com/players/c/cardwdy01.html https://www.hoopshype.com/salaries/players/dylan-cardwell/1251665/ https://www.nba.com/stats/player/1642928 https://www.salaryswish.com/players/dylan-cardwell
+players/dylan-harper.sql	https://www.basketball-reference.com/players/h/harpedy01.html https://www.nba.com/stats/player/1642844 https://www.salaryswish.com/players/dylan-harper
+players/dyson-daniels.sql	https://www.basketball-reference.com/players/d/daniedy01.html https://www.nba.com/stats/player/1630700?PerMode=Totals https://www.salaryswish.com/players/dyson-daniels
+players/egor-demin.sql	https://www.basketball-reference.com/players/d/demineg01.html https://www.nba.com/stats/player/1642856 https://www.salaryswish.com/players/egor-demin
+players/evan-mobley.sql	https://www.basketball-reference.com/players/m/mobleev01.html https://www.nba.com/stats/player/1630596 https://www.salaryswish.com/players/evan-mobley
+players/franz-wagner.sql	https://www.basketball-reference.com/players/w/wagnefr01.html https://www.nba.com/stats/player/1630532?PerMode=Totals https://www.salaryswish.com/players/franz-wagner
+players/fred-vanvleet.sql	https://goshockers.com/news/2016/7/18/mens-basketball-vanvleet-signs-multi-year-deal-with-raptors.aspx https://www.basketball-reference.com/players/v/vanvlfr01.html https://www.nba.com/stats/player/1627832 https://www.salaryswish.com/players/fred-vanvleet
+players/gabe-vincent.sql	https://basketball.realgm.com/nba/draft/past_drafts/2018 https://www.basketball-reference.com/players/v/vincega01.html https://www.nba.com/stats/player/1629216?PerMode=Totals https://www.salaryswish.com/players/gabe-vincent
+players/garrett-temple.sql	https://lsusports.net/news/2010/02/08/204883870 https://www.basketball-reference.com/players/t/templga01.html https://www.nba.com/stats/player/202066 https://www.salaryswish.com/players/garrett-temple
+players/gary-harris.sql	https://www.basketball-reference.com/players/h/harriga01.html https://www.nba.com/stats/player/203914 https://www.salaryswish.com/players/gary-harris
+players/gary-payton-ii.sql	https://www.basketball-reference.com/players/p/paytoga02.html https://www.nba.com/stats/player/1627780 https://www.salaryswish.com/players/gary-paytonii
+players/gary-trent-jr.sql	https://www.basketball-reference.com/players/t/trentga02.html https://www.nba.com/stats/player/1629018 https://www.salaryswish.com/players/gary-trentjr
+players/gg-jackson.sql	https://www.basketball-reference.com/players/j/jacksgg01.html https://www.nba.com/stats/player/1641713 https://www.salaryswish.com/players/gg-jackson-ii
+players/giannis-antetokounmpo.sql	https://www.basketball-reference.com/players/a/antetgi01.html https://www.nba.com/stats/player/203507 https://www.salaryswish.com/players/giannis-antetokounmpo
+players/goga-bitadze.sql	https://www.basketball-reference.com/players/b/bitadgo01.html https://www.nba.com/stats/player/1629048?PerMode=Totals https://www.salaryswish.com/players/goga-bitadze
+players/gradey-dick.sql	https://www.basketball-reference.com/players/d/dickgr01.html https://www.nba.com/stats/player/1641711 https://www.salaryswish.com/players/gradey-dick
+players/grant-williams.sql	https://www.basketball-reference.com/players/w/willigr01.html https://www.nba.com/stats/player/1629684?PerMode=Totals https://www.salaryswish.com/players/grant-williams
+players/grayson-allen.sql	https://www.basketball-reference.com/players/a/allengr01.html https://www.nba.com/stats/player/1628960 https://www.salaryswish.com/players/grayson-allen
+players/guerschon-yabusele.sql	https://www.basketball-reference.com/players/y/yabusgu01.html https://www.nba.com/celtics/news/pressrelease/boston-celtics-sign-guerschon-yabusele https://www.nba.com/stats/player/1627824 https://www.salaryswish.com/players/guerschon-yabusele
+players/gui-santos.sql	https://www.basketball-reference.com/players/s/santogu01.html https://www.nba.com/stats/player/1630611 https://www.salaryswish.com/players/gui-santos
+players/harrison-barnes.sql	https://www.basketball-reference.com/players/b/barneha02.html https://www.nba.com/stats/player/203084 https://www.salaryswish.com/players/harrison-barnes
+players/hayden-gray.sql	https://www.basketball-reference.com/players/g/grayha01.html https://www.nba.com/stats/player/1643060 https://www.salaryswish.com/players/hayden-gray
+players/haywood-highsmith.sql	https://statsdmz.nba.com/pdfs/20260412/20260412_PHXOKC_book.pdf#page=1 https://www.basketball-reference.com/players/h/highsha01.html https://www.hoopshype.com/salaries/players/haywood-highsmith/1083019/ https://www.nba.com/stats/player/1629312 https://www.salaryswish.com/players/haywood-highsmith
+players/herb-jones.sql	https://www.basketball-reference.com/players/j/joneshe01.html https://www.nba.com/stats/player/1630529 https://www.salaryswish.com/players/herbert-jones
+players/hugo-gonzalez.sql	https://www.basketball-reference.com/players/g/gonzahu01.html https://www.nba.com/player/1642864/hugo-gonzalez https://www.nba.com/stats/player/1642864 https://www.salaryswish.com/players/hugo-gonzalez
+players/immanuel-quickley.sql	https://www.basketball-reference.com/players/q/quickim01.html https://www.nba.com/stats/player/1630193 https://www.salaryswish.com/players/immanuel-quickley
+players/isaac-okoro.sql	https://www.basketball-reference.com/players/o/okorois01.html https://www.nba.com/stats/player/1630171 https://www.salaryswish.com/players/isaac-okoro
+players/isaiah-collier.sql	https://www.basketball-reference.com/players/c/colliis01.html https://www.nba.com/stats/player/1642268 https://www.salaryswish.com/players/isaiah-collier
+players/isaiah-hartenstein.sql	https://www.basketball-reference.com/players/h/harteis01.html https://www.nba.com/stats/player/1628392 https://www.salaryswish.com/players/isaiah-hartenstein
+players/isaiah-jackson.sql	https://www.basketball-reference.com/players/j/jacksis01.html https://www.nba.com/stats/player/1630543 https://www.salaryswish.com/players/isaiah-jackson
+players/isaiah-joe.sql	https://www.basketball-reference.com/players/j/joeis01.html https://www.nba.com/stats/player/1630198 https://www.salaryswish.com/players/isaiah-joe
+players/isaiah-stewart.sql	https://www.basketball-reference.com/players/s/stewais01.html https://www.nba.com/stats/player/1630191 https://www.salaryswish.com/players/isaiah-stewart
+players/ivica-zubac.sql	https://www.basketball-reference.com/players/z/zubaciv01.html https://www.nba.com/stats/player/1627826 https://www.salaryswish.com/players/ivica-zubac
+players/ja-morant.sql	https://www.basketball-reference.com/players/m/moranja01.html https://www.nba.com/stats/player/1629630 https://www.salaryswish.com/players/ja-morant
+players/jabari-smith-jr.sql	https://www.basketball-reference.com/players/s/smithja05.html https://www.nba.com/stats/player/1631095 https://www.salaryswish.com/players/jabari-smith-jr
+players/jabari-walker.sql	https://www.basketball-reference.com/players/w/walkeja01.html https://www.nba.com/stats/player/1631133 https://www.salaryswish.com/players/jabari-walker
+players/jaden-hardy.sql	https://www.basketball-reference.com/players/h/hardyja02.html https://www.nba.com/stats/player/1630702?PerMode=Totals https://www.salaryswish.com/players/jaden-hardy
+players/jaden-mcdaniels.sql	https://www.basketball-reference.com/players/m/mcdanja02.html https://www.nba.com/stats/player/1630183 https://www.salaryswish.com/players/jaden-mcdaniels
+players/jaesean-tate.sql	https://www.basketball-reference.com/players/t/tateja01.html https://www.houstonchronicle.com/texas-sports-nation/rockets/article/Jae-Sean-Tate-Houston-Rockets-Sydney-Kings-16727565.php https://www.nba.com/player/1630256/jaesean-tate/bio https://www.nba.com/stats/player/1630256 https://www.salaryswish.com/players/jaesean-tate
+players/jahmir-young.sql	https://basketball.realgm.com/nba/draft/past_drafts/2024 https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jahmir-young/1176274/ https://www.basketball-reference.com/players/y/youngja05.html https://www.nba.com/stats/player/1642443?PerMode=Totals https://www.salaryswish.com/players/jahmir-young
+players/jaime-jaquez-jr.sql	https://www.basketball-reference.com/players/j/jaqueja01.html https://www.nba.com/stats/player/1631170?PerMode=Totals https://www.salaryswish.com/players/jaime-jaquez-jr
+players/jake-laravia.sql	https://www.basketball-reference.com/players/l/laravja01.html https://www.nba.com/stats/player/1631222 https://www.salaryswish.com/players/jake-laravia
+players/jakob-poeltl.sql	https://www.basketball-reference.com/players/p/poeltja01.html https://www.nba.com/stats/player/1627751 https://www.salaryswish.com/players/jakob-poeltl
+players/jakobe-walter.sql	https://www.basketball-reference.com/players/w/walteja01.html https://www.nba.com/stats/player/1642266 https://www.salaryswish.com/players/jakobe-walter
+players/jalen-brunson.sql	https://www.basketball-reference.com/players/b/brunsja01.html https://www.nba.com/stats/player/1628973 https://www.salaryswish.com/players/jalen-brunson
+players/jalen-duren.sql	https://www.basketball-reference.com/players/d/durenja01.html https://www.nba.com/stats/player/1631105 https://www.salaryswish.com/players/jalen-duren
+players/jalen-green.sql	https://fanspo.com/nba/players/jalen-green/1630224/contract https://www.basketball-reference.com/players/g/greenja05.html https://www.nba.com/stats/player/1630224 https://www.salaryswish.com/players/jalen-green
+players/jalen-johnson.sql	https://www.basketball-reference.com/players/j/johnsja05.html https://www.nba.com/stats/player/1630552?PerMode=Totals https://www.salaryswish.com/players/jalen-johnson
+players/jalen-pickett.sql	https://www.basketball-reference.com/players/p/pickeja02.html https://www.nba.com/stats/player/1629618 https://www.salaryswish.com/players/jalen-pickett
+players/jalen-smith.sql	https://www.basketball-reference.com/players/s/smithja04.html https://www.nba.com/stats/player/1630188 https://www.salaryswish.com/players/jalen-smith
+players/jalen-suggs.sql	https://www.basketball-reference.com/players/s/suggsja01.html https://www.nba.com/stats/player/1630591?PerMode=Totals https://www.salaryswish.com/players/jalen-suggs
+players/jalen-williams.sql	https://www.basketball-reference.com/players/w/willija06.html https://www.nba.com/stats/player/1631114 https://www.salaryswish.com/players/jalen-williams
+players/jalen-wilson.sql	https://www.basketball-reference.com/players/w/wilsoja03.html https://www.nba.com/stats/player/1630592 https://www.salaryswish.com/players/jalen-wilson
+players/jamal-cain.sql	https://basketball.realgm.com/nba/draft/past_drafts/2022 https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jamal-cain/1060409/ https://www.basketball-reference.com/players/c/cainja01.html https://www.nba.com/stats/player/1631288?PerMode=Totals https://www.salaryswish.com/players/jamal-cain
+players/jamal-murray.sql	https://www.basketball-reference.com/players/m/murraja01.html https://www.nba.com/stats/player/1627750 https://www.salaryswish.com/players/jamal-murray
+players/jamal-shead.sql	https://www.basketball-reference.com/players/s/sheadja01.html https://www.nba.com/stats/player/1642347 https://www.salaryswish.com/players/jamal-shead
+players/jamaree-bouyea.sql	https://www.basketball-reference.com/players/b/bouyeja01.html https://www.hoopshype.com/salaries/players/jamaree-bouyea/1068236/ https://www.nba.com/stats/player/1631123 https://www.salaryswish.com/players/jamaree-bouyea
+players/james-harden.sql	https://www.basketball-reference.com/players/h/hardeja01.html https://www.nba.com/stats/player/201935 https://www.salaryswish.com/players/james-harden
+players/jamir-watkins.sql	https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jamir-watkins/1232056/ https://www.basketball-reference.com/players/w/watkija01.html https://www.nba.com/stats/player/1642364?PerMode=Totals https://www.salaryswish.com/players/jamir-watkins
+players/jamison-battle.sql	https://www.basketball-reference.com/players/b/battlja01.html https://www.nba.com/stats/player/1642419 https://www.salaryswish.com/players/jamison-battle
+players/jarace-walker.sql	https://www.basketball-reference.com/players/w/walkeja02.html https://www.nba.com/stats/player/1641716 https://www.salaryswish.com/players/jarace-walker
+players/jared-mccain.sql	https://www.basketball-reference.com/players/m/mccaija01.html https://www.nba.com/stats/player/1642272 https://www.salaryswish.com/players/jared-mccain
+players/jaren-jackson-jr.sql	https://www.basketball-reference.com/players/j/jacksja02.html https://www.nba.com/stats/player/1628991 https://www.salaryswish.com/players/jaren-jacksonjr
+players/jarred-vanderbilt.sql	https://www.basketball-reference.com/players/v/vandeja01.html https://www.nba.com/stats/player/1629020 https://www.salaryswish.com/players/jarred-vanderbilt
+players/jarrett-allen.sql	https://www.basketball-reference.com/players/a/allenja01.html https://www.nba.com/stats/player/1628386 https://www.salaryswish.com/players/jarrett-allen
+players/jase-richardson.sql	https://www.basketball-reference.com/players/r/richaja02.html https://www.nba.com/stats/player/1642859?PerMode=Totals https://www.salaryswish.com/players/jase-richardson
+players/javonte-green.sql	https://www.basketball-reference.com/players/g/greenja02.html https://www.nba.com/stats/player/1629750 https://www.salaryswish.com/players/javonte-green
+players/jaxson-hayes.sql	https://www.basketball-reference.com/players/h/hayesja02.html https://www.nba.com/stats/player/1629637 https://www.salaryswish.com/players/jaxson-hayes
+players/jay-huff.sql	https://www.basketball-reference.com/players/h/huffja01.html https://www.nba.com/stats/player/1630643 https://www.salaryswish.com/players/jay-huff
+players/jaylen-brown.sql	https://www.basketball-reference.com/players/b/brownja02.html https://www.nba.com/stats/player/1627759 https://www.salaryswish.com/players/jaylen-brown
+players/jaylen-clark.sql	https://www.basketball-reference.com/players/c/clarkja02.html https://www.nba.com/stats/player/1641740 https://www.salaryswish.com/players/jaylen-clark
+players/jaylen-wells.sql	https://s3.grizzliesapp.com/assets/media_guides/25-26/MG_25-26_MediaGuide.pdf#page=54 https://www.basketball-reference.com/players/w/wellsja01.html https://www.nba.com/stats/player/1642377 https://www.salaryswish.com/players/jaylen-wells
+players/jaylin-williams.sql	https://www.basketball-reference.com/players/w/willija07.html https://www.nba.com/stats/player/1631119 https://www.salaryswish.com/players/jaylin-williams
+players/jaylon-tyson.sql	https://www.basketball-reference.com/players/t/tysonja01.html https://www.nba.com/stats/player/1642281 https://www.salaryswish.com/players/jaylon-tyson
+players/jayson-tatum.sql	https://www.basketball-reference.com/players/t/tatumja01.html https://www.nba.com/stats/player/1628369 https://www.salaryswish.com/players/jayson-tatum
+players/jd-davison.sql	https://www.basketball-reference.com/players/d/davisjd01.html https://www.nba.com/stats/player/1631120 https://www.salaryswish.com/players/jd-davison
+players/jeff-green.sql	https://www.basketball-reference.com/players/g/greenje02.html https://www.nba.com/stats/player/201145 https://www.salaryswish.com/players/jeff-green
+players/jerami-grant.sql	https://www.basketball-reference.com/players/g/grantje01.html https://www.nba.com/stats/player/203924 https://www.salaryswish.com/players/jerami-grant
+players/jeremiah-fears.sql	https://www.basketball-reference.com/players/f/fearsje01.html https://www.nba.com/stats/player/1642847 https://www.salaryswish.com/players/jeremiah-fears
+players/jeremy-sochan.sql	https://www.basketball-reference.com/players/s/sochaje01.html https://www.nba.com/stats/player/1631110 https://www.salaryswish.com/players/jeremy-sochan
+players/jericho-sims.sql	https://www.basketball-reference.com/players/s/simsje01.html https://www.nba.com/stats/player/1630579 https://www.salaryswish.com/players/jericho-sims
+players/jett-howard.sql	https://www.basketball-reference.com/players/h/howarje01.html https://www.nba.com/stats/player/1641724?PerMode=Totals https://www.salaryswish.com/players/jett-howard
+players/jevon-carter.sql	https://www.basketball-reference.com/players/c/carteje01.html https://www.nba.com/stats/player/1628975?PerMode=Totals https://www.salaryswish.com/players/jevon-carter
+players/jimmy-butler-iii.sql	https://www.basketball-reference.com/players/b/butleji01.html https://www.nba.com/stats/player/202710 https://www.salaryswish.com/players/jimmy-butler
+players/joan-beringer.sql	https://www.basketball-reference.com/players/b/berinjo01.html https://www.nba.com/draft/2025/draft-board https://www.nba.com/stats/player/1642866 https://www.salaryswish.com/players/joan-beringer
+players/jock-landale.sql	https://basketball.realgm.com/nba/draft/past_drafts/2018 https://www.basketball-reference.com/players/l/landajo01.html https://www.nba.com/stats/player/1629111?PerMode=Totals https://www.salaryswish.com/players/jock-landale
+players/joe-ingles.sql	https://www.basketball-reference.com/players/i/inglejo01.html https://www.nba.com/stats/player/204060 https://www.salaryswish.com/players/joe-ingles
+players/joel-embiid.sql	https://www.basketball-reference.com/players/e/embiijo01.html https://www.nba.com/stats/player/203954 https://www.salaryswish.com/players/joel-embiid
+players/john-collins.sql	https://www.basketball-reference.com/players/c/collijo01.html https://www.nba.com/stats/player/1628381 https://www.salaryswish.com/players/john-collins
+players/john-konchar.sql	https://www.basketball-reference.com/players/k/konchjo01.html https://www.nba.com/stats/player/1629723 https://www.salaryswish.com/players/john-konchar
+players/johni-broome.sql	https://www.basketball-reference.com/players/b/broomjo01.html https://www.nba.com/stats/player/1641780 https://www.salaryswish.com/players/johni-broome
+players/johnny-furphy.sql	https://www.basketball-reference.com/players/f/furphjo01.html https://www.nba.com/stats/player/1642277 https://www.salaryswish.com/players/johnny-furphy
+players/jonas-valanciunas.sql	https://www.basketball-reference.com/players/v/valanjo01.html https://www.nba.com/stats/player/202685 https://www.salaryswish.com/players/jonas-valanciunas
+players/jonathan-isaac.sql	https://www.basketball-reference.com/players/i/isaacjo01.html https://www.nba.com/stats/player/1628371?PerMode=Totals https://www.salaryswish.com/players/jonathan-isaac
+players/jonathan-kuminga.sql	https://www.basketball-reference.com/players/k/kuminjo01.html https://www.nba.com/stats/player/1630228?PerMode=Totals https://www.salaryswish.com/players/jonathan-kuminga
+players/jonathan-mogbo.sql	https://www.basketball-reference.com/players/m/mogbojo01.html https://www.nba.com/stats/player/1642367 https://www.salaryswish.com/players/jonathan-mogbo
+players/jordan-clarkson.sql	https://www.basketball-reference.com/players/c/clarkjo01.html https://www.nba.com/stats/player/203903 https://www.salaryswish.com/players/jordan-clarkson
+players/jordan-goodwin.sql	https://www.basketball-reference.com/players/g/goodwjo01.html https://www.nba.com/stats/player/1630692 https://www.salaryswish.com/players/jordan-goodwin
+players/jordan-hawkins.sql	https://www.basketball-reference.com/players/h/hawkijo01.html https://www.nba.com/stats/player/1641722 https://www.salaryswish.com/players/jordan-hawkins
+players/jordan-mclaughlin.sql	https://basketball.realgm.com/player/Jordan-McLaughlin/Summary/52558 https://www.basketball-reference.com/players/m/mclaujo01.html https://www.nba.com/stats/player/1629162 https://www.salaryswish.com/players/jordan-mclaughlin
+players/jordan-miller.sql	https://www.basketball-reference.com/players/m/millejo02.html https://www.hoopshype.com/salaries/players/jordan-miller/1134092/ https://www.nba.com/stats/player/1641757 https://www.salaryswish.com/players/jordan-miller
+players/jordan-poole.sql	https://www.basketball-reference.com/players/p/poolejo01.html https://www.nba.com/stats/player/1629673 https://www.salaryswish.com/players/jordan-poole
+players/jordan-walsh.sql	https://www.basketball-reference.com/players/w/walshjo01.html https://www.nba.com/stats/player/1641775 https://www.salaryswish.com/players/jordan-walsh
+players/jose-alvarado.sql	https://www.basketball-reference.com/players/a/alvarjo01.html https://www.nba.com/stats/player/1630631 https://www.salaryswish.com/players/jose-alvarado
+players/josh-giddey.sql	https://www.basketball-reference.com/players/g/giddejo01.html https://www.nba.com/gamenotes/bulls.pdf?tid=1732254249398 https://www.nba.com/stats/player/1630581 https://www.salaryswish.com/players/josh-giddey
+players/josh-green.sql	https://www.basketball-reference.com/players/g/greenjo02.html https://www.nba.com/stats/player/1630182?PerMode=Totals https://www.salaryswish.com/players/josh-green
+players/josh-hart.sql	https://www.basketball-reference.com/players/h/hartjo01.html https://www.nba.com/stats/player/1628404 https://www.salaryswish.com/players/josh-hart
+players/josh-minott.sql	https://www.basketball-reference.com/players/m/minotjo01.html https://www.nba.com/stats/player/1631169 https://www.salaryswish.com/players/josh-minott
+players/josh-okogie.sql	https://www.basketball-reference.com/players/o/okogijo01.html https://www.nba.com/stats/player/1629006 https://www.nba.com/stats/players/traditional?Season=2024-25&SeasonType=Regular%20Season&PerMode=Totals&TeamID=1610612756 https://www.salaryswish.com/players/josh-okogie
+players/jrue-holiday.sql	https://www.basketball-reference.com/players/h/holidjr01.html https://www.nba.com/stats/player/201950 https://www.salaryswish.com/players/jrue-holiday
+players/julian-champagnie.sql	https://www.basketball-reference.com/players/c/champju02.html https://www.nba.com/spurs/news/spurs-claim-julian-champagnie-off-waivers https://www.nba.com/stats/player/1630577 https://www.salaryswish.com/players/julian-champagnie
+players/julian-phillips.sql	https://www.basketball-reference.com/players/p/phillju01.html https://www.nba.com/stats/player/1641763 https://www.salaryswish.com/players/julian-phillips
+players/julian-strawther.sql	https://www.basketball-reference.com/players/s/strawju01.html https://www.nba.com/stats/player/1631124 https://www.salaryswish.com/players/julian-strawther
+players/julius-randle.sql	https://www.basketball-reference.com/players/r/randlju01.html https://www.nba.com/stats/player/203944 https://www.salaryswish.com/players/julius-randle
+players/justin-champagnie.sql	https://basketball.realgm.com/nba/draft/past_drafts/2021 https://www.basketball-reference.com/players/c/champju01.html https://www.nba.com/stats/player/1630551?PerMode=Totals https://www.salaryswish.com/players/justin-champagnie
+players/justin-edwards.sql	https://www.basketball-reference.com/players/e/edwarju01.html https://www.nba.com/stats/player/1642348 https://www.salaryswish.com/players/justin-edwards
+players/jusuf-nurkic.sql	https://www.basketball-reference.com/players/n/nurkiju01.html https://www.nba.com/stats/player/203994 https://www.salaryswish.com/players/jusuf-nurkic
+players/kam-jones.sql	https://www.basketball-reference.com/players/j/joneska03.html https://www.nba.com/stats/player/1642880 https://www.salaryswish.com/players/kam-jones
+players/karl-anthony-towns.sql	https://www.basketball-reference.com/players/t/townska01.html https://www.nba.com/stats/player/1626157 https://www.salaryswish.com/players/karl-anthony-towns
+players/karlo-matkovic.sql	https://www.basketball-reference.com/players/m/matkoka01.html https://www.nba.com/pelicans/news/two-years-after-being-drafted-karlo-matkovic-joins-pelicans-on-standard-nba-contract https://www.nba.com/stats/player/1631255 https://www.salaryswish.com/players/karlo-matkovic
+players/kasparas-jakucionis.sql	https://www.basketball-reference.com/players/j/jakucka01.html https://www.nba.com/stats/player/1642857?PerMode=Totals https://www.salaryswish.com/players/kasparas-jakucionis
+players/kawhi-leonard.sql	https://www.basketball-reference.com/players/l/leonaka01.html https://www.nba.com/stats/player/202695 https://www.salaryswish.com/players/kawhi-leonard
+players/keaton-wallace.sql	https://basketball.realgm.com/nba/draft/past_drafts/2021 https://www.basketball-reference.com/players/w/wallake01.html https://www.nba.com/stats/player/1630811?PerMode=Totals https://www.salaryswish.com/players/keaton-wallace
+players/keegan-murray.sql	https://www.basketball-reference.com/players/m/murrake02.html https://www.nba.com/stats/player/1631099 https://www.salaryswish.com/players/keegan-murray
+players/keldon-johnson.sql	https://www.basketball-reference.com/players/j/johnske04.html https://www.nba.com/stats/player/1629640 https://www.salaryswish.com/players/keldon-johnson
+players/kelel-ware.sql	https://www.basketball-reference.com/players/w/wareke01.html https://www.nba.com/stats/player/1642276?PerMode=Totals https://www.salaryswish.com/players/kelel-ware
+players/kelly-olynyk.sql	https://www.basketball-reference.com/players/o/olynyke01.html https://www.nba.com/stats/player/203482 https://www.salaryswish.com/players/kelly-olynyk
+players/kelly-oubre-jr.sql	https://www.basketball-reference.com/players/o/oubreke01.html https://www.nba.com/stats/player/1626162 https://www.salaryswish.com/players/kelly-oubrejr
+players/kenrich-williams.sql	https://www.basketball-reference.com/players/w/willike04.html https://www.nba.com/stats/player/1629026 https://www.salaryswish.com/players/kenrich-williams
+players/kentavious-caldwell-pope.sql	https://www.basketball-reference.com/players/c/caldwke01.html https://www.nba.com/stats/player/203484 https://www.salaryswish.com/players/kentavious-caldwellpope
+players/keon-ellis.sql	https://www.basketball-reference.com/players/e/elliske01.html https://www.nba.com/stats/player/1631165 https://www.salaryswish.com/players/keon-ellis
+players/keshad-johnson.sql	https://basketball.realgm.com/nba/draft/past_drafts/2024 https://www.basketball-reference.com/players/j/johnske10.html https://www.nba.com/stats/player/1642352?PerMode=Totals https://www.salaryswish.com/players/keshad-johnson
+players/kevin-durant.sql	https://www.basketball-reference.com/players/d/duranke01.html https://www.nba.com/stats/player/201142 https://www.salaryswish.com/players/kevin-durant
+players/kevin-huerter.sql	https://www.basketball-reference.com/players/h/huertke01.html https://www.nba.com/stats/player/1628989 https://www.salaryswish.com/players/kevin-huerter
+players/kevin-love.sql	https://www.basketball-reference.com/players/l/loveke01.html https://www.nba.com/stats/player/201567 https://www.salaryswish.com/players/kevin-love
+players/kevin-porter-jr.sql	https://www.basketball-reference.com/players/p/porteke02.html https://www.nba.com/stats/player/1629645 https://www.salaryswish.com/players/kevin-porterjr
+players/kevon-looney.sql	https://www.basketball-reference.com/players/l/looneke01.html https://www.nba.com/stats/player/1626172 https://www.salaryswish.com/players/kevon-looney
+players/keyonte-george.sql	https://www.basketball-reference.com/players/g/georgke01.html https://www.nba.com/stats/player/1641718 https://www.salaryswish.com/players/keyonte-george
+players/khaman-maluach.sql	https://www.basketball-reference.com/players/m/maluakh01.html https://www.nba.com/stats/player/1642863 https://www.salaryswish.com/players/khaman-maluach
+players/khris-middleton.sql	https://www.basketball-reference.com/players/m/middlkh01.html https://www.nba.com/stats/player/203114 https://www.salaryswish.com/players/khris-middleton
+players/killian-hayes.sql	https://statsdmz.nba.com/pdfs/20260412/20260412_SACPOR_book.pdf#page=1 https://www.basketball-reference.com/players/h/hayeski01.html https://www.hoopshype.com/salaries/players/killian-hayes/1257421/ https://www.nba.com/stats/player/1630165 https://www.salaryswish.com/players/killian-hayes
+players/klay-thompson.sql	https://www.basketball-reference.com/players/t/thompkl01.html https://www.nba.com/stats/player/202691 https://www.salaryswish.com/players/klay-thompson
+players/kobe-brown.sql	https://www.basketball-reference.com/players/b/brownko01.html https://www.nba.com/stats/player/1641738 https://www.salaryswish.com/players/kobe-brown
+players/kobe-sanders.sql	https://www.basketball-reference.com/players/s/sandeko01.html https://www.hoopshype.com/salaries/players/kobe-sanders/1231938/ https://www.nba.com/stats/player/1642920 https://www.salaryswish.com/players/kobe-sanders
+players/kon-knueppel.sql	https://www.basketball-reference.com/players/k/knuepko01.html https://www.nba.com/stats/player/1642851?PerMode=Totals https://www.salaryswish.com/players/kon-knueppel
+players/kris-dunn.sql	https://www.basketball-reference.com/players/d/dunnkr01.html https://www.nba.com/stats/player/1627739 https://www.salaryswish.com/players/kris-dunn
+players/kris-murray.sql	https://www.basketball-reference.com/players/m/murrakr01.html https://www.nba.com/stats/player/1631200 https://www.salaryswish.com/players/kris-murray
+players/kristaps-porzingis.sql	https://www.basketball-reference.com/players/p/porzikr01.html https://www.nba.com/stats/player/204001 https://www.salaryswish.com/players/kristaps-porzingis
+players/kyle-anderson.sql	https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/kyle-anderson/697720/ https://www.basketball-reference.com/players/a/anderky01.html https://www.nba.com/stats/player/203937 https://www.salaryswish.com/players/kyle-anderson
+players/kyle-filipowski.sql	https://www.basketball-reference.com/players/f/filipky01.html https://www.nba.com/stats/player/1642271 https://www.salaryswish.com/players/kyle-filipowski
+players/kyle-kuzma.sql	https://www.basketball-reference.com/players/k/kuzmaky01.html https://www.nba.com/stats/player/1628398 https://www.salaryswish.com/players/kyle-kuzma
+players/kyle-lowry.sql	https://www.basketball-reference.com/players/l/lowryky01.html https://www.nba.com/stats/player/200768 https://www.salaryswish.com/players/kyle-lowry
+players/kyrie-irving.sql	https://www.basketball-reference.com/players/i/irvinky01.html https://www.nba.com/stats/player/202681 https://www.salaryswish.com/players/kyrie-irving
+players/kyshawn-george.sql	https://www.basketball-reference.com/players/g/georgky01.html https://www.nba.com/stats/player/1642273?PerMode=Totals https://www.salaryswish.com/players/kyshawn-george
+players/lamelo-ball.sql	https://www.basketball-reference.com/players/b/ballla01.html https://www.nba.com/stats/player/1630163?PerMode=Totals https://www.salaryswish.com/players/lamelo-ball
+players/landry-shamet.sql	https://www.basketball-reference.com/players/s/shamela01.html https://www.nba.com/stats/player/1629013 https://www.salaryswish.com/players/landry-shamet
+players/larry-nance-jr.sql	https://www.basketball-reference.com/players/n/nancela02.html https://www.nba.com/stats/player/1626204 https://www.salaryswish.com/players/larry-nancejr
+players/lauri-markkanen.sql	https://www.basketball-reference.com/players/m/markkla01.html https://www.nba.com/stats/player/1628374 https://www.salaryswish.com/players/lauri-markkanen
+players/lebron-james.sql	https://www.basketball-reference.com/players/j/jamesle01.html https://www.nba.com/stats/player/2544 https://www.salaryswish.com/players/lebron-james
+players/leonard-miller.sql	https://www.basketball-reference.com/players/m/millele01.html https://www.nba.com/stats/player/1631159 https://www.salaryswish.com/players/leonard-miller
+players/liam-mcneeley.sql	https://www.basketball-reference.com/players/m/mcneeli01.html https://www.nba.com/stats/player/1642862?PerMode=Totals https://www.salaryswish.com/players/liam-mcneeley
+players/lindy-waters-iii.sql	https://basketball.realgm.com/player/Lindy-Waters-III/Summary/89389 https://www.basketball-reference.com/players/w/waterli01.html https://www.nba.com/stats/player/1630322 https://www.nba.com/thunder/news/waters-two-way-220210 https://www.salaryswish.com/players/lindy-waters-iii
+players/luguentz-dort.sql	https://www.basketball-reference.com/players/d/dortlu01.html https://www.nba.com/stats/player/1629652 https://www.salaryswish.com/players/luguentz-dort
+players/luka-doncic.sql	https://www.basketball-reference.com/players/d/doncilu01.html https://www.nba.com/stats/player/1629029 https://www.salaryswish.com/players/luka-doncic
+players/luka-garza.sql	https://www.basketball-reference.com/players/g/garzalu01.html https://www.nba.com/stats/player/1630568 https://www.salaryswish.com/players/luka-garza
+players/luke-kennard.sql	https://www.basketball-reference.com/players/k/kennalu01.html https://www.nba.com/stats/player/1628379 https://www.salaryswish.com/players/luke-kennard
+players/luke-kornet.sql	https://basketball.realgm.com/player/Luke-Kornet/Summary/56697 https://www.basketball-reference.com/players/k/kornelu01.html https://www.nba.com/stats/player/1628436 https://www.salaryswish.com/players/luke-kornet
+players/malachi-smith.sql	https://longisland.gleague.nba.com/news/malachi-smith-signs-10-day-contract-with-brooklyn-nets https://www.basketball-reference.com/players/s/smithma02.html https://www.nba.com/stats/player/1641869 https://www.salaryswish.com/players/malachi-smith
+players/malik-monk.sql	https://www.basketball-reference.com/players/m/monkma01.html https://www.nba.com/stats/player/1628370 https://www.salaryswish.com/players/malik-monk
+players/marcus-sasser.sql	https://www.basketball-reference.com/players/s/sassema01.html https://www.nba.com/stats/player/1631204 https://www.salaryswish.com/players/marcus-sasser
+players/marcus-smart.sql	https://www.basketball-reference.com/players/s/smartma01.html https://www.hoopshype.com/salaries/players/marcus-smart/697132/ https://www.nba.com/stats/player/203935 https://www.salaryswish.com/players/marcus-smart
+players/mark-williams.sql	https://www.basketball-reference.com/players/w/willima07.html https://www.nba.com/stats/player/1631109 https://www.salaryswish.com/players/mark-williams
+players/marvin-bagley-iii.sql	https://www.basketball-reference.com/players/b/baglema01.html https://www.nba.com/stats/player/1628963 https://www.salaryswish.com/players/marvin-bagleyiii
+players/mason-plumlee.sql	https://www.basketball-reference.com/players/p/plumlma01.html https://www.nba.com/stats/player/203486 https://www.salaryswish.com/players/mason-plumlee
+players/matas-buzelis.sql	https://www.basketball-reference.com/players/b/buzelma01.html https://www.nba.com/stats/player/1641824 https://www.salaryswish.com/players/matas-buzelis
+players/matisse-thybulle.sql	https://www.basketball-reference.com/players/t/thybuma01.html https://www.nba.com/stats/player/1629680 https://www.salaryswish.com/players/matisse-thybulle
+players/max-christie.sql	https://www.basketball-reference.com/players/c/chrisma02.html https://www.nba.com/stats/player/1631108 https://www.salaryswish.com/players/max-christie
+players/max-shulga.sql	https://www.basketball-reference.com/players/s/shulgma01.html https://www.nba.com/stats/player/1642917 https://www.salaryswish.com/players/max-shulga
+players/max-strus.sql	https://www.basketball-reference.com/players/s/strusma01.html https://www.nba.com/stats/player/1629622 https://www.salaryswish.com/players/max-strus
+players/maxi-kleber.sql	https://www.basketball-reference.com/players/k/klebima01.html https://www.nba.com/stats/player/1628467 https://www.salaryswish.com/players/maxi-kleber
+players/maxime-raynaud.sql	https://www.basketball-reference.com/players/r/raynama01.html https://www.nba.com/stats/player/1642875 https://www.salaryswish.com/players/maxime-raynaud
+players/micah-peavy.sql	https://www.basketball-reference.com/players/p/peavymi01.html https://www.nba.com/stats/player/1642877 https://www.salaryswish.com/players/micah-peavy
+players/micah-potter.sql	https://www.basketball-reference.com/players/p/pottemi01.html https://www.nba.com/stats/player/1630695 https://www.salaryswish.com/players/micah-potter
+players/michael-porter-jr.sql	https://www.basketball-reference.com/players/p/portemi01.html https://www.nba.com/stats/player/1629008 https://www.salaryswish.com/players/michael-porterjr
+players/mikal-bridges.sql	https://www.basketball-reference.com/players/b/bridgmi01.html https://www.nba.com/stats/player/1628969 https://www.salaryswish.com/players/mikal-bridges
+players/mike-conley.sql	https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/mike-conley/329468/ https://www.basketball-reference.com/players/c/conlemi01.html https://www.nba.com/stats/player/201144 https://www.salaryswish.com/players/mike-conley
+players/miles-bridges.sql	https://www.basketball-reference.com/players/b/bridgmi02.html https://www.nba.com/stats/player/1628970?PerMode=Totals https://www.salaryswish.com/players/miles-bridges
+players/miles-mcbride.sql	https://www.basketball-reference.com/players/m/mcbrimi01.html https://www.nba.com/stats/player/1630540 https://www.salaryswish.com/players/miles-mcbride
+players/mitchell-robinson.sql	https://www.basketball-reference.com/players/r/robinmi01.html https://www.nba.com/stats/player/1629011 https://www.salaryswish.com/players/mitchell-robinson
+players/moe-wagner.sql	https://www.basketball-reference.com/players/w/wagnemo01.html https://www.nba.com/stats/player/1629021?PerMode=Totals https://www.salaryswish.com/players/moritz-wagner
+players/mohamed-diawara.sql	https://www.basketball-reference.com/players/d/diawamo01.html https://www.nba.com/knicks/news/new-york-knicks-re-sign-mohamed-diawara https://www.nba.com/stats/player/1642885 https://www.salaryswish.com/players/mohamed-diawara
+players/moses-moody.sql	https://www.basketball-reference.com/players/m/moodymo01.html https://www.nba.com/stats/player/1630541 https://www.salaryswish.com/players/moses-moody
+players/mouhamadou-gueye.sql	https://www.basketball-reference.com/players/g/gueyemo01.html https://www.nba.com/stats/player/1631338 https://www.salaryswish.com/players/mouhamadou-gueye
+players/mouhamed-gueye.sql	https://www.basketball-reference.com/players/g/gueyemo02.html https://www.nba.com/stats/player/1631243?PerMode=Totals https://www.salaryswish.com/players/mouhamed-gueye
+players/moussa-diabate.sql	https://www.basketball-reference.com/players/d/diabamo01.html https://www.nba.com/stats/player/1631217?PerMode=Totals https://www.salaryswish.com/players/moussa-diabate
+players/myles-turner.sql	https://www.basketball-reference.com/players/t/turnemy01.html https://www.nba.com/stats/player/1626167 https://www.salaryswish.com/players/myles-turner
+players/myron-gardner.sql	https://basketball.realgm.com/nba/draft/past_drafts/2023 https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/myron-gardner/1197462/ https://www.basketball-reference.com/players/g/gardnmy01.html https://www.nba.com/stats/player/1642066?PerMode=Totals https://www.salaryswish.com/players/myron-gardner
+players/naeqwan-tomlin.sql	https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/naeqwan-tomlin/1403628/ https://www.basketball-reference.com/players/t/tomlina01.html https://www.nba.com/stats/player/1641772 https://www.salaryswish.com/players/naeqwan-tomlin
+players/naji-marshall.sql	https://www.basketball-reference.com/players/m/marshna01.html https://www.nba.com/mavs/mavs-add-naji-marshall https://www.nba.com/stats/player/1630230 https://www.salaryswish.com/players/naji-marshall
+players/naz-reid.sql	https://www.basketball-reference.com/players/r/reidna01.html https://www.nba.com/stats/player/1629675 https://www.salaryswish.com/players/naz-reid
+players/neemias-queta.sql	https://www.basketball-reference.com/players/q/quetane01.html https://www.nba.com/stats/player/1629674 https://www.salaryswish.com/players/neemias-queta
+players/nic-claxton.sql	https://www.basketball-reference.com/players/c/claxtni01.html https://www.nba.com/stats/player/1629651 https://www.salaryswish.com/players/nicolas-claxton
+players/nick-richards.sql	https://www.basketball-reference.com/players/r/richani01.html https://www.nba.com/stats/player/1630208 https://www.salaryswish.com/players/nick-richards
+players/nick-smith-jr.sql	https://www.basketball-reference.com/players/s/smithni01.html https://www.hoopshype.com/salaries/players/nick-smith-jr/1401374/ https://www.nba.com/stats/player/1641733 https://www.salaryswish.com/players/nick-smith-jr
+players/nickeil-alexander-walker.sql	https://www.basketball-reference.com/players/a/alexani01.html https://www.nba.com/stats/player/1629638?PerMode=Totals https://www.salaryswish.com/players/nickeil-alexanderwalker
+players/nicolas-batum.sql	https://www.basketball-reference.com/players/b/batumni01.html https://www.nba.com/stats/player/201587 https://www.salaryswish.com/players/nicolas-batum
+players/nikola-jokic.sql	https://www.basketball-reference.com/players/j/jokicni01.html https://www.nba.com/stats/player/203999 https://www.salaryswish.com/players/nikola-jokic
+players/nikola-jovic.sql	https://www.basketball-reference.com/players/j/jovicni01.html https://www.nba.com/stats/player/1631107?PerMode=Totals https://www.salaryswish.com/players/nikola-jovic
+players/nikola-topic.sql	https://www.basketball-reference.com/players/t/topicni01.html https://www.nba.com/stats/player/1642260 https://www.salaryswish.com/players/nikola-topic
+players/nikola-vucevic.sql	https://www.basketball-reference.com/players/v/vucevni01.html https://www.nba.com/stats/player/202696 https://www.salaryswish.com/players/nikola-vucevic
+players/nique-clifford.sql	https://www.basketball-reference.com/players/c/cliffni01.html https://www.nba.com/stats/player/1642363 https://www.salaryswish.com/players/nique-clifford
+players/noa-essengue.sql	https://www.basketball-reference.com/players/e/essenno01.html https://www.nba.com/draft/2025/prospects/noa-essengue https://www.nba.com/stats/player/1642855 https://www.salaryswish.com/players/noa-essengue
+players/noah-clowney.sql	https://www.basketball-reference.com/players/c/clownno01.html https://www.nba.com/stats/player/1641730 https://www.salaryswish.com/players/noah-clowney
+players/noah-penda.sql	https://www.basketball-reference.com/players/p/pendano01.html https://www.nba.com/stats/player/1642869?PerMode=Totals https://www.salaryswish.com/players/noah-penda
+players/nolan-traore.sql	https://www.basketball-reference.com/players/t/traorno01.html https://www.nba.com/draft/2025/team-profiles/2025-brooklyn-nets https://www.nba.com/stats/player/1642849 https://www.salaryswish.com/players/nolan-traore
+players/norman-powell.sql	https://www.basketball-reference.com/players/p/powelno01.html https://www.nba.com/stats/player/1626181?PerMode=Totals https://www.salaryswish.com/players/norman-powell
+players/obi-toppin.sql	https://www.basketball-reference.com/players/t/toppiob01.html https://www.nba.com/stats/player/1630167 https://www.salaryswish.com/players/obi-toppin
+players/ochai-agbaji.sql	https://www.basketball-reference.com/players/a/agbajoc01.html https://www.nba.com/stats/player/1630534 https://www.salaryswish.com/players/ochai-agbaji
+players/og-anunoby.sql	https://www.basketball-reference.com/players/a/anunoog01.html https://www.nba.com/stats/player/1628384 https://www.salaryswish.com/players/og-anunoby
+players/olivier-maxence-prosper.sql	https://www.basketball-reference.com/players/p/prospol01.html https://www.nba.com/stats/player/1641765 https://www.salaryswish.com/players/olivier-maxence-prosper
+players/onyeka-okongwu.sql	https://www.basketball-reference.com/players/o/okongon01.html https://www.nba.com/stats/player/1630168?PerMode=Totals https://www.salaryswish.com/players/onyeka-okongwu
+players/oso-ighodaro.sql	https://www.basketball-reference.com/players/i/ighodos01.html https://www.nba.com/stats/player/1642345 https://www.salaryswish.com/players/oso-ighodaro
+players/ousmane-dieng.sql	https://www.basketball-reference.com/players/d/diengou01.html https://www.nba.com/stats/player/1631172 https://www.salaryswish.com/players/ousmane-dieng
+players/pacome-dadiet.sql	https://www.basketball-reference.com/players/d/dadiepa01.html https://www.nba.com/knicks/news/pacome-dadiet-signed-by-knicks https://www.nba.com/stats/player/1642359 https://www.salaryswish.com/players/pacome-dadiet
+players/paolo-banchero.sql	https://www.basketball-reference.com/players/b/banchpa01.html https://www.nba.com/stats/player/1631094?PerMode=Totals https://www.salaryswish.com/players/paolo-banchero
+players/pascal-siakam.sql	https://www.basketball-reference.com/players/s/siakapa01.html https://www.nba.com/stats/player/1627783 https://www.salaryswish.com/players/pascal-siakam
+players/pat-connaughton.sql	https://www.basketball-reference.com/players/c/connapa01.html https://www.nba.com/stats/player/1626192?PerMode=Totals https://www.salaryswish.com/players/pat-connaughton
+players/pat-spencer.sql	https://www.basketball-reference.com/players/s/spencpa01.html https://www.hoopshype.com/salaries/players/pat-spencer/1176145/ https://www.nba.com/stats/player/1630311 https://www.salaryswish.com/players/pat-spencer
+players/patrick-williams.sql	https://www.basketball-reference.com/players/w/willipa01.html https://www.nba.com/stats/player/1630172 https://www.salaryswish.com/players/patrick-williams
+players/paul-george.sql	https://www.basketball-reference.com/players/g/georgpa01.html https://www.nba.com/stats/player/202331 https://www.salaryswish.com/players/paul-george
+players/paul-reed.sql	https://www.basketball-reference.com/players/r/reedpa01.html https://www.nba.com/stats/player/1630194 https://www.salaryswish.com/players/paul-reed
+players/payton-pritchard.sql	https://www.basketball-reference.com/players/p/pritcpa01.html https://www.nba.com/stats/player/1630202 https://www.salaryswish.com/players/payton-pritchard
+players/pelle-larsson.sql	https://www.basketball-reference.com/players/l/larsspe01.html https://www.nba.com/stats/player/1641796?PerMode=Totals https://www.salaryswish.com/players/pelle-larsson
+players/pete-nance.sql	https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/pete-nance/1133861/ https://www.basketball-reference.com/players/n/nancepe01.html https://www.nba.com/stats/player/1631250 https://www.salaryswish.com/players/pete-nance
+players/peyton-watson.sql	https://www.basketball-reference.com/players/w/watsope01.html https://www.nba.com/stats/player/1631212 https://www.salaryswish.com/players/peyton-watson
+players/pj-washington.sql	https://www.basketball-reference.com/players/w/washipj01.html https://www.nba.com/stats/player/1629023 https://www.salaryswish.com/players/pj-washington
+players/precious-achiuwa.sql	https://www.basketball-reference.com/players/a/achiupr01.html https://www.nba.com/stats/player/1630173 https://www.salaryswish.com/players/precious-achiuwa
+players/quentin-grimes.sql	https://www.basketball-reference.com/players/g/grimequ01.html https://www.nba.com/stats/player/1629656 https://www.salaryswish.com/players/quentin-grimes
+players/quenton-jackson.sql	https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/quenton-jackson/1195699/ https://www.basketball-reference.com/players/j/jacksqu01.html https://www.nba.com/stats/player/1631245 https://www.salaryswish.com/players/quenton-jackson
+players/quinten-post.sql	https://www.basketball-reference.com/players/p/postqu01.html https://www.nba.com/stats/player/1642366 https://www.salaryswish.com/players/quinten-post
+players/rasheer-fleming.sql	https://www.basketball-reference.com/players/f/flemira01.html https://www.nba.com/stats/player/1642853 https://www.salaryswish.com/players/rasheer-fleming
+players/reed-sheppard.sql	https://www.basketball-reference.com/players/s/sheppre01.html https://www.nba.com/stats/player/1642263 https://www.salaryswish.com/players/reed-sheppard
+players/rj-barrett.sql	https://www.basketball-reference.com/players/b/barrerj01.html https://www.nba.com/stats/player/1629628 https://www.salaryswish.com/players/rj-barrett
+players/rob-dillingham.sql	https://www.basketball-reference.com/players/d/dilliro01.html https://www.nba.com/stats/player/1642265 https://www.salaryswish.com/players/rob-dillingham
+players/robert-williams-iii.sql	https://www.basketball-reference.com/players/w/williro04.html https://www.nba.com/stats/player/1629057 https://www.salaryswish.com/players/robert-williamsiii
+players/ron-harper-jr.sql	https://www.basketball-reference.com/players/h/harpero02.html https://www.nba.com/stats/player/1631199 https://www.salaryswish.com/players/ron-harper-jr
+players/ron-holland.sql	https://www.basketball-reference.com/players/h/hollaro01.html https://www.nba.com/stats/player/1641842 https://www.salaryswish.com/players/ron-holland-ii
+players/royce-oneale.sql	https://www.basketball-reference.com/players/o/onealro01.html https://www.nba.com/stats/player/1626220 https://www.salaryswish.com/players/royce-oneale
+players/rudy-gobert.sql	https://www.basketball-reference.com/players/g/goberru01.html https://www.nba.com/stats/player/203497 https://www.salaryswish.com/players/rudy-gobert
+players/rui-hachimura.sql	https://www.basketball-reference.com/players/h/hachiru01.html https://www.nba.com/stats/player/1629060 https://www.salaryswish.com/players/rui-hachimura
+players/russell-westbrook.sql	https://www.basketball-reference.com/players/w/westbru01.html https://www.nba.com/stats/player/201566 https://www.salaryswish.com/players/russell-westbrook
+players/ryan-dunn.sql	https://www.basketball-reference.com/players/d/dunnry01.html https://www.nba.com/stats/player/1642346 https://www.salaryswish.com/players/ryan-dunn
+players/ryan-kalkbrenner.sql	https://www.basketball-reference.com/players/k/kalkbry01.html https://www.nba.com/stats/player/1641750?PerMode=Totals https://www.salaryswish.com/players/ryan-kalkbrenner
+players/ryan-nembhard.sql	https://gleague.nba.com/news/the-dallas-mavericks-sign-guard-ryan-nembhard-to-a-multi-year-contract https://www.basketball-reference.com/players/n/nembhry01.html https://www.nba.com/stats/player/1642948 https://www.salaryswish.com/players/ryan-nembhard
+players/ryan-rollins.sql	https://www.basketball-reference.com/players/r/rolliry01.html https://www.nba.com/stats/player/1631157 https://www.salaryswish.com/players/ryan-rollins
+players/saddiq-bey.sql	https://www.basketball-reference.com/players/b/beysa01.html https://www.nba.com/stats/player/1630180 https://www.salaryswish.com/players/saddiq-bey
+players/sam-hauser.sql	https://www.basketball-reference.com/players/h/hausesa01.html https://www.nba.com/stats/player/1630573 https://www.salaryswish.com/players/sam-hauser
+players/sam-merrill.sql	https://www.basketball-reference.com/players/m/merrisa01.html https://www.nba.com/stats/player/1630241 https://www.salaryswish.com/players/sam-merrill
+players/sandro-mamukelashvili.sql	https://www.basketball-reference.com/players/m/mamuksa01.html https://www.nba.com/stats/player/1630572 https://www.salaryswish.com/players/sandro-mamukelashvili
+players/santi-aldama.sql	https://www.basketball-reference.com/players/a/aldamsa01.html https://www.nba.com/stats/player/1630583 https://www.salaryswish.com/players/santi-aldama
+players/scoot-henderson.sql	https://www.basketball-reference.com/players/h/hendesc01.html https://www.nba.com/stats/player/1630703 https://www.salaryswish.com/players/scoot-henderson
+players/scottie-barnes.sql	https://www.basketball-reference.com/players/b/barnesc01.html https://www.nba.com/stats/player/1630567 https://www.salaryswish.com/players/scottie-barnes
+players/scotty-pippen-jr.sql	https://basketball.realgm.com/player/Scotty-Pippen-Jr/Summary/129709 https://www.basketball-reference.com/players/p/pippesc02.html https://www.nba.com/stats/player/1630590 https://www.salaryswish.com/players/scotty-pippen-jr
+players/seth-curry.sql	https://www.basketball-reference.com/players/c/curryse01.html https://www.nba.com/stats/player/203552 https://www.salaryswish.com/players/seth-curry
+players/shaedon-sharpe.sql	https://www.basketball-reference.com/players/s/sharpsh01.html https://www.nba.com/stats/player/1631101 https://www.salaryswish.com/players/shaedon-sharpe
+players/shai-gilgeous-alexander.sql	https://www.basketball-reference.com/players/g/gilgesh01.html https://www.nba.com/stats/player/1628983 https://www.salaryswish.com/players/shai-gilgeousalexander
+players/sidy-cissoko.sql	https://www.basketball-reference.com/players/c/cissosi01.html https://www.nba.com/stats/player/1631321 https://www.salaryswish.com/players/sidy-cissoko
+players/simone-fontecchio.sql	https://basketball.realgm.com/nba/draft/past_drafts/2017 https://www.basketball-reference.com/players/f/fontesi01.html https://www.nba.com/stats/player/1631323?PerMode=Totals https://www.salaryswish.com/players/simone-fontecchio
+players/sion-james.sql	https://www.basketball-reference.com/players/j/jamessi01.html https://www.nba.com/stats/player/1642883?PerMode=Totals https://www.salaryswish.com/players/sion-james
+players/spencer-jones.sql	https://www.basketball-reference.com/players/j/jonessp01.html https://www.nba.com/stats/player/1642461 https://www.salaryswish.com/players/spencer-jones
+players/stephen-curry.sql	https://www.basketball-reference.com/players/c/curryst01.html https://www.nba.com/stats/player/201939 https://www.salaryswish.com/players/stephen-curry
+players/stephon-castle.sql	https://www.basketball-reference.com/players/c/castlst01.html https://www.nba.com/stats/player/1642264 https://www.salaryswish.com/players/stephon-castle
+players/steven-adams.sql	https://www.basketball-reference.com/players/a/adamsst01.html https://www.nba.com/stats/player/203500 https://www.salaryswish.com/players/steven-adams
+players/svi-mykhailiuk.sql	https://www.basketball-reference.com/players/m/mykhasv01.html https://www.nba.com/stats/player/1629004 https://www.salaryswish.com/players/sviatoslav-mykhailiuk
+players/taj-gibson.sql	https://www.basketball-reference.com/players/g/gibsota01.html https://www.nba.com/stats/player/201959 https://www.salaryswish.com/players/taj-gibson
+players/tari-eason.sql	https://www.basketball-reference.com/players/e/easonta01.html https://www.nba.com/stats/player/1631106 https://www.salaryswish.com/players/tari-eason
+players/taurean-prince.sql	https://www.basketball-reference.com/players/p/princta02.html https://www.nba.com/stats/player/1627752 https://www.salaryswish.com/players/taurean-prince
+players/taylor-hendricks.sql	https://www.basketball-reference.com/players/h/hendrta01.html https://www.nba.com/stats/player/1641707 https://www.salaryswish.com/players/taylor-hendricks
+players/terance-mann.sql	https://www.basketball-reference.com/players/m/mannte01.html https://www.nba.com/stats/player/1629611 https://www.salaryswish.com/players/terance-mann
+players/terrence-shannon-jr.sql	https://www.basketball-reference.com/players/s/shannte01.html https://www.nba.com/stats/player/1630545 https://www.salaryswish.com/players/terrence-shannon-jr
+players/thanasis-antetokounmpo.sql	https://www.basketball-reference.com/players/a/antetth01.html https://www.nba.com/news/milwaukee-bucks-sign-thanasis-antetokounmpo-official-release https://www.nba.com/stats/player/203648 https://www.salaryswish.com/players/thanasis-antetokounmpo
+players/thomas-bryant.sql	https://www.basketball-reference.com/players/b/bryanth01.html https://www.nba.com/stats/player/1628418 https://www.salaryswish.com/players/thomas-bryant
+players/thomas-sorber.sql	https://www.basketball-reference.com/players/s/sorbeth01.html https://www.nba.com/news/thunder-1st-round-pick-thomas-sorber-tears-acl-will-miss-rookie-season https://www.nba.com/stats/player/1642850 https://www.salaryswish.com/players/thomas-sorber
+players/tidjane-salaun.sql	https://www.basketball-reference.com/players/s/salauti01.html https://www.nba.com/stats/player/1642275?PerMode=Totals https://www.salaryswish.com/players/tidjane-salaun
+players/tim-hardaway-jr.sql	https://www.basketball-reference.com/players/h/hardati02.html https://www.nba.com/stats/player/203501 https://www.salaryswish.com/players/tim-hardawayjr
+players/tj-mcconnell.sql	https://www.basketball-reference.com/players/m/mccontj01.html https://www.nba.com/stats/player/204456 https://www.salaryswish.com/players/tj-mcconnell
+players/tobias-harris.sql	https://www.basketball-reference.com/players/h/harrito02.html https://www.nba.com/stats/player/202699 https://www.salaryswish.com/players/tobias-harris
+players/tolu-smith.sql	https://cdn.nba.com/manage/2026/10/2026-27-NBA-Guide_v2.pdf#page=12 https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/tolu-smith/1138674/ https://www.basketball-reference.com/players/s/smithto05.html https://www.nba.com/stats/player/1642449 https://www.salaryswish.com/players/tolu-smith-iii
+players/tony-bradley.sql	https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tony-bradley/950065/ https://www.basketball-reference.com/players/b/bradlto01.html https://www.nba.com/stats/player/1628396?PerMode=Totals https://www.salaryswish.com/players/tony-bradley
+players/toumani-camara.sql	https://www.basketball-reference.com/players/c/camarto01.html https://www.nba.com/stats/player/1641739 https://www.salaryswish.com/players/toumani-camara
+players/trae-young.sql	https://www.basketball-reference.com/players/y/youngtr01.html https://www.nba.com/stats/player/1629027?PerMode=Totals https://www.salaryswish.com/players/trae-young
+players/trayce-jackson-davis.sql	https://www.basketball-reference.com/players/j/jackstr02.html https://www.nba.com/stats/player/1631218 https://www.salaryswish.com/players/trayce-jackson-davis
+players/tre-johnson.sql	https://www.basketball-reference.com/players/j/johnstr03.html https://www.nba.com/stats/player/1642848?PerMode=Totals https://www.salaryswish.com/players/tre-johnson
+players/tre-jones.sql	https://www.basketball-reference.com/players/j/jonestr01.html https://www.nba.com/stats/player/1630200 https://www.salaryswish.com/players/tre-jones
+players/tre-mann.sql	https://www.basketball-reference.com/players/m/manntr01.html https://www.nba.com/stats/player/1630544?PerMode=Totals https://www.salaryswish.com/players/tre-mann
+players/trendon-watford.sql	https://www.basketball-reference.com/players/w/watfotr01.html https://www.nba.com/stats/player/1630570 https://www.salaryswish.com/players/trendon-watford
+players/trey-murphy-iii.sql	https://www.basketball-reference.com/players/m/murphtr02.html https://www.nba.com/stats/player/1630530 https://www.salaryswish.com/players/trey-murphy-iii
+players/tristan-da-silva.sql	https://www.basketball-reference.com/players/d/dasiltr01.html https://www.nba.com/stats/player/1641783?PerMode=Totals https://www.salaryswish.com/players/tristan-da-silva
+players/tristan-vukcevic.sql	https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tristan-vukcevic/1350809/ https://www.basketball-reference.com/players/v/vukcetr01.html https://www.nba.com/gamenotes/wizards.pdf https://www.nba.com/stats/player/1641774?PerMode=Totals https://www.salaryswish.com/players/tristan-vukcevic
+players/ty-jerome.sql	https://www.basketball-reference.com/players/j/jeromty01.html https://www.nba.com/stats/player/1629660 https://www.salaryswish.com/players/ty-jerome
+players/tyler-herro.sql	https://www.basketball-reference.com/players/h/herroty01.html https://www.nba.com/stats/player/1629639?PerMode=Totals https://www.salaryswish.com/players/tyler-herro
+players/tyler-kolek.sql	https://www.basketball-reference.com/players/k/kolekty01.html https://www.nba.com/stats/player/1642278 https://www.salaryswish.com/players/tyler-kolek
+players/tyrese-haliburton.sql	https://www.basketball-reference.com/players/h/halibty01.html https://www.nba.com/stats/player/1630169 https://www.salaryswish.com/players/tyrese-haliburton
+players/tyrese-maxey.sql	https://www.basketball-reference.com/players/m/maxeyty01.html https://www.nba.com/stats/player/1630178 https://www.salaryswish.com/players/tyrese-maxey
+players/tyrese-proctor.sql	https://www.basketball-reference.com/players/p/proctty01.html https://www.nba.com/stats/player/1642878 https://www.salaryswish.com/players/tyrese-proctor
+players/tyus-jones.sql	https://www.basketball-reference.com/players/j/jonesty01.html https://www.nba.com/stats/player/1626145 https://www.salaryswish.com/players/tyus-jones
+players/victor-wembanyama.sql	https://www.basketball-reference.com/players/w/wembavi01.html https://www.nba.com/stats/player/1641705 https://www.salaryswish.com/players/victor-wembanyama
+players/vit-krejci.sql	https://www.basketball-reference.com/players/k/krejcvi01.html https://www.nba.com/stats/player/1630249 https://www.salaryswish.com/players/vit-krejci
+players/vj-edgecombe.sql	https://www.basketball-reference.com/players/e/edgecvj01.html https://www.nba.com/draft/2025/draft-board https://www.nba.com/stats/player/1642845 https://www.salaryswish.com/players/vj-edgecombe
+players/walker-kessler.sql	https://www.basketball-reference.com/players/k/kesslwa01.html https://www.nba.com/stats/player/1631117 https://www.salaryswish.com/players/walker-kessler
+players/walter-clayton-jr.sql	https://www.basketball-reference.com/players/c/claytwa01.html https://www.nba.com/stats/player/1642383 https://www.salaryswish.com/players/walter-clayton-jr
+players/wendell-carter-jr.sql	https://www.basketball-reference.com/players/c/cartewe01.html https://www.nba.com/stats/player/1628976?PerMode=Totals https://www.salaryswish.com/players/wendell-carterjr
+players/will-richard.sql	https://www.basketball-reference.com/players/r/richawi02.html https://www.nba.com/stats/player/1642954 https://www.salaryswish.com/players/will-richard
+players/will-riley.sql	https://www.basketball-reference.com/players/r/rileywi01.html https://www.nba.com/gamenotes/wizards.pdf https://www.nba.com/stats/player/1642860?PerMode=Totals https://www.salaryswish.com/players/will-riley
+players/xavier-tillman-sr.sql	https://www.basketball-reference.com/players/t/tillmxa01.html https://www.nba.com/stats/player/1630214?PerMode=Totals https://www.salaryswish.com/players/xavier-tillman-sr
+players/yang-hansen.sql	https://www.basketball-reference.com/players/y/yangha01.html https://www.nba.com/stats/player/1642905 https://www.salaryswish.com/players/hansen-yang
+players/yanic-konan-niederhauser.sql	https://www.basketball-reference.com/players/k/konanya01.html https://www.nba.com/stats/player/1642949 https://www.salaryswish.com/players/yanic-niederhauser
+players/yves-missi.sql	https://www.basketball-reference.com/players/m/missiyv01.html https://www.nba.com/stats/player/1642274 https://www.salaryswish.com/players/yves-missi
+players/zaccharie-risacher.sql	https://www.basketball-reference.com/players/r/risacza01.html https://www.nba.com/stats/player/1642258?PerMode=Totals https://www.salaryswish.com/players/zaccharie-risacher
+players/zach-collins.sql	https://www.basketball-reference.com/players/c/colliza01.html https://www.nba.com/stats/player/1628380 https://www.salaryswish.com/players/zach-collins
+players/zach-edey.sql	https://www.basketball-reference.com/players/e/edeyza01.html https://www.nba.com/stats/player/1641744 https://www.salaryswish.com/players/zach-edey
+players/zach-lavine.sql	https://www.basketball-reference.com/players/l/lavinza01.html https://www.nba.com/stats/player/203897 https://www.salaryswish.com/players/zach-lavine
+players/zeke-nnaji.sql	https://www.basketball-reference.com/players/n/nnajize01.html https://www.nba.com/stats/player/1630192 https://www.salaryswish.com/players/zeke-nnaji
+players/ziaire-williams.sql	https://www.basketball-reference.com/players/w/willizi02.html https://www.nba.com/stats/player/1630533 https://www.salaryswish.com/players/ziaire-williams
+players/zion-williamson.sql	https://www.basketball-reference.com/players/w/willizi01.html https://www.nba.com/stats/player/1629627 https://www.salaryswish.com/players/zion-williamson
+free-agents/alec-burks.sql	https://www.basketball-reference.com/players/b/burksal01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/202692 https://www.salaryswish.com/players/alec-burks
+free-agents/alondes-williams.sql	https://www.basketball-reference.com/players/w/willial06.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1631214 https://www.salaryswish.com/players/alondes-williams
+free-agents/ben-simmons.sql	https://www.basketball-reference.com/players/s/simmobe01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1627732 https://www.salaryswish.com/players/ben-simmons
+free-agents/cam-thomas.sql	https://www.basketball-reference.com/players/t/thomaca02.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1630560 https://www.salaryswish.com/players/cam-thomas
+free-agents/cameron-payne.sql	https://www.basketball-reference.com/players/p/payneca01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1626166 https://www.salaryswish.com/players/cam-payne
+free-agents/chris-boucher.sql	https://www.basketball-reference.com/players/b/bouchch01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1628449 https://www.salaryswish.com/players/chris-boucher
+free-agents/christian-wood.sql	https://basketball.realgm.com/player/Christian-Wood/Summary/41451 https://www.basketball-reference.com/players/w/woodch01.html https://www.nba.com/stats/player/1626174 https://www.salaryswish.com/players/christian-wood
+free-agents/cody-martin.sql	https://www.basketball-reference.com/players/m/martico01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1628998 https://www.salaryswish.com/players/cody-martin
+free-agents/dante-exum.sql	https://www.basketball-reference.com/players/e/exumda01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/203957 https://www.salaryswish.com/players/dante-exum
+free-agents/daquan-jeffries.sql	https://www.basketball-reference.com/players/j/jeffrda01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1629610 https://www.salaryswish.com/players/daquan-jeffries
+free-agents/dario-saric.sql	https://www.basketball-reference.com/players/s/saricda01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/203967 https://www.salaryswish.com/players/dario-saric
+free-agents/dariq-whitehead.sql	https://www.basketball-reference.com/players/w/whiteda01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1641727 https://www.salaryswish.com/players/dariq-whitehead
+free-agents/delon-wright.sql	https://www.basketball-reference.com/players/w/wrighde01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1626153 https://www.salaryswish.com/players/delon-wright
+free-agents/duop-reath.sql	https://www.basketball-reference.com/players/r/reathdu01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1641871 https://www.salaryswish.com/players/duop-reath
+free-agents/ej-liddell.sql	https://www.basketball-reference.com/players/l/liddeej01.html https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers https://www.nba.com/stats/player/1630604 https://www.salaryswish.com/players/ej-liddell
+free-agents/eric-gordon.sql	https://www.basketball-reference.com/players/g/gordoer01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/201569 https://www.salaryswish.com/players/eric-gordon
+free-agents/garrison-mathews.sql	https://www.basketball-reference.com/players/m/mathega01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1629726 https://www.salaryswish.com/players/garrison-mathews
+free-agents/georges-niang.sql	https://www.basketball-reference.com/players/n/niangge01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1627777 https://www.salaryswish.com/players/georges-niang
+free-agents/hunter-tyson.sql	https://www.basketball-reference.com/players/t/tysonhu01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1641816 https://www.salaryswish.com/players/hunter-tyson
+free-agents/isaiah-livers.sql	https://www.basketball-reference.com/players/l/liveris01.html https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers https://www.nba.com/stats/player/1630587 https://www.salaryswish.com/players/isaiah-livers
+free-agents/jaden-ivey.sql	https://www.basketball-reference.com/players/i/iveyja01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1631093 https://www.salaryswish.com/players/jaden-ivey
+free-agents/james-johnson.sql	https://www.basketball-reference.com/players/j/johnsja01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/201949 https://www.salaryswish.com/players/james-johnson
+free-agents/james-wiseman.sql	https://www.basketball-reference.com/players/w/wisemja01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1630164 https://www.salaryswish.com/players/james-wiseman
+free-agents/jeremiah-robinson-earl.sql	https://www.basketball-reference.com/players/r/robinje02.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1630526 https://www.salaryswish.com/players/jeremiah-robinson-earl
+free-agents/kennedy-chandler.sql	https://www.basketball-reference.com/players/c/chandke01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1631113 https://www.salaryswish.com/players/kennedy-chandler
+free-agents/kobe-bufkin.sql	https://www.basketball-reference.com/players/b/bufkiko01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1641723 https://www.salaryswish.com/players/kobe-bufkin
+free-agents/lonzo-ball.sql	https://www.basketball-reference.com/players/b/balllo01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1628366 https://www.salaryswish.com/players/lonzo-ball
+free-agents/malaki-branham.sql	https://www.basketball-reference.com/players/b/branhma01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1631103 https://www.salaryswish.com/players/malaki-branham
+free-agents/marjon-beauchamp.sql	https://www.basketball-reference.com/players/b/beaucma01.html https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers https://www.nba.com/stats/player/1630699 https://www.salaryswish.com/players/marjon-beauchamp
+free-agents/markelle-fultz.sql	https://www.basketball-reference.com/players/f/fultzma01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1628365 https://www.salaryswish.com/players/markelle-fultz
+free-agents/markieff-morris.sql	https://www.basketball-reference.com/players/m/morrima02.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/202693 https://www.salaryswish.com/players/markieff-morris
+free-agents/mo-bamba.sql	https://www.basketball-reference.com/players/b/bambamo01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1628964 https://www.salaryswish.com/players/mo-bamba
+free-agents/olivier-sarr.sql	https://www.basketball-reference.com/players/s/sarrol01.html https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers https://www.nba.com/stats/player/1630846 https://www.salaryswish.com/players/olivier-sarr
+free-agents/reggie-jackson.sql	https://www.basketball-reference.com/players/j/jacksre01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/202704 https://www.salaryswish.com/players/reggie-jackson
+free-agents/spencer-dinwiddie.sql	https://basketball.realgm.com/player/Spencer-Dinwiddie/Summary/30385 https://www.basketball-reference.com/players/d/dinwisp01.html https://www.nba.com/stats/player/203915 https://www.salaryswish.com/players/spencer-dinwiddie
+free-agents/tristan-thompson.sql	https://www.basketball-reference.com/players/t/thomptr01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/202684 https://www.salaryswish.com/players/tristan-thompson
+free-agents/tyler-burton.sql	https://www.basketball-reference.com/players/b/burtoty01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1631174 https://www.salaryswish.com/players/tyler-burton
+free-agents/tyty-washington-jr.sql	https://www.basketball-reference.com/players/w/washity02.html https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers https://www.nba.com/stats/player/1631102 https://www.salaryswish.com/players/tyty-washington-jr
+free-agents/victor-oladipo.sql	https://sports.yahoo.com/nba/article/veteran-guard-victor-oladipo-to-hold-pro-day-in-hopes-of-nba-return-190539110.html https://www.basketball-reference.com/players/o/oladivi01.html https://www.nba.com/stats/player/203506 https://www.salaryswish.com/players/victor-oladipo
+free-agents/vince-williams-jr.sql	https://www.basketball-reference.com/players/w/willivi01.html https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html https://www.nba.com/stats/player/1631246 https://www.salaryswish.com/players/vince-williams-jr
+free-agents/wendell-moore-jr.sql	https://www.basketball-reference.com/players/m/moorewe01.html https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers https://www.nba.com/stats/player/1631111 https://www.salaryswish.com/players/wendell-moore-jr
+prospects/aaron-britt-jr.sql	https://commitodds.com/players/aaron-britt-jr-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/aaron-britt/
+prospects/aaron-nkrumah.sql	https://www.nba.com/draft/2026/prospects/aaron-nkrumah
+prospects/abdou-toure.sql	https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5222135/abdou-toure https://www.fiba.basketball/en/players/343860-abdouramane-toure
+prospects/adan-diggs.sql	https://ultimatebigboard.com/nba/2028/players/adan-diggs/ https://usab.prowly.com/459711-2026-usa-basketball-mens-u18-national-team-announced https://www.ultimatenba.com/en/players/adan-diggs/
+prospects/aday-mara.sql	https://www.nba.com/draft/2026/prospects/aday-mara
+prospects/adonis-ratliff.sql	https://basketball.realgm.com/player/Adonis-Ratliff/Bio/227250 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210968/adonis-ratliff
+prospects/ahmad-hudson.sql	https://commitodds.com/players/ahmad-hudson-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/ahmad-hudson/
+prospects/ahmed-nur.sql	https://commitodds.com/players/ahmed-nur-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/ahmed-nur/
+prospects/aj-dybantsa.sql	https://www.nba.com/draft/2026/prospects/aj-dybantsa
+prospects/aj-williams.sql	https://ultimatebigboard.com/nba/2028/players/a-j-williams/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.ultimatenba.com/en/players/a-j-williams/
+prospects/alex-condon.sql	https://basketball.realgm.com/player/Alex-Condon/Bio/205399 https://spreadsheetsports.com/draft/2027/ https://www.cnr3.com/player/alex-condon https://www.espn.com/mens-college-basketball/player/stats/_/id/5174657/alex-condon
+prospects/alex-karaban.sql	https://www.nba.com/draft/2026/prospects/alex-karaban
+prospects/alijah-arenas.sql	https://basketball.realgm.com/player/Alijah-Arenas/Summary/211740 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5144495/alijah-arenas
+prospects/allen-graves.sql	https://www.nba.com/draft/2026/prospects/allen-graves
+prospects/amare-bynum.sql	https://basketball.realgm.com/player/Amare-Bynum/Summary/201498 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5196946/amare-bynum
+prospects/amari-allen.sql	https://basketball.realgm.com/player/Amari-Allen/Summary/202294 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5101833/amari-allen
+prospects/andrej-stojakovic.sql	https://basketball.realgm.com/player/Andrej-Stojakovic/Summary/192061 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5175007/andrej-stojakovic
+prospects/anthony-thompson.sql	https://basketball.realgm.com/player/Anthony-Thompson/Summary/229186 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210824/anthony-thompson
+prospects/antonio-pemberton.sql	https://commitodds.com/players/antonio-pemberton-2027-basketball/ https://www.fiba.basketball/en/events/fiba-u18-americup-2026/teams/dominican-republic/416914-antonio-pemberton https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/antonio-pemberton/
+prospects/asa-montgomery.sql	https://ultimatebigboard.com/nba/2028/players/asa-montgomery/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.ultimatenba.com/en/players/asa-montgomery/
+prospects/austin-goosby.sql	https://basketball.realgm.com/player/Austin-Goosby/Summary/218231 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210802/austin-goosby
+prospects/baba-miller.sql	https://www.nba.com/draft/2026/prospects/baba-miller
+prospects/baba-oladotun.sql	https://spreadsheetsports.com/draft/2027/ https://umterps.com/sports/mens-basketball/roster/baba-oladotun/16089 https://www.espn.com/mens-college-basketball/player/stats/_/id/5210434/baba-oladotun
+prospects/beckham-black.sql	https://ultimatebigboard.com/nba/2028/players/beckham-black/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.ultimatenba.com/en/players/beckham-black/
+prospects/bennett-stirtz.sql	https://www.nba.com/draft/2026/prospects/bennett-stirtz
+prospects/billy-richmond-iii.sql	https://basketball.realgm.com/player/Billy-Richmond-III/Summary/196937 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5060732/billy-richmond-iii
+prospects/braden-smith.sql	https://www.nba.com/draft/2026/prospects/braden-smith
+prospects/brady-koehler.sql	https://basketball.realgm.com/player/Brady-Koehler/Summary/210699 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5312256/brady-koehler
+prospects/brandon-mccoy-jr.sql	https://basketball.realgm.com/player/Brandon-McCoy-Jr/Bio/206210 https://mgoblue.com/news/2026/9/1/mens-basketball-mccoy-jr-out-for-2026-27-season-with-acl-injury https://spreadsheetsports.com/draft/2027/ https://www.fiba.basketball/en/players/343122-brandon-mccoy
+prospects/brayden-burries.sql	https://www.nba.com/draft/2026/prospects/brayden-burries
+prospects/braylon-mullins.sql	https://basketball.realgm.com/player/Braylon-Mullins/Summary/219413 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5196916/braylon-mullins
+prospects/bruce-branch-iii.sql	https://basketball.realgm.com/player/Bruce-Branch-III/Summary/229840 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210917/bruce-branch-iii https://www.fiba.basketball/en/players/410509-bruce-branch-iii
+prospects/bruce-thornton.sql	https://www.nba.com/draft/2026/prospects/bruce-thornton
+prospects/bryce-hopkins.sql	https://www.nba.com/draft/2026/prospects/bryce-hopkins
+prospects/bryson-howard.sql	https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5287512/bryson-howard https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/bryson-howard/
+prospects/caleb-gaskins.sql	https://basketball.realgm.com/player/Caleb-Gaskins/Bio/205818 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142723/caleb-gaskins https://www.fiba.basketball/en/events/fiba-u18-americup-2026/stats
+prospects/caleb-holt.sql	https://basketball.realgm.com/player/Caleb-Holt/Summary/199618 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142722/caleb-holt https://www.fiba.basketball/en/players/341549-caleb-holt
+prospects/caleb-wilson.sql	https://www.nba.com/draft/2026/prospects/caleb-wilson
+prospects/cameron-boozer.sql	https://www.nba.com/draft/2026/prospects/cameron-boozer
+prospects/cameron-carr.sql	https://www.nba.com/draft/2026/prospects/cameron-carr
+prospects/cameron-williams.sql	https://basketball.realgm.com/player/Cameron-Williams/Summary/237636 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210407/cameron-williams
+prospects/cayden-daughtry.sql	https://commitodds.com/players/cayden-daughtry-2027-basketball/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.fiba.basketball/en/players/386978-cayden-daughtry https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/cayden-daughtry/
+prospects/chase-branham.sql	https://commitodds.com/players/chase-branham-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/chase-branham/
+prospects/chase-lumpkin.sql	https://commitodds.com/players/chase-lumpkin-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/chase-lumpkin/
+prospects/cheickh-niang.sql	https://basketball.realgm.com/player/Cheickh-Niang/Summary/242269 https://spreadsheetsports.com/draft/2027/ https://www.basketball-reference.com/international/players/cheichk-niang-1.html https://www.fiba.basketball/en/players/279164-papa-cheickh-niang
+prospects/cherif-millogo.sql	https://commitodds.com/players/cherif-millogo-2027-basketball/ https://gogoldenknights.net/sports/mens-basketball/roster/cherif--millogo/1034 https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/cherif-millogo/
+prospects/chris-cenac-jr.sql	https://www.nba.com/draft/2026/prospects/chris-cenac-jr
+prospects/christian-anderson.sql	https://www.nba.com/draft/2026/prospects/christian-anderson
+prospects/christian-collins.sql	https://basketball.realgm.com/player/Christian-Collins/Summary/235079 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5217192/christian-collins
+prospects/cj-rosser.sql	https://ultimatebigboard.com/nba/2028/players/cj-rosser/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.ultimatenba.com/en/players/cj-rosser/
+prospects/colben-landrew.sql	https://basketball.realgm.com/player/Colben-Landrew/Summary/235433 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5292585/colben-landrew https://www.fiba.basketball/en/events/fiba-u18-americup-2026/stats
+prospects/dailyn-swain.sql	https://www.nba.com/draft/2026/prospects/dailyn-swain
+prospects/dame-sarr.sql	https://basketball.realgm.com/player/Dame-Sarr/Summary/190807 https://goduke.com/sports/mens-basketball/roster/dame-sarr/24887 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5287474/dame-sarr https://www.fiba.basketball/en/players/312727-elhadji-dame-sarr
+prospects/daniel-jacobsen.sql	https://basketball.realgm.com/player/Daniel-Jacobsen/Bio/212110 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5144147/daniel-jacobsen https://www.fiba.basketball/en/players/366761-daniel-jacobsen
+prospects/darius-acuff-jr.sql	https://www.nba.com/draft/2026/prospects/darius-acuff
+prospects/darius-wabbington.sql	https://commitodds.com/players/darius-wabbington-2027-basketball/ https://usab.prowly.com/459711-2026-usa-basketball-mens-u18-national-team-announced https://www.fiba.basketball/en/players/410530-darius-wabbington https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/darius-wabbington/
+prospects/darryn-peterson.sql	https://www.nba.com/draft/2026/prospects/darryn-peterson
+prospects/dash-daniels.sql	https://basketball.realgm.com/player/Dash-Daniels/Summary/205341 https://spreadsheetsports.com/draft/2027/ https://www.fiba.basketball/en/players/325560-dash-daniels https://www.nextstars.com.au/players/dash-daniels
+prospects/david-mirkovic.sql	https://basketball.realgm.com/player/David-Mirkovic/Bio/188962 https://fightingillini.com/sports/mens-basketball/roster/david-mirkovic/15979 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5311832/david-mirkovic https://www.fiba.basketball/en/players/318782-david-mirkovic
+prospects/davis-fogle.sql	https://basketball.realgm.com/player/Davis-Fogle/Bio/220369 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5196913/davis-fogle
+prospects/dawson-battie.sql	https://commitodds.com/players/dawson-battie-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/dawson-battie/
+prospects/demarcus-henry.sql	https://ultimatebigboard.com/nba/2028/players/demarcus-henry/ https://usab.prowly.com/459711-2026-usa-basketball-mens-u18-national-team-announced https://www.ultimatenba.com/en/players/demarcus-henry/
+prospects/deron-rippey-jr.sql	https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144476/deron-rippey-jr https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/deron-rippey-jr/
+prospects/devin-cleveland.sql	https://commitodds.com/players/devin-cleveland-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/devin-cleveland/
+prospects/dillon-mitchell.sql	https://www.nba.com/draft/2026/prospects/dillon-mitchell
+prospects/dooney-johnson.sql	https://commitodds.com/players/dooney-johnson-2027-basketball/ https://nbadraftroom.com/2028-2nd-round/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/dooney-johnson/
+prospects/dylan-jones.sql	https://commitodds.com/players/dylan-jones-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/dylan-jones/
+prospects/dylan-mingo.sql	https://basketball.realgm.com/player/Dylan-Mingo/Timeline/210339 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5144473/dylan-mingo
+prospects/ebuka-okorie.sql	https://www.nba.com/draft/2026/prospects/ebuka-okorie
+prospects/egor-amosov.sql	https://nbadraftroom.com/2028-2nd-round/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5455875/egor-amosov https://www.realmadrid.com/en-US/news/basket/first-team/latest-news/egor-debuta-con-el-real-madrid-24-01-2026 https://www.realmadrid.com/es-ES/baloncesto/cantera/junior/egor-amosov-junior https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/egor-amosov/
+prospects/emanuel-sharp.sql	https://www.nba.com/draft/2026/prospects/emanuel-sharp
+prospects/fabian-kayser.sql	https://ultimatebigboard.com/nba/2028/players/fabian-kayser/ https://www.fiba.basketball/en/players/339801-fabian-kayser https://www.realmadrid.com/es-ES/baloncesto/cantera/liga-u/fabian-kayser-liga-u https://www.ultimatenba.com/en/players/fabian-kayser/
+prospects/felix-okpara.sql	https://www.nba.com/draft/2026/prospects/felix-okpara
+prospects/flory-bidunga.sql	https://basketball.realgm.com/player/Flory-Bidunga/Summary/200281 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5044426/flory-bidunga
+prospects/hannes-steinbach.sql	https://www.nba.com/draft/2026/prospects/hannes-steinbach
+prospects/henri-veesaar.sql	https://www.nba.com/draft/2026/prospects/henri-veesaar
+prospects/hugo-yimga-moukouri.sql	https://basketball.realgm.com/player/Hugo-Yimga-Moukouri/Bio/208144 https://spreadsheetsports.com/draft/2027/ https://teamfrancebasket.fr/player/562-hugo-yimga/career https://www.fiba.basketball/en/players/344991-hugo-yimga-moukouri
+prospects/isaiah-evans.sql	https://www.nba.com/draft/2026/prospects/isaiah-evans
+prospects/isaiah-hill.sql	https://commitodds.com/players/isaiah-hill-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/isaiah-hill/
+prospects/ivan-kharchenkov.sql	https://arizonawildcats.com/sports/mens-basketball/roster/ivan-kharchenkov/19607 https://basketball.realgm.com/player/Ivan-Kharchenkov/Bio/165587 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5311896/ivan-kharchenkov https://www.fiba.basketball/en/players/315160-ivan-kharchenkov
+prospects/izaiyah-nelson.sql	https://www.nba.com/draft/2026/prospects/izaiyah-nelson
+prospects/jack-kayil.sql	https://www.nba.com/draft/2026/prospects/jack-kayil
+prospects/jaden-bradley.sql	https://www.nba.com/draft/2026/prospects/jaden-bradley
+prospects/jakobi-gillespie.sql	https://www.nba.com/draft/2026/prospects/jakobi-gillespie
+prospects/jakyi-miles.sql	https://arizonasports.com/ncaa/arizona-state/asu-basketball/asu-basketball-lands-4-star-recruit-local-prospect-jakyi-miles https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/jakyi-miles/
+prospects/jalen-davis.sql	https://commitodds.com/players/jalen-davis-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/jalen-davis/
+prospects/jarvis-hayes-jr.sql	https://commitodds.com/players/jarvis-hayes-jr-2027-basketball/ https://georgiadogs.com/news/2026/11/12/mens-basketball-jarvis-hayes-jr-inks-with-georgia https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/jarvis-hayes-2028/
+prospects/jason-crowe-jr.sql	https://basketball.realgm.com/player/Jason-Crowe-Jr/Bio/211741 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142715/jason-crowe-jr
+prospects/jayden-quaintance.sql	https://www.nba.com/draft/2026/prospects/jayden-quaintance
+prospects/jeremy-fears-jr.sql	https://basketball.realgm.com/player/Jeremy-Fears-Jr/Summary/162124 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/4711255/jeremy-fears-jr https://www.fiba.basketball/en/players/303134-jeremy-fears-jr
+prospects/jeremy-jenkins.sql	https://commitodds.com/players/jeremy-jenkins-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/jeremy-jenkins/ https://www.ultimatenba.com/en/players/jeremy-jenkins/
+prospects/jj-andrews.sql	https://arkansasrazorbacks.com/stats/mbb/2026-27/Section_3_Meet_the_2026-27_Razorbacks.pdf#page=13 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142711/jj-andrews
+prospects/jlon-lyons.sql	https://commitodds.com/players/j-lon-lyons-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/j-lon-lyons/
+prospects/joaquim-boumtje-boumtje.sql	https://goduke.com/sports/mens-basketball/roster/joaquim-boumtje-boumtje/24896 https://ultimatebigboard.com/nba/2028/players/joaquim-boumtje-boumtje/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5347090/joaquim-boumtje-boumtje https://www.ultimatenba.com/en/players/joaquim-boumtje-boumtje/
+prospects/jordan-page.sql	https://ultimatebigboard.com/nba/2028/players/jordan-page/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.ultimatenba.com/en/players/jordan-page/
+prospects/jordan-scott.sql	https://basketball.realgm.com/player/Jordan-Scott/Bio/217730 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5196931/jordan-scott
+prospects/jordan-smith-jr.sql	https://basketball.realgm.com/player/Jordan-Smith-Jr/Summary/201516 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142729/jordan-smith-jr https://www.fiba.basketball/en/players/341534-jordan-smith-jr
+prospects/joseph-tugler.sql	https://basketball.realgm.com/player/Joseph-Tugler/Summary/200214 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5060700/joseph-tugler
+prospects/josh-leonard.sql	https://commitodds.com/players/josh-leonard-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/josh-leonard/ https://www.ultimatenba.com/en/players/josh-leonard/
+prospects/joshua-jefferson.sql	https://www.nba.com/draft/2026/prospects/joshua-jefferson
+prospects/juke-harris.sql	https://basketball.realgm.com/player/Juke-Harris/Summary/216081 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142609/juke-harris
+prospects/kager-knueppel.sql	https://ultimatebigboard.com/nba/2028/players/kager-knueppel/ https://www.ultimatenba.com/en/players/kager-knueppel/
+prospects/kam-mercer.sql	https://basketball.realgm.com/ncaa/info/recruiting/Future https://usab.prowly.com/405178-2025-usa-basketball-mens-u16-national-team-announced https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/kam-mercer/
+prospects/karim-lopez.sql	https://www.nba.com/draft/2026/prospects/karim-lopez
+prospects/kayden-mingo.sql	https://basketball.realgm.com/player/Kayden-Mingo/Summary/192618 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5144108/kayden-mingo
+prospects/keaton-wagler.sql	https://www.nba.com/draft/2026/prospects/keaton-wagler
+prospects/kevin-savage.sql	https://commitodds.com/players/kevin-savage-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/kevin-savage/
+prospects/keyshawn-hall.sql	https://www.nba.com/draft/2026/prospects/keyshawn-hall
+prospects/killyan-toure.sql	https://cyclones.com/sports/mens-basketball/roster/KILLYAN-TOURE/14753 https://nbadraftroom.com/2028-2nd-round/ https://www.espn.com/mens-college-basketball/player/_/id/5248302/killyan-toure https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/killyan-toure/
+prospects/king-gibson.sql	https://commitodds.com/players/king-gibson-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/king-gibson/ https://www.ultimatenba.com/en/players/king-gibson/
+prospects/kingston-flemings.sql	https://www.nba.com/draft/2026/prospects/kingston-flemings
+prospects/koa-peat.sql	https://www.nba.com/draft/2026/prospects/koa-peat
+prospects/kylan-boswell.sql	https://www.nba.com/draft/2026/prospects/kylan-boswell
+prospects/labaron-philon-jr.sql	https://www.nba.com/draft/2026/prospects/labaron-philon
+prospects/lewis-uvwo.sql	https://ultimatebigboard.com/nba/2028/players/lewis-uvwo/ https://www.madehoops.com/made-society/articles/202%20basketballafricaleague_balelevateprospects.aspx https://www.ultimatenba.com/en/players/lewis-uvwo/
+prospects/lincoln-cosby.sql	https://nbadraftroom.com/2028-2nd-round/ https://ultimatebigboard.com/nba/2028/players/lincoln-cosby/ https://www.espn.com/mens-college-basketball/player/_/id/5210435/lincoln-cosby https://www.ultimatenba.com/en/players/lincoln-cosby/
+prospects/luigi-suigo.sql	https://basketball.realgm.com/player/Luigi-Suigo/Bio/201784 https://spreadsheetsports.com/draft/2027/ https://villanova.com/sports/mens-basketball/roster/luigi-suigo/16298 https://www.espn.com/mens-college-basketball/player/stats/_/id/5362459/luigi-suigo https://www.fiba.basketball/en/players/318401-luigi-suigo
+prospects/luke-paul.sql	https://ultimatebigboard.com/nba/2028/players/luke-paul/ https://www.nbl1.com.au/news/centre-of-excellence-young-gun-luke-paul-commits-to-duke-university https://www.ultimatenba.com/en/players/luke-paul/
+prospects/malachi-jordan.sql	https://commitodds.com/players/malachi-jordan-2027-basketball/ https://usab.prowly.com/459711-2026-usa-basketball-mens-u18-national-team-announced https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/malachi-jordan/
+prospects/malachi-moreno.sql	https://basketball.realgm.com/player/Malachi-Moreno/Summary/211524 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5101849/malachi-moreno
+prospects/maliq-brown.sql	https://www.nba.com/draft/2026/prospects/maliq-brown
+prospects/marcis-ponder.sql	https://ultimatebigboard.com/nba/2028/players/marcus-ponder/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144573/marcis-ponder https://www.ultimatenba.com/en/players/marcus-ponder/
+prospects/marcus-spears-jr.sql	https://ultimatebigboard.com/nba/2028/players/marcus-spears/ https://usab.prowly.com/405178-2025-usa-basketball-mens-u16-national-team-announced https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5210957/marcus-spears-jr https://www.ultimatenba.com/en/players/marcus-spears-jr/
+prospects/matas-vokietaitis.sql	https://basketball.realgm.com/player/Matas-Vokietaitis/Summary/197851 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5239838/matas-vokietaitis https://www.fiba.basketball/en/players/317599-matas-vokietaitis https://zalgiris.lt/naujienos/jaunasis-zalgirietis-m-vokietaitis-kelsis-i-ncaa-cempionata
+prospects/mathias-alessanco.sql	https://nbadraftroom.com/2028-2nd-round/ https://overtimeelite.com/players/ee0cfbda-4d9b-441a-9807-738b0cfca9f9 https://ultimatebigboard.com/nba/2028/players/mathias-vazquez/ https://www.espn.com/mens-college-basketball/player/_/id/5455517/mathias-alessanco https://www.fiba.basketball/en/events/fiba-basketball-world-cup-2027-americas-qualifiers/teams/brazil/330045-mathias-vazquez https://www.ultimatenba.com/en/players/mathias-vazquez/
+prospects/matija-lukic.sql	https://ultimatebigboard.com/nba/2028/players/matija-lukic/ https://www.casademontzaragoza.es/content/matija-lukic https://www.fiba.basketball/en/events/fiba-europe-cup-25-26/teams/casademont-zaragoza/350029-matija-lukic https://www.fiba.basketball/en/players/350029-matija-lukic https://www.ultimatenba.com/en/players/matija-lukic/
+prospects/matt-able.sql	https://basketball.realgm.com/player/Matt-Able/Summary/234110 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5196877/matt-able
+prospects/meleek-thomas.sql	https://www.nba.com/draft/2026/prospects/meleek-thomas
+prospects/messi-yangala.sql	https://ultimatebigboard.com/nba/2028/players/messi-yangala/ https://www.fiba.basketball/en/events/fiba-u17-basketball-world-cup-2026/stats https://www.ultimatenba.com/en/players/messi-yangala/
+prospects/micah-gordon.sql	https://commitodds.com/players/micah-gordon-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/micah-gordon/
+prospects/michael-ruzic.sql	https://basketball.realgm.com/player/Michael-Ruzic/Summary/193157 https://lsusports.net/sports/mb/roster/season/2026-27/player/michael-ruzic https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5458830/michael-ruzic https://www.fiba.basketball/en/players/320573-michael-ruzic
+prospects/miikka-muurinen.sql	https://arkansasrazorbacks.com/roster/miikka-muurinen/ https://basketball.realgm.com/player/Miikka-Muurinen/Bio/219771 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5185443/miikka-muurinen https://www.fiba.basketball/en/players/338687-miikka-muurinen
+prospects/mikel-brown-jr.sql	https://www.nba.com/draft/2026/prospects/mikel-brown
+prospects/milan-momcilovic.sql	https://basketball.realgm.com/player/Milan-Momcilovic/Bio/200213 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/4848637/milan-momcilovic
+prospects/miles-byrd.sql	https://basketball.realgm.com/player/Miles-Byrd/Summary/182791 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5107804/miles-byrd
+prospects/miles-sadler.sql	https://basketball.realgm.com/player/Miles-Sadler/Summary/194106 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210795/miles-sadler https://www.fiba.basketball/en/players/365259-miles-michael-sadler
+prospects/milos-uzan.sql	https://www.nba.com/draft/2026/prospects/milos-uzan
+prospects/morez-johnson-jr.sql	https://www.nba.com/draft/2026/prospects/morez-johnson-jr
+prospects/motiejus-krivas.sql	https://arizonawildcats.com/news/2023/5/16/mens-basketball-motiejus-krivas-signs-with-arizona https://basketball.realgm.com/player/Motiejus-Krivas/Summary/162522 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5174954/motiejus-krivas https://www.fiba.basketball/en/players/296877-motiejus-krivas
+prospects/moussa-kamissoko.sql	https://basketball.realgm.com/player/Moussa-Kamissoko/Summary/217527 https://commitodds.com/players/moussa-kamissoko-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/moussa-kamissoko/ https://www.ultimatenba.com/en/players/moussa-kamissoko/
+prospects/najai-hines.sql	https://basketball.realgm.com/player/Najai-Hines/Summary/248717 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5292602/najai-hines
+prospects/nasir-anderson.sql	https://commitodds.com/players/nasir-anderson-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/nasir-rudy-anderson/ https://usab.prowly.com/405178-2025-usa-basketball-mens-u16-national-team-announced https://www.ultimatenba.com/en/players/nasir-anderson/
+prospects/nate-ament.sql	https://www.nba.com/draft/2026/prospects/nate-ament
+prospects/nate-bittle.sql	https://www.nba.com/draft/2026/prospects/nate-bittle
+prospects/nathan-soliman.sql	https://ultimatebigboard.com/nba/2028/players/nathan-soliman/ https://www.fiba.basketball/en/events/fiba-u17-basketball-world-cup-2026/stats https://www.jlbourg-basket.com/equipe-pro/nathan-soliman/ https://www.ultimatenba.com/en/players/nathan-soliman/
+prospects/navorro-bowman-jr.sql	https://commitodds.com/players/navorro-bowman-jr-2027-basketball/ https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/navorro-bowman-jr/
+prospects/nick-boyd.sql	https://www.nba.com/draft/2026/prospects/nick-boyd
+prospects/nick-martinelli.sql	https://www.nba.com/draft/2026/prospects/nick-martinelli
+prospects/nikola-kusturica.sql	https://uclabruins.com/sports/mens-basketball/roster/player/nikola-kusturica https://ultimatebigboard.com/nba/2028/players/nikola-kusturica/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5369499/nikola-kusturica https://www.ultimatenba.com/en/players/nikola-kusturica/
+prospects/obinna-ekezie-jr.sql	https://basketball.realgm.com/player/Obinna-Ekezie-Jr/Summary/234995 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5210950/obinna-ekezie-jr
+prospects/oneal-delancy.sql	https://commitodds.com/players/oneal-delancy-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/oneal-delancy/
+prospects/otega-oweh.sql	https://www.nba.com/draft/2026/prospects/otega-oweh
+prospects/patrick-ngongba-ii.sql	https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/4873209/patrick-ngongba-ii https://www.fiba.basketball/en/players/368193-patrick-ngongba
+prospects/paul-mcneil-jr.sql	https://basketball.realgm.com/player/Paul-McNeil-Jr/Bio/194000 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/4873151/paul-mcneil-jr
+prospects/paul-osaruyi.sql	https://ultimatebigboard.com/nba/2028/players/paul-osaruyi/ https://www.fiba.basketball/en/players/342852-paul-osaruyi https://www.ultimatenba.com/en/players/paul-osaruyi/
+prospects/pryce-sandfort.sql	https://basketball.realgm.com/player/Pryce-Sandfort/Bio/192068 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/4858604/pryce-sandfort
+prospects/quadir-copeland.sql	https://www.nba.com/draft/2026/prospects/quadir-copeland
+prospects/quentin-coleman.sql	https://basketball.realgm.com/player/Quentin-Coleman/Summary/249734 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5307569/quentin-coleman https://www.fiba.basketball/en/events/fiba-u18-americup-2026/stats
+prospects/rafael-castro.sql	https://www.nba.com/draft/2026/prospects/rafael-castro
+prospects/reese-alston.sql	https://commitodds.com/players/reese-alston-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/reese-alston/
+prospects/richie-saunders.sql	https://www.nba.com/draft/2026/prospects/richie-saunders
+prospects/rj-moore.sql	https://commitodds.com/players/rj-moore-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/rj-moore/
+prospects/rueben-chinyelu.sql	https://bal.nba.com/news/who-are-the-bal-top-prospects-joining-us-colleges-this-year https://basketball.realgm.com/player/Rueben-Chinyelu/Summary/170741 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5174971/rueben-chinyelu https://www.fiba.basketball/en/players/270499-rueben-abuchi-chinyelu
+prospects/ryan-conwell.sql	https://www.nba.com/draft/2026/prospects/ryan-conwell
+prospects/ryan-hampton.sql	https://commitodds.com/players/ryan-hampton-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/ryan-hampton/ https://www.ultimatenba.com/en/players/ryan-hampton/
+prospects/sayon-keita.sql	https://basketball.realgm.com/player/Sayon-Keita/Summary/209674 https://goheels.com/documents/download/2026/11/5/2026-27mediaguide_web110526.pdf#page=36 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5347035/sayon-keita
+prospects/scottie-adkinson.sql	https://commitodds.com/players/scottie-adkinson-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/scottie-adkinson/
+prospects/sebastian-williams-adams.sql	https://nbadraftroom.com/2028-2nd-round/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5095154/sebastian-williams-adams https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/sebastian-williams-adams/
+prospects/sergio-de-larrea.sql	https://www.nba.com/draft/2026/prospects/sergio-de-larrea
+prospects/shelton-henderson.sql	https://basketball.realgm.com/player/Shelton-Henderson/Summary/200436 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5101809/shelton-henderson https://www.fiba.basketball/en/players/366620-shelton-henderson
+prospects/stefan-joksimovic.sql	https://basketball.realgm.com/player/Stefan-Joksimovic/Bio/236698 https://spreadsheetsports.com/draft/2027/ https://www.basketball-reference.com/international/players/stefan-joksimovic-1.html https://www.fiba.basketball/en/players/349181-stefan-joksimovic
+prospects/stefan-vaaks.sql	https://basketball.realgm.com/player/Stefan-Vaaks/Summary/218516 https://friars.com/news/2025/4/4/mens-basketball-friar-basketball-adds-stefan-vaaks-to-the-2025-26-roster https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5311991/stefan-vaaks https://www.fiba.basketball/en/players/274649-stefan-vaaks
+prospects/tajh-ariza.sql	https://nbadraftroom.com/2028-2nd-round/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5142714/tajh-ariza https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/tajh-ariza/
+prospects/tarris-reed-jr.sql	https://www.nba.com/draft/2026/prospects/tarris-reed-jr
+prospects/thomas-haugh.sql	https://basketball.realgm.com/player/Thomas-Haugh/Summary/201539 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5080489/thomas-haugh
+prospects/tim-ibukunoluwa.sql	https://sienasaints.com/news/2026/5/12/mens-basketball-saints-sign-australian-prospect-tim-ibukunoluwa.aspx https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5455089/tim-ibukunoluwa https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/tim-ibukunoluwa/
+prospects/tobe-awaka.sql	https://www.nba.com/draft/2026/prospects/tobe-awaka
+prospects/tobi-lawal.sql	https://www.nba.com/draft/2026/prospects/tobi-lawal
+prospects/toni-bryant.sql	https://mutigers.com/sports/mens-basketball/roster/player/toni-bryant https://nbadraftroom.com/2028-2nd-round/ https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144572/toni-bryant https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/tony-bryant/
+prospects/tounde-yessoufou.sql	https://basketball.realgm.com/player/Tounde-Yessoufou/Bio/199606 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5095152/tounde-yessoufou
+prospects/trevon-brazile.sql	https://www.nba.com/draft/2026/prospects/trevon-brazile
+prospects/trey-kaufman-renn.sql	https://www.nba.com/draft/2026/prospects/trey-kaufman-renn
+prospects/trey-mckenney.sql	https://basketball.realgm.com/player/Trey-McKenney/Summary/201495 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5041954/trey-mckenney
+prospects/tyler-bilodeau.sql	https://www.nba.com/draft/2026/prospects/tyler-bilodeau
+prospects/tyler-nickel.sql	https://www.nba.com/draft/2026/prospects/tyler-nickel
+prospects/tyler-tanner.sql	https://basketball.realgm.com/player/Tyler-Tanner/Summary/200446 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5187600/tyler-tanner
+prospects/tyran-stokes.sql	https://basketball.realgm.com/player/Tyran-Stokes/Bio/205816 https://spreadsheetsports.com/draft/2027/ https://www.espn.com/mens-college-basketball/player/stats/_/id/5142731/tyran-stokes https://www.fiba.basketball/en/players/343124-tyran-stokes
+prospects/tyrone-jamison.sql	https://commitodds.com/players/tyrone-jamison-jr-2027-basketball/ https://www.ultimatenba.com/en/draft/prospects/2028/ https://www.ultimatenba.com/en/players/tyrone-jamison/
+prospects/ugonna-onyenso.sql	https://www.nba.com/draft/2026/prospects/ugonna-onyenso
+prospects/yaxel-lendeborg.sql	https://www.nba.com/draft/2026/prospects/yaxel-lendeborg
+prospects/zion-green.sql	https://commitodds.com/players/zion-green-2027-basketball/ https://ultimatebigboard.com/nba/2028/players/zion-green/ https://www.ultimatenba.com/en/players/zion-green/
+prospects/zuby-ejiofor.sql	https://www.nba.com/draft/2026/prospects/zuby-ejiofor

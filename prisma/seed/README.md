@@ -39,9 +39,14 @@ or deletions. Use an opening database before any committee actions when running 
 Use UTF-8 and `INSERT INTO "Table" ("column", ...) VALUES (...), (...);`. Each statement uses
 explicit columns and literal numbers, single-quoted strings, or `NULL`. Escape a string apostrophe
 by doubling it, as in `'De''Aaron Fox'`. End each statement with a semicolon. `--` and
-`/* ... */` comments are accepted. Include source URLs in the data review so reviewers can
-verify the bio, stats, salary, ranks and pool eligibility. The loader owns IDs, joins, conflict
-handling, the transaction and derived records.
+`/* ... */` comments are accepted. Keep source URLs for bio, stats, salary, ranks and pool
+eligibility in adjacent SQL comments or sourced notes. Shared class rankings and the
+published pick order are indexed by year. The Character Guide is the source for committee
+pick terms and opening roster assignments. Rebuild the tracked [source index](sources.tsv)
+after changing citations with `node prisma/seed/provenance.mjs > /tmp/nba-seed-sources.tsv`,
+then copy the reviewed output into place. The seed check verifies the index against the
+cited URLs and requires entries for each person's sources, draft rankings and published
+pick order. The loader owns IDs, joins, conflict handling, the transaction and derived records.
 
 Each person file requires exactly one `Player` row whose `slug` matches the filename. Use
 `HistoricalSeasonStat` rows in the same file for that player's stats. Each file in `prospects/`
@@ -77,23 +82,30 @@ official numeric `nbaPlayerId`, `birthDate` in YYYY-MM-DD, `heightInches` and `w
 in whole units. Optional fields are `country`, `college`, `previousTeam` (last club or school
 before the NBA), `draftYear`, `draftPickNumber` (overall; empty for undrafted),
 `yearsPro` (completed NBA seasons through 2025–26), `jerseyNumber` (text, preserving `'00'`),
-`salary2025Usd` and `noHistoryReason`. Omit or use `NULL` for unknown values;
-`yearsPro` defaults to 0.
+`salary2025Usd` and `noHistoryReason`. Omit an unknown `yearsPro` to use the default of 0.
+Other optional fields accept `NULL`.
 
 The loader takes team and order from the manifest. Slots 1–5 start and slots 6–15 are reserves.
 The order uses 2025–26 players who started at least half their appearances and at least 10 games
 first, then NBA regular-season total minutes, then games started, then slug. Players who missed
 the whole season sort after players with minutes. Season totals cover all real teams a player
-appeared for. NBA totals and ESPN starting lineups come from the pinned dataset. The NBA Cup
-final is outside the regular season.
+appeared for. The pinned NBA totals and ESPN starting lineups are the rotation authority.
+T.J. McConnell precedes Kobe Brown on the Indiana roster because the pinned totals are 963
+and 962 minutes respectively. The NBA Cup final is outside the regular season.
 [NBA Stats totals and ESPN box scores](https://github.com/ismayc/nba-season-data/tree/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26)
+
+Run `python3 prisma/seed/rotation.py --check` to verify the order against the pinned CSVs.
+Omit `--check` to print the regenerated manifest for review. The command takes team
+membership from the manifest, which follows the Character Guide. Use `--source-dir`
+with a directory containing `per100.csv` and `box_scores.csv` for an offline run.
 
 ## Historical statistics
 
 Use regular-season **totals** for all appearances in 2021–22 through 2025–26.
 `seasonYear` is the first year (2021–2025), and `minutes` is total minutes rounded to the
-nearest whole minute. The published [LeBron file](players/lebron-james.sql) provides the full
-column list and column order. Each stats row requires the fields below.
+nearest whole minute. The explicit column list determines the order of values in each insert.
+Each stats row requires the fields below. See the [LeBron seed](players/lebron-james.sql)
+for a worked example.
 
 | Columns | Source fields |
 | --- | --- |
