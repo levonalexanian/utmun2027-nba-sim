@@ -401,7 +401,25 @@ async function engineFlow(proposal, expiredSlug) {
   const deadline = await write("/trades/validate", proposal);
   assert.ok(deadline.issues.some((issue) => issue.code === "TRADE_DEADLINE"));
   assert.equal((await advance("REGULAR_SEASON")).data.phase, "PLAY_IN");
+  const injured = database((db) => {
+    const row = db.prepare(`
+      SELECT p.slug, p.id AS playerId, prior.id AS gameId, upcoming.seasonId
+      FROM Game upcoming JOIN RosterSpot r ON r.teamId=upcoming.homeTeamId
+      JOIN Player p ON p.id=r.playerId JOIN BoxScoreLine b ON b.playerId=p.id
+      JOIN Game prior ON prior.id=b.gameId AND prior.seasonId=upcoming.seasonId
+      WHERE upcoming.stage='PLAY_IN' AND prior.stage='REGULAR_SEASON' AND prior.revealedAt IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM Injury i WHERE i.playerId=p.id AND i.gamesRemaining>0)
+      ORDER BY upcoming.day, upcoming.id, prior.day DESC, p.id LIMIT 1
+    `).get();
+    db.prepare(`
+      INSERT INTO Injury(playerId,seasonId,gameId,description,gamesOut,gamesRemaining)
+      VALUES (?,?,?,'Rehearsal injury',1,1)
+    `).run(row.playerId, row.seasonId, row.gameId);
+    return row;
+  });
+  assert.equal((await get(`/players/${injured.slug}`)).player.injured, true);
   const next = await job("NEXT_GAME");
+  assert.equal((await get(`/players/${injured.slug}`)).player.injured, true);
   const held = await get(`/games/${next.gameIds[0]}`);
   assert.equal(held.game.status, "SCHEDULED");
   assert.equal(held.game.homeScore, null);
@@ -410,6 +428,7 @@ async function engineFlow(proposal, expiredSlug) {
   await advance("PLAY_IN", 409);
   await write("/playoffs/reveal", { gameIds: next.gameIds });
   assert.equal((await get(`/games/${held.game.id}`)).game.status, "FINAL");
+  assert.equal((await get(`/players/${injured.slug}`)).player.injured, false);
   const rest = await job("FINISH_ROUND", { confirmed: true });
   await write("/playoffs/reveal", { gameIds: rest.gameIds });
   assert.equal((await get("/playoffs")).playIn.length, 6);

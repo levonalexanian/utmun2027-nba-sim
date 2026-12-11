@@ -21,8 +21,18 @@ let player_columns =
   {sql|
     p.id, p.slug, p.name, p.position, p.secondaryPosition, p.jerseyNumber,
     t.abbreviation AS team, COALESCE(c.salaryCost, p.openingSalaryCost) AS salaryCost,
-    EXISTS (SELECT 1 FROM Injury i LEFT JOIN Game ig ON ig.id = i.gameId
-      WHERE i.playerId = p.id AND i.gamesRemaining > 0 AND (i.gameId IS NULL OR ig.revealedAt IS NOT NULL)) AS injured,
+    EXISTS (
+      SELECT 1 FROM Injury i LEFT JOIN Game ig ON ig.id = i.gameId
+      WHERE i.playerId = p.id AND i.seasonId = ls.currentSeasonId
+        AND (CASE WHEN i.gameId IS NULL THEN i.gamesRemaining > 0
+             WHEN ig.revealedAt IS NULL THEN 0
+             ELSE i.gamesOut > (
+               SELECT COUNT(*) FROM BoxScoreLine played JOIN Game g ON g.id = played.gameId
+               WHERE played.playerId = p.id AND g.seasonId = i.seasonId AND g.revealedAt IS NOT NULL
+                 AND (CASE g.stage WHEN 'REGULAR_SEASON' THEN 0 WHEN 'PLAY_IN' THEN 1 ELSE 2 END, g.day)
+                   > (CASE ig.stage WHEN 'REGULAR_SEASON' THEN 0 WHEN 'PLAY_IN' THEN 1 ELSE 2 END, ig.day)
+             ) END)
+    ) AS injured,
     (r.playerId IS NULL AND f.status = 'AVAILABLE') AS freeAgent,
     (dp.playerId IS NOT NULL AND r.playerId IS NULL AND NOT EXISTS
        (SELECT 1 FROM DraftPick used WHERE used.selectedProspectId = dp.id)) AS prospect
