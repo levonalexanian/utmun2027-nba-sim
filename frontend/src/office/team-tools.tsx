@@ -43,11 +43,11 @@ function RosterEditor({ team, cap, roster }: TeamDetail) {
           <thead><tr><th scope="col" className="pinned">Player</th><th scope="col">Position</th><th scope="col">Order</th><th scope="col">Starter</th><th scope="col">Target minutes</th></tr></thead>
           <tbody>{roster.map((player, index) => <tr key={player.slug}>
             <th scope="row" className="pinned">{player.name}</th><td>{player.position}</td>
-            <td><input className="field my-1 max-w-20" type="number" min="1" max={cap.rosterMax} value={changes[index]?.rotationOrder ?? ""}
+            <td><input className="field rotation-field max-w-20" type="number" min="1" max={cap.rosterMax} value={changes[index]?.rotationOrder ?? ""}
               aria-label={`${player.name} rotation order`} onChange={(event) => update(player.slug, { rotationOrder: event.target.value ? event.target.valueAsNumber : null })} /></td>
-            <td><label className="flex min-h-11 w-11 items-center justify-center"><input type="checkbox" className="accent-accent" checked={changes[index]?.isStarter ?? false} aria-label={`${player.name} starter`}
+            <td><label className="rotation-starter flex w-11 items-center justify-center"><input type="checkbox" className="accent-accent" checked={changes[index]?.isStarter ?? false} aria-label={`${player.name} starter`}
               onChange={(event) => update(player.slug, { isStarter: event.target.checked })} /></label></td>
-            <td><input className="field my-1 max-w-24" type="number" min="0" max="48" value={changes[index]?.targetMinutes ?? ""}
+            <td><input className="field rotation-field max-w-24" type="number" min="0" max="48" value={changes[index]?.targetMinutes ?? ""}
               aria-label={`${player.name} target minutes`} onChange={(event) => update(player.slug, { targetMinutes: event.target.value ? event.target.valueAsNumber : null })} /></td>
           </tr>)}</tbody>
         </table>
