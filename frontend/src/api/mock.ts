@@ -22,8 +22,8 @@ function searchName(value: string) {
 function read(path: string, query: Query) {
   switch (path) {
     case "/schedule": {
-      const day = Number(query.day ?? regular["/status"].simDay);
-      const schedule = recording[apiUrl(path, { day }).slice(4)] as Schedule | undefined;
+      const day = query.day === undefined ? status.simDay || null : Number(query.day);
+      const schedule = recording[apiUrl(path, { day: day ?? undefined }).slice(4)] as Schedule | undefined;
       const games = schedule?.games.filter((game) => (!query.team || [game.homeTeam, game.awayTeam].includes(String(query.team))) &&
         (!query.stage || game.stage === query.stage)) ?? [];
       const { items, nextOffset } = page(games, query, 30);

@@ -333,5 +333,6 @@
         ]
       }
     ]
-  }
+  },
+  "/schedule?day=214": {"seasonYear": 2026, "day": 214, "games": [{"id": 1399, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 214, "homeTeam": "MIL", "awayTeam": "LAC", "status": "FINAL", "homeScore": 112, "awayScore": 99, "overtimePeriods": 0, "revealed": true, "playInSlot": null, "seriesId": 15, "seriesGameNumber": 5}], "nextOffset": null}
 }
