@@ -28,7 +28,7 @@ def download(directory, url, token):
         or origin.query or origin.fragment
         or any(character.isspace() for character in url)
     ):
-        raise SystemExit("APP_URL must be an HTTPS origin or a loopback HTTP origin.")
+        raise SystemExit("APP_URL requires HTTPS for remote downloads. HTTP is allowed on loopback.")
     if not re.fullmatch(r"[A-Za-z0-9._~-]+", token):
         raise SystemExit("ADMIN_TOKEN must be a nonempty URL-safe bearer token.")
     os.umask(0o077)
