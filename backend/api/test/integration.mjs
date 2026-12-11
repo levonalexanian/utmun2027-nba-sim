@@ -98,6 +98,10 @@ async function publicAndRecovery() {
   await call("/admin/not-a-route", { code: 404 });
   assert.equal((await call("/teams", { method: "POST", code: 405 })).headers.get("allow"), "GET");
   assert.equal((await call("/admin/trades", { admin: true, method: "DELETE", code: 405 })).headers.get("allow"), "GET, POST");
+  for (const route of ["/draft/picks/undo", "/trades/approve", "/expansion/picks/undo"]) {
+    assert.equal((await call(`/admin${route}`, { admin: true, method: "DELETE", code: 405 })).headers.get("allow"), "POST");
+    assert.equal((await call(`/admin${route}`, { admin: true, code: 405 })).headers.get("allow"), "POST");
+  }
   for (const route of ["/simulate/1", "/dump"]) {
     await call(`/admin${route}?unexpected=1`, { admin: true, code: 400 });
   }

@@ -1,30 +1,19 @@
 open Db
 
-let route (paths, pool) meth path handler =
-  let handler req =
-    Dream.set_field req Db.request_pool pool;
-    handler req
-  in
-  paths := (meth, path) :: !paths;
-  match meth with
-  | `GET -> Dream.get path handler
-  | `POST -> Dream.post path handler
-  | `PUT -> Dream.put path handler
-  | `PATCH -> Dream.patch path handler
-  | _ -> invalid_arg "Unsupported API route method"
-
-let public_routes paths cache rate =
+let public_routes cache rate =
   let get path query handler =
-    route paths `GET ("/api" ^ path)
-      (Http.handle_error (Http.public cache rate query handler))
+    ( "/api" ^ path,
+      `GET,
+      Http.handle_error (Http.public cache rate query handler) )
   in
   [
-    route paths `GET "/api/health"
-      (Http.handle_error (fun req ->
-           Http.limit rate (Http.client req);
-           Http.check_target req;
-           Http.validate_queries req [];
-           Http.json (Json.obj [ ("status", Json.string "ok") ])));
+    ( "/api/health",
+      `GET,
+      Http.handle_error (fun req ->
+          Http.limit rate (Http.client req);
+          Http.check_target req;
+          Http.validate_queries req [];
+          Http.json (Json.obj [ ("status", Json.string "ok") ])) );
     get "/status" [] (fun db _ ->
         let+ season = League.current db in
         League.status season);
@@ -65,15 +54,16 @@ let public_routes paths cache rate =
     get "/popularity" [ "season"; "limit"; "offset" ] Feed.popularity;
   ]
 
-let admin_routes paths office auth =
+let admin_routes office auth =
   let jobs = Simulation.jobs () in
   let register meth path names handler =
-    route paths meth ("/api/admin" ^ path)
-      (Http.handle_error (fun req ->
-           Http.authorize auth req;
-           Http.check_target req;
-           Http.validate_queries req names;
-           handler req))
+    ( "/api/admin" ^ path,
+      meth,
+      Http.handle_error (fun req ->
+          Http.authorize auth req;
+          Http.check_target req;
+          Http.validate_queries req names;
+          handler req) )
   in
   let with_season handler db req =
     let* season = League.current db in
@@ -179,45 +169,53 @@ let routes ~db_path =
   let office =
     Office.create ~db_path ~invalidate:(fun () -> Http.invalidate cache)
   in
-  let paths = ref [] in
-  let registry = (paths, Db.pool db_path) in
-  let public = public_routes registry cache rate in
-  let admin = admin_routes registry office auth in
-  let methods_by_path = Hashtbl.create (List.length !paths) in
+  let pool = Db.pool db_path in
+  let definitions = public_routes cache rate @ admin_routes office auth in
+  let handlers_by_path = Hashtbl.create (List.length definitions) in
   List.iter
-    (fun (meth, path) ->
-      let methods =
-        Hashtbl.find_opt methods_by_path path |> Option.value ~default:[]
+    (fun (path, meth, handler) ->
+      let handlers =
+        Hashtbl.find_opt handlers_by_path path |> Option.value ~default:[]
       in
-      Hashtbl.replace methods_by_path path (meth :: methods))
-    !paths;
-  let guard req =
-    (match
-       String.split_on_char '/' (fst (Dream.split_target (Dream.target req)))
-     with
-    | "" :: "api" :: "admin" :: _ -> Http.authorize auth req
-    | _ -> Http.limit rate (Http.client req));
+      Hashtbl.replace handlers_by_path path ((meth, handler) :: handlers))
+    definitions;
+  let segments path =
+    String.split_on_char '/' path
+    |> List.map (fun segment ->
+        (String.starts_with ~prefix:":" segment, segment))
+  in
+  let guard path req =
+    if String.starts_with ~prefix:"/api/admin/" path then
+      Http.authorize auth req
+    else Http.limit rate (Http.client req);
     Http.check_target req
   in
-  let unsupported =
-    Hashtbl.to_seq methods_by_path
-    |> List.of_seq |> List.sort compare
-    |> List.map (fun (path, methods) ->
+  let known_paths =
+    Hashtbl.to_seq handlers_by_path
+    |> List.of_seq
+    |> List.sort (fun (a, _) (b, _) -> compare (segments a) (segments b))
+    |> List.map (fun (path, handlers) ->
         let allow =
-          methods
-          |> List.map Dream.method_to_string
+          List.map (fun (meth, _) -> Dream.method_to_string meth) handlers
           |> List.sort_uniq String.compare
           |> String.concat ", "
         in
-        Dream.any path
-          (Http.handle_error (fun req ->
-               guard req;
-               Error.raise
-                 ~headers:[ ("Allow", allow) ]
-                 `Method_Not_Allowed "METHOD_NOT_ALLOWED"
-                 "This method is unavailable for the API route.")))
+        let unsupported =
+          Http.handle_error (fun req ->
+              guard path req;
+              Error.raise
+                ~headers:[ ("Allow", allow) ]
+                `Method_Not_Allowed "METHOD_NOT_ALLOWED"
+                "This method is unavailable for the API route.")
+        in
+        Dream.any path (fun req ->
+            match List.assoc_opt (Dream.method_ req) handlers with
+            | Some handler ->
+                Dream.set_field req Db.request_pool pool;
+                handler req
+            | None -> unsupported req))
   in
-  public @ admin @ unsupported
+  known_paths
   @ [
       Dream.any "/api/**"
         (Http.handle_error (fun req ->
