@@ -1,30 +1,39 @@
 # UTMUN 2027 NBA Simulation
 
-The NBA Simulation for the UTMUN 2027 NBA Committee. It handles the simulation logic of the committee's teams: their rosters, their drafts, their games, and the standings.
+The UTMUN 2027 NBA Committee simulation serves league state and League Office workflows through its [HTTP API](docs/api.md). The [simulation engine](docs/simulation.md) runs the committee's seasons, drafts, and games. The browser app currently provides a navigation shell and live league status.
 
 ## Layout
 
 | Folder | What it is |
 |---|---|
-| `frontend/` | The web app: React, TypeScript, Tailwind (Vite). |
-| `backend/` | The OCaml server (Dream). `lib/sim.ml` holds the simulation logic; `migrate/` applies the database migrations. |
-| `prisma/` | The SQLite schema and migrations (Prisma). The backend applies them at start. |
+| `frontend/` | The React, TypeScript, and Tailwind web app, built with Vite. |
+| `backend/` | The OCaml server. `api/` handles HTTP, `engine/` runs the simulation, and `migrate/` applies Prisma migrations at startup. |
+| `prisma/` | The SQLite [schema and migrations](prisma/README.md) and the [opening seed data](prisma/seed/README.md). |
 | `infra/` | Cloudflare Tunnel and caching, a small AWS Graviton origin, and continuous SQLite replication and nightly S3 backups. |
 
 ## Getting started
 
-`mise.toml` pins every tool. With [mise](https://mise.jdx.dev) installed:
+`mise.toml` pins the project tools. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev). The same packages are listed in the [workspace setup script](.cursor/install.sh).
 
 ```sh
+sudo apt-get install bash build-essential ca-certificates curl git m4 make pkg-config unzip xz-utils \
+  libev-dev libgmp-dev libsqlite3-dev libssl-dev sqlite3
 mise trust
-mise install      # Node, Python, opam, Terraform, tflint, AWS CLI, gh
-mise run setup    # OCaml 5.3.0 in a local switch (_opam/), then make install
-make help         # list the commands
-make dev          # backend on :8080, frontend on :5173
+mise install
+mise run setup
+make db-migrate
+make db-seed
+make dev
 ```
 
-`make db-dump` downloads an admin snapshot into the project-level artifact directory. Set `APP_URL` and `ADMIN_TOKEN` for a different instance.
+`mise run setup` creates an OCaml 5.3.0 switch in `_opam/` and installs the locked backend dependencies and project tools. Use `make help` to list commands. With `make dev` running, open `http://127.0.0.1:5173` and run `curl --fail http://127.0.0.1:5173/api/status`. A fresh league returns HTTP 200 with `seasonYear: 2026` and phase `EXPANSION_DRAFT`.
+
+Keep savepoints local to their migration file. The backend owns the outer transaction and rejects SQL that tries to start, commit, or roll back that transaction. It validates migration history and checks foreign keys before committing an upgrade.
+
+`make db-dump` writes a private admin dump under project-level `local/secrets/dumps/`. Set `DUMP_DIR` to choose another destination. Export the target's `ADMIN_TOKEN` from its private credential file before running `make db-dump APP_URL=https://nba.example.org`. Remote URLs require HTTPS. Loopback URLs can use HTTP.
 
 ## Hosting
 
-The production origin serves the Vite build and API through Cloudflare. See [hosting and operations](docs/infra.md) for the cost audit, setup, and recovery runbook. Use `make tf-validate` for offline Terraform checks. Once the stack is provisioned, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot and `make restore` downloads and verifies a backup locally.
+The production origin serves the Vite build and API through Cloudflare. Run `make install-terraform` to initialize providers and plugins before running the credential-free `make tf-validate`. For the first deployment, prepare the full opening database and pass it as `RESTORE_DB`. Follow the [provisioning runbook](docs/infra.md#provision-and-deploy).
+
+For subsequent deployments, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot, and `make restore` downloads and verifies a backup locally. See the [recovery runbook](docs/infra.md#backup-and-recovery).
