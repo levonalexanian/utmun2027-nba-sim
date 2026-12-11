@@ -1,21 +1,17 @@
-import { useEffect, useState } from "react";
+import { Link, Route, Routes, useLocation } from "react-router";
+import { PublicShell, useTheme } from "./ui/shell";
+import { PageTitle } from "./ui/ui";
 
 export default function App() {
-  const [health, setHealth] = useState("checking…");
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((res) => res.json())
-      .then((body: { status: string }) => setHealth(body.status))
-      .catch(() => setHealth("unreachable"));
-  }, []);
-
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 text-slate-100">
-      <h1 className="text-4xl font-bold">NBA Sim</h1>
-      <p className="text-slate-400">
-        Backend: <span className="font-mono">{health}</span>
-      </p>
-    </main>
-  );
+  const { pathname } = useLocation();
+  const theme = useTheme(!/^\/(screen|office)(\/|$)/.test(pathname));
+  return <PublicShell theme={theme}>
+    <Routes>
+      <Route index element={<PageTitle title="The League" detail="UTMUN 2027 basketball simulation" />} />
+      <Route path="*" element={<>
+        <PageTitle title="Page unavailable" detail="Check the URL or return to the league home page." />
+        <Link className="action w-fit" to="/">League home</Link>
+      </>} />
+    </Routes>
+  </PublicShell>;
 }
