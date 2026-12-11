@@ -1,0 +1,23 @@
+(test
+ (name engine_test)
+ (modules engine_test fixture)
+ (libraries nba_sim.engine))
+
+(library
+ (name test_db)
+ (modules test_db)
+ (libraries
+  nba_sim.engine
+  migrate
+  lwt.unix
+  caqti.classic
+  caqti-lwt.unix
+  caqti-driver-sqlite3
+  sqlite3
+  unix))
+
+(tests
+ (names database_test calibration_test)
+ (deps (universe))
+ (modules database_test calibration_test)
+ (libraries test_db))

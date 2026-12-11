@@ -98,7 +98,9 @@ jobs:
           area: backend
 
       - name: Build, check formatting, and test
-        run: mise exec opam -- make check-backend
+        run: |
+          mise install node
+          mise exec node opam -- make check-backend
 
   terraform:
     name: Terraform
