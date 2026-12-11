@@ -7,11 +7,11 @@ INFRA_ENV ?= $(abspath ../local/secrets/nba-infra.env)
 TF_ENV := source "$(INFRA_ENV)" &&
 TF_BOOTSTRAP_VARS := -var="bucket=$$TF_STATE_BUCKET" -var="region=$$TF_STATE_REGION" -var="aws_account_id=$$TF_VAR_aws_account_id"
 ARTIFACT_DIR ?= $(abspath ../local/$(if $(CODEX_THREAD_ID),conversations/$(CODEX_THREAD_ID),releases))
-BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-arm64.tar.gz
+BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-$(if $(PLATFORM),$(notdir $(PLATFORM)),arm64).tar.gz
 BACKUP ?= latest
 OUT ?= $(ARTIFACT_DIR)/nba-restore.db
 export DUMP_DIR ?= $(abspath ../local/secrets/dumps)
-export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM
+export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM DEPLOY_ID EXPECTED_EPOCH
 OPAM := opam exec --
 PRISMA := cd prisma && npm exec -- prisma
 
@@ -32,7 +32,7 @@ TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 .PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
-.PHONY: release configure-secrets deploy backup restore
+.PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -178,6 +178,7 @@ tf-init: ## Point Terraform at the S3 state
 	  -backend-config="bucket=$$TF_STATE_BUCKET" \
 	  -backend-config="key=$$TF_STATE_KEY" \
 	  -backend-config="region=$$TF_STATE_REGION" \
+	  -backend-config="allowed_account_ids=[\"$$TF_VAR_aws_account_id\"]" \
 	  -backend-config="encrypt=true" \
 	  -backend-config="use_lockfile=true"
 
@@ -204,3 +205,9 @@ backup: ## Trigger an immediate verified S3 snapshot through SSM
 
 restore: ## Download and verify BACKUP (latest or an S3 key) into OUT
 	$(TF_ENV) python3 infra/scripts/manage.py restore "$(BACKUP)" "$(OUT)"
+
+configure-host: ## Apply Terraform host settings to the running instance through SSM
+	$(TF_ENV) python3 infra/scripts/manage.py configure-host
+
+resize-data: ## Grow the mounted ext4 filesystem after the EBS volume was enlarged
+	$(TF_ENV) python3 infra/scripts/manage.py resize

@@ -7,7 +7,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/var/lib/nba-sim/live/release/host/ops.sh backup
+ExecStart=/var/lib/nba-sim/live/release/host/ops.sh nightly
 TimeoutStartSec=10min
 NoNewPrivileges=true
 PrivateTmp=true

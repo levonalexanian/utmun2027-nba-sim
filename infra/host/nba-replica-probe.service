@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify the active NBA replica can flush to S3
+RequiresMountsFor=/var/lib/nba-sim
+AssertPathIsMountPoint=/var/lib/nba-sim
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/nba-sim/live/release/host/ops.sh probe
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run/lock
