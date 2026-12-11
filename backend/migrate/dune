@@ -1,3 +1,7 @@
 (library
  (name migrate)
- (libraries sqlite3 digestif unix))
+ (libraries sqlite3 digestif unix)
+ (foreign_stubs
+  (language c)
+  (names sql_complete))
+ (c_library_flags -lsqlite3))

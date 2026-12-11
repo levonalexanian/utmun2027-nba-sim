@@ -16,10 +16,10 @@ let db_uri = "sqlite3:" ^ db_path ^ "?busy_timeout=5000"
 
 let migrate () =
   match Migrate.run ~db_path ~migrations_dir with
-  | [] ->
-      Dream.log "SQLite %s is up to date at %s" db_path
-        (Migrate.head ~migrations_dir)
-  | applied -> List.iter (Dream.log "Applied the migration %s") applied
+  | { applied_names = []; head } ->
+      Dream.log "SQLite %s is up to date at %s" db_path head
+  | { applied_names; _ } ->
+      List.iter (Dream.log "Applied the migration %s") applied_names
   | exception Migrate.Error msg ->
       prerr_endline ("Cannot migrate the database: " ^ msg);
       exit 1
