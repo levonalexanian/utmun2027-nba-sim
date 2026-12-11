@@ -154,7 +154,7 @@ export function AuditPage() {
   const action = useOfficeAction();
   const query = useOfficeQuery(`audit:${team}:${kind}:${offset}`, (signal) => action.api.audit({ team, kind, offset, limit: 30 }, signal), 0, "audit");
   const latest = useOfficeQuery("audit-latest", (signal) => latestUndoable(action.api, signal), 0, "audit");
-  const latestId = latest.error ? null : latest.data;
+  const latestId = latest.error || latest.refreshing ? null : latest.data;
 
   function change(key: string, value: string | number) {
     const next = new URLSearchParams(params);
@@ -192,7 +192,7 @@ export function AuditPage() {
     {latest.error && <ErrorPanel error={latest.error} retry={latest.retry} />}
     <Panel title="Changes">
       <OfficeQueryView query={query}>{({ entries, nextOffset }) => <>
-        <AuditRows entries={entries} actions={(entry) => query.error ? missing : entry.rolledBackById === null && entry.hasSnapshot && entry.id === latestId ?
+        <AuditRows entries={entries} actions={(entry) => query.error || query.refreshing || latest.refreshing ? missing : entry.rolledBackById === null && entry.hasSnapshot && entry.id === latestId ?
           <button className="action" type="button" disabled={action.busy} onClick={() => void action.undo(entry.id, {
             title: "Undo the latest change?", detail: entry.summary, label: "Undo",
           })}>Undo</button> : entry.hasSnapshot && entry.rolledBackById === null ?

@@ -16,7 +16,7 @@ function TeamTool({ title, empty, children }: { title: string; empty: string; ch
   const query = useOfficeQuery(`office-team:${team}`, (signal) => team ? api.team(team, signal) : Promise.resolve(null), 0, "teams");
   return <>
     <PageTitle title={title} actions={<fieldset disabled={busy}><OfficeTeamSelect value={team} onChange={setTeam} all="Choose a team" /></fieldset>} />
-    <OfficeQueryView query={query}>{(data) => data ? children(data) : <Panel><Empty>{empty}</Empty></Panel>}</OfficeQueryView>
+    <OfficeQueryView query={query}>{(data) => data ? <fieldset className="stack min-w-0" disabled={query.refreshing || Boolean(query.error)}>{children(data)}</fieldset> : <Panel><Empty>{empty}</Empty></Panel>}</OfficeQueryView>
   </>;
 }
 
@@ -107,7 +107,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
   const [destination, setDestination] = useState("");
   const canAmend = rosterPhases.includes(league.phase);
   const canMove = canAmend && !(league.phase === "REGULAR_SEASON" && league.tradeDeadlinePassed);
-  const canAct = !action.busy && !current.error && Boolean(reason.trim());
+  const canAct = !action.busy && !current.refreshing && !current.error && Boolean(reason.trim());
   async function ensureTeam() {
     const latest = await api.player(player.slug);
     if (latest.player.team !== fromTeam) throw new Error(`${player.name} has moved. Reopen the player from the current roster.`);
@@ -139,7 +139,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
         setEnd(undefined);
       }
     }}>
-      <fieldset className="grid gap-3" disabled={action.busy || Boolean(current.error)}>
+      <fieldset className="grid gap-3" disabled={action.busy || current.refreshing || Boolean(current.error)}>
         {action.error && <ErrorPanel error={action.error} />}
         <fieldset className="office-form-grid" disabled={!canAmend}>
           <label className="form-label">Salary cost<input className="field" type="number" min={1}

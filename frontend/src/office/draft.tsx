@@ -182,7 +182,7 @@ function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
   </Panel>;
 }
 
-function DraftWorkspace({ draft, phase }: { draft: Draft; phase?: Phase }) {
+function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; ready: boolean }) {
   const [editId, setEdit] = useState<number>();
   const trigger = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -204,8 +204,8 @@ function DraftWorkspace({ draft, phase }: { draft: Draft; phase?: Phase }) {
     trigger.current = button;
     setEdit(pick.id);
   }
-  return <>
-    {draft.year !== 2026 && <Lottery draft={draft} active={phase === "DRAFT_LOTTERY"} />}
+  return <fieldset className="stack min-w-0" disabled={!ready}>
+    {draft.year !== 2026 && <Lottery draft={draft} active={ready && phase === "DRAFT_LOTTERY"} />}
     {active && <>
       <DraftTools draft={draft} />
       <ProspectPicker draft={draft} rule={rule} />
@@ -223,7 +223,7 @@ function DraftWorkspace({ draft, phase }: { draft: Draft; phase?: Phase }) {
     }} />}
     <h2 ref={heading} tabIndex={-1}>Draft board</h2>
     <DraftBoard draft={draft} selected={edit?.id} />
-  </>;
+  </fieldset>;
 }
 
 export function OfficeDraftPage() {
@@ -233,6 +233,6 @@ export function OfficeDraftPage() {
   return <>
     <PageTitle title="Draft" detail="Run the draw, reveal lottery slots, and enter selections." />
     <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>
-      <DraftWorkspace key={draft.year} draft={draft} phase={query.error || overview.error ? undefined : status.phase} />}</OfficeQueryView>}</OfficeQueryView>
+      <DraftWorkspace key={draft.year} draft={draft} phase={status.phase} ready={!query.error && !overview.error && !query.refreshing && !overview.refreshing} />}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }

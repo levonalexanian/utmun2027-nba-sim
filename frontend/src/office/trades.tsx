@@ -149,7 +149,7 @@ function TradeEditor({ selected, ready, onSaved }: {
   const validate = ready && open && complete;
   const query = useOfficeQuery(`trade-validation:${validationKey}`, (signal) =>
     validate ? action.api.validateTrade(request, signal) : Promise.resolve(null), validate ? 5000 : 0, "trade-validation");
-  const verdict = validate && !query.error && !query.loading && !query.stale ? query.data : undefined;
+  const verdict = validate && !query.error && !query.loading && !query.stale && !query.refreshing ? query.data : undefined;
   const allSigned = form.participants.every(({ signed }) => signed);
   const allowOverride = Boolean(verdict?.issues.length && verdict.issues.every((issue) => issue.overridable));
   const approve = allSigned && (verdict?.valid || allowOverride);
@@ -269,8 +269,8 @@ function TradesWorkspace() {
       </>}</OfficeQueryView>
     </Panel>
     {selectedId === undefined ? <TradeEditor key={reset} ready onSaved={saved} /> : <OfficeQueryView query={selected} rows={3}>{(trade) => trade &&
-      (checklist && trade.status === "APPROVED" && !selected.error ? <ApprovedChecklist trade={trade} picks={checklist} reset={clear} /> :
-        <TradeEditor key={JSON.stringify(trade)} selected={trade} ready={!selected.error} onSaved={saved} />)}</OfficeQueryView>}
+      (checklist && trade.status === "APPROVED" && !selected.error && !selected.refreshing ? <ApprovedChecklist trade={trade} picks={checklist} reset={clear} /> :
+        <TradeEditor key={JSON.stringify(trade)} selected={trade} ready={!selected.error && !selected.refreshing} onSaved={saved} />)}</OfficeQueryView>}
   </>;
 }
 

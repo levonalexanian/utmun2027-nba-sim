@@ -55,7 +55,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
 export function SettingsPage() {
   const { api } = useOffice();
   const query = useOfficeQuery("office-settings", api.settings, 15_000, "settings");
-  return <><PageTitle title="League settings" /><OfficeQueryView query={query}>{(settings) => <SettingsForm key={settings.seasonYear} settings={settings} disabled={Boolean(query.error)} />}</OfficeQueryView></>;
+  return <><PageTitle title="League settings" /><OfficeQueryView query={query}>{(settings) => <SettingsForm key={settings.seasonYear} settings={settings} disabled={query.refreshing || Boolean(query.error)} />}</OfficeQueryView></>;
 }
 
 export function OfficePopularity() {

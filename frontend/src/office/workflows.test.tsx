@@ -494,3 +494,31 @@ describe("Office write coordination", () => {
     expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ rosterMin: 10, reason: "Committee vote.", confirmation: undefined });
   });
 });
+
+describe("Office refreshes", () => {
+  it("keeps a sibling tactics draft when saving a staff assignment refreshes the team", async () => {
+    const baseline = recording["/teams/BOS"] as TeamDetail;
+    const coach = { role: "HEAD_COACH", name: "Rehearsal coach", quality: 5, plan: null };
+    let team = { ...baseline, tactics: null, staff: [] } as TeamDetail;
+    const fallback = publicRead.getMockImplementation()!;
+    publicRead.mockImplementation((path, options) => path === "/teams/BOS" ? team : fallback(path, options));
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/teams/BOS/staff/HEAD_COACH" && options?.method === "PUT") {
+        team = { ...team, staff: [coach] };
+        return { data: coach, auditId: 15, undoable: true };
+      }
+      return unexpected(path, options);
+    });
+    const user = open("/office/tactics");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
+    await user.type(await screen.findByLabelText("Tactics notes"), "Try a bigger lineup.");
+    const coachName = panel("Head coach").getByLabelText("Staff name") as HTMLInputElement;
+    await user.type(coachName, coach.name);
+    await user.click(panel("Head coach").getByRole("button", { name: "Save staff" }));
+    await confirm(user, "Apply staff assignment?", "Apply staff");
+    await screen.findByText("Staff assignment saved.");
+    await waitFor(() => expect(panel("Head coach").getByLabelText("Staff name")).toHaveProperty("value", coach.name));
+    expect((screen.getByLabelText("Tactics notes") as HTMLTextAreaElement).value).toBe("Try a bigger lineup.");
+  });
+});

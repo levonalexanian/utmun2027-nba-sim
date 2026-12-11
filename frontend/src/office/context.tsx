@@ -212,7 +212,16 @@ export function asError(cause: unknown) {
 
 export function useOfficeQuery<T>(key: string, fetchData: (signal: AbortSignal) => Promise<T>, interval = 0, resource?: Resource) {
   const { versions } = useOffice();
-  return useQuery(`${key}:${versions.all ?? 0}:${resource ? versions[resource] ?? 0 : 0}`, fetchData, interval);
+  const version = `${versions.all ?? 0}:${resource ? versions[resource] ?? 0 : 0}`;
+  const query = useQuery(key, async (signal) => ({ value: await fetchData(signal), version }), interval);
+  const previous = useRef(version);
+  useEffect(() => {
+    if (previous.current !== version) {
+      previous.current = version;
+      query.retry();
+    }
+  }, [query.retry, version]);
+  return { ...query, data: query.data?.value, refreshing: query.data !== undefined && query.data.version !== version };
 }
 
 export function useOfficeAction(...resources: Resource[]) {

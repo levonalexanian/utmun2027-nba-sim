@@ -135,7 +135,9 @@ export function ExpansionPage() {
   return <>
     <PageTitle title="Expansion draft" detail="Protected rosters and the 24 alternating Seattle and Las Vegas selections." />
     <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>
-      <ExpansionBoard draft={draft} active={!query.error && !overview.error && status.phase === "EXPANSION_DRAFT" && status.seasonYear === draft.seasonYear}
-        selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} search={search} setSearch={setSearch} />}</OfficeQueryView>}</OfficeQueryView>
+      <fieldset className="stack min-w-0" disabled={query.refreshing || overview.refreshing || Boolean(query.error || overview.error)}>
+        <ExpansionBoard draft={draft} active={status.phase === "EXPANSION_DRAFT" && status.seasonYear === draft.seasonYear}
+          selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} search={search} setSearch={setSearch} />
+      </fieldset>}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }

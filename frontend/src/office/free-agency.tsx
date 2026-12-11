@@ -8,13 +8,14 @@ import { words, missing } from "../ui/format";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { OfficeTeamSelect, searchText } from "./fields";
 
-function AgentBids({ entry, biddingOpen, maxSalary }: { entry: OfficeFreeAgent; biddingOpen: boolean; maxSalary?: number }) {
+function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: OfficeFreeAgent; biddingOpen: boolean; maxSalary?: number; refreshing: boolean }) {
   const action = useOfficeAction("free-agency", "teams", "contracts", "trade-validation");
   const [team, setTeam] = useState("");
   const [cost, setCost] = useState("");
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
   const bidId = useId();
+  const disabled = action.busy || refreshing;
   const available = biddingOpen && entry.status === "AVAILABLE";
   const pending = entry.bids.filter((bid) => bid.status === "PENDING");
   const highest = pending.filter((bid) => bid.valid).reduce((max, bid) => Math.max(max, bid.salaryCost), 0);
@@ -22,7 +23,7 @@ function AgentBids({ entry, biddingOpen, maxSalary }: { entry: OfficeFreeAgent; 
   const showDecision = available && pending.some((bid) => bid.valid);
   function award(bid: Bid) {
     return <><button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`}
-      disabled={action.busy} onClick={() => void action.run(() => action.api.award(entry.id, bid.id, reason.trim()), "Player signed.", {
+      disabled={disabled} onClick={() => void action.run(() => action.api.award(entry.id, bid.id, reason.trim()), "Player signed.", {
         title: `Award ${entry.player.name} to ${bid.team}?`, detail: `Salary cost ${bid.salaryCost}. Remaining bids are closed.`, label: "Award bid",
       })}>Award</button><span className="sr-only" id={`${bidId}-${bid.id}`}>{bid.team} bid {bid.attempt}</span></>;
   }
@@ -46,13 +47,13 @@ function AgentBids({ entry, biddingOpen, maxSalary }: { entry: OfficeFreeAgent; 
       {available && <>
         <form onSubmit={async (event) => {
           event.preventDefault();
-          if (action.busy || !team || !eligible(team) || !cost) return;
+          if (disabled || !team || !eligible(team) || !cost) return;
           if (await action.run(() => action.api.bid(entry.id, { team, salaryCost: Number(cost), notes: notes.trim() }), "Free-agent bid recorded.", undefined, ["free-agency"])) {
             setCost("");
             setNotes("");
           }
         }}>
-          <fieldset className="flex flex-wrap items-end gap-3" disabled={action.busy}>
+          <fieldset className="flex flex-wrap items-end gap-3" disabled={disabled}>
             <OfficeTeamSelect filter={eligible} value={team} onChange={setTeam} all="Choose a team" />
             <label className="form-label">Bid salary<input className="field w-28" type="number" min={1} max={maxSalary} required value={cost} onChange={(event) => setCost(event.target.value)} /></label>
             <label className="form-label flex-1 min-w-36">Bid note<input className="field" value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
@@ -60,8 +61,8 @@ function AgentBids({ entry, biddingOpen, maxSalary }: { entry: OfficeFreeAgent; 
           </fieldset>
         </form>
         <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
-          <label className="form-label flex-1 min-w-36">Decision reason<input className="field" disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-          <button className="action danger" type="button" disabled={action.busy} onClick={() => void action.run(
+          <label className="form-label flex-1 min-w-36">Decision reason<input className="field" disabled={disabled} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+          <button className="action danger" type="button" disabled={disabled} onClick={() => void action.run(
             () => action.api.closeFreeAgent(entry.id, reason.trim()), "Listing closed.", { title: "Close this listing without signing?", label: "Close listing", danger: true },
             ["free-agency"],
           )}>Close without signing</button>
@@ -71,7 +72,7 @@ function AgentBids({ entry, biddingOpen, maxSalary }: { entry: OfficeFreeAgent; 
   </Panel>;
 }
 
-function AnnouncePlayer() {
+function AnnouncePlayer({ refreshing }: { refreshing: boolean }) {
   const action = useOfficeAction("free-agency");
   const [search, setSearch] = useState("");
   const [slug, setSlug] = useState("");
@@ -91,13 +92,13 @@ function AnnouncePlayer() {
   return <Panel title="Announce a free agent">
     <form className="panel-pad" onSubmit={async (event) => {
       event.preventDefault();
-      if (!player || candidates.error || action.busy) return;
+      if (!player || candidates.error || candidates.refreshing || refreshing || action.busy) return;
       if (await action.run(() => action.api.listFreeAgent({ playerSlug: player.slug, allowedTeams: allowed, notes: notes.trim() }),
         "Free agent announced.", { title: `List ${player.name} for free agency?`, label: "Publish listing" })) {
         setSearch(""); setSlug(""); setAllowed([]); setNotes("");
       }
     }}>
-      <fieldset className="stack" disabled={action.busy}>
+      <fieldset className="stack" disabled={action.busy || refreshing}>
         {action.error && <ErrorPanel error={action.error} />}
         <label className="form-label">Search eligible players<input className="field" type="search" maxLength={80} value={search} onChange={(event) => {
           setSearch(event.target.value);
@@ -113,7 +114,7 @@ function AnnouncePlayer() {
           onChange={(team) => { if (team) setAllowed([...allowed, team]); }} all="Unrestricted unless teams are added" />
         {!!allowed.length && <div className="cluster">{allowed.map((team) =>
           <button key={team} type="button" className="action" onClick={() => setAllowed(allowed.filter((item) => item !== team))}>Remove {team}</button>)}</div>}
-        <button className="action justify-self-start" disabled={!player || Boolean(candidates.error)}>Publish listing</button>
+        <button className="action justify-self-start" disabled={!player || candidates.refreshing || Boolean(candidates.error)}>Publish listing</button>
       </fieldset>
     </form>
   </Panel>;
@@ -135,9 +136,9 @@ export function FreeAgencyPage() {
         status.phase === "FREE_AGENCY" && !status.tradeDeadlinePassed;
       const filtered = freeAgents.filter(({ player }) => searchText(player.name).includes(searchText(search)));
       return <>
-        {open ? <AnnouncePlayer key={seasonYear} /> : status && <p className="text-muted">Free-agent negotiations are closed.</p>}
+        {open ? <AnnouncePlayer key={seasonYear} refreshing={query.refreshing || overview.refreshing} /> : status && <p className="text-muted">Free-agent negotiations are closed.</p>}
         {open && settings.error && <ErrorPanel error={settings.error} retry={settings.retry} />}
-        {filtered.length ? filtered.map((entry) => <AgentBids key={entry.id} entry={entry} biddingOpen={open}
+        {filtered.length ? filtered.map((entry) => <AgentBids key={entry.id} entry={entry} biddingOpen={open} refreshing={query.refreshing || overview.refreshing}
           maxSalary={settings.data?.seasonYear === seasonYear ? settings.data.maxIndividualSalary : undefined} />) :
           <Panel><Empty>{search.trim() ? "No free agents match this search." : "Players appear after the League Office opens a listing."}</Empty></Panel>}
       </>;

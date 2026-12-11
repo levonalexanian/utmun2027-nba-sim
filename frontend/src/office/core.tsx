@@ -37,7 +37,7 @@ export function Dashboard() {
   return <>
     <PageTitle title="Dashboard" />
     <OfficeQueryView query={query}>{({ status, pendingTrades, pendingBids, lastSimulation, audit }) => <>
-      <PhaseControl status={status} disabled={Boolean(query.error)} />
+      <PhaseControl status={status} disabled={query.refreshing || Boolean(query.error)} />
       <div className="office-metrics">
         <Link className="panel panel-pad" to="/office/trades"><p className="eyebrow">Pending trades</p><strong className="display text-[48px]">{pendingTrades}</strong></Link>
         <Link className="panel panel-pad" to="/office/free-agency"><p className="eyebrow">Pending bids</p><strong className="display text-[48px]">{pendingBids}</strong></Link>
