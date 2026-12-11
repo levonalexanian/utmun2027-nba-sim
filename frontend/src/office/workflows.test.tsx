@@ -71,7 +71,7 @@ async function enterTrade(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(within(team1).getByRole("option", { name: /Boston Celtics/ })).toBeTruthy());
   await user.selectOptions(team1, "BOS");
   await user.selectOptions(screen.getByRole("combobox", { name: "Team 2" }), "LAL");
-  await user.click(await screen.findByRole("checkbox", { name: /Jayson Tatum/ }));
+  await user.click(await screen.findByRole("checkbox", { name: "Jayson Tatum 4 cost" }));
   await user.click(await screen.findByRole("checkbox", { name: /Luka Dončić/ }));
   for (const signature of screen.getAllByRole("checkbox", { name: "JPD signature recorded" })) await user.click(signature);
 }
