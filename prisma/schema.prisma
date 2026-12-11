@@ -113,12 +113,18 @@ enum TradeStatus {
 
 enum TransactionKind {
   TRADE_APPROVED
+  TRADE_PENDING
+  TRADE_REJECTED
   TRADE_REVERTED
   FREE_AGENT_SIGNED
   FREE_AGENT_LISTED
+  FREE_AGENT_BID
+  FREE_AGENT_CLOSED
   PLAYER_RELEASED
   DRAFT_SELECTION
   DRAFT_PICK_RESOLVED
+  DRAFT_PICK_PASSED
+  DRAFT_RESET
   EXPANSION_SELECTION
   ROSTER_EDIT
   CONTRACT_EDIT
@@ -126,6 +132,8 @@ enum TransactionKind {
   STAFF_EDIT
   SETTINGS_EDIT
   PHASE_CHANGE
+  POSTSEASON_REVEAL
+  SNAPSHOT_CREATED
   SIM_RUN
   INJURY_EDIT
   POPULARITY_EDIT
@@ -543,6 +551,7 @@ model FreeAgent {
   playerId Int
   status   FreeAgencyStatus @default(AVAILABLE)
   notes    String?
+  bidRound Int              @default(1)
 
   season       SimSeason              @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   player       Player                 @relation(fields: [playerId], references: [id], onDelete: Restrict)
@@ -575,12 +584,13 @@ model FreeAgentBid {
   notes       String?
   createdAt   DateTime  @default(now())
   decidedAt   DateTime?
+  bidRound    Int       @default(1)
 
   freeAgent    FreeAgent           @relation(fields: [freeAgentId], references: [id], onDelete: Restrict)
   team         Team                @relation(fields: [teamId], references: [id], onDelete: Restrict)
   transactions LeagueTransaction[]
 
-  @@unique([freeAgentId, teamId, attempt])
+  @@unique([freeAgentId, bidRound, teamId, attempt])
   @@index([freeAgentId, status])
   @@index([teamId, status])
 }
