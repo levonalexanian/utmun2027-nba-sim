@@ -21,4 +21,4 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('UTA', 2025, 1, 0, 25, 6, 0, 0, 0, 1, 1, 1, 1, 0,
-        2, 3, 0, 1, 2, 2, 0.773, 0.667, 0.080, 9.4, 0.0, -5.3, 0.0);
+        2, 3, 0, 1, 2, 2, 0.773, 0.667, 0.080, 9.4, 0.0, -5.5, 0.0);
