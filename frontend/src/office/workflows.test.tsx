@@ -348,6 +348,7 @@ describe("Draft rulings", () => {
     await screen.findByText(initial === "AVAILABLE" ? "Draft pick passed." : "Draft pick resolved.");
     expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({ status: "FORFEITED", reason: "No valid selection." });
     await waitFor(() => expect(disabled(get("Undo last pick"))).toBe(false));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Draft board" }));
     expect(screen.queryByRole("heading", { name: "Draft lottery" })).toBeNull();
   });
 });

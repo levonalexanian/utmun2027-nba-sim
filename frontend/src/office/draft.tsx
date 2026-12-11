@@ -149,7 +149,7 @@ function ProspectPicker({ draft, rule }: { draft: Draft; rule: (pick: Pick, trig
 
 type Ruling = { status: "AVAILABLE"; ownerTeam: string; reason: string } | { status: "FORFEITED"; reason: string };
 
-function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
+function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) => void }) {
   const action = useOfficeAction("draft", "teams", "trade-validation");
   const [ownerTeam, setTeam] = useState(pick.ownerTeam ?? "");
   const pass = pick.status === "AVAILABLE";
@@ -158,7 +158,7 @@ function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
   const editor = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => { editor.current?.focus(); }, []);
   const label = pass ? "Pass pick" : "Resolve pick";
-  return <Panel title={`${label} ${pick.pickNumber ?? pick.id}`} actions={<button className="action" type="button" disabled={action.busy} onClick={close}>Cancel edit</button>}>
+  return <Panel title={`${label} ${pick.pickNumber ?? pick.id}`} actions={<button className="action" type="button" disabled={action.busy} onClick={() => close(false)}>Cancel edit</button>}>
     <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
       if (action.busy || !reason.trim() || (!forfeit && !ownerTeam)) return;
@@ -167,7 +167,7 @@ function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
         { status: "AVAILABLE", ownerTeam, reason: reason.trim() };
       if (await action.run(() => resolve(pick.id, ruling), pass ? "Draft pick passed." : "Draft pick resolved.", {
         title: pass ? "Pass the on-the-clock pick?" : "Apply this pick ruling?", label,
-      })) close();
+      })) close(true);
     }}>
       {action.error && <ErrorPanel error={action.error} />}
       {!pass && <div className="cluster items-end">
@@ -210,16 +210,16 @@ function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; r
       <DraftTools draft={draft} />
       <ProspectPicker draft={draft} rule={rule} />
       {!!unresolved.length && <Panel title="Pick rulings"><div className="panel-pad cluster">
-        {unresolved.map((pick) => <div key={pick.id} id={`pick-ruling-${pick.id}`}>
-          <button className="action" type="button" aria-pressed={pick.id === editId} onClick={(event) => rule(pick, event.currentTarget)}>
-            Edit pick {pick.pickNumber ?? pick.id}, {pick.ownerTeam ?? pick.originalTeam}
-          </button>
-        </div>)}
+        {unresolved.map((pick) => <button key={pick.id} id={`pick-ruling-${pick.id}`} className="action" type="button"
+          aria-pressed={pick.id === editId} onClick={(event) => rule(pick, event.currentTarget)}>
+          Edit pick {pick.pickNumber ?? pick.id}, {pick.ownerTeam ?? pick.originalTeam}
+        </button>)}
       </div></Panel>}
     </>}
-    {edit && <PickResolution key={edit.id} pick={edit} close={() => {
+    {edit && <PickResolution key={edit.id} pick={edit} close={(saved) => {
       setEdit(undefined);
-      focusBoard();
+      if (saved) heading.current?.focus();
+      else focusBoard();
     }} />}
     <h2 ref={heading} tabIndex={-1}>Draft board</h2>
     <DraftBoard draft={draft} selected={edit?.id} />
