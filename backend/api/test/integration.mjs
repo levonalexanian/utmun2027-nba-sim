@@ -649,6 +649,15 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal((await admin("/audit?kind=SIM_RUN")).entries.find(
     (entry) => entry.id === rolledBackRun.auditId).rolledBackById, rollback.auditId);
   assert.equal((await advance("REGULAR_SEASON")).data.phase, "PLAY_IN");
+  const postseasonAsset = proposal.assets.at(-1);
+  const postseasonTrade = {
+    participants: [postseasonAsset.fromTeam, postseasonAsset.toTeam].map((team) => ({ team, signed: true })),
+    assets: [postseasonAsset],
+  };
+  const postseason = (await write("/trades", postseasonTrade, 201)).data;
+  await write(`/trades/${postseason.id}/approve`, {}, 409);
+  await write(`/trades/${postseason.id}/approve`, { overrideReason: "Play-in deadline exception" });
+  await write(`/trades/${postseason.id}/revert`, { reason: "Restore the original pick owner" });
   const team = await get("/teams/LAL");
   await write("/teams/LAL/rotation", { players: team.roster.map((p) => ({
     playerSlug: p.slug, rotationOrder: p.rotationOrder, isStarter: p.isStarter, targetMinutes: p.targetMinutes,
@@ -725,7 +734,14 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal(finishedBracket.series.length, 15);
   const winner = finishedBracket.series.find((s) => s.round === "FINALS").winnerTeam;
   assert.equal((await get(`/teams/${winner}`)).team.id, finish.completion.championTeamId);
+  const outstanding = (await write("/trades", postseasonTrade, 201)).data;
   assert.equal((await advance("PLAYOFFS")).data.phase, "COMPLETE");
+  const closed = await write(`/trades/${outstanding.id}/approve`, {
+    overrideReason: "A deadline exception cannot reopen a completed season",
+  }, 409);
+  assert.equal(closed.error.details.issues.find((issue) => issue.code === "INVALID_PHASE").overridable, false);
+  const draft = await get("/draft?season=2027");
+  assert.equal(draft.picks.find((pick) => pick.id === postseasonAsset.pickId).ownerTeam, postseasonAsset.fromTeam);
   assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
   assert.equal((await get(`/players/${expiredSlug}`)).contract, null);
   const carried = (await get("/free-agents?season=2027")).freeAgents;

@@ -97,10 +97,6 @@ let issue_json issue =
       ("overridable", Json.bool issue.overridable);
     ]
 
-let approved_phase season =
-  List.mem season.League.phase
-    [ Offseason; Draft_lottery; Draft; Free_agency; Regular_season ]
-
 let player_assets db season slugs =
   rows db
     [ "id"; "slug"; "owner"; "salary" ]
@@ -284,17 +280,27 @@ let validate ?(reversal = false) db season proposal =
     |> List.split
   in
   let phase_issues =
-    if reversal then []
-    else if season.League.deadline then
+    match season.League.phase with
+    | Expansion_draft | Complete ->
+        [
+          issue "INVALID_PHASE" "Assets cannot be moved by trade in this phase.";
+        ]
+    | _ -> []
+  in
+  let deadline_issues =
+    if
+      (not reversal)
+      && (season.deadline || List.mem season.phase [ Play_in; Playoffs ])
+    then
       [
         issue ~overridable:true "TRADE_DEADLINE"
           "The trade deadline has passed.";
       ]
-    else if not (approved_phase season) then
-      [ issue "INVALID_PHASE" "Trades cannot be approved in this phase." ]
     else []
   in
-  let issues = phase_issues @ structural @ List.concat finances in
+  let issues =
+    phase_issues @ deadline_issues @ structural @ List.concat finances
+  in
   let details =
     Json.obj
       [
