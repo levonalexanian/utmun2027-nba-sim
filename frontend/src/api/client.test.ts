@@ -21,13 +21,13 @@ describe("league HTTP client", () => {
   it("authenticates private requests, keeps them uncached and sends typed confirmations", async () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ data: {}, auditId: 4, undoable: true }));
     const office = createClient(httpTransport(fetcher)).office("office-test");
-    await office.rollback(3, "ROLLBACK");
+    await office.rollback(3, "ROLLBACK", "Incorrect draft configuration");
     await office.job(8);
     expect(fetcher.mock.calls[0]?.[0]).toBe("/api/admin/snapshots/3/rollback");
     const write = fetcher.mock.calls[0]?.[1];
     expect(new Headers(write?.headers).get("Authorization")).toBe("Bearer office-test");
     expect(new Headers(write?.headers).get("Content-Type")).toBe("application/json");
-    expect(JSON.parse(String(write?.body))).toEqual({ confirmation: "ROLLBACK" });
+    expect(JSON.parse(String(write?.body))).toEqual({ confirmation: "ROLLBACK", reason: "Incorrect draft configuration" });
     expect(fetcher.mock.calls[1]?.[1]?.cache).toBe("no-store");
   });
 
