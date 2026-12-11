@@ -56,7 +56,7 @@ export function ScoreRows({ game, records, large = false }: { game: Game; record
       const won = final && score! > other!;
       return <div key={team} className="score-row">
         <TeamChip abbr={team} size={large ? 40 : 28} />
-        <span className="text-muted text-xs">{records?.[team] ? record(records[team]) : index === 0 ? "Away" : "Home"}</span>
+        <span className="text-muted score-side">{records?.[team] ? record(records[team]) : index === 0 ? "Away" : "Home"}</span>
         {final && <span className={`score ${won ? "text-text" : "text-muted"}`}>{score}</span>}
       </div>;
     })}
