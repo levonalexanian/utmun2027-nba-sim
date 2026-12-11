@@ -108,7 +108,7 @@ let choose_rotation stage roster =
   in
   preferred @ List.take (max 0 (5 - List.length preferred)) marked_out
 
-let plan_minutes stage tactics rotation =
+let plan_minutes stage rotation =
   let defaults = rotation_minutes stage in
   let weights =
     List.mapi
@@ -121,12 +121,7 @@ let plan_minutes stage tactics rotation =
           | Some minutes when minutes > 0 -> minutes
           | _ -> default
         in
-        let rest =
-          if stage = Regular_season && box.player.recent_minutes > 34 then
-            clamp 0 2 tactics.load_management
-          else 0
-        in
-        (box, float (clamp 1 48 (target - rest))))
+        (box, float (clamp 1 48 target)))
       rotation
   in
   let priority (box, weight) =
@@ -156,7 +151,7 @@ let bench rng stage ~home lineup =
       (Printf.sprintf "Team %d has fewer than five healthy players"
          lineup.team_id)
   else (
-    plan_minutes stage lineup.tactics rotation;
+    plan_minutes stage rotation;
     let form = (Random_stream.unit_float rng -. 0.5) *. 0.07 in
     let home_advantage = if home then 0.009 else -0.005 in
     Ok { lineup; roster; rotation; form; home_advantage; score = 0 })
@@ -324,7 +319,7 @@ let shot_probability offense defense shooter three =
       +. ((shooter.shooting -. 61.) *. 0.0007)
   in
   let coaching =
-    0.0015
+    0.0009
     *. float
          (clamp 0 10 tactics.coaching
          - clamp 0 10 defense.bench.lineup.tactics.coaching)
