@@ -24,15 +24,20 @@ function retryDelay(header: string | null) {
   return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
 }
 
+export function apiUrl(path: string, query?: Query) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== "") search.set(key, String(value));
+  }
+  search.sort();
+  return `/api${path}${search.size ? `?${search}` : ""}`;
+}
+
 export function httpTransport(fetcher = globalThis.fetch): Transport {
   const cache = new Map<string, { etag: string; data: unknown }>();
   return async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
     const { method = "GET", body, query, token, signal } = options;
-    const search = new URLSearchParams();
-    Object.entries(query ?? {}).forEach(([key, value]) => {
-      if (value !== undefined && value !== "") search.set(key, String(value));
-    });
-    const url = `/api${path}${search.size ? `?${search}` : ""}`;
+    const url = apiUrl(path, query);
     const headers = new Headers({ Accept: "application/json" });
     const cacheable = method === "GET" && !path.startsWith("/admin/");
     const cached = cacheable ? cache.get(url) : undefined;

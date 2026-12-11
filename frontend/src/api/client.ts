@@ -14,7 +14,11 @@ export function createClient(request: Transport) {
   }
   return {
     status: (signal?: AbortSignal) => get<Status>("/status", undefined, signal),
-    teams: (signal?: AbortSignal) => get<(Team & { wins: number })[]>("/teams", undefined, signal),
+    async teams(signal?: AbortSignal) {
+      type TeamList = (Team & { wins: number })[];
+      const data = await get<TeamList | { teams: TeamList }>("/teams", undefined, signal);
+      return Array.isArray(data) ? data : data.teams;
+    },
     standings: (signal?: AbortSignal) => get<Standings>("/standings", undefined, signal),
     schedule: (query?: Query, signal?: AbortSignal) => get<Schedule>("/schedule", query, signal),
     game: (id: string, signal?: AbortSignal) => get<GameDetail>(`/games/${key(id)}`, undefined, signal),
