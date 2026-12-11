@@ -10,17 +10,21 @@ The schedule has 1,312 games on 164 calendar days, with eight games per day and
 at most one game per team per day. Each team plays 41 home and 41 away games.
 Teams meet twice across conferences, four times within divisions, and three or
 four times elsewhere in their conference. Day 1 is October 20 of the season's
-start year, including for date-based sim commands. The committee trade deadline
-coincides with the last regular-season day.
+start year. The engine persistence interface accepts date-based commands such as
+`Through_date`. The HTTP controls use the League Office simulation modes.
+The committee trade deadline coincides with the last regular-season day.
+[HTTP simulation controls](api.md#dashboard-simulation-and-phases)
 
 Each game uses the SplitMix64 v1 stream initialized from its stored `Game.seed`.
 The schema protocol specifies the SHA-256 keys for game and lottery seeds. The
 schedule shuffles rounds and venues using a separate `nba-mun/v1|schedule|year|seasonSeed`
 stream. Rescheduled rows keep their game seeds. Replay also needs the original
 lineups, ratings, tactics, injuries and recent workload. The pre-run snapshot
-preserves these inputs as well as the prior results. Replay uses the same engine
-version and the full league roster used to calibrate skill. The random stream
-remains unchanged when the basketball model is tuned. [Seed protocol](../prisma/README.md#deterministic-randomness)
+preserves these inputs as well as the prior results. The RNG algorithm and seed
+derivation stay fixed at v1. Model changes can draw a different number of values
+per event and produce different results with the same seed. Replay requires
+the original engine version and the full league roster used to calibrate skill.
+[Seed protocol](../prisma/README.md#deterministic-randomness)
 
 ## Game model
 
@@ -32,11 +36,11 @@ wins, with 25 more player-minutes per side each time. Offenses alternate after
 each completed possession. The team with the final possession can choose a shot
 to tie or take the lead when trailing by up to three. A missed two-point shot
 with a shooting foul awards two free throws. A missed three-pointer with a
-shooting foul awards three. A player leaves at six fouls. If the rotation runs
+shooting foul awards three. Tipoff requires five healthy players per team.
+A player leaves at six fouls. If the rotation runs
 out, the game uses healthy non-rested reserves first, then healthy rested players.
-If fewer than five eligible players remain, disqualified players can fill the
-emergency lineup. The box score
-includes a DNP reason for every inactive roster spot.
+If the healthy eligible bench is exhausted, a healthy fouled-out player can
+fill the emergency lineup. The box score includes a DNP reason for every inactive roster spot.
 
 Before a run, the engine calculates the mean and standard deviation of each
 skill dimension from every rostered player's rating, including inactive and
@@ -47,10 +51,10 @@ reference stays fixed across the run and updates after roster or rating changes.
 | Knob | Effect |
 | --- | --- |
 | Player ratings and position | Offense and playmaking shape shot volume. Shooter skill and on-court team offense and defense shape efficiency. Position and team tactics set three-point frequency. Defensive and rebounding ratings influence coverage, steals, blocks and who collects misses. |
-| Rotation and target minutes | Healthy starters open the game in rotation order, with reserves filling any empty slots. Regulation playing time is tracked against each player’s target as the clock runs, including partial minutes after a foul-out. Explicit positive targets are scaled to the available minutes. Zero targets rest players when five others can take the floor. The default rotation tightens from ten to eight players in the postseason. |
+| Rotation and target minutes | Healthy starters open the game in rotation order, with reserves filling any empty slots. Regulation playing time is tracked against each player’s target as the clock runs, including partial minutes after a foul-out. Explicit positive targets are scaled to the available minutes. A zero target keeps a player out of the initial rotation when five others are available. Healthy players with a zero target can still enter after fouls. The default rotation tightens from ten to eight players in the postseason. |
 | Pace, three-point emphasis and defensive focus | Pace sets possession volume by up to two possessions from the baseline. Each step in three-point emphasis shifts shot selection by 2.5 percentage points. Perimeter or interior focus changes the corresponding shot's make chance by roughly one percentage point. |
 | Staff and development | Head coaches adjust shot efficiency by up to 0.09 percentage points per quality point of advantage. The selected development plan gives a small bonus to the relevant rating. Nutrition and load management can reduce injury risk by up to 25% combined. |
-| Home court, fatigue and morale | Home court modestly improves scoring chances. Minutes in the previous two calendar days and heavy minutes during a game reduce efficiency. Draft morale provides a small shot bonus that fades over the first 20 regular-season days. |
+| Home court, fatigue and morale | Home court modestly improves scoring chances. Minutes in the previous two calendar days and heavy minutes during a game reduce efficiency. Owning at least one used pick flagged for morale that season gives the team a shooting bonus that fades over the first 20 regular-season days. The team receives one bonus regardless of the number of flagged picks. |
 | Injuries | Healthy players can sustain injuries after an appearance. Minutes, recent workload and durability affect risk. Most absences last one to three games, with rarer absences of up to 45 games. The engine caps new injuries so each team keeps at least five healthy players. If more players roll an injury than the floor allows, the seeded stream selects among them. Injury counts apply to the season in which they occur and follow the player through trades in that season. When injuries overlap, the longest remaining absence supplies the DNP reason and all active injuries for that season count down together. |
 
 ## Standings, playoffs and lottery
@@ -64,7 +68,9 @@ regular-season ranking.
 Seeds 7 and 8 play for the seventh seed. The loser hosts the winner of 9 versus
 10 for the eighth seed. The bracket follows the schema's fixed series slots.
 Series end at four wins, with the higher seed hosting games 1, 2, 5 and 7 as
-needed. Rounds open when every series of the preceding round is complete.
+needed. The engine schedules the next round once every series in the preceding
+round has a winner. The public bracket reveals a downstream matchup after both
+of its contributing series are revealed.
 
 For later drafts, the committee draws four of the 16 non-playoff franchises
 without replacement. Non-play-in teams get three tickets, with the three
@@ -87,7 +93,9 @@ confirmed.
 For a simulation, the office holds its write lock, creates a durable pre-run
 snapshot, and passes its relative key to `Engine.Db.run`. The run writes
 results, injuries, completion details and one private `SIM_RUN` entry together.
-A retry with the same key and command returns the recorded result. Audits
+In the engine persistence interface, a retry returns the recorded result when
+the snapshot key identifies an active `SIM_RUN` for the same season and command.
+Reusing the key for a rolled-back run or a different action returns a conflict. Audits
 written before completion details were introduced replay with no completion
 summary. New audits keep the before and after checkpoints alongside the range
 of dates on which the run played games.
@@ -104,8 +112,10 @@ dates if an engine conflict reports stranded games.
 Public and projector responses must use
 `revealedAt` for game scores, boxes and series winners and gate downstream
 matchups and seeds on the results that produce them. Lottery reveals release
-slots from 16 down to 1 according to `lotteryRevealedCount`. The office advances
-to `COMPLETE` after revealing the Finals. [Snapshot and rollback protocol](../prisma/README.md#snapshots-and-rollback)
+slots from 16 down to 1 according to `lotteryRevealedCount`. Revealing the Finals
+allows the office to call `POST /api/admin/phase/advance` with
+`expectedPhase: "PLAYOFFS"` and `confirmation: "ADVANCE"`. That command changes
+the season to `COMPLETE`. [Snapshot and rollback protocol](../prisma/README.md#snapshots-and-rollback)
 
 ## Calibration checks
 

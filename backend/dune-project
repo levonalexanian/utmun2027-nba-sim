@@ -13,8 +13,12 @@
   dream
   lwt
   yojson
-  caqti
-  caqti-lwt
-  caqti-driver-sqlite3
+  (caqti (>= 3.1.0))
+  (caqti-lwt (>= 3.1.0))
+  (caqti-driver-sqlite3 (>= 3.1.0))
+  uri
   sqlite3
-  digestif))
+  digestif
+  (ocamlformat (and (= 0.30.0) :with-test))
+  (ocaml-lsp-server :with-dev-setup)
+  (utop :with-dev-setup)))

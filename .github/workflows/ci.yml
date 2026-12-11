@@ -77,9 +77,7 @@ jobs:
           area: frontend
 
       - name: Typecheck and build
-        run: |
-          mise exec node -- make check-frontend
-          mise exec node -- npm --prefix frontend run build
+        run: mise exec node -- make check-frontend
 
   backend:
     name: Backend
@@ -122,11 +120,11 @@ jobs:
         run: mise exec terraform tflint -- make check-terraform
 
   database:
-    name: Database
+    name: Database and HTTP API
     needs: changes
-    if: needs.changes.outputs.database == 'true'
+    if: needs.changes.outputs.database == 'true' || needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -135,15 +133,17 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
+          area: backend
+
+      - uses: ./.github/actions/mise-env
+        with:
           area: prisma
 
-      - name: Apply migrations and check seeds
-        env:
-          DB_PATH: ${{ runner.temp }}/ci.db
-        run: |
-          mise exec node -- make db-fresh SEED_CHECK_MODE=full
-          mise exec node -- make db-status
-          mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
+      - name: Check migrations, full seeds, and HTTP workflows
+        run: mise exec node opam -- make check-api SEED_CHECK_MODE=full
+
+      - name: Test Prisma migrations and seed loading
+        run: mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
 
   whitespace:
     name: Whitespace
