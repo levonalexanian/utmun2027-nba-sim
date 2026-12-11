@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631096
 -- https://www.basketball-reference.com/players/h/holmgch01.html
 -- https://www.salaryswish.com/players/chet-holmgren
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

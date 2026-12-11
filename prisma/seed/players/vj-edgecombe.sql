@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1642845
 -- https://www.salaryswish.com/players/vj-edgecombe
 -- https://www.nba.com/draft/2025/draft-board
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

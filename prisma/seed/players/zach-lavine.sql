@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/203897
 -- https://www.basketball-reference.com/players/l/lavinza01.html
 -- https://www.salaryswish.com/players/zach-lavine
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

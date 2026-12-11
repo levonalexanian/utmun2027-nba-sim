@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/c/cardwdy01.html
 -- https://www.salaryswish.com/players/dylan-cardwell
 -- https://www.hoopshype.com/salaries/players/dylan-cardwell/1251665/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

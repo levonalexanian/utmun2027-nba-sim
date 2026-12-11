@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/203932
 -- https://www.basketball-reference.com/players/g/gordoaa01.html
 -- https://www.salaryswish.com/players/aaron-gordon
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

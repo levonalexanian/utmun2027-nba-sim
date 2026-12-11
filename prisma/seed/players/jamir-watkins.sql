@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/w/watkija01.html
 -- https://www.salaryswish.com/players/jamir-watkins
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jamir-watkins/1232056/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

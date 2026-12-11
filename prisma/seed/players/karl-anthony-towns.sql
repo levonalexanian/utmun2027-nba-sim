@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/t/townska01.html
 -- https://www.nba.com/stats/player/1626157
 -- https://www.salaryswish.com/players/karl-anthony-towns
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

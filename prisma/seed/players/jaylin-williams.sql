@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631119
 -- https://www.basketball-reference.com/players/w/willija07.html
 -- https://www.salaryswish.com/players/jaylin-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

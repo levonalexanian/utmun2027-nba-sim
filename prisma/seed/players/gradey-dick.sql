@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/d/dickgr01.html
 -- https://www.nba.com/stats/player/1641711
 -- https://www.salaryswish.com/players/gradey-dick
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641747
 -- https://www.basketball-reference.com/players/h/holmeda01.html
 -- https://www.salaryswish.com/players/daron-holmes
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

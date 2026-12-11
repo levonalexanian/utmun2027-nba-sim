@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1626156?PerMode=Totals
 -- https://www.basketball-reference.com/players/r/russeda01.html
 -- https://www.salaryswish.com/players/dangelo-russell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

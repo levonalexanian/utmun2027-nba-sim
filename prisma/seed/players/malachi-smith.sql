@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1641869
 -- https://www.salaryswish.com/players/malachi-smith
 -- https://longisland.gleague.nba.com/news/malachi-smith-signs-10-day-contract-with-brooklyn-nets
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

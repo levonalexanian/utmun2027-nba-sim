@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630559
 -- https://www.basketball-reference.com/players/r/reaveau01.html
 -- https://www.salaryswish.com/players/austin-reaves
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('LAL', 2021, 61, 19, 1418, 444, 193, 45, 148, 110, 29, 20, 40, 87,
-        146, 318, 53, 167, 99, 118, 0.6, 0.542, 0.124, 11.5, 2.9, -1.9, 0),
+        146, 318, 53, 167, 99, 118, 0.600, 0.542, 0.124, 11.5, 2.9, -1.9, 0),
     ('LAL', 2022, 64, 22, 1843, 833, 193, 33, 160, 215, 33, 19, 99, 108,
         259, 490, 86, 216, 229, 265, 0.687, 0.616, 0.162, 14.9, 5.4, 0.7, 1.2),
     ('LAL', 2023, 82, 57, 2629, 1300, 352, 57, 295, 450, 66, 25, 174, 153,

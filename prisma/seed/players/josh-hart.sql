@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/h/hartjo01.html
 -- https://www.nba.com/stats/player/1628404
 -- https://www.salaryswish.com/players/josh-hart
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

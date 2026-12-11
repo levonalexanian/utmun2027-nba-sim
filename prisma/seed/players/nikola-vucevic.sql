@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/v/vucevni01.html
 -- https://www.nba.com/stats/player/202696
 -- https://www.salaryswish.com/players/nikola-vucevic
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

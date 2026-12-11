@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/b/bonaad01.html
 -- https://www.nba.com/stats/player/1641737
 -- https://www.salaryswish.com/players/adem-bona
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

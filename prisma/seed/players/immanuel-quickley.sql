@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/q/quickim01.html
 -- https://www.nba.com/stats/player/1630193
 -- https://www.salaryswish.com/players/immanuel-quickley
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

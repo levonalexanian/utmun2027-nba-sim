@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/m/minotjo01.html
 -- https://www.nba.com/stats/player/1631169
 -- https://www.salaryswish.com/players/josh-minott
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

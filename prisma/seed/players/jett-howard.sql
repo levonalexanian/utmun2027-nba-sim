@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641724?PerMode=Totals
 -- https://www.basketball-reference.com/players/h/howarje01.html
 -- https://www.salaryswish.com/players/jett-howard
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

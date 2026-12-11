@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1628370
 -- https://www.basketball-reference.com/players/m/monkma01.html
 -- https://www.salaryswish.com/players/malik-monk
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -29,4 +30,4 @@ INSERT INTO "HistoricalSeasonStat" (
     ('SAC', 2024, 65, 45, 2054, 1117, 245, 30, 215, 362, 61, 38, 159, 158,
         412, 939, 139, 428, 154, 178, 0.549, 0.513, 0.246, 15, 2.8, -0.8, 0.6),
     ('SAC', 2025, 62, 3, 1364, 772, 117, 15, 102, 185, 37, 24, 91, 99,
-        277, 632, 124, 314, 94, 107, 0.568, 0.536, 0.24, 14.2, 1, -1.3, 0.2);
+        277, 632, 124, 314, 94, 107, 0.568, 0.536, 0.240, 14.2, 1, -1.3, 0.2);

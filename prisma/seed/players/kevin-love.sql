@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/201567
 -- https://www.basketball-reference.com/players/l/loveke01.html
 -- https://www.salaryswish.com/players/kevin-love
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

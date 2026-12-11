@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/e/edwarju01.html
 -- https://www.nba.com/stats/player/1642348
 -- https://www.salaryswish.com/players/justin-edwards
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631104
 -- https://www.basketball-reference.com/players/w/weslebl01.html
 -- https://www.salaryswish.com/players/blake-wesley
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

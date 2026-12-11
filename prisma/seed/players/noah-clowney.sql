@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/c/clownno01.html
 -- https://www.nba.com/stats/player/1641730
 -- https://www.salaryswish.com/players/noah-clowney
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

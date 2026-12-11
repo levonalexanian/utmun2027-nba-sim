@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642949
 -- https://www.basketball-reference.com/players/k/konanya01.html
 -- https://www.salaryswish.com/players/yanic-niederhauser
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

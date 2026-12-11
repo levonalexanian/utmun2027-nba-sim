@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641796?PerMode=Totals
 -- https://www.basketball-reference.com/players/l/larsspe01.html
 -- https://www.salaryswish.com/players/pelle-larsson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

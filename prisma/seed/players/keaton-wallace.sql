@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/w/wallake01.html
 -- https://www.salaryswish.com/players/keaton-wallace
 -- https://basketball.realgm.com/nba/draft/past_drafts/2021
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

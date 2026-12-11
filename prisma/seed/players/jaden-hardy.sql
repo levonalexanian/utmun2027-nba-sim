@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630702?PerMode=Totals
 -- https://www.basketball-reference.com/players/h/hardyja02.html
 -- https://www.salaryswish.com/players/jaden-hardy
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

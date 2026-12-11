@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/b/battlja01.html
 -- https://www.nba.com/stats/player/1642419
 -- https://www.salaryswish.com/players/jamison-battle
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

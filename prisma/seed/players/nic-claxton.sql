@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/c/claxtni01.html
 -- https://www.nba.com/stats/player/1629651
 -- https://www.salaryswish.com/players/nicolas-claxton
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

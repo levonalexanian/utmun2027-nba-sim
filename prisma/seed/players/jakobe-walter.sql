@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/walteja01.html
 -- https://www.nba.com/stats/player/1642266
 -- https://www.salaryswish.com/players/jakobe-walter
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

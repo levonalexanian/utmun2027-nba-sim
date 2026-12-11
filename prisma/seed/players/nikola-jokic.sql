@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/203999
 -- https://www.basketball-reference.com/players/j/jokicni01.html
 -- https://www.salaryswish.com/players/nikola-jokic
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

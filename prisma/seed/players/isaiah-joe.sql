@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630198
 -- https://www.basketball-reference.com/players/j/joeis01.html
 -- https://www.salaryswish.com/players/isaiah-joe
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

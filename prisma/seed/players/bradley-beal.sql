@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/b/bealbr01.html
 -- https://www.salaryswish.com/players/bradley-beal
 -- https://www.hoopshype.com/salaries/players/bradley-beal/606912/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

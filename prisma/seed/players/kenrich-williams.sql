@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629026
 -- https://www.basketball-reference.com/players/w/willike04.html
 -- https://www.salaryswish.com/players/kenrich-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

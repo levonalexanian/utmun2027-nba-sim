@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/a/aytonde01.html
 -- https://www.salaryswish.com/players/deandre-ayton
 -- https://www.hoopshype.com/salaries/players/deandre-ayton/1061507/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

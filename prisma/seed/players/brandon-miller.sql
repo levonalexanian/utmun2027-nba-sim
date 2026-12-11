@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641706?PerMode=Totals
 -- https://www.basketball-reference.com/players/m/millebr02.html
 -- https://www.salaryswish.com/players/brandon-miller
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630557?PerMode=Totals
 -- https://www.basketball-reference.com/players/k/kispeco01.html
 -- https://www.salaryswish.com/players/corey-kispert
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

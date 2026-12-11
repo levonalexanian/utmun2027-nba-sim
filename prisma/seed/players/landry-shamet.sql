@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/s/shamela01.html
 -- https://www.nba.com/stats/player/1629013
 -- https://www.salaryswish.com/players/landry-shamet
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/s/smithdr01.html
 -- https://www.salaryswish.com/players/dru-smith
 -- https://basketball.realgm.com/nba/draft/past_drafts/2021
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

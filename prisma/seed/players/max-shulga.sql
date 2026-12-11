@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/s/shulgma01.html
 -- https://www.nba.com/stats/player/1642917
 -- https://www.salaryswish.com/players/max-shulga
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

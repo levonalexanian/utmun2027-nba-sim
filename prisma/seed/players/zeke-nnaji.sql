@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630192
 -- https://www.basketball-reference.com/players/n/nnajize01.html
 -- https://www.salaryswish.com/players/zeke-nnaji
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

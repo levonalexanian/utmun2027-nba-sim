@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631243?PerMode=Totals
 -- https://www.basketball-reference.com/players/g/gueyemo02.html
 -- https://www.salaryswish.com/players/mouhamed-gueye
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/walshjo01.html
 -- https://www.nba.com/stats/player/1641775
 -- https://www.salaryswish.com/players/jordan-walsh
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629001
 -- https://www.basketball-reference.com/players/m/meltode01.html
 -- https://www.salaryswish.com/players/deanthony-melton
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

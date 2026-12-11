@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641739
 -- https://www.basketball-reference.com/players/c/camarto01.html
 -- https://www.salaryswish.com/players/toumani-camara
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

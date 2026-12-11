@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1628991
 -- https://www.basketball-reference.com/players/j/jacksja02.html
 -- https://www.salaryswish.com/players/jaren-jacksonjr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1626145
 -- https://www.basketball-reference.com/players/j/jonesty01.html
 -- https://www.salaryswish.com/players/tyus-jones
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

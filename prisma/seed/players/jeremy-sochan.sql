@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/s/sochaje01.html
 -- https://www.nba.com/stats/player/1631110
 -- https://www.salaryswish.com/players/jeremy-sochan
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/p/poeltja01.html
 -- https://www.nba.com/stats/player/1627751
 -- https://www.salaryswish.com/players/jakob-poeltl
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642366
 -- https://www.basketball-reference.com/players/p/postqu01.html
 -- https://www.salaryswish.com/players/quinten-post
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -23,4 +24,4 @@ INSERT INTO "HistoricalSeasonStat" (
     ('GSW', 2024, 42, 14, 686, 340, 148, 35, 113, 56, 16, 18, 33, 83,
         123, 274, 73, 179, 21, 27, 0.595, 0.582, 0.196, 14.2, 1.7, 0.1, 0.4),
     ('GSW', 2025, 67, 35, 1159, 513, 269, 68, 201, 94, 26, 35, 56, 125,
-        193, 439, 93, 277, 34, 43, 0.56, 0.546, 0.188, 13, 1.9, -1.1, 0.3);
+        193, 439, 93, 277, 34, 43, 0.560, 0.546, 0.188, 13, 1.9, -1.1, 0.3);

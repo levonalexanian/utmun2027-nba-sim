@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642954
 -- https://www.basketball-reference.com/players/r/richawi02.html
 -- https://www.salaryswish.com/players/will-richard
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -21,4 +22,4 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('GSW', 2025, 69, 21, 1377, 441, 172, 67, 105, 93, 80, 9, 53, 131,
-        162, 346, 71, 212, 46, 54, 0.596, 0.571, 0.13, 11, 2.5, -1.7, 0.1);
+        162, 346, 71, 212, 46, 54, 0.596, 0.571, 0.130, 11, 2.5, -1.7, 0.1);

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642267?PerMode=Totals
 -- https://www.basketball-reference.com/players/c/carrica01.html
 -- https://www.salaryswish.com/players/carlton-carrington
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

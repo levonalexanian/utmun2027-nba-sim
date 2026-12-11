@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/d/demineg01.html
 -- https://www.nba.com/stats/player/1642856
 -- https://www.salaryswish.com/players/egor-demin
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

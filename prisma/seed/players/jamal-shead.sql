@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/s/sheadja01.html
 -- https://www.nba.com/stats/player/1642347
 -- https://www.salaryswish.com/players/jamal-shead
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

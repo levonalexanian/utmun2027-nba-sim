@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631200
 -- https://www.basketball-reference.com/players/m/murrakr01.html
 -- https://www.salaryswish.com/players/kris-murray
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

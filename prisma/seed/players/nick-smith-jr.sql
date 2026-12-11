@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/s/smithni01.html
 -- https://www.salaryswish.com/players/nick-smith-jr
 -- https://www.hoopshype.com/salaries/players/nick-smith-jr/1401374/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -22,8 +23,8 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('CHA', 2023, 51, 0, 729, 302, 72, 18, 54, 59, 10, 7, 39, 55,
-        113, 289, 63, 146, 13, 15, 0.511, 0.5, 0.203, 8.1, -0.5, -5.9, -0.7),
+        113, 289, 63, 146, 13, 15, 0.511, 0.500, 0.203, 8.1, -0.5, -5.9, -0.7),
     ('CHA', 2024, 60, 27, 1369, 591, 128, 13, 115, 145, 17, 6, 82, 79,
         222, 568, 104, 306, 43, 46, 0.502, 0.482, 0.208, 8.3, -0.5, -5.7, -1.3),
     ('LAL', 2025, 30, 1, 375, 185, 23, 3, 20, 31, 9, 2, 21, 28,
-        70, 161, 34, 86, 11, 15, 0.552, 0.54, 0.22, 10.2, 0.1, -4.7, -0.3);
+        70, 161, 34, 86, 11, 15, 0.552, 0.540, 0.220, 10.2, 0.1, -4.7, -0.3);

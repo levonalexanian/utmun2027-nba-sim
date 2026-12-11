@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/william01.html
 -- https://www.nba.com/stats/player/1642873
 -- https://www.salaryswish.com/players/amari-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

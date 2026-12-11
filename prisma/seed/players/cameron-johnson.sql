@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629661
 -- https://www.basketball-reference.com/players/j/johnsca02.html
 -- https://www.salaryswish.com/players/cameron-johnson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

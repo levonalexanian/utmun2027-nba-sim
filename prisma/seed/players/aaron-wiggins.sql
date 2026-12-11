@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630598
 -- https://www.basketball-reference.com/players/w/wiggiaa01.html
 -- https://www.salaryswish.com/players/aaron-wiggins
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

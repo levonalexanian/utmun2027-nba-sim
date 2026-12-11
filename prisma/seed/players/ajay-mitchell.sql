@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642349
 -- https://www.basketball-reference.com/players/m/mitchaj01.html
 -- https://www.salaryswish.com/players/ajay-mitchell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

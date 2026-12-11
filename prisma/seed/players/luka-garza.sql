@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/g/garzalu01.html
 -- https://www.nba.com/stats/player/1630568
 -- https://www.salaryswish.com/players/luka-garza
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

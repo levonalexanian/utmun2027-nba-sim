@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/e/embiijo01.html
 -- https://www.nba.com/stats/player/203954
 -- https://www.salaryswish.com/players/joel-embiid
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

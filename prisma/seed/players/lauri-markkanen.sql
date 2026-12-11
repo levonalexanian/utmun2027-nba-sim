@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1628374
 -- https://www.basketball-reference.com/players/m/markkla01.html
 -- https://www.salaryswish.com/players/lauri-markkanen
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

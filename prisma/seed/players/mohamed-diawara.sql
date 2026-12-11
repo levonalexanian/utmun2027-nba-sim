@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1642885
 -- https://www.salaryswish.com/players/mohamed-diawara
 -- https://www.nba.com/knicks/news/new-york-knicks-re-sign-mohamed-diawara
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

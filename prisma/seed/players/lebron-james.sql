@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/2544
 -- https://www.basketball-reference.com/players/j/jamesle01.html
 -- https://www.salaryswish.com/players/lebron-james
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

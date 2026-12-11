@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642270
 -- https://www.basketball-reference.com/players/c/clingdo01.html
 -- https://www.salaryswish.com/players/donovan-clingan
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

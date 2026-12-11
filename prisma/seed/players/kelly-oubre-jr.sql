@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/o/oubreke01.html
 -- https://www.nba.com/stats/player/1626162
 -- https://www.salaryswish.com/players/kelly-oubrejr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

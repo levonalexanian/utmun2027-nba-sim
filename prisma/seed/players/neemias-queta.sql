@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/q/quetane01.html
 -- https://www.nba.com/stats/player/1629674
 -- https://www.salaryswish.com/players/neemias-queta
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

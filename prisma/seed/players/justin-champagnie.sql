@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/c/champju01.html
 -- https://www.salaryswish.com/players/justin-champagnie
 -- https://basketball.realgm.com/nba/draft/past_drafts/2021
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

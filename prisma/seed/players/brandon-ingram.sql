@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/i/ingrabr01.html
 -- https://www.nba.com/stats/player/1627742
 -- https://www.salaryswish.com/players/brandon-ingram
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

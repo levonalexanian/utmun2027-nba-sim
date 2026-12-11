@@ -3,6 +3,7 @@
 -- https://www.salaryswish.com/players/jahmir-young
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jahmir-young/1176274/
 -- https://basketball.realgm.com/nba/draft/past_drafts/2024
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

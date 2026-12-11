@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/whitede01.html
 -- https://www.nba.com/stats/player/1628401
 -- https://www.salaryswish.com/players/derrick-white
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

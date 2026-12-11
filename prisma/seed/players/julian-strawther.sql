@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631124
 -- https://www.basketball-reference.com/players/s/strawju01.html
 -- https://www.salaryswish.com/players/julian-strawther
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

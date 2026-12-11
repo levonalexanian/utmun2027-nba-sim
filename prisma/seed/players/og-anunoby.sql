@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/a/anunoog01.html
 -- https://www.nba.com/stats/player/1628384
 -- https://www.salaryswish.com/players/og-anunoby
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

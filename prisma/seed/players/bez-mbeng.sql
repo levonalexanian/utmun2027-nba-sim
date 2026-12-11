@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1643016
 -- https://www.basketball-reference.com/players/m/mbengbe01.html
 -- https://www.salaryswish.com/players/bez-mbeng
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

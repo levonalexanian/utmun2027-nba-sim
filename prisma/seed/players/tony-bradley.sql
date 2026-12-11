@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/b/bradlto01.html
 -- https://www.salaryswish.com/players/tony-bradley
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tony-bradley/950065/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

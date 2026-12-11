@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/willizi02.html
 -- https://www.nba.com/stats/player/1630533
 -- https://www.salaryswish.com/players/ziaire-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

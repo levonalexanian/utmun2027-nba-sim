@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631222
 -- https://www.basketball-reference.com/players/l/laravja01.html
 -- https://www.salaryswish.com/players/jake-laravia
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -23,7 +24,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('MEM', 2022, 35, 0, 414, 105, 63, 19, 44, 21, 12, 4, 18, 49,
         37, 95, 24, 71, 7, 9, 0.531, 0.516, 0.117, 6.7, 0.5, -3.5, -0.2),
     ('MEM', 2023, 35, 6, 806, 379, 128, 51, 77, 58, 29, 12, 45, 69,
-        118, 303, 53, 156, 90, 109, 0.54, 0.477, 0.211, 12.6, 1, -2.5, -0.1),
+        118, 303, 53, 156, 90, 109, 0.540, 0.477, 0.211, 12.6, 1, -2.5, -0.1),
     ('TOT', 2024, 66, 0, 1349, 458, 259, 90, 169, 158, 62, 23, 86, 132,
         160, 337, 60, 142, 78, 115, 0.591, 0.564, 0.144, 12.6, 2.9, 0.2, 0.8),
     ('MEM', 2024, 47, 0, 982, 343, 205, 67, 138, 133, 44, 20, 69, 92,

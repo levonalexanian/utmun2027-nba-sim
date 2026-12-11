@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/g/greenja05.html
 -- https://www.salaryswish.com/players/jalen-green
 -- https://fanspo.com/nba/players/jalen-green/1630224/contract
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

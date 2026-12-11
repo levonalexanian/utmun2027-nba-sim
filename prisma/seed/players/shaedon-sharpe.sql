@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631101
 -- https://www.basketball-reference.com/players/s/sharpsh01.html
 -- https://www.salaryswish.com/players/shaedon-sharpe
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

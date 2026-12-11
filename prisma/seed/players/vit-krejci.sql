@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630249
 -- https://www.basketball-reference.com/players/k/krejcvi01.html
 -- https://www.salaryswish.com/players/vit-krejci
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

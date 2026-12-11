@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/m/murraco01.html
 -- https://www.nba.com/stats/player/1642867
 -- https://www.salaryswish.com/players/collin-murray-boyles
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

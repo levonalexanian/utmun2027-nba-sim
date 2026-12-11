@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642268
 -- https://www.basketball-reference.com/players/c/colliis01.html
 -- https://www.salaryswish.com/players/isaiah-collier
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

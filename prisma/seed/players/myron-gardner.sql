@@ -3,6 +3,7 @@
 -- https://www.salaryswish.com/players/myron-gardner
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/myron-gardner/1197462/
 -- https://basketball.realgm.com/nba/draft/past_drafts/2023
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

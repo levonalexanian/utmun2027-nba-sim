@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/b/brownja02.html
 -- https://www.nba.com/stats/player/1627759
 -- https://www.salaryswish.com/players/jaylen-brown
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

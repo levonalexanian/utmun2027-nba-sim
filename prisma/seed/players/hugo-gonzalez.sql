@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1642864
 -- https://www.salaryswish.com/players/hugo-gonzalez
 -- https://www.nba.com/player/1642864/hugo-gonzalez
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629021?PerMode=Totals
 -- https://www.basketball-reference.com/players/w/wagnemo01.html
 -- https://www.salaryswish.com/players/moritz-wagner
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

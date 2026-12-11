@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631321
 -- https://www.basketball-reference.com/players/c/cissosi01.html
 -- https://www.salaryswish.com/players/sidy-cissoko
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

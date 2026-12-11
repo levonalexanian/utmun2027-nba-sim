@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629652
 -- https://www.basketball-reference.com/players/d/dortlu01.html
 -- https://www.salaryswish.com/players/luguentz-dort
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

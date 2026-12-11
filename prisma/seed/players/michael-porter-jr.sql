@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/p/portemi01.html
 -- https://www.nba.com/stats/player/1629008
 -- https://www.salaryswish.com/players/michael-porterjr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/c/clarkjo01.html
 -- https://www.nba.com/stats/player/203903
 -- https://www.salaryswish.com/players/jordan-clarkson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631097
 -- https://www.basketball-reference.com/players/m/mathube01.html
 -- https://www.salaryswish.com/players/bennedict-mathurin
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

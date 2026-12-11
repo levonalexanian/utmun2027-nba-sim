@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1627741?PerMode=Totals
 -- https://www.basketball-reference.com/players/h/hieldbu01.html
 -- https://www.salaryswish.com/players/buddy-hield
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

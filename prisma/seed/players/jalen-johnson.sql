@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630552?PerMode=Totals
 -- https://www.basketball-reference.com/players/j/johnsja05.html
 -- https://www.salaryswish.com/players/jalen-johnson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

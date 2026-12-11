@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/g/gillan01.html
 -- https://www.salaryswish.com/players/anthony-gill
 -- https://basketball.realgm.com/nba/draft/past_drafts/2016
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

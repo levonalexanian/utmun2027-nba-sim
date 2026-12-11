@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/203924
 -- https://www.basketball-reference.com/players/g/grantje01.html
 -- https://www.salaryswish.com/players/jerami-grant
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

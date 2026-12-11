@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/d/drumman01.html
 -- https://www.nba.com/stats/player/203083
 -- https://www.salaryswish.com/players/andre-drummond
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

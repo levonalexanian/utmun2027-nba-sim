@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/202066
 -- https://www.salaryswish.com/players/garrett-temple
 -- https://lsusports.net/news/2010/02/08/204883870
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

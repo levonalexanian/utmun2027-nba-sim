@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1628975?PerMode=Totals
 -- https://www.basketball-reference.com/players/c/carteje01.html
 -- https://www.salaryswish.com/players/jevon-carter
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

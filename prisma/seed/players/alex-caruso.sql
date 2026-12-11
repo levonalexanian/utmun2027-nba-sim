@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1627936
 -- https://www.basketball-reference.com/players/c/carusal01.html
 -- https://www.salaryswish.com/players/alex-caruso
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

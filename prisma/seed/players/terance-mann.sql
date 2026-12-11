@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/m/mannte01.html
 -- https://www.nba.com/stats/player/1629611
 -- https://www.salaryswish.com/players/terance-mann
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

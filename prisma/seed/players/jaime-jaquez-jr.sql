@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631170?PerMode=Totals
 -- https://www.basketball-reference.com/players/j/jaqueja01.html
 -- https://www.salaryswish.com/players/jaime-jaquez-jr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

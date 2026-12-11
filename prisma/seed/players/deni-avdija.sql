@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630166
 -- https://www.basketball-reference.com/players/a/avdijde01.html
 -- https://www.salaryswish.com/players/deni-avdija
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

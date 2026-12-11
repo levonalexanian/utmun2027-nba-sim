@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629057
 -- https://www.basketball-reference.com/players/w/williro04.html
 -- https://www.salaryswish.com/players/robert-williamsiii
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

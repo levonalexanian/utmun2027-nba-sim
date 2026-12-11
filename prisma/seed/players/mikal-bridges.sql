@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/b/bridgmi01.html
 -- https://www.nba.com/stats/player/1628969
 -- https://www.salaryswish.com/players/mikal-bridges
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

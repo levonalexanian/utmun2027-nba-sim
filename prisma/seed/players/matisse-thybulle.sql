@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629680
 -- https://www.basketball-reference.com/players/t/thybuma01.html
 -- https://www.salaryswish.com/players/matisse-thybulle
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/b/brunsja01.html
 -- https://www.nba.com/stats/player/1628973
 -- https://www.salaryswish.com/players/jalen-brunson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

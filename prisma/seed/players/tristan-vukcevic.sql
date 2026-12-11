@@ -3,6 +3,7 @@
 -- https://www.salaryswish.com/players/tristan-vukcevic
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tristan-vukcevic/1350809/
 -- https://www.nba.com/gamenotes/wizards.pdf
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

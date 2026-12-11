@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/wolfda01.html
 -- https://www.nba.com/stats/player/1642874
 -- https://www.salaryswish.com/players/danny-wolf
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/m/mamuksa01.html
 -- https://www.nba.com/stats/player/1630572
 -- https://www.salaryswish.com/players/sandro-mamukelashvili
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

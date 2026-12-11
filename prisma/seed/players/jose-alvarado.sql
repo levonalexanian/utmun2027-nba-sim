@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/a/alvarjo01.html
 -- https://www.nba.com/stats/player/1630631
 -- https://www.salaryswish.com/players/jose-alvarado
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

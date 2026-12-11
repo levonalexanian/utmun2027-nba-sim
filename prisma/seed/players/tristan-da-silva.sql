@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641783?PerMode=Totals
 -- https://www.basketball-reference.com/players/d/dasiltr01.html
 -- https://www.salaryswish.com/players/tristan-da-silva
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

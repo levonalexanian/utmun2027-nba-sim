@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630558?PerMode=Totals
 -- https://www.basketball-reference.com/players/m/mitchda01.html
 -- https://www.salaryswish.com/players/davion-mitchell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

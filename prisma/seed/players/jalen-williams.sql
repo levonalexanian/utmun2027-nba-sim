@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631114
 -- https://www.basketball-reference.com/players/w/willija06.html
 -- https://www.salaryswish.com/players/jalen-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/l/landajo01.html
 -- https://www.salaryswish.com/players/jock-landale
 -- https://basketball.realgm.com/nba/draft/past_drafts/2018
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

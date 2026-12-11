@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/r/rileywi01.html
 -- https://www.salaryswish.com/players/will-riley
 -- https://www.nba.com/gamenotes/wizards.pdf
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

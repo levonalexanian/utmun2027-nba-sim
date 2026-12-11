@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/t/terryda01.html
 -- https://www.nba.com/stats/player/1631207
 -- https://www.salaryswish.com/players/dalen-terry
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

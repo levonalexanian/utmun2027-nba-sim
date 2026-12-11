@@ -3,6 +3,7 @@
 -- https://www.salaryswish.com/players/jamal-cain
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jamal-cain/1060409/
 -- https://basketball.realgm.com/nba/draft/past_drafts/2022
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

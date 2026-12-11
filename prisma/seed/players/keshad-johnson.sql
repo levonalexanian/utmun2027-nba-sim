@@ -2,6 +2,7 @@
 -- https://www.basketball-reference.com/players/j/johnske10.html
 -- https://www.salaryswish.com/players/keshad-johnson
 -- https://basketball.realgm.com/nba/draft/past_drafts/2024
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

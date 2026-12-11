@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/t/tatumja01.html
 -- https://www.nba.com/stats/player/1628369
 -- https://www.salaryswish.com/players/jayson-tatum
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

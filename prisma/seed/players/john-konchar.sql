@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629723
 -- https://www.basketball-reference.com/players/k/konchjo01.html
 -- https://www.salaryswish.com/players/john-konchar
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

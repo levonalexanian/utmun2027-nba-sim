@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642863
 -- https://www.basketball-reference.com/players/m/maluakh01.html
 -- https://www.salaryswish.com/players/khaman-maluach
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

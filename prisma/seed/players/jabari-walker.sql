@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/walkeja01.html
 -- https://www.nba.com/stats/player/1631133
 -- https://www.salaryswish.com/players/jabari-walker
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

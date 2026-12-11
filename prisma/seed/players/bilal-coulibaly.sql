@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641731?PerMode=Totals
 -- https://www.basketball-reference.com/players/c/coulibi01.html
 -- https://www.salaryswish.com/players/bilal-coulibaly
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

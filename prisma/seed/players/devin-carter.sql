@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642269
 -- https://www.basketball-reference.com/players/c/cartede02.html
 -- https://www.salaryswish.com/players/devin-carter
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

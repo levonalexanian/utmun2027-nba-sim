@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631217?PerMode=Totals
 -- https://www.basketball-reference.com/players/d/diabamo01.html
 -- https://www.salaryswish.com/players/moussa-diabate
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

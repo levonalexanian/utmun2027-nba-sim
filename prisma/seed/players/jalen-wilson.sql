@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/wilsoja03.html
 -- https://www.nba.com/stats/player/1630592
 -- https://www.salaryswish.com/players/jalen-wilson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

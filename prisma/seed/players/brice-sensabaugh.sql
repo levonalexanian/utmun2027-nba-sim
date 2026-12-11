@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641729
 -- https://www.basketball-reference.com/players/s/sensabr01.html
 -- https://www.salaryswish.com/players/brice-sensabaugh
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

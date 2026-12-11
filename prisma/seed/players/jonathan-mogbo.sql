@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/m/mogbojo01.html
 -- https://www.nba.com/stats/player/1642367
 -- https://www.salaryswish.com/players/jonathan-mogbo
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

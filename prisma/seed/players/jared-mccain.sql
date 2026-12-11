@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642272
 -- https://www.basketball-reference.com/players/m/mccaija01.html
 -- https://www.salaryswish.com/players/jared-mccain
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

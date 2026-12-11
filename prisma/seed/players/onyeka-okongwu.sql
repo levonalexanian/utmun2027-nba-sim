@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630168?PerMode=Totals
 -- https://www.basketball-reference.com/players/o/okongon01.html
 -- https://www.salaryswish.com/players/onyeka-okongwu
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

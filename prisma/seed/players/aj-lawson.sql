@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1630639
 -- https://www.salaryswish.com/players/aj-lawson
 -- https://gleague.nba.com/news/timberwolves-sign-a-j-lawson-to-two-way-contract-2
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

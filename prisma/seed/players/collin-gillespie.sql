@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631221
 -- https://www.basketball-reference.com/players/g/gilleco01.html
 -- https://www.salaryswish.com/players/collin-gillespie
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1643060
 -- https://www.basketball-reference.com/players/g/grayha01.html
 -- https://www.salaryswish.com/players/hayden-gray
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/h/hausesa01.html
 -- https://www.nba.com/stats/player/1630573
 -- https://www.salaryswish.com/players/sam-hauser
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

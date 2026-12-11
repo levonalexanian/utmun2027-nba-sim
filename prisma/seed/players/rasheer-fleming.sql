@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642853
 -- https://www.basketball-reference.com/players/f/flemira01.html
 -- https://www.salaryswish.com/players/rasheer-fleming
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

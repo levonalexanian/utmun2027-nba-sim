@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641717
 -- https://www.basketball-reference.com/players/w/wallaca01.html
 -- https://www.salaryswish.com/players/cason-wallace
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
