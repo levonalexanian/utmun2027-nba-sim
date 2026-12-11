@@ -2,6 +2,32 @@ type conference = East | West
 type stage = Regular_season | Play_in | Playoffs
 type round = First_round | Conference_semifinals | Conference_finals | Finals
 
+let conference_names = [ (East, "EAST"); (West, "WEST") ]
+
+let stage_names =
+  [
+    (Regular_season, "REGULAR_SEASON");
+    (Play_in, "PLAY_IN");
+    (Playoffs, "PLAYOFFS");
+  ]
+
+let round_names =
+  [
+    (First_round, "FIRST_ROUND");
+    (Conference_semifinals, "CONFERENCE_SEMIFINALS");
+    (Conference_finals, "CONFERENCE_FINALS");
+    (Finals, "FINALS");
+  ]
+
+let decode names value =
+  List.find_map
+    (fun (item, name) -> if name = value then Some item else None)
+    names
+
+let conference_name value = List.assoc value conference_names
+let stage_name value = List.assoc value stage_names
+let round_name value = List.assoc value round_names
+
 module Phase = struct
   type t =
     | Expansion_draft
@@ -28,11 +54,8 @@ module Phase = struct
     ]
 
   let to_string phase = List.assoc phase sql_names
-
-  let of_string value =
-    List.find_map
-      (fun (phase, name) -> if name = value then Some phase else None)
-      sql_names
+  let of_string = decode sql_names
+  let all = List.map fst sql_names
 
   let stage : t -> stage option = function
     | Regular_season -> Some (Regular_season : stage)
@@ -203,12 +226,3 @@ let clamp low high value = max low (min high value)
 
 let unique values =
   List.length (List.sort_uniq compare values) = List.length values
-
-let rec take count = function
-  | item :: rest when count > 0 -> item :: take (count - 1) rest
-  | _ -> []
-
-let rec drop count items =
-  match items with
-  | _ :: rest when count > 0 -> drop (count - 1) rest
-  | _ -> items

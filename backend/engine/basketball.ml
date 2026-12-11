@@ -70,6 +70,7 @@ type team_state = {
   form : float;
   home_advantage : float;
   mutable score : int;
+  mutable team_fouls : int;
 }
 
 type on_court_lineup = {
@@ -154,16 +155,16 @@ let choose_rotation weights roster =
     List.partition (fun state -> state.player.target_minutes <> Some 0) healthy
   in
   let preferred =
-    take target preferred
-    @ (drop target preferred
+    List.take target preferred
+    @ (List.drop target preferred
       |> List.filter (fun state -> Option.is_some state.player.target_minutes))
   in
-  preferred @ take (max 0 (lineup_size - List.length preferred)) marked_out
+  preferred @ List.take (max 0 (lineup_size - List.length preferred)) marked_out
 
 let plan_minutes defaults rotation =
   List.iter
     (fun player -> player.remaining_ticks <- ticks_per_minute)
-    (take lineup_size rotation);
+    (List.take lineup_size rotation);
   let weights =
     List.mapi
       (fun index state ->
@@ -211,14 +212,22 @@ let create_team calibration rng stage ~home (lineup : lineup) =
     plan_minutes weights rotation;
     let form = (Random_stream.unit_float rng -. 0.5) *. 0.03 in
     let home_advantage = if home then 0.009 else -0.005 in
-    Ok { lineup; roster; rotation; form; home_advantage; score = 0 })
+    Ok
+      {
+        lineup;
+        roster;
+        rotation;
+        form;
+        home_advantage;
+        score = 0;
+        team_fouls = 0;
+      })
 
 let mean field players =
   List.fold_left (fun sum player -> sum +. field player) 0. players
   /. float (List.length players)
 
 let enter_court team_state active =
-  List.iter (fun state -> state.appeared <- true) active;
   {
     team_state;
     active;
@@ -249,7 +258,7 @@ let available_rotation team_state =
   in
   let emergency = List.filter (fun player -> player.fouls >= 6) healthy in
   rotation
-  @ take
+  @ List.take
       (max 0 (lineup_size - List.length rotation))
       (playable @ rested @ emergency)
 
@@ -263,10 +272,10 @@ let put_on_court team ~minute ~overtime =
       (player.fouls < 6, player.remaining_ticks >= clock, player.remaining_ticks)
   in
   let active =
-    if opening then take lineup_size rotation
+    if opening then List.take lineup_size rotation
     else
       List.stable_sort (fun a b -> compare (priority b) (priority a)) rotation
-      |> take lineup_size
+      |> List.take lineup_size
   in
   if opening then List.iter (fun player -> player.started <- true) active;
   enter_court team active
@@ -282,11 +291,12 @@ let replace_disqualified current =
       |> List.stable_sort (fun a b -> compare (priority b) (priority a))
     in
     enter_court current.team_state
-      (active @ take (lineup_size - List.length active) replacements)
+      (active @ List.take (lineup_size - List.length active) replacements)
 
 let elapse ~overtime ~ticks lineup =
   List.iter
     (fun player ->
+      if ticks > 0 then player.appeared <- true;
       player.ticks <- player.ticks + ticks;
       if not overtime then
         player.remaining_ticks <- max 0 (player.remaining_ticks - ticks))
@@ -317,10 +327,14 @@ let score shooting defending player points =
   player.points <- player.points + points;
   shooting.team_state.score <- shooting.team_state.score + points;
   List.iter
-    (fun state -> state.plus_minus <- state.plus_minus + points)
+    (fun state ->
+      state.appeared <- true;
+      state.plus_minus <- state.plus_minus + points)
     shooting.active;
   List.iter
-    (fun state -> state.plus_minus <- state.plus_minus - points)
+    (fun state ->
+      state.appeared <- true;
+      state.plus_minus <- state.plus_minus - points)
     defending.active
 
 let fatigue player =
@@ -380,6 +394,8 @@ let free_throws rng offense defense shooter attempts =
   (not !last_made) && rebound rng offense defense
 
 let foul rng on_court_lineup =
+  let team = on_court_lineup.team_state in
+  team.team_fouls <- team.team_fouls + 1;
   let eligible =
     List.filter (fun state -> state.fouls < 6) on_court_lineup.active
   in
@@ -434,6 +450,62 @@ let shot_probability offense defense (shooter : player_state) three =
     +. (0.007 *. clamp 0. 1. tactics.morale)
     -. (0.051 *. defense.defense) -. fatigue shooter)
 
+let credit_turnover rng defense shooter =
+  shooter.turnovers <- shooter.turnovers + 1;
+  if chance rng 0.59 then
+    let defender =
+      weighted rng
+        (fun (state : player_state) -> weight_curve (state.defense *. 0.30))
+        defense.active
+    in
+    defender.steals <- defender.steals + 1
+
+let foul_shots rng offense defense shooter attempts =
+  foul rng defense;
+  let defense = replace_disqualified defense in
+  let retained = free_throws rng offense defense shooter attempts in
+  (defense, retained)
+
+let field_goal rng offense defense shooter three =
+  shooter.field_goals_attempted <- shooter.field_goals_attempted + 1;
+  if three then shooter.threes_attempted <- shooter.threes_attempted + 1;
+  if chance rng (shot_probability offense defense shooter three) then (
+    shooter.field_goals_made <- shooter.field_goals_made + 1;
+    if three then shooter.threes_made <- shooter.threes_made + 1;
+    score offense defense shooter (if three then 3 else 2);
+    (if chance rng (if three then 0.78 else 0.56) then
+       let teammates =
+         List.filter (fun player -> player != shooter) offense.active
+       in
+       let passer =
+         weighted rng
+           (fun state -> weight_curve (state.playmaking *. 0.48))
+           teammates
+       in
+       passer.assists <- passer.assists + 1);
+    if chance rng (if three then 0.01 else 0.05) then
+      foul_shots rng offense defense shooter 1
+    else (defense, false))
+  else (
+    (if chance rng (if three then 0.035 else 0.176) then
+       let defender =
+         weighted rng
+           (fun state ->
+             let inside =
+               match state.player.position with
+               | C -> 3.0
+               | PF -> 1.75
+               | _ -> 0.55
+             in
+             inside
+             *. weight_curve
+                  ((state.defense *. 0.66) +. (state.rebounding *. 0.12)))
+           defense.active
+       in
+       defender.blocks <- defender.blocks + 1);
+    let retained = rebound rng offense defense in
+    (defense, retained))
+
 let rec possession rng ~closing offense defense =
   let tactics = offense.team_state.lineup.tactics in
   let shooter = weighted rng usage offense.active in
@@ -444,14 +516,8 @@ let rec possession rng ~closing offense defense =
       +. (0.55 *. fatigue shooter))
   in
   if chance rng turnover_probability then (
-    shooter.turnovers <- shooter.turnovers + 1;
-    if chance rng 0.59 then
-      let defender =
-        weighted rng
-          (fun (state : player_state) -> weight_curve (state.defense *. 0.30))
-          defense.active
-      in
-      defender.steals <- defender.steals + 1)
+    credit_turnover rng defense shooter;
+    defense)
   else
     let deficit = defense.team_state.score - offense.team_state.score in
     let three =
@@ -460,59 +526,17 @@ let rec possession rng ~closing offense defense =
     in
     if chance rng 0.060 then foul rng defense;
     let defense = replace_disqualified defense in
-    let retained =
+    let defense, retained =
       if
         chance rng
           (clamp 0.02 0.25
              ((if three then 0.038 else 0.150) +. (shooter.offense *. 0.012)))
-      then (
-        foul rng defense;
-        free_throws rng offense
-          (replace_disqualified defense)
-          shooter
-          (if three then 3 else 2))
-      else (
-        shooter.field_goals_attempted <- shooter.field_goals_attempted + 1;
-        if three then shooter.threes_attempted <- shooter.threes_attempted + 1;
-        if chance rng (shot_probability offense defense shooter three) then (
-          shooter.field_goals_made <- shooter.field_goals_made + 1;
-          if three then shooter.threes_made <- shooter.threes_made + 1;
-          score offense defense shooter (if three then 3 else 2);
-          (if chance rng (if three then 0.78 else 0.56) then
-             let teammates =
-               List.filter (fun player -> player != shooter) offense.active
-             in
-             let passer =
-               weighted rng
-                 (fun state -> weight_curve (state.playmaking *. 0.48))
-                 teammates
-             in
-             passer.assists <- passer.assists + 1);
-          chance rng (if three then 0.01 else 0.05)
-          &&
-          (foul rng defense;
-           free_throws rng offense (replace_disqualified defense) shooter 1))
-        else (
-          (if chance rng (if three then 0.035 else 0.176) then
-             let defender =
-               weighted rng
-                 (fun state ->
-                   let inside =
-                     match state.player.position with
-                     | C -> 3.0
-                     | PF -> 1.75
-                     | _ -> 0.55
-                   in
-                   inside
-                   *. weight_curve
-                        ((state.defense *. 0.66) +. (state.rebounding *. 0.12)))
-                 defense.active
-             in
-             defender.blocks <- defender.blocks + 1);
-          rebound rng offense defense))
+      then foul_shots rng offense defense shooter (if three then 3 else 2)
+      else field_goal rng offense defense shooter three
     in
     if retained && not closing then
-      possession rng ~closing:false offense (replace_disqualified defense)
+      possession rng ~closing:false offense defense
+    else defense
 
 let play_segment rng home away ~overtime ~length ~possessions =
   let home_first = chance rng 0.5 in
@@ -527,8 +551,7 @@ let play_segment rng home away ~overtime ~length ~possessions =
     let play ~closing offense defense =
       elapse ~overtime ~ticks !offense;
       elapse ~overtime ~ticks !defense;
-      possession rng ~closing !offense !defense;
-      if not closing then defense := replace_disqualified !defense
+      defense := possession rng ~closing !offense !defense
     in
     for trip = 1 to trips do
       play ~closing:false first second;
@@ -536,9 +559,18 @@ let play_segment rng home away ~overtime ~length ~possessions =
     done
   done
 
+let participated state =
+  state.appeared || state.points > 0
+  || state.offensive_rebounds > 0
+  || state.defensive_rebounds > 0
+  || state.assists > 0 || state.steals > 0 || state.blocks > 0
+  || state.turnovers > 0 || state.fouls > 0
+  || state.field_goals_attempted > 0
+  || state.free_throws_attempted > 0
+
 let rounded_minutes total roster =
   let base state =
-    if state.appeared then max 1 (state.ticks / ticks_per_minute) else 0
+    if participated state then max 1 (state.ticks / ticks_per_minute) else 0
   in
   let left =
     total - List.fold_left (fun sum state -> sum + base state) 0 roster
@@ -549,12 +581,12 @@ let rounded_minutes total roster =
       roster
       |> List.filter (fun state -> state.ticks >= ticks_per_minute)
       |> List.stable_sort (fun a b -> Int.compare (remainder b) (remainder a))
-      |> take left
+      |> List.take left
     else
       roster
       |> List.filter (fun state -> base state > 1)
       |> List.stable_sort (fun a b -> Int.compare (remainder a) (remainder b))
-      |> take (-left)
+      |> List.take (-left)
   in
   List.map
     (fun state ->
@@ -617,13 +649,14 @@ let injuries rng team =
   let candidates =
     List.filter
       (fun player ->
-        player.appeared && chance rng (injury_risk team.lineup.tactics player))
+        participated player
+        && chance rng (injury_risk team.lineup.tactics player))
       healthy
   in
   let selected =
     if available = 0 then []
     else if List.length candidates > available then
-      take available (Random_stream.shuffle rng candidates)
+      List.take available (Random_stream.shuffle rng candidates)
     else candidates
   in
   List.map

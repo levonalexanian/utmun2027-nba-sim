@@ -17,6 +17,14 @@ let games_per_team = 82
 let game_count = team_count * games_per_team / 2
 let games_per_day = 8
 
+let valid_venues (team : team) (opponent : team) ~home ~away =
+  let total = home + away in
+  if team.id = opponent.id then total = 0
+  else if team.conference <> opponent.conference then home = 1 && away = 1
+  else
+    home >= 1 && away >= 1
+    && (total = 4 || (total = 3 && team.division <> opponent.division))
+
 let rounds_with_byes division =
   round_robin (None :: List.map Option.some division)
   |> List.map (function
@@ -38,31 +46,41 @@ let divisions teams =
     (List.sort (fun a b -> String.compare a.division b.division) teams)
     []
 
-let extra_rounds rng teams groups =
+type divisions = {
+  first_five : team list;
+  second_five : team list;
+  six : team list;
+}
+
+let conference_divisions teams =
   match
-    List.sort (fun a b -> Int.compare (List.length a) (List.length b)) groups
+    List.stable_sort
+      (fun a b -> Int.compare (List.length a) (List.length b))
+      (divisions teams)
   with
-  | [ first; second; six_team_division ] ->
-      let five_team_divisions =
-        let rounds group = rounds_with_byes (Random_stream.shuffle rng group) in
-        let first_rounds = rounds first in
-        let second_rounds = rounds second in
-        (first_rounds, second_rounds)
-      in
-      let six_team_rounds =
-        round_robin (Random_stream.shuffle rng six_team_division)
-        |> List.map List.rev
-      in
-      let five_team_rounds =
-        List.map2
-          (fun (games_a, bye_a) (games_b, bye_b) ->
-            ((bye_a, bye_b) :: games_a) @ games_b)
-          (fst five_team_divisions) (snd five_team_divisions)
-      in
-      let conference_rounds = round_robin (Random_stream.shuffle rng teams) in
-      let division_rounds = List.map2 ( @ ) five_team_rounds six_team_rounds in
-      conference_rounds @ division_rounds
-  | _ -> assert false
+  | [
+   ([ _; _; _; _; _ ] as first_five);
+   ([ _; _; _; _; _ ] as second_five);
+   ([ _; _; _; _; _; _ ] as six);
+  ] ->
+      Some { first_five; second_five; six }
+  | _ -> None
+
+let extra_rounds rng teams groups =
+  let five_rounds group = rounds_with_byes (Random_stream.shuffle rng group) in
+  let first = five_rounds groups.first_five in
+  let second = five_rounds groups.second_five in
+  let six =
+    round_robin (Random_stream.shuffle rng groups.six) |> List.map List.rev
+  in
+  let five =
+    List.map2
+      (fun (games_a, bye_a) (games_b, bye_b) ->
+        ((bye_a, bye_b) :: games_a) @ games_b)
+      first second
+  in
+  let conference = round_robin (Random_stream.shuffle rng teams) in
+  conference @ List.map2 ( @ ) five six
 
 let balance_venues first second =
   let opponents games =
@@ -100,9 +118,10 @@ let schedule ~start_year ~season_seed teams =
   let east, west =
     List.partition (fun (team : team) -> team.conference = East) teams
   in
-  let east_divisions = divisions east and west_divisions = divisions west in
-  let valid groups =
-    List.sort compare (List.map List.length groups) = [ 5; 5; 6 ]
+  let invalid_teams =
+    Error
+      "The league must have unique teams and divisions of 5, 5 and 6 in each \
+       conference"
   in
   if
     not
@@ -113,55 +132,58 @@ let schedule ~start_year ~season_seed teams =
       (List.length teams = team_count
       && unique (List.map (fun team -> team.id) teams)
       && unique (List.map (fun team -> String.uppercase_ascii team.abbr) teams)
-      && valid east_divisions && valid west_divisions)
-  then
-    Error
-      "The league must have unique teams and divisions of 5, 5 and 6 in each \
-       conference"
+      )
+  then invalid_teams
   else
-    let rng =
-      Random_stream.create
-        (Random_stream.derive ~start_year ~season_seed Schedule)
-    in
-    let league_rounds = round_robin (Random_stream.shuffle rng teams) in
-    let opposite_venue_rounds =
-      List.map (List.map (fun (home, away) -> (away, home))) league_rounds
-    in
-    let east_additions = extra_rounds rng east east_divisions in
-    let west_additions = extra_rounds rng west west_divisions in
-    let extras =
-      List.map2 ( @ ) east_additions west_additions
-      |> balance_rounds |> Random_stream.shuffle rng
-    in
-    let split = List.length extras / 2 in
-    assert ((2 * List.length league_rounds) + (2 * split) = games_per_team);
-    let first_extra = take split extras and second_extra = drop split extras in
-    let first = Random_stream.shuffle rng (league_rounds @ first_extra) in
-    let second =
-      Random_stream.shuffle rng (opposite_venue_rounds @ second_extra)
-    in
-    let days_per_round =
-      ((team_count / 2) + games_per_day - 1) / games_per_day
-    in
-    let games =
-      List.mapi
-        (fun index round ->
-          Random_stream.shuffle rng round
-          |> List.mapi (fun slot (home, away) ->
-              let day = (days_per_round * index) + (slot / games_per_day) + 1 in
-              let seed =
-                Random_stream.derive ~start_year ~season_seed
-                  (Regular_game { day; home = home.abbr; away = away.abbr })
-              in
-              { day; home; away; seed }))
-        (first @ second)
-      |> List.concat
-      |> List.sort (fun (a : scheduled_game) b ->
-          compare
-            (a.day, a.home.abbr, a.away.abbr)
-            (b.day, b.home.abbr, b.away.abbr))
-    in
-    Ok games
+    match (conference_divisions east, conference_divisions west) with
+    | None, _ | _, None -> invalid_teams
+    | Some east_divisions, Some west_divisions ->
+        let rng =
+          Random_stream.create
+            (Random_stream.derive ~start_year ~season_seed Schedule)
+        in
+        let league_rounds = round_robin (Random_stream.shuffle rng teams) in
+        let opposite_venue_rounds =
+          List.map (List.map (fun (home, away) -> (away, home))) league_rounds
+        in
+        let east_additions = extra_rounds rng east east_divisions in
+        let west_additions = extra_rounds rng west west_divisions in
+        let extras =
+          List.map2 ( @ ) east_additions west_additions
+          |> balance_rounds |> Random_stream.shuffle rng
+        in
+        let split = List.length extras / 2 in
+        assert ((2 * List.length league_rounds) + (2 * split) = games_per_team);
+        let first_extra = List.take split extras
+        and second_extra = List.drop split extras in
+        let first = Random_stream.shuffle rng (league_rounds @ first_extra) in
+        let second =
+          Random_stream.shuffle rng (opposite_venue_rounds @ second_extra)
+        in
+        let days_per_round =
+          ((team_count / 2) + games_per_day - 1) / games_per_day
+        in
+        let games =
+          List.mapi
+            (fun index round ->
+              Random_stream.shuffle rng round
+              |> List.mapi (fun slot (home, away) ->
+                  let day =
+                    (days_per_round * index) + (slot / games_per_day) + 1
+                  in
+                  let seed =
+                    Random_stream.derive ~start_year ~season_seed
+                      (Regular_game { day; home = home.abbr; away = away.abbr })
+                  in
+                  { day; home; away; seed }))
+            (first @ second)
+          |> List.concat
+          |> List.sort (fun (a : scheduled_game) b ->
+              compare
+                (a.day, a.home.abbr, a.away.abbr)
+                (b.day, b.home.abbr, b.away.abbr))
+        in
+        Ok games
 
 let leap year = year mod 4 = 0 && (year mod 100 <> 0 || year mod 400 = 0)
 

@@ -3,6 +3,15 @@ open Domain.Postseason_types
 open Domain.Lottery_types
 
 let prefix = function East -> "E-" | West -> "W-"
+let play_in_last_day = 3
+let play_in_games = 6
+
+let play_in_day slot =
+  if String.ends_with ~suffix:"8-SEED" slot then play_in_last_day else 1
+
+let series_games = 7
+let series_spacing = 2
+let wins_to_clinch = 4
 
 let opening_play_in conference seeds =
   if List.length seeds < 10 || not (unique seeds) then
@@ -39,14 +48,17 @@ let deciding_play_in conference games winners =
   in
   let ( let* ) = Result.bind in
   let* upper, upper_winner = opening_result "7-8" in
-  let* _, lower_winner = opening_result "9-10" in
-  match (upper_winner, lower_winner) with
-  | Some upper_winner, Some away_id ->
-      let home_id =
-        if upper_winner = upper.home_id then upper.away_id else upper.home_id
-      in
-      Ok (Some { slot = prefix conference ^ "8-SEED"; home_id; away_id })
-  | _ -> Ok None
+  let* lower, lower_winner = opening_result "9-10" in
+  if not (unique [ upper.home_id; upper.away_id; lower.home_id; lower.away_id ])
+  then Error "Play-in openings must feature four distinct teams"
+  else
+    match (upper_winner, lower_winner) with
+    | Some upper_winner, Some away_id ->
+        let home_id =
+          if upper_winner = upper.home_id then upper.away_id else upper.home_id
+        in
+        Ok (Some { slot = prefix conference ^ "8-SEED"; home_id; away_id })
+    | _ -> Ok None
 
 let bracket ~east ~west ~league_order ~winners =
   if
@@ -143,18 +155,19 @@ let bracket ~east ~west ~league_order ~winners =
 
 let higher_seed_hosts = function 1 | 2 | 5 | 7 -> true | _ -> false
 
-let lottery_tickets (teams : lottery_team list) =
+let lottery_tickets (worst_first : lottery_team list) =
   let eligible =
-    List.filter (fun team -> Option.is_none team.playoff_seed) teams
+    List.filter (fun team -> Option.is_none team.playoff_seed) worst_first
   in
   let exact_ranks count ranks =
     List.sort Int.compare ranks = List.init count (( + ) 1)
   in
   let valid_conference conference =
     let entries =
-      List.filter (fun team -> team.conference = conference) teams
+      List.filter (fun team -> team.conference = conference) worst_first
     in
-    exact_ranks 16 (List.map (fun team -> team.conference_seed) entries)
+    exact_ranks (Draft_rules.teams / 2)
+      (List.map (fun team -> team.conference_seed) entries)
     && exact_ranks 8 (List.filter_map (fun team -> team.playoff_seed) entries)
   in
   let valid_seed (team : lottery_team) =
@@ -166,9 +179,11 @@ let lottery_tickets (teams : lottery_team list) =
     | _ -> false
   in
   if
-    (not (unique (List.map (fun (team : lottery_team) -> team.team_id) teams)))
+    (not
+       (unique
+          (List.map (fun (team : lottery_team) -> team.team_id) worst_first)))
     || (not (valid_conference East && valid_conference West))
-    || not (List.for_all valid_seed teams)
+    || not (List.for_all valid_seed worst_first)
   then
     Error
       "The lottery requires all 32 distinct teams with final conference and \
@@ -178,7 +193,8 @@ let lottery_tickets (teams : lottery_team list) =
       List.filter (fun team -> team.conference_seed > 10) eligible
     in
     let reduced_odds_team_ids =
-      take 3 non_play_in |> List.map (fun (team : lottery_team) -> team.team_id)
+      List.take 3 non_play_in
+      |> List.map (fun (team : lottery_team) -> team.team_id)
     in
     Ok
       (List.map
@@ -194,8 +210,8 @@ let lottery_tickets (teams : lottery_team list) =
            (team.team_id, weight))
          eligible)
 
-let lottery ~seed teams =
-  match lottery_tickets teams with
+let lottery ~seed worst_first =
+  match lottery_tickets worst_first with
   | Error _ as error -> error
   | Ok tickets ->
       let rng = Random_stream.create seed in
@@ -217,7 +233,7 @@ let lottery ~seed teams =
             in
             ((id, weight) :: drawn, remaining)
       in
-      let drawn, remaining = draw tickets 4 in
+      let drawn, remaining = draw tickets Draft_rules.weighted_slots in
       Ok
         (List.mapi
            (fun index (team_id, weight) ->
