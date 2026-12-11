@@ -321,7 +321,7 @@ test.describe("an idle opening day", () => {
 });
 
 test("scrolls standings inside the active conference table on a phone", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 744 });
   await page.goto("/standings");
   const east = page.getByRole("tab", { name: "Eastern" });
   const west = page.getByRole("tab", { name: "Western" });
