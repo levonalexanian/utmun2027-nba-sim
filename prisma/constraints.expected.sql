@@ -1,6 +1,6 @@
 CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing" ON "FreeAgentBid"("freeAgentId") WHERE "status" = 'APPROVED';
 
-CREATE UNIQUE INDEX "Injury_one_active_per_player" ON "Injury"("playerId") WHERE "gamesRemaining" > 0;
+CREATE INDEX "Injury_active_by_player_season" ON "Injury"("playerId", "seasonId", "gamesRemaining" DESC, "id" DESC) WHERE "gamesRemaining" > 0;
 
 CREATE TABLE "BoxScoreLine" (
     "gameId" INTEGER NOT NULL,

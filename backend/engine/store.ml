@@ -237,7 +237,10 @@ module Q = struct
         SELECT spot.playerId, p.position, spot.rotationOrder, spot.isStarter, spot.targetMinutes,
           COALESCE(r.offense, 60), COALESCE(r.defense, 65), COALESCE(r.shooting, 61),
           COALESCE(r.playmaking, 60), COALESCE(r.rebounding, 60), COALESCE(r.durability, 70),
-          COALESCE(r.overall, 62), i.description,
+          COALESCE(r.overall, 62),
+          (SELECT i.description FROM Injury i
+            WHERE i.playerId = spot.playerId AND i.seasonId = params.season_id AND i.gamesRemaining > 0
+            ORDER BY i.gamesRemaining DESC, i.id DESC LIMIT 1),
           COALESCE((SELECT CAST(SUM(b.minutes) AS INTEGER) FROM BoxScoreLine b JOIN Game g ON g.id = b.gameId
             WHERE b.playerId = spot.playerId AND g.seasonId = params.season_id AND g.status = 'FINAL'
               AND g.day + CASE g.stage WHEN 'PLAY_IN' THEN params.regular_length WHEN 'PLAYOFFS' THEN params.playoff_offset ELSE 0 END
@@ -245,7 +248,6 @@ module Q = struct
         FROM params JOIN RosterSpot spot ON spot.teamId = params.team_id
         JOIN Player p ON p.id = spot.playerId
         LEFT JOIN PlayerRating r ON r.playerId = spot.playerId
-        LEFT JOIN Injury i ON i.playerId = spot.playerId AND i.gamesRemaining > 0
         ORDER BY spot.playerId|}
 
   let box =
@@ -261,9 +263,9 @@ module Q = struct
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)|}
 
   let decrement_injury =
-    (int ->. unit)
+    (t2 int int ->. unit)
       "UPDATE Injury SET gamesRemaining = gamesRemaining - 1 WHERE playerId = \
-       ? AND gamesRemaining > 0"
+       ? AND seasonId = ? AND gamesRemaining > 0"
 
   let insert_injury =
     (t6 int int int string int int ->. unit)
@@ -515,7 +517,8 @@ let simulate db (season : season) stage ~regular_length ~play_in_length
   let* () = iter (write_box db game.id) result.box_scores in
   let* () =
     iter
-      (fun (player : player) -> exec db Q.decrement_injury player.player_id)
+      (fun (player : player) ->
+        exec db Q.decrement_injury (player.player_id, season.id))
       (List.filter
          (fun (player : player) -> Option.is_some player.injury)
          (home.players @ away.players))
