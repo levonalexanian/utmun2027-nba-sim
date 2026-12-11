@@ -1,8 +1,12 @@
 import { ApiError, apiUrl, type Query, type RequestOptions, type Transport } from "./transport";
 import type { Draft, Leaders, PlayerCard, Schedule, Status, Transaction } from "./types";
 import regular from "./fixtures/regular.json";
+import draft from "./fixtures/draft.json";
+import clock from "./fixtures/on-the-clock.json";
+import playoffs from "./fixtures/playoffs.json";
 
-const recording: Record<string, unknown> = regular;
+const phases: Record<string, Record<string, unknown>> = { draft, "on-the-clock": clock, playoffs };
+const recording: Record<string, unknown> = { ...regular, ...phases[import.meta.env.VITE_FIXTURE_PHASE ?? ""] };
 const status = recording["/status"] as Status;
 
 function page<T>(items: T[], query: Query, defaultLimit: number) {
@@ -18,8 +22,8 @@ function searchName(value: string) {
 function read(path: string, query: Query) {
   switch (path) {
     case "/schedule": {
-      const day = Number(query.day ?? regular["/status"].simDay);
-      const schedule = recording[apiUrl(path, { day }).slice(4)] as Schedule | undefined;
+      const day = query.day === undefined ? status.simDay || null : Number(query.day);
+      const schedule = recording[apiUrl(path, { day: day ?? undefined }).slice(4)] as Schedule | undefined;
       const games = schedule?.games.filter((game) => (!query.team || [game.homeTeam, game.awayTeam].includes(String(query.team))) &&
         (!query.stage || game.stage === query.stage)) ?? [];
       const { items, nextOffset } = page(games, query, 30);

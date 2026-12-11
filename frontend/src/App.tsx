@@ -1,14 +1,23 @@
-import { Link, Route, Routes } from "react-router";
+import { lazy, Suspense } from "react";
+import { Link, Route, Routes, useLocation } from "react-router";
 import { GamePage, SchedulePage, StandingsPage } from "./public/competition";
 import { DraftPage } from "./public/draft";
 import { FreeAgentsPage, HomePage, LeadersPage, PopularityPage, TransactionsPage } from "./public/league";
 import { PlayerPage, PlayersPage, TeamPage, TeamsPage } from "./public/people";
 import { PlayoffsPage } from "./public/playoffs";
 import { PublicShell, useTheme } from "./ui/shell";
-import { PageTitle } from "./ui/ui";
+import { PageTitle, Skeleton } from "./ui/ui";
+
+const Screen = lazy(() => import("./screen/routes"));
 
 export default function App() {
-  const theme = useTheme(true);
+  const { pathname } = useLocation();
+  const isScreen = /^\/screen(\/|$)/.test(pathname);
+  const theme = useTheme(!isScreen);
+
+  if (isScreen) return <Suspense fallback={<main className="wrap py-8"><Skeleton /></main>}>
+    <Screen />
+  </Suspense>;
 
   return <PublicShell theme={theme}>
     <Routes>
