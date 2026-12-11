@@ -143,6 +143,7 @@ jobs:
         run: |
           mise exec node -- make db-fresh SEED_CHECK_MODE=full
           mise exec node -- make db-status
+          mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
 
   whitespace:
     name: Whitespace

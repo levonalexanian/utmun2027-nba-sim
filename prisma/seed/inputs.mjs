@@ -6,44 +6,105 @@ const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const teamPattern = /^[A-Z]{3}$/;
 const personGroups = ["players", "prospects", "free-agents"];
 
-export const countingStats = [
+const countingStats = [
     "games", "starts", "points", "rebounds", "offensiveRebounds", "defensiveRebounds",
     "assists", "steals", "blocks", "turnovers", "fouls", "fieldGoalsMade",
     "fieldGoalsAttempted", "threesMade", "threesAttempted", "freeThrowsMade", "freeThrowsAttempted",
 ];
 
+const fields = (type, names, properties = {}) => Object.fromEntries(
+    names.map((name) => [name, {type, ...properties}]),
+);
+
 const columns = {
     Player: {
-        required: ["slug", "name", "position"],
-        optional: [
-            "nbaPlayerId", "secondaryPosition", "heightInches", "weightLbs", "birthDate", "country",
-            "college", "previousTeam", "draftYear", "draftPickNumber", "yearsPro",
-            "jerseyNumber", "salary2025Usd", "noHistoryReason",
-        ],
+        ...fields("text", ["slug", "name", "position"], {required: true}),
+        ...fields("text", ["secondaryPosition", "birthDate", "country", "college", "previousTeam", "jerseyNumber",
+            "noHistoryReason"], {nullable: true}),
+        ...fields("integer", ["nbaPlayerId", "heightInches", "weightLbs", "draftYear", "draftPickNumber",
+            "salary2025Usd"], {nullable: true}),
+        yearsPro: {type: "integer", min: 0, defaultValue: 0},
     },
     HistoricalSeasonStat: {
-        required: ["teamCode", "seasonYear", "minutes", ...countingStats],
-        optional: ["trueShootingPct", "effectiveFieldGoalPct", "usagePct", "per", "winShares", "boxPlusMinus", "vorp"],
+        teamCode: {type: "text", required: true},
+        ...fields("integer", ["seasonYear", "minutes", ...countingStats], {required: true}),
+        ...fields("number", ["trueShootingPct", "effectiveFieldGoalPct", "usagePct", "per", "winShares",
+            "boxPlusMinus", "vorp"], {nullable: true}),
     },
-    DraftProspect: {required: ["draftYear", "scoutingRank"], optional: ["scoutingNotes"]},
+    DraftProspect: {
+        ...fields("integer", ["draftYear", "scoutingRank"], {required: true}),
+        scoutingNotes: {type: "text", nullable: true},
+    },
     DraftPick: {
-        required: ["draftYear", "round", "originalTeam", "ownerTeam", "originalPickNumber", "status"],
-        optional: ["protectionNotes"],
+        ...fields("integer", ["draftYear", "round"], {required: true}),
+        ...fields("text", ["originalTeam", "status"], {required: true}),
+        ownerTeam: {type: "text", required: true, nullable: true},
+        originalPickNumber: {type: "integer", required: true, nullable: true},
+        protectionNotes: {type: "text", nullable: true},
     },
 };
 
-export function openingRosters() {
-    const [header, ...lines] = readFileSync(join(seedDir, "opening-rosters.tsv"), "utf8").trimEnd().split(/\r?\n/);
+export const historyYears = [2021, 2022, 2023, 2024, 2025];
+
+export function historyTotals(rows, report) {
+    const totals = [];
+    for (const [year, entries] of Map.groupBy(rows, (row) => row.seasonYear)) {
+        const aggregates = entries.filter((row) => row.teamCode === "TOT");
+        const splits = entries.filter((row) => row.teamCode !== "TOT");
+        const valid = splits.length === 1 ? !aggregates.length : splits.length > 1 && aggregates.length === 1;
+        const inWindow = historyYears.includes(year);
+        report(inWindow, `${year} is outside the 2021–25 history window`);
+        report(valid, `${year} needs one team row, or all team splits and a TOT row`);
+        if (!inWindow || !valid) continue;
+
+        const [total = splits[0]] = aggregates;
+        for (const row of entries) {
+            const tsAttempts = row.fieldGoalsAttempted + 0.44 * row.freeThrowsAttempted;
+            const ts = tsAttempts ? row.points / (2 * tsAttempts) : null;
+            const efg = row.fieldGoalsAttempted ? (row.fieldGoalsMade + 0.5 * row.threesMade) / row.fieldGoalsAttempted : null;
+            report(row.trueShootingPct == null || (ts !== null && Math.abs(row.trueShootingPct - ts) <= 0.00050001),
+                `${year} ${row.teamCode} trueShootingPct disagrees with PTS, FGA and FTA`);
+            report(row.effectiveFieldGoalPct == null || (efg !== null && Math.abs(row.effectiveFieldGoalPct - efg) <= 0.00050001),
+                `${year} ${row.teamCode} effectiveFieldGoalPct disagrees with FGM, 3PM and FGA`);
+        }
+        if (aggregates.length) {
+            for (const field of countingStats) {
+                report(total[field] === splits.reduce((sum, split) => sum + split[field], 0),
+                    `${year} TOT ${field} differs from the team splits`);
+            }
+            const minutes = splits.reduce((sum, split) => sum + split.minutes, 0);
+            report(Math.abs(total.minutes - minutes) <= Math.floor(splits.length / 2),
+                `${year} TOT minutes differ from the team splits beyond rounding`);
+        }
+        totals.push(total);
+    }
+    return totals.sort((a, b) => a.seasonYear - b.seasonYear);
+}
+
+export function sameFacts(actual, expected) {
+    return Object.entries(expected).every(([field, value]) => actual[field] === value);
+}
+
+export function sameHistory(actual, expected) {
+    const bySeasonTeam = new Map(actual.map((row) => [`${row.seasonYear}/${row.teamCode}`, row]));
+    return actual.length === expected.length && expected.every((row) => {
+        const found = bySeasonTeam.get(`${row.seasonYear}/${row.teamCode}`);
+        return found && sameFacts(found, row);
+    });
+}
+
+export function openingRosters(file = join(seedDir, "opening-rosters.tsv")) {
+    const [header, ...lines] = readFileSync(file, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
     const expected = new Map();
     const rotations = new Map();
     if (header !== "team\tslug\trotationOrder") throw new Error("Invalid opening-rosters.tsv header");
     for (const line of lines) {
         const [team, slug, order, ...extra] = line.split("\t");
-        const rotationOrder = Number(order);
         if (!teamPattern.test(team) || !slugPattern.test(slug) || expected.has(slug) || extra.length
-            || !Number.isInteger(rotationOrder) || rotationOrder < 1 || rotationOrder > 15) {
+            || !/^(?:[1-9]|1[0-5])$/.test(order)) {
             throw new Error(`opening-rosters.tsv: invalid or duplicate assignment: ${line}`);
         }
+        const rotationOrder = Number(order);
         if (!rotations.has(team)) rotations.set(team, new Set());
         const orders = rotations.get(team);
         if (orders.has(rotationOrder)) throw new Error(`opening-rosters.tsv: duplicate rotation ${team} #${rotationOrder}`);
@@ -56,8 +117,8 @@ export function openingRosters() {
     return expected;
 }
 
-function literals(file, allowedTables) {
-    const input = readFileSync(join(seedDir, file), "utf8");
+export function readLiteralInserts(file, allowedTables, directory = seedDir) {
+    const input = readFileSync(join(directory, file), "utf8");
     const gap = /(?:\s+|--[^\n]*|\/\*[\s\S]*?\*\/)+/y;
     const token = /'(?:''|[^'])*'|"[A-Za-z][A-Za-z0-9]*"|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z][A-Za-z0-9]*|[(),;]/y;
     let cursor = 0;
@@ -121,9 +182,9 @@ function literals(file, allowedTables) {
         const table = identifier();
         if (!tables.has(table)) fail(`${table} inserts are outside this file's scope`);
         const keys = list(identifier);
-        const {required, optional} = columns[table];
-        const allowed = new Set([...required, ...optional]);
-        if (new Set(keys).size !== keys.length || keys.some((key) => !allowed.has(key))) {
+        const definitions = columns[table];
+        const required = Object.keys(definitions).filter((key) => definitions[key].required);
+        if (new Set(keys).size !== keys.length || keys.some((key) => !Object.hasOwn(definitions, key))) {
             fail(`${table} has duplicate or unsupported columns: ${keys.join(", ")}`);
         }
         if (required.some((key) => !keys.includes(key))) fail(`${table} requires ${required.join(", ")}`);
@@ -131,7 +192,22 @@ function literals(file, allowedTables) {
         for (;;) {
             const values = list(value);
             if (values.length !== keys.length) fail(`${table} has a different number of columns and values`);
-            tables.get(table).push(Object.fromEntries(keys.map((key, index) => [key, values[index]])));
+            const row = Object.fromEntries(Object.entries(definitions).map(([key, {defaultValue}]) => [key, defaultValue ?? null]));
+            keys.forEach((key, index) => {
+                const {type, nullable, min} = definitions[key];
+                const literal = values[index];
+                const valid = literal === null ? nullable : {
+                    text: typeof literal === "string",
+                    integer: Number.isSafeInteger(literal),
+                    number: Number.isFinite(literal),
+                }[type];
+                if (!valid || (literal !== null && min !== undefined && literal < min)) {
+                    const expected = type === "text" ? "a quoted string" : min === 0 ? "a nonnegative integer" : `a ${type}`;
+                    fail(`${table}.${key} requires ${expected}${nullable ? " or NULL" : ""}`);
+                }
+                row[key] = literal;
+            });
+            tables.get(table).push(row);
             if (found !== ",") break;
             take();
         }
@@ -140,8 +216,8 @@ function literals(file, allowedTables) {
     return tables;
 }
 
-function filesIn(group) {
-    const directory = join(seedDir, group);
+function filesIn(group, seedDirectory) {
+    const directory = join(seedDirectory, group);
     if (!existsSync(directory)) return [];
     return readdirSync(directory, {withFileTypes: true})
         .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
@@ -149,28 +225,37 @@ function filesIn(group) {
         .sort();
 }
 
-function readPerson(group, name, slug) {
+function readPerson(group, name, slug, directory, legacyTeams) {
     const file = join(group, name);
     const allowed = ["Player", "HistoricalSeasonStat"];
     if (group === "prospects") allowed.push("DraftProspect");
-    const tables = literals(file, allowed);
+    const tables = readLiteralInserts(file, allowed, directory);
     const [player] = tables.get("Player");
     if (tables.get("Player").length !== 1 || player.slug !== slug) {
         throw new Error(`${file}: expected exactly one Player row with slug '${slug}'`);
     }
     const prospects = tables.get("DraftProspect");
     if (prospects && prospects.length !== 1) throw new Error(`${file}: expected exactly one DraftProspect row`);
+    if (prospects && player.draftPickNumber !== null) {
+        throw new Error(`${file}: Player.draftPickNumber must be NULL for prospects`);
+    }
     const stats = tables.get("HistoricalSeasonStat");
     const keys = new Set(stats.map((row) => JSON.stringify([row.seasonYear, row.teamCode])));
     if (stats.length !== keys.size) throw new Error(`${file}: duplicate historical season/team rows`);
-    return {file, slug, group, player, stats, prospect: prospects?.[0]};
+    for (const {teamCode} of stats) {
+        if (teamCode !== "TOT" && !legacyTeams.has(teamCode)) throw new Error(`${file}: invalid historical team ${teamCode}`);
+    }
+    const totals = historyTotals(stats, (valid, message) => {
+        if (!valid) throw new Error(`${file}: ${message}`);
+    });
+    return {file, slug, group, player, stats, totals, prospect: prospects?.[0]};
 }
 
-export function seedInputs(rosters, legacyTeams, expansionTeams, team) {
+export function seedInputs(rosters, legacyTeams, expansionTeams, team, directory = seedDir) {
     const people = [];
     const seen = new Set();
     for (const group of personGroups) {
-        for (const name of filesIn(group)) {
+        for (const name of filesIn(group, directory)) {
             const slug = basename(name, ".sql");
             if (team && (group !== "players" || rosters.get(slug)?.team !== team)) continue;
             if (!slugPattern.test(slug) || seen.has(slug)) throw new Error(`${group}/${name}: invalid or duplicate player slug`);
@@ -178,17 +263,17 @@ export function seedInputs(rosters, legacyTeams, expansionTeams, team) {
                 throw new Error(`${group}/${name}: group does not match opening-rosters.tsv`);
             }
             seen.add(slug);
-            people.push(readPerson(group, name, slug));
+            people.push(readPerson(group, name, slug, directory, legacyTeams));
         }
     }
     const picks = [];
-    for (const name of filesIn("draft-picks")) {
+    for (const name of filesIn("draft-picks", directory)) {
         const original = basename(name, ".sql");
         if (team && original !== team) continue;
         const file = join("draft-picks", name);
         const expansion = expansionTeams.has(original);
         if (!expansion && !legacyTeams.has(original)) throw new Error(`${file}: unknown original team`);
-        const assets = literals(file, ["DraftPick"]).get("DraftPick");
+        const assets = readLiteralInserts(file, ["DraftPick"], directory).get("DraftPick");
         if (assets.length === 0) throw new Error(`${file}: no draft picks`);
         const keys = new Set();
         for (const asset of assets) {

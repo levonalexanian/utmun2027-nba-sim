@@ -1,3 +1,5 @@
+import {historyYears} from "./inputs.mjs";
+
 export function salaryTier(salary2025Usd) {
     if (salary2025Usd >= 30_000_000) return 4;
     if (salary2025Usd >= 15_000_000) return 3;
@@ -7,29 +9,22 @@ export function salaryTier(salary2025Usd) {
 
 const rating = (value) => Math.max(1, Math.min(99, Math.round(value)));
 
-export function overallRating({offense, defense, shooting, playmaking, rebounding, durability}) {
-    return rating(
-        0.29 * offense + 0.20 * defense + 0.17 * shooting +
-        0.17 * playmaking + 0.12 * rebounding + 0.05 * durability,
-    );
+function overallRating({offense, defense, shooting, playmaking, rebounding, durability}) {
+    return rating((29 * offense + 20 * defense + 17 * shooting + 17 * playmaking + 12 * rebounding + 5 * durability) / 100);
 }
 
-export function seasonTotals(rows) {
-    return [...Map.groupBy(rows, (row) => row.seasonYear).values()]
-        .map((entries) => entries.find((row) => row.teamCode === "TOT") ?? entries[0])
-        .sort((a, b) => a.seasonYear - b.seasonYear);
-}
-
-export function playerRatings(player, rows, scoutingRank) {
-    if (!rows.length) {
+export function playerRatings(player, seasons, scoutingRank) {
+    if (!seasons.length) {
         return {basis: "PROJECTION", ...projectedRatings(player.position, scoutingRank ?? player.draftPickNumber)};
     }
-    return {basis: "NBA_STATS", ...nbaRatings(seasonTotals(rows), player.draftYear)};
+    return {basis: "NBA_STATS", ...nbaRatings(seasons, player.draftYear)};
 }
+
+const seasonWeight = (year) => (year - historyYears[0] + 1) / historyYears.length;
 
 function nbaRatings(seasons, draftYear) {
     const total = (field) => seasons.reduce(
-        (sum, row) => sum + (row.seasonYear - 2020) * row[field] / 5, 0,
+        (sum, row) => sum + seasonWeight(row.seasonYear) * row[field], 0,
     );
     const minutes = total("minutes");
     const per36 = (field, prior) => (36 * total(field) + 300 * prior) / (minutes + 300);
@@ -37,11 +32,12 @@ function nbaRatings(seasons, draftYear) {
     const trueShooting = (total("points") + 112) / (2 * (attempts + 100));
     const threePct = (total("threesMade") + 35) / (total("threesAttempted") + 100);
     const freeThrowPct = (total("freeThrowsMade") + 37.5) / (total("freeThrowsAttempted") + 50);
-    const firstObserved = seasons[0].seasonYear;
-    const firstEligible = Math.max(2021, Math.min(firstObserved, draftYear ?? firstObserved));
-    const weight = (2026 - firstEligible) * (firstEligible - 2015) / 2;
+    const firstObserved = Math.min(...seasons.map((row) => row.seasonYear));
+    const firstEligible = Math.max(historyYears[0], Math.min(firstObserved, draftYear ?? firstObserved));
+    const weight = historyYears.filter((year) => year >= firstEligible)
+        .reduce((sum, year) => sum + seasonWeight(year), 0);
     const availability = seasons.reduce((sum, row) => (
-        sum + (row.seasonYear - 2020) * Math.min(1, row.games / 82)
+        sum + seasonWeight(row.seasonYear) * Math.min(1, row.games / 82)
     ), 0) / weight;
     const ratings = {
         offense: rating(50 + 1.5 * (per36("points", 14) - 12) + 125 * (trueShooting - 0.53)),
