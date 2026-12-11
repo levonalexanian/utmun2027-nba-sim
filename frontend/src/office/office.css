@@ -63,9 +63,12 @@
   .pool-player { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 44px; text-align: left; font-size: 13px; }
   .pool-player[aria-pressed="true"] { color: var(--color-accent); border-left: 2px solid var(--color-accent); padding-left: 6px; }
   .pool-player:hover { background: var(--color-raised); }
+  .trade-print { display: none; }
+  .trade-print-box { display: inline-block; width: 0.75em; height: 0.75em; margin-inline-end: 0.5em; border: 1px solid currentColor; }
   @media print {
-    body:has(.trade-print) * { visibility: hidden; }
-    body:has(.trade-print) .trade-print { position: absolute; inset: 0; color: black; background: white; }
-    body:has(.trade-print) .trade-print, body:has(.trade-print) .trade-print ul, body:has(.trade-print) .trade-print li, body:has(.trade-print) .trade-print h2 { visibility: visible; }
+    body:has(> .trade-print) > :not(.trade-print) { display: none; }
+    body:has(> .trade-print) { color: black; background: white; }
+    body > .trade-print { display: block; padding: 1cm; }
+    .trade-print li { break-inside: avoid; }
   }
 }
