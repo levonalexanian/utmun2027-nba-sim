@@ -1,0 +1,13 @@
+(library
+ (name league_api)
+ (libraries
+  dream
+  lwt
+  lwt.unix
+  yojson
+  unix
+  sqlite3
+  digestif
+  caqti.classic
+  caqti-lwt
+  nba_sim.engine))

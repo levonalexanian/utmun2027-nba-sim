@@ -1,4 +1,4 @@
-CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing" ON "FreeAgentBid"("freeAgentId") WHERE "status" = 'APPROVED';
+CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing" ON "FreeAgentBid"("freeAgentId", "bidRound") WHERE "status" = 'APPROVED';
 
 CREATE INDEX "Injury_active_by_player_season" ON "Injury"("playerId", "seasonId", "gamesRemaining" DESC, "id" DESC) WHERE "gamesRemaining" > 0;
 
@@ -148,7 +148,7 @@ CREATE TABLE "FreeAgent" (
     "seasonId" INTEGER NOT NULL,
     "playerId" INTEGER NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'AVAILABLE',
-    "notes" TEXT,
+    "notes" TEXT, "bidRound" INTEGER NOT NULL DEFAULT 1,
     CONSTRAINT "FreeAgent_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "FreeAgent_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK ("status" IN ('AVAILABLE', 'SIGNED', 'WITHDRAWN'))
@@ -164,6 +164,7 @@ CREATE TABLE "FreeAgentBid" (
     "notes" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "decidedAt" DATETIME,
+    "bidRound" INTEGER NOT NULL DEFAULT 1,
     CONSTRAINT "FreeAgentBid_freeAgentId_fkey" FOREIGN KEY ("freeAgentId") REFERENCES "FreeAgent" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "FreeAgentBid_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK (typeof("attempt") = 'integer' AND "attempt" BETWEEN 1 AND 2),
@@ -332,11 +333,10 @@ CREATE TABLE "LeagueTransaction" (
     CONSTRAINT "LeagueTransaction_rolledBackById_fkey" FOREIGN KEY ("rolledBackById") REFERENCES "LeagueTransaction" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK (typeof("simDay") = 'integer' AND "simDay" >= 0),
     CHECK ("isPublic" IN (0, 1)),
-    CHECK ("kind" NOT IN ('TACTICS_EDIT', 'STAFF_EDIT', 'ROLLBACK') OR "isPublic" = 0),
+    CHECK ("kind" NOT IN ('TACTICS_EDIT', 'STAFF_EDIT', 'ROLLBACK', 'TRADE_PENDING', 'TRADE_REJECTED', 'FREE_AGENT_BID', 'FREE_AGENT_CLOSED', 'POSTSEASON_REVEAL', 'SNAPSHOT_CREATED') OR "isPublic" = 0),
     CHECK ("snapshotFile" IS NULL OR length(trim("snapshotFile")) > 0),
-    CHECK ("kind" NOT IN ('SIM_RUN', 'ROLLBACK') OR "snapshotFile" IS NOT NULL),
     CHECK ("kind" <> 'ROLLBACK' OR "revertsId" IS NOT NULL),
-    CHECK ("kind" IN ('TRADE_APPROVED', 'TRADE_REVERTED', 'FREE_AGENT_SIGNED', 'FREE_AGENT_LISTED', 'PLAYER_RELEASED', 'DRAFT_SELECTION', 'DRAFT_PICK_RESOLVED', 'EXPANSION_SELECTION', 'ROSTER_EDIT', 'CONTRACT_EDIT', 'TACTICS_EDIT', 'STAFF_EDIT', 'SETTINGS_EDIT', 'PHASE_CHANGE', 'SIM_RUN', 'INJURY_EDIT', 'POPULARITY_EDIT', 'DRAFT_LOTTERY', 'ROLLBACK')),
+    CHECK ("kind" IN ('TRADE_APPROVED', 'TRADE_PENDING', 'TRADE_REJECTED', 'TRADE_REVERTED', 'FREE_AGENT_SIGNED', 'FREE_AGENT_LISTED', 'FREE_AGENT_BID', 'FREE_AGENT_CLOSED', 'PLAYER_RELEASED', 'DRAFT_SELECTION', 'DRAFT_PICK_RESOLVED', 'DRAFT_PICK_PASSED', 'DRAFT_RESET', 'EXPANSION_SELECTION', 'ROSTER_EDIT', 'CONTRACT_EDIT', 'TACTICS_EDIT', 'STAFF_EDIT', 'SETTINGS_EDIT', 'PHASE_CHANGE', 'POSTSEASON_REVEAL', 'SNAPSHOT_CREATED', 'SIM_RUN', 'INJURY_EDIT', 'POPULARITY_EDIT', 'DRAFT_LOTTERY', 'ROLLBACK')),
     CHECK ("before" IS NULL OR json_valid("before")),
     CHECK ("after" IS NULL OR json_valid("after")),
     CHECK ("revertsId" IS NULL OR "revertsId" < "id"),

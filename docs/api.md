@@ -1,0 +1,268 @@
+# NBA simulation HTTP API
+
+Call the API on the site's origin under `/api`. JSON keys use camel case. Team identifiers in URLs, filters, and writes are uppercase abbreviations such as `LAL` and `LVJ`. Player URLs and selections use slugs such as `lebron-james`. Other entity identifiers are positive integers. `season` in a query string is the season's starting year, such as `2026` for 2026–27. Omit it to use the current season. Dates in responses are UTC ISO 8601 strings. Missing scalar data is `null` and empty collections are `[]`.
+
+## Auth, errors, and polling
+
+Send `Authorization: Bearer <ADMIN_TOKEN>` on every `/api/admin/*` request. The server also accepts the `admin-token` file in systemd’s `CREDENTIALS_DIRECTORY`. With `APP_ENV=production` or a configured systemd credentials directory, the server requires a token of at least 32 characters at startup. Use a randomly generated token in production. Development defaults to `dev` when `ADMIN_TOKEN` is unset. Send `Content-Type: application/json` on writes and pass `{}` for an empty JSON body. All admin JSON responses and downloads use `Cache-Control: private, no-store`. Public GETs need no token and serve the same public representation to everyone. The health probe and API error responses are uncached.
+
+Successful reads return 200. Admin writes return 200 unless listed otherwise. The error envelope is stable. Use the message in an inline form error and preserve the entered values.
+
+```json
+{"error":{"code":"CAP_EXCEEDED","message":"LAL would exceed its salary cap by 2.","details":{"team":"LAL","overBy":2}}}
+```
+
+| HTTP | Codes and meaning |
+| --- | --- |
+| 400 | `INVALID_REQUEST` for invalid JSON, fields, query parameters, or typed confirmation |
+| 401 | `UNAUTHORIZED` for missing or invalid admin credentials |
+| 404 | `NOT_FOUND` for an unknown URL resource or an unavailable recovery point |
+| 409 | `CONFLICT`, `INVALID_PHASE`, `TRADE_INVALID`, `CAP_EXCEEDED`, or `SIMULATION_BUSY` when current league state prevents a write |
+| 413 | `PAYLOAD_TOO_LARGE` for JSON over 64 KiB |
+| 429 | `RATE_LIMITED` with `Retry-After` in seconds |
+| 500 | `INTERNAL_ERROR` for an unexpected failure |
+| 503 | `UNAVAILABLE` when seeded league state or a simulation service is unavailable |
+
+`details` is an object or `null`. An unknown resource referenced in a write body identifies its input in `details.field`. Trade preview returns a validation result even when an otherwise well-formed trade fails league rules.
+
+Public data GETs include an `ETag` and `Cache-Control: public, max-age=0, s-maxage=5, must-revalidate`. Revalidate with `If-None-Match`, and reuse the prior body on an empty 304. The origin caches successful reads for 30 seconds and invalidates them after committed writes. The shared edge initially caches only anonymous, query-free `/api/teams`; other reads still benefit from origin caching and browser revalidation. Poll the projector's visible view and status every five seconds, with staggered requests. Public pages can poll the status strip every 15 seconds and refresh visible data at the same interval while a session is active. Pause polling in background tabs. Honor `Retry-After` when throttled. Public reads share an origin limit of 600 per 10 seconds per IP. The origin limits failed admin authentication to 10 per 10 seconds per IP and gives valid credentials separate read and write budgets. Cloudflare limits `/api/admin/*` to 300 requests per 10 seconds per IP per edge location.
+
+## Public reads
+
+Types in the tables refer to the shapes below. List endpoints with `limit` and `offset` use zero-based offsets. Continue using the returned `nextOffset` until it is `null`.
+
+| GET | Query parameters | Response |
+| --- | --- | --- |
+| `/api/health` | | `{"status":"ok"}` |
+| `/api/status` | | `Status` |
+| `/api/standings` | `season?` | `{seasonYear, conferences: {conference, teams: Standing[]}[], divisions: {conference, division, teams: Standing[]}[]}` |
+| `/api/schedule` | `season?, day?, team?, stage?, limit?, offset?` | `{seasonYear, day: number \| null, games: Game[], nextOffset}` |
+| `/api/games/:id` | | `{game: Game, home: Box, away: Box, injuries: Injury[]}` |
+| `/api/teams` | | `{teams: (Team & {wins: number})[]}` |
+| `/api/teams/:team` | | `{team: Team, standing: Standing, cap: Cap, roster: RosterPlayer[], picks: Pick[], tactics: Tactics \| null, staff: Staff[], recentGames: Game[], transactions: Transaction[]}` |
+| `/api/players` | `q?, team?, position?, pool?, limit?, offset?` | `{players: PlayerCard[], nextOffset}` |
+| `/api/players/:slug` | `season?` for the game log and current-season row | `{player: PlayerCard, bio: Bio, ratings: Ratings \| null, contract: Contract \| null, historicalStats: HistoricalStats[], currentSeasonStats: SeasonStats \| null, seasonStats: SeasonStats[], gameLog: {game: Game, line: Line}[]}` |
+| `/api/leaders` | `season?, stat?, limit?` | `{seasonYear, stat, minGames, leaders: {rank, player: PlayerCard, games, value: number}[]}` |
+| `/api/playoffs` | `season?` | `{seasonYear, playIn: Game[], series: Series[]}` |
+| `/api/draft` | `season?` | `Draft` |
+| `/api/free-agents` | `season?` | `{seasonYear, freeAgents: FreeAgent[]}` |
+| `/api/transactions` | `season?, team?, kind?, limit?, offset?` | `{seasonYear, transactions: Transaction[], nextOffset}` |
+| `/api/popularity` | `season?` | `{value, history: PopularityChange[]}` |
+
+- Schedule stages are `REGULAR_SEASON`, `PLAY_IN`, and `PLAYOFFS`. Game day numbers are positive and continue across stages within the same season. With neither a day nor a team, the response uses the most recent publicly revealed game day (or the first scheduled day). With only a team, the response lists that team's games in chronological order. A team page includes up to five recent finals and ten transactions for that team.
+- Player positions are `PG`, `SG`, `SF`, `PF`, and `C`. The position filter matches primary and secondary positions. `pool` accepts `ROSTER`, `FREE_AGENT`, or `PROSPECT`. `q` matches a name or slug. Player logs return up to 25 games, newest first.
+- Leader stats are `PTS`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `MIN`, `FG_PCT`, `THREE_PCT`, and `FT_PCT`. The default is `PTS`. Counting stats are per game, percentages are fractions, and only revealed regular-season appearances count. Qualification requires at least one game and at least 50% of the average number of revealed games per team, rounded up. Percentages require at least one attempt. The default limit is 20, with a maximum of 100. Other paginated reads default to 50 and accept up to 100.
+- The draft board also accepts `year` as a legacy alias for `season`. Supply one query parameter.
+- Pending game results and box scores stay hidden until revealed. A hidden final has the same public shape as a scheduled game. Only visible postseason matchups are listed. Lottery slots appear from the highest number down to one as the office reveals them. Draft position fields that would disclose a hidden slot are `null`, including on team pages. Free-agent bid amounts and identities are visible only in the office until a signing.
+- Standings rank by win percentage and use the engine's head-to-head, conference record, point differential, and abbreviation tiebreakers. `seed` is always the conference rank, including in the division view. `gamesBack` is relative to the top of the displayed group.
+
+### Shared types
+
+```ts
+type Phase = "EXPANSION_DRAFT" | "DRAFT_LOTTERY" | "DRAFT" | "FREE_AGENCY"
+  | "OFFSEASON" | "REGULAR_SEASON" | "PLAY_IN" | "PLAYOFFS" | "COMPLETE";
+type Status = {
+  seasonYear: number; phase: Phase; simDay: number; popularity: number;
+  tradeDeadlinePassed: boolean;
+};
+type Team = {
+  id: number; abbreviation: string; name: string; conference: "EAST" | "WEST";
+  division: string; gmName: string; isExpansion: boolean;
+};
+type Standing = {
+  team: string; seed: number; playoffSeed: number | null; wins: number;
+  losses: number; winPct: number | null; gamesBack: number;
+  homeWins: number; homeLosses: number; awayWins: number; awayLosses: number;
+  lastTenWins: number; lastTenLosses: number; streak: string | null;
+};
+type Game = {
+  id: number; seasonYear: number; stage: string; day: number;
+  homeTeam: string; awayTeam: string; status: "SCHEDULED" | "FINAL";
+  homeScore: number | null; awayScore: number | null; overtimePeriods: number;
+  revealed: boolean; playInSlot: string | null; seriesId: number | null;
+  seriesGameNumber: number | null;
+};
+type Totals = {
+  minutes: number; points: number; rebounds: number; offensiveRebounds: number;
+  defensiveRebounds: number; assists: number; steals: number; blocks: number;
+  turnovers: number; fouls: number; fieldGoalsMade: number; fieldGoalsAttempted: number;
+  threesMade: number; threesAttempted: number; freeThrowsMade: number;
+  freeThrowsAttempted: number;
+};
+type Line = Totals & {
+  playerSlug: string; playerName: string; isStarter: boolean;
+  plusMinus: number; dnpReason: string | null;
+};
+type Box = {team: string; lines: Line[]; totals: (Totals & {plusMinus: number}) | null};
+type Injury = {playerSlug: string; description: string; gamesOut: number};
+type PlayerCard = {
+  id: number; slug: string; name: string; position: string;
+  secondaryPosition: string | null; team: string | null; jerseyNumber: string | null;
+  salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
+};
+type RosterPlayer = PlayerCard & {rotationOrder: number | null; isStarter: boolean;
+  targetMinutes: number | null; overall: number | null};
+type Bio = {
+  birthDate: string | null; heightInches: number | null; weightLbs: number | null;
+  country: string | null; college: string | null; previousTeam: string | null;
+  draftYear: number | null; draftPickNumber: number | null; yearsPro: number;
+  salary2025Usd: number | null; noHistoryReason: string | null;
+};
+type Ratings = {
+  basis: "NBA_STATS" | "PROJECTION"; overall: number; offense: number; defense: number;
+  shooting: number; playmaking: number; rebounding: number; durability: number;
+};
+type Contract = {status: string; salaryCost: number; startSeasonYear: number; endSeasonYear: number | null};
+type SeasonStats = Totals & {seasonYear: number; games: number; starts: number};
+type HistoricalStats = SeasonStats & {teamCode: string; trueShootingPct: number | null;
+  effectiveFieldGoalPct: number | null; usagePct: number | null; per: number | null;
+  winShares: number | null; boxPlusMinus: number | null; vorp: number | null};
+type Cap = {used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number};
+type Tactics = {pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number;
+  developmentPlan: string; notes: string | null};
+type Staff = {role: string; name: string | null; quality: number; plan: string | null};
+type Series = {id: number; slot: string; round: string; conference: string | null;
+  higherSeedTeam: string; lowerSeedTeam: string; higherSeed: number | null; lowerSeed: number | null;
+  higherSeedWins: number; lowerSeedWins: number; winnerTeam: string | null;
+  revealed: boolean; games: Game[]};
+type Pick = {id: number; year: number; round: number; originalTeam: string; ownerTeam: string | null;
+  originalPickNumber: number | null; pickNumber: number | null; status: string;
+  protectionNotes: string | null; resolutionNotes: string | null; playerSlug: string | null; moraleBoost: boolean};
+type Draft = {year: number; lottery: {ran: boolean; revealedCount: number; total: number;
+  teams: {team: string; weight: number}[]; slots: {pickNumber: number; team: string}[]};
+  picks: Pick[]; onTheClock: number | null; prospects: Prospect[]};
+type Prospect = {id: number; scoutingRank: number; scoutingNotes: string | null; player: PlayerCard};
+type FreeAgent = {id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard;
+  allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null};
+type Transaction = {id: number; kind: string; seasonYear: number; simDay: number; summary: string;
+  teams: string[]; playerSlug: string | null; createdAt: string};
+type PopularityChange = {id: number; seasonYear: number; previousValue: number;
+  newValue: number; reason: string; createdAt: string};
+```
+
+```json
+{"seasonYear":2026,"phase":"EXPANSION_DRAFT","simDay":0,"popularity":50,"tradeDeadlinePassed":false}
+```
+
+```json
+{"seasonYear":2026,"day":41,"games":[{"id":629,"seasonYear":2026,"stage":"REGULAR_SEASON","day":41,"homeTeam":"LAL","awayTeam":"TOR","status":"FINAL","homeScore":109,"awayScore":104,"overtimePeriods":0,"revealed":true,"playInSlot":null,"seriesId":null,"seriesGameNumber":null}],"nextOffset":null}
+```
+
+## League Office
+
+Prefix the paths in this section with `/api/admin`. Mutation response shapes of the form `Write<T>` are `{"data":T,"auditId":41,"undoable":true}`. Mutations accept an optional `actorNote` for the audit log. Audit entries include the public transaction fields plus `actorNote`, `before`, `after`, `hasSnapshot`, `revertsId`, and `rolledBackById`. `before` and `after` are nullable JSON values. The server checks the phase and eligibility when each queued write runs. Writes submitted during a simulation receive `SIMULATION_BUSY`.
+
+### Dashboard, simulation, and phases
+
+| Method and path | Body or query | Response |
+| --- | --- | --- |
+| GET `/overview` | | `{status: Status, pendingTrades, pendingBids, lastSimulation: Audit \| null, audit: Audit[]}` |
+| POST `/simulate/preview` | `{"mode":"WEEK"}` | `{mode, fromDay, toDay, gameCount}`, with approximate postseason counts |
+| POST `/simulate` | `{"mode":"WEEK","confirmed":true}` | 202 `SimulationJob` |
+| GET `/simulate/:id` | | `SimulationJob` |
+| POST `/simulate/:id/cancel` | `{}` | `SimulationJob`, with cancellation applied at the next batch boundary |
+| GET `/playoffs` | | `{seasonYear, games: Game[]}`, including unrevealed scores and newly scheduled matchups |
+| POST `/playoffs/reveal` | `{"gameIds":[630,631]}` | `Write<{revealedGameIds:number[]}>` |
+| POST `/phase/advance` | `{"confirmation":"ADVANCE","expectedPhase":"REGULAR_SEASON"}` | `Write<Status>` |
+
+Simulation modes are `DAY`, `WEEK`, `TO_DEADLINE`, and `TO_END_OF_SEASON` in the regular season, `NEXT_GAME` and `FINISH_ROUND` in the play-in, and `NEXT_GAME`, `FINISH_SERIES`, `FINISH_ROUND`, and `FINISH_PLAYOFFS` in the playoffs. `FINISH_SERIES` accepts an optional `seriesId` on both simulation requests and otherwise selects the next scheduled series. `WEEK`, `TO_DEADLINE`, `FINISH_SERIES`, and `FINISH_ROUND` require `confirmed:true`. `TO_END_OF_SEASON` and `FINISH_PLAYOFFS` require `"confirmation":"FINISH"`. With the deadline at the end of the regular season, the two regular-season finish modes reach the same day. A run automatically records a recovery snapshot before simulating. Job IDs are integers. Poll a running job every second. A job reports its planned count and completed simulation batches while running. When finished, it includes the committed game IDs and count, stage, number of injuries, and completion details. The simulated champion is private until the Finals are revealed. After a restart, use the audit log for completed runs and the snapshots list for available recovery points.
+
+```ts
+type SimulationJob = {
+  id: number; mode: string; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
+  fromDay: number | null; toDay: number | null; gameCount: number; completedGames: number; completedBatches: number;
+  gameIds: number[]; auditId: number | null;
+  stage: "REGULAR_SEASON" | "PLAY_IN" | "PLAYOFFS" | null; injuries: number | null;
+  completion: {stageCompleted: boolean; completedSeriesIds: number[]; completedRounds: string[];
+    seasonCompleted: boolean; championTeamId: number | null} | null;
+  error: {code: string; message: string; details: unknown} | null;
+};
+```
+
+Phase advance checks that required picks, games, and reveals have finished. The opening run goes from expansion to the 2026 NBA draft and then the regular season. Later years open with offseason, lottery, draft, and free agency before scheduling the regular season. Advancing out of a completed season brings forward unsigned free agents and opens listings for players on expired contracts.
+
+### Trades
+
+```json
+{"participants":[{"team":"LAL","signed":true},{"team":"TOR","signed":true}],"assets":[{"fromTeam":"LAL","toTeam":"TOR","playerSlug":"lebron-james"},{"fromTeam":"TOR","toTeam":"LAL","pickId":88}],"notes":"Protections recorded on the JPD."}
+```
+
+| Method and path | Body or query | Response |
+| --- | --- | --- |
+| GET `/trades` | `status?, limit?, offset?` | `{trades: Trade[], nextOffset}` |
+| GET `/trades/:id` | | `Trade` |
+| POST `/trades/validate` | Trade request above | `TradeValidation` |
+| POST `/trades` | Trade request above | 201 `Write<Trade>` |
+| POST `/trades/:id/approve` | `{"signatures":["LAL","TOR"],"overrideReason":"League Office ruling"}`, both fields optional | `Write<Trade & {checklist: TradeAsset[]}>` |
+| POST `/trades/:id/reject` | `{"reason":"JPD withdrawn"}`, reason optional | `Write<Trade>` |
+| POST `/trades/:id/revert` | `{"reason":"Incorrect pick recorded"}` | `Write<Trade>` |
+
+`Trade` contains the request fields plus `id`, `seasonYear`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `REVERTED`), `decisionNotes`, `createdAt`, `decidedAt`, and `revertedAt`. Each `TradeAsset` has exactly one of `playerSlug` and `pickId`. A trade requires two or three distinct participating teams with assets moving between them. Validation shows cap, individual salary, roster, asset ownership, deadline and signature issues. Approval revalidates all rules against the current league state. An existing cap or roster violation only blocks a trade if that trade makes it worse. Approval accepts a non-empty `overrideReason` when every reported issue is a cap, roster, or deadline violation. All required signatures, asset checks, and the individual salary limit still apply. A deadline override remains available during the play-in and playoffs. Expansion and completed seasons are closed to trade transfers. The audit entry and public transaction record the override reason. Revert checks that the trade is approved and the original assets can still be moved back.
+
+```json
+{"valid":false,"issues":[{"code":"MISSING_SIGNATURE","message":"TOR has not signed.","team":"TOR","overridable":false}],"teams":[{"team":"TOR","capBefore":38,"capAfter":42,"salaryCap":45,"rosterBefore":14,"rosterAfter":15,"rosterMin":12,"rosterMax":15}]}
+```
+
+### Expansion, lottery, and draft
+
+| Method and path | Body | Response |
+| --- | --- | --- |
+| GET `/expansion` | | `Expansion` |
+| PUT `/expansion/protections/:team` | `{"playerSlugs":["player-a","player-b","player-c","player-d","player-e","player-f","player-g","player-h"]}` | `Write<Expansion>` |
+| POST `/expansion/lock` | `{}` | `Write<Expansion>` |
+| POST `/expansion/coin-toss` | `{}` | `Write<Expansion>` |
+| POST `/expansion/picks` | `{"playerSlug":"player-i","team":"SEA"}` | 201 `Write<Expansion>` |
+| POST `/expansion/picks/undo` | `{}` | `Write<Expansion>` |
+| GET `/draft` | | `Draft` with private lottery slots and unrevealed pick positions |
+| POST `/lottery/run` | `{}` | `Write<Draft>` |
+| POST `/lottery/reveal` | `{"count":1}`, count defaults to 1 | `Write<Draft>` |
+| PUT `/draft/order` | `{"expansionPicks":[{"team":"SEA","round":1,"pickNumber":16},{"team":"LVJ","round":1,"pickNumber":24},{"team":"SEA","round":2,"pickNumber":48},{"team":"LVJ","round":2,"pickNumber":56}]}` | `Write<Draft>` |
+| PATCH `/draft/picks/:id` | `{"status":"AVAILABLE","ownerTeam":"LAL","reason":"Protection conveyed"}` | `Write<Pick>` |
+| POST `/draft/picks/:id/select` | `{"prospectId":41,"moraleBoost":true}` | `Write<Draft>` |
+| POST `/draft/picks/undo` | `{}` | `Write<Draft>` |
+| POST `/draft/reset` | `{"confirmation":"RESET"}` | `Write<Draft>` |
+
+`Expansion` contains `seasonYear`, nullable `firstTeam`, `onTheClock`, `protectionsLockedAt`, and `completedAt`; `protections` entries `{team,playerSlugs:string[]}`; `available` player cards; and `picks` entries `{id,pickNumber,fromTeam,toTeam,playerSlug,pickedAt}`. Pick submissions require the current team on the clock. Thirty existing teams protect eight players each and lose at most one player. The 24 selections alternate between the two expansion teams. Locking requires at least one eligible unprotected player per existing team.
+
+The engine derives the lottery seed from the stored season seed. Reveals advance from the bottom of the lottery to the top. In 2026, the manual order slots SEA and LVJ around the existing teams' published order. Adjudicate an unresolved pick by setting `AVAILABLE` with a known owner or `FORFEITED` without an owner. Pass an available pick on the clock by sending `{"status":"FORFEITED","reason":"The team passed"}` to the same endpoint. A passed pick retains its owner on the board. Selections require the pick on the clock and a prospect from the correct class. The office resolves roster and cap violations before opening the regular season. Undo targets the last selection or pass in the active draft.
+
+### Free agency, teams, and league settings
+
+| Method and path | Body or query | Response |
+| --- | --- | --- |
+| GET `/free-agents` | | `{seasonYear, freeAgents: (FreeAgent & {bids: Bid[]})[]}` |
+| POST `/free-agents` | `{"playerSlug":"player-a","allowedTeams":["SEA","LVJ"],"notes":"West Coast preference"}` | 201 `Write<FreeAgent>` |
+| POST `/free-agents/:id/bids` | `{"team":"SEA","salaryCost":3,"notes":"Second offer"}` | 201 `Write<Bid>` |
+| POST `/free-agents/:id/award` | `{"bidId":13,"reason":"Player accepted"}`, reason optional | `Write<FreeAgent>` |
+| POST `/free-agents/:id/close` | `{"reason":"Player declined"}`, reason optional | `Write<FreeAgent>` |
+| POST `/players/:slug/release` | `{"reason":"Roster movement"}` | `Write<FreeAgent>` |
+| PATCH `/teams/:team/roster` | `{"playerSlug":"lebron-james","fromTeam":"LAL","reason":"Corrected roster assignment"}` | `Write<RosterPlayer[]>` for the destination roster |
+| PUT `/teams/:team/rotation` | `{"players":[{"playerSlug":"lebron-james","rotationOrder":1,"isStarter":true,"targetMinutes":34}]}` | `Write<RosterPlayer[]>` |
+| PATCH `/players/:slug/contract` | `{"salaryCost":3,"status":"EXPIRING","endSeasonYear":2027,"reason":"League ruling"}` | `Write<Contract>` |
+| PUT `/teams/:team/tactics` | `{"pace":1,"threePointEmphasis":2,"defensiveFocus":"PERIMETER","loadManagement":1,"developmentPlan":"SHOOTING","notes":null}` | `Write<Tactics>` |
+| PUT `/teams/:team/staff/:role` | `{"name":"Alex Tran","quality":7,"plan":"Reduce back-to-back minutes"}` | `Write<Staff>` |
+| GET `/settings` | | `Settings` |
+| PATCH `/settings` | `{"salaryCap":47,"maxIndividualSalary":5,"confirmation":"CAPS","reason":"League vote"}` | `Write<Settings>` |
+| POST `/popularity` | `{"value":56,"reason":"Delegates approved the playoff event"}` | `Write<PopularityChange>` |
+
+`Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can record two bids per listing round. Re-listing starts a new round and the bid table shows its current offers. Earlier bids remain in the audit log. Award revalidates availability, team eligibility, current salary limits, cap space and roster room, then signs at that bid's salary and closes all other bids. Release removes the player from their current roster and opens a listing.
+
+Roster corrections move a rostered player with their existing contract and require the expected source team, a reason, and room on both rosters. Rotation writes stay available in the play-in and playoffs. Send the complete current roster, with unique non-null orders, at most five starters, and nullable minutes between 0 and 48 with at most 240 total assigned minutes. Contract amendments require a reason. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits; cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
+
+### Audit, snapshots, and recovery
+
+| Method and path | Body or query | Response |
+| --- | --- | --- |
+| GET `/audit` | `kind?, team?, limit?, offset?` | `{entries: Audit[], nextOffset}`, newest first |
+| GET `/snapshots` | `limit?, offset?` | `{snapshots: Audit[], nextOffset}` |
+| POST `/snapshots` | `{"reason":"Before league vote"}` | 201 `Write<Audit>` |
+| GET `/snapshots/:id` | | `{snapshot: Audit, affectedEntries: Audit[]}` |
+| POST `/snapshots/:id/rollback` | `{"confirmation":"ROLLBACK","reason":"Undo incorrect season setup"}` | `Write<Status>` |
+| POST `/audit/:id/undo` | `{}` | `Write<Status>`, for the latest recoverable change |
+| GET `/dump` | | SQLite download, `Content-Type: application/vnd.sqlite3` and an attachment filename |
+
+Manual snapshots capture the state at creation. Simulations, phase changes, cap and roster limit edits, draft resets, and rollbacks save the state before the action. Generic Undo applies to the latest snapshot-backed change, and the draft, expansion, and trade controls can reverse their own actions. Ordinary writes return `undoable:false` and still produce audit entries. Rollback preserves the audit log and marks superseded entries. The transaction feed hides entries that an active reversal supersedes. The binary dump remains available for offline archival and uses stricter throttling than normal reads.
+
+Audit filters distinguish pending, approved, rejected, and reverted trades. Bids use `FREE_AGENT_BID`, closed listings use `FREE_AGENT_CLOSED`, postseason reveals use `POSTSEASON_REVEAL`, and manual snapshots use `SNAPSHOT_CREATED`.
+
+Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. The server keeps the 16 newest recovery files by default. Set `SNAPSHOT_LIMIT` to a positive integer to change that count. Pruning removes the snapshot reference and file while retaining the audit entry. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available.

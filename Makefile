@@ -73,7 +73,8 @@ build: ## Build the frontend (frontend/dist) and the backend
 check: check-frontend check-backend check-terraform ## Run type, build, format, Terraform and seed checks
 	@scratch=$$(mktemp -d /tmp/nba-seed-check.XXXXXXXX); \
 		trap 'rm -rf -- "$$scratch"' EXIT; \
-		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=partial TEAM=
+		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=partial TEAM=; \
+		node --disable-warning=ExperimentalWarning backend/api/test/integration.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe
 
 check-frontend:
 	npm --prefix frontend run typecheck

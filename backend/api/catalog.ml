@@ -1,0 +1,492 @@
+open Db
+
+let player_fields =
+  [
+    "id";
+    "slug";
+    "name";
+    "position";
+    "secondaryPosition";
+    "team";
+    "jerseyNumber";
+    "salaryCost";
+    "injured";
+    "freeAgent";
+    "prospect";
+  ]
+
+let player_bools = [ "injured"; "freeAgent"; "prospect" ]
+
+let player_columns =
+  {sql|
+    p.id, p.slug, p.name, p.position, p.secondaryPosition, p.jerseyNumber,
+    t.abbreviation AS team, COALESCE(c.salaryCost, p.openingSalaryCost) AS salaryCost,
+    EXISTS (
+      SELECT 1 FROM Injury i LEFT JOIN Game ig ON ig.id = i.gameId
+      WHERE i.playerId = p.id AND i.seasonId = ls.currentSeasonId
+        AND (CASE WHEN i.gameId IS NULL THEN i.gamesRemaining > 0
+             WHEN ig.revealedAt IS NULL THEN 0
+             ELSE i.gamesOut > (
+               SELECT COUNT(*) FROM BoxScoreLine played JOIN Game g ON g.id = played.gameId
+               WHERE played.playerId = p.id AND g.seasonId = i.seasonId AND g.revealedAt IS NOT NULL
+                 AND (CASE g.stage WHEN 'REGULAR_SEASON' THEN 0 WHEN 'PLAY_IN' THEN 1 ELSE 2 END, g.day)
+                   > (CASE ig.stage WHEN 'REGULAR_SEASON' THEN 0 WHEN 'PLAY_IN' THEN 1 ELSE 2 END, ig.day)
+             ) END)
+    ) AS injured,
+    (r.playerId IS NULL AND f.status = 'AVAILABLE') AS freeAgent,
+    (dp.playerId IS NOT NULL AND r.playerId IS NULL AND NOT EXISTS
+       (SELECT 1 FROM DraftPick used WHERE used.selectedProspectId = dp.id)) AS prospect
+  |sql}
+
+let player_joins =
+  {sql|
+    LEFT JOIN RosterSpot r ON r.playerId = p.id
+    LEFT JOIN Team t ON r.teamId = t.id
+    LEFT JOIN PlayerContract c ON c.playerId = p.id
+    LEFT JOIN LeagueSettings ls ON ls.id = 1
+    LEFT JOIN FreeAgent f ON f.playerId = p.id AND f.seasonId = ls.currentSeasonId
+    LEFT JOIN DraftProspect dp ON dp.playerId = p.id
+  |sql}
+
+let player_expr = object_expr ~booleans:player_bools player_fields
+
+let player_rows ?(extra = []) ?(extra_bools = []) db fields suffix args =
+  let additional = if extra = [] then "" else ", " ^ String.concat ", " extra in
+  rows
+    ~booleans:(player_bools @ extra_bools)
+    db (player_fields @ fields)
+    ("SELECT " ^ player_columns ^ additional ^ " FROM Player p " ^ player_joins
+   ^ suffix)
+    args
+
+let roster db team_id =
+  player_rows db
+    [ "rotationOrder"; "isStarter"; "targetMinutes"; "overall" ]
+    ~extra:
+      [ "r.rotationOrder"; "r.isStarter"; "r.targetMinutes"; "rating.overall" ]
+    ~extra_bools:[ "isStarter" ]
+    " LEFT JOIN PlayerRating rating ON rating.playerId = p.id WHERE r.teamId = \
+     ? ORDER BY r.rotationOrder IS NULL, r.rotationOrder, p.name, p.id"
+    [ int team_id ]
+
+let player db slug =
+  let+ cards = player_rows db [] " WHERE p.slug = ?" [ text slug ] in
+  single cards
+
+let players db req =
+  let team = Input.query_team req in
+  let position =
+    Input.query req "position"
+      (Input.choice "position" [ "PG"; "SG"; "SF"; "PF"; "C" ])
+  in
+  let pool =
+    Input.query req "pool"
+      (Input.choice "pool" [ "ROSTER"; "FREE_AGENT"; "PROSPECT" ])
+  in
+  let name = Input.query req "q" (Input.text ~max:80 "q") in
+  let limit, offset = Input.page req in
+  let* () =
+    match team with
+    | None -> Lwt.return_unit
+    | Some abbr -> Lwt.map ignore (League.team db abbr)
+  in
+  let+ items =
+    player_rows db []
+      {sql|
+        WHERE (? IS NULL OR instr(lower(p.name), lower(?)) > 0 OR instr(p.slug, lower(?)) > 0)
+          AND (? IS NULL OR t.abbreviation = ?)
+          AND (? IS NULL OR p.position = ? OR p.secondaryPosition = ?)
+          AND CASE ? WHEN 'ROSTER' THEN r.playerId IS NOT NULL
+                     WHEN 'FREE_AGENT' THEN freeAgent
+                     WHEN 'PROSPECT' THEN prospect ELSE 1 END
+        ORDER BY p.name COLLATE NOCASE, p.id LIMIT ? OFFSET ?
+      |sql}
+      [
+        option text name;
+        option text name;
+        option text name;
+        option text team;
+        option text team;
+        option text position;
+        option text position;
+        option text position;
+        option text pool;
+        int (limit + 1);
+        int offset;
+      ]
+  in
+  League.page [] "players" limit offset items
+
+let contract_fields =
+  [ "status"; "salaryCost"; "startSeasonYear"; "endSeasonYear" ]
+
+let contract db player_id =
+  maybe db contract_fields "SELECT * FROM PlayerContract WHERE playerId = ?"
+    [ int player_id ]
+
+let bio_fields =
+  [
+    "birthDate";
+    "heightInches";
+    "weightLbs";
+    "country";
+    "college";
+    "previousTeam";
+    "draftYear";
+    "draftPickNumber";
+    "yearsPro";
+    "salary2025Usd";
+    "noHistoryReason";
+  ]
+
+let rating_fields =
+  [
+    "basis";
+    "offense";
+    "defense";
+    "shooting";
+    "playmaking";
+    "rebounding";
+    "durability";
+    "overall";
+  ]
+
+let season_stat_fields = [ "seasonYear"; "games"; "starts" ] @ Games.numeric
+
+let sums fields =
+  String.concat ", "
+    (List.map (fun col -> "SUM(b." ^ col ^ ") AS " ^ col) fields)
+
+let stats db player_id =
+  rows db season_stat_fields
+    ({sql|
+      SELECT s.startYear AS seasonYear, COUNT(*) AS games, SUM(b.isStarter) AS starts,
+    |sql}
+   ^ sums Games.numeric
+   ^ {sql|
+      FROM BoxScoreLine b JOIN Game g ON b.gameId = g.id JOIN SimSeason s ON s.id = g.seasonId
+      WHERE b.playerId = ? AND g.stage = 'REGULAR_SEASON' AND g.status = 'FINAL'
+        AND g.revealedAt IS NOT NULL AND b.minutes > 0
+      GROUP BY s.id ORDER BY s.startYear DESC
+    |sql}
+    )
+    [ int player_id ]
+
+let historical_stats db player_id =
+  rows db
+    (season_stat_fields
+    @ [
+        "teamCode";
+        "trueShootingPct";
+        "effectiveFieldGoalPct";
+        "usagePct";
+        "per";
+        "winShares";
+        "boxPlusMinus";
+        "vorp";
+      ])
+    "SELECT * FROM HistoricalSeasonStat WHERE playerId = ? ORDER BY seasonYear \
+     DESC, teamCode <> 'TOT', teamCode"
+    [ int player_id ]
+
+let game_log db season player_id =
+  let* lines =
+    rows ~booleans:[ "isStarter" ] db
+      ("gameId" :: Games.line_fields)
+      {sql|
+        SELECT b.*, p.slug AS playerSlug, p.name AS playerName
+        FROM BoxScoreLine b JOIN Game g ON g.id = b.gameId JOIN Player p ON p.id = b.playerId
+        WHERE b.playerId = ? AND g.seasonId = ? AND g.status = 'FINAL' AND g.revealedAt IS NOT NULL
+        ORDER BY CASE g.stage WHEN 'PLAYOFFS' THEN 2 WHEN 'PLAY_IN' THEN 1 ELSE 0 END DESC, g.day DESC, g.id DESC LIMIT 25
+      |sql}
+      [ int player_id; int season.League.id ]
+  in
+  match lines with
+  | [] -> Lwt.return []
+  | _ ->
+      let ids = List.map (League.integer "gameId") lines in
+      let+ games =
+        Games.list db
+          ("g.id IN (" ^ placeholders ids ^ ") ORDER BY day DESC, g.id DESC")
+          (List.map int ids)
+      in
+      List.filter_map
+        (fun line ->
+          let gid = Json.get "gameId" line in
+          Option.map
+            (fun game ->
+              Json.obj
+                [
+                  ("game", game);
+                  ( "line",
+                    Json.obj (List.remove_assoc "gameId" (Json.fields line)) );
+                ])
+            (List.find_opt (fun game -> Json.get "id" game = gid) games))
+        lines
+
+let profile db req =
+  let* season = League.find_season db (Input.year req) in
+  let* card = player db (Input.param_slug req) in
+  let pid = League.integer "id" card in
+  let* bio =
+    one db bio_fields "SELECT * FROM Player WHERE id = ?" [ int pid ]
+  in
+  let* ratings =
+    maybe db rating_fields "SELECT * FROM PlayerRating WHERE playerId = ?"
+      [ int pid ]
+  in
+  let* contract = contract db pid in
+  let* historical = historical_stats db pid in
+  let* stats = stats db pid in
+  let+ log = game_log db season pid in
+  let current =
+    List.find_opt
+      (fun row -> League.integer "seasonYear" row = season.year)
+      stats
+  in
+  Json.(
+    obj
+      [
+        ("player", card);
+        ("bio", bio);
+        ("ratings", option Fun.id ratings);
+        ("contract", option Fun.id contract);
+        ("historicalStats", list historical);
+        ("currentSeasonStats", option Fun.id current);
+        ("seasonStats", list stats);
+        ("gameLog", list log);
+      ])
+
+let tactics_fields =
+  [
+    "pace";
+    "threePointEmphasis";
+    "defensiveFocus";
+    "loadManagement";
+    "developmentPlan";
+    "notes";
+  ]
+
+let staff_fields = [ "role"; "name"; "quality"; "plan" ]
+
+let tactics db team_id =
+  maybe db tactics_fields "SELECT * FROM TeamTactics WHERE teamId = ?"
+    [ int team_id ]
+
+let staff db team_id =
+  rows db staff_fields "SELECT * FROM TeamStaff WHERE teamId = ? ORDER BY role"
+    [ int team_id ]
+
+let leader_columns =
+  [
+    ("PTS", "SUM(b.points) * 1.0 / COUNT(*)");
+    ("REB", "SUM(b.rebounds) * 1.0 / COUNT(*)");
+    ("AST", "SUM(b.assists) * 1.0 / COUNT(*)");
+    ("STL", "SUM(b.steals) * 1.0 / COUNT(*)");
+    ("BLK", "SUM(b.blocks) * 1.0 / COUNT(*)");
+    ("TOV", "SUM(b.turnovers) * 1.0 / COUNT(*)");
+    ("MIN", "SUM(b.minutes) * 1.0 / COUNT(*)");
+    ( "FG_PCT",
+      "SUM(b.fieldGoalsMade) * 1.0 / NULLIF(SUM(b.fieldGoalsAttempted), 0)" );
+    ("THREE_PCT", "SUM(b.threesMade) * 1.0 / NULLIF(SUM(b.threesAttempted), 0)");
+    ( "FT_PCT",
+      "SUM(b.freeThrowsMade) * 1.0 / NULLIF(SUM(b.freeThrowsAttempted), 0)" );
+  ]
+
+let leaders db req =
+  let stat =
+    Input.query req "stat" (Input.choice "stat" (List.map fst leader_columns))
+    |> Input.default "PTS"
+  in
+  let limit =
+    Input.query req "limit" (Input.parse_int ~max:100 "limit")
+    |> Input.default 20
+  in
+  let* season = League.find_season db (Input.year req) in
+  let* min_games =
+    count db
+      {sql|
+        WITH teams AS (
+          SELECT MAX(1, COUNT(*)) AS teamCount FROM SeasonTeam WHERE seasonId = ?
+        ), games AS (
+          SELECT COUNT(*) AS gameCount FROM Game g
+          WHERE g.seasonId = ? AND g.stage = 'REGULAR_SEASON' AND g.status = 'FINAL'
+            AND g.revealedAt IS NOT NULL
+        )
+        SELECT MAX(1, (gameCount + teamCount - 1) / teamCount) AS value FROM games, teams
+      |sql}
+      [ int season.id; int season.id ]
+  in
+  let+ ranked =
+    query db
+      ("WITH stats AS (SELECT b.playerId, COUNT(*) AS games, "
+      ^ List.assoc stat leader_columns
+      ^ {sql| AS value
+         FROM Game g JOIN BoxScoreLine b ON g.id = b.gameId
+         WHERE g.seasonId = ? AND g.stage = 'REGULAR_SEASON' AND g.status = 'FINAL'
+           AND g.revealedAt IS NOT NULL AND b.minutes > 0 GROUP BY b.playerId HAVING COUNT(*) >= ?),
+       cards AS (SELECT stats.games, stats.value, |sql}
+      ^ player_columns ^ " FROM stats JOIN Player p ON p.id = stats.playerId "
+      ^ player_joins
+      ^ " WHERE stats.value IS NOT NULL ORDER BY stats.value DESC, stats.games \
+         DESC, p.id LIMIT ?) " ^ "SELECT json_object('player', " ^ player_expr
+      ^ ", 'games', v.games, 'value', v.value) FROM cards v")
+      [ int season.id; int min_games; int limit ]
+  in
+  let ranked =
+    List.mapi (fun i row -> Json.add row [ ("rank", Json.int (i + 1)) ]) ranked
+  in
+  Json.obj
+    [
+      ("seasonYear", Json.int season.year);
+      ("stat", Json.string stat);
+      ("minGames", Json.int min_games);
+      ("leaders", Json.list ranked);
+    ]
+
+let pick_fields =
+  [
+    "id";
+    "year";
+    "round";
+    "originalTeam";
+    "ownerTeam";
+    "originalPickNumber";
+    "pickNumber";
+    "status";
+    "protectionNotes";
+    "resolutionNotes";
+    "playerSlug";
+    "moraleBoost";
+  ]
+
+let picks ?(admin = false) db where params =
+  let pick_num =
+    if admin then "d.pickNumber"
+    else
+      {sql|CASE WHEN s.lotterySeed IS NOT NULL AND s.lotteryRevealedCount < 16
+             AND d.pickNumber BETWEEN 1 AND 16 - s.lotteryRevealedCount THEN NULL ELSE d.pickNumber END|sql}
+  in
+  rows ~booleans:[ "moraleBoost" ] db pick_fields
+    ("SELECT d.id, d.draftYear AS year, d.round, o.abbreviation AS \
+      originalTeam, " ^ "t.abbreviation AS ownerTeam, d.originalPickNumber, "
+   ^ pick_num ^ " AS pickNumber,"
+   ^ {sql|
+       d.status, d.protectionNotes, d.resolutionNotes, p.slug AS playerSlug, d.moraleBoost
+       FROM DraftPick d JOIN Team o ON d.originalTeamId = o.id
+       LEFT JOIN Team t ON t.id = d.ownerTeamId LEFT JOIN DraftProspect dp ON dp.id = d.selectedProspectId
+       LEFT JOIN Player p ON p.id = dp.playerId LEFT JOIN SimSeason s ON s.startYear = d.draftYear WHERE
+     |sql}
+   ^ where ^ " ORDER BY d.draftYear, " ^ pick_num ^ " IS NULL, " ^ pick_num
+   ^ ", d.round, o.abbreviation")
+    params
+
+let draft ?(admin = false) db year =
+  let* year =
+    match year with
+    | Some y -> Lwt.return y
+    | None ->
+        let+ season = League.current db in
+        season.year
+  in
+  let* _ =
+    count db "SELECT draftYear AS value FROM DraftClass WHERE draftYear = ?"
+      [ int year ]
+  in
+  let* lottery =
+    maybe ~booleans:[ "ran" ] db [ "ran"; "revealedCount" ]
+      "SELECT lotterySeed IS NOT NULL AS ran, lotteryRevealedCount AS \
+       revealedCount FROM SimSeason WHERE startYear = ?"
+      [ int year ]
+  in
+  let lottery =
+    Option.value lottery
+      ~default:
+        (Json.obj [ ("ran", Json.bool false); ("revealedCount", Json.int 0) ])
+  in
+  let revealed = League.integer "revealedCount" lottery in
+  let* teams =
+    rows db [ "team"; "weight" ]
+      {sql|
+        SELECT t.abbreviation AS team, st.lotteryWeight AS weight
+        FROM SeasonTeam st JOIN SimSeason s ON s.id = st.seasonId JOIN Team t ON t.id = st.teamId
+        WHERE s.startYear = ? AND st.lotteryWeight IS NOT NULL ORDER BY st.lotteryWeight DESC, t.abbreviation
+      |sql}
+      [ int year ]
+  in
+  let* slots =
+    rows db [ "pickNumber"; "team" ]
+      {sql|
+        SELECT st.lotteryOrder AS pickNumber, t.abbreviation AS team
+        FROM SeasonTeam st JOIN SimSeason s ON s.id = st.seasonId JOIN Team t ON t.id = st.teamId
+        WHERE s.startYear = ? AND st.lotteryOrder > ? ORDER BY st.lotteryOrder DESC
+      |sql}
+      [ int year; int (if admin then 0 else 16 - revealed) ]
+  in
+  let* picks = picks ~admin db "d.draftYear = ?" [ int year ] in
+  let* phase =
+    scalar db
+      "SELECT (SELECT phase FROM SimSeason WHERE startYear = ?) AS value"
+      [ int year ]
+  in
+  let on_the_clock =
+    if phase <> Json.string "DRAFT" then Json.null
+    else
+      List.find_opt
+        (fun pick ->
+          Json.get "pickNumber" pick <> Json.null
+          && List.mem
+               (League.string "status" pick)
+               [ "AVAILABLE"; "UNRESOLVED" ])
+        picks
+      |> Option.map (Json.get "id")
+      |> Option.value ~default:Json.null
+  in
+  let+ prospects =
+    query db
+      ("SELECT json_object('id', v.prospectId, 'scoutingRank', v.scoutingRank, \
+        'scoutingNotes', v.scoutingNotes, 'player', " ^ player_expr
+     ^ ") FROM (SELECT " ^ player_columns
+     ^ ", dp.id AS prospectId, dp.scoutingRank, dp.scoutingNotes FROM Player p "
+     ^ player_joins
+     ^ " WHERE dp.draftYear = ? AND prospect ORDER BY dp.scoutingRank) v")
+      [ int year ]
+  in
+  Json.(
+    obj
+      [
+        ("year", int year);
+        ( "lottery",
+          add lottery
+            [
+              ("total", int (if year = 2026 then 0 else 16));
+              ("teams", list teams);
+              ("slots", list slots);
+            ] );
+        ("picks", list picks);
+        ("onTheClock", on_the_clock);
+        ("prospects", list prospects);
+      ])
+
+let free_agents ?id db season =
+  query db
+    ("SELECT json_object('id', v.listingId, 'status', v.status, 'player', "
+   ^ player_expr
+   ^ {sql|, 'allowedTeams', json(v.allowedTeams), 'signedTeam', v.signedTeam,
+       'salaryCost', v.signedSalary, 'notes', v.notes) FROM (SELECT |sql}
+   ^ player_columns
+   ^ {sql|,
+       fa.id AS listingId, fa.status, winner.abbreviation AS signedTeam, b.salaryCost AS signedSalary, fa.notes,
+       (SELECT json_group_array(abbreviation) FROM (
+         SELECT at.abbreviation FROM FreeAgentAllowedTeam ft JOIN Team at ON at.id = ft.teamId
+         WHERE ft.freeAgentId = fa.id ORDER BY at.abbreviation)) AS allowedTeams
+       FROM FreeAgent fa JOIN Player p ON p.id = fa.playerId
+     |sql}
+   ^ player_joins
+   ^ {sql|
+       LEFT JOIN FreeAgentBid b ON b.freeAgentId = fa.id AND b.bidRound = fa.bidRound AND b.status = 'APPROVED'
+       LEFT JOIN Team winner ON winner.id = b.teamId
+       WHERE fa.seasonId = ? AND (? IS NULL OR fa.id = ?) ORDER BY p.name, fa.id) v
+     |sql}
+    )
+    [ int season.League.id; option int id; option int id ]
