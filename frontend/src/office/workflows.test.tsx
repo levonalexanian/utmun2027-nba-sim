@@ -49,7 +49,12 @@ function setupTrade(override = false) {
       case "/admin/trades/validate": return result;
       case "/admin/trades/approve": {
         const body = options?.body as TradeRequest;
-        saved = { ...body, id: 42, status: "APPROVED", seasonYear: 2026, createdAt: "", decidedAt: "", revertedAt: null, decisionNotes: null };
+        const names: Record<string, string> = { "jayson-tatum": "Jayson Tatum", "luka-doncic": "Luka Dončić" };
+        const assets = body.assets.map((asset) => {
+          if (!asset.playerSlug) return asset;
+          return { ...asset, playerName: names[asset.playerSlug] };
+        });
+        saved = { ...body, assets, id: 42, status: "APPROVED", seasonYear: 2026, createdAt: "", decidedAt: "", revertedAt: null, decisionNotes: null };
         return { data: { ...saved, checklist: body.assets }, auditId: 11, undoable: true };
       }
       case "/admin/trades/42": return saved;
@@ -90,6 +95,10 @@ describe("League Office workflows", () => {
     const writes = officeRequest.mock.calls.filter(([, options]) => options?.method === "POST").map(([path]) => path);
     expect(writes).not.toContain("/admin/trades");
     expect(writes.filter((path) => path === "/admin/trades/approve")).toHaveLength(1);
+    await user.click(await screen.findByRole("button", { name: /#42 .*Approved/ }));
+    const incoming = screen.getByRole("list", { name: "LAL outgoing assets" });
+    expect(within(incoming).getByText("Luka Dončić")).toBeTruthy();
+    expect(within(incoming).getByText("BOS")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await screen.findByText("Change undone.");
     await waitFor(() => expect(screen.queryByRole("button", { name: /#42/ })).toBeNull());

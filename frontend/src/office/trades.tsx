@@ -19,12 +19,12 @@ function assetName(asset: TradeAsset) {
   return asset.playerSlug ? asset.playerName ?? "Player" : `Pick asset #${asset.pickId}`;
 }
 
-function TradeColumn({ names, item, position, participants, assets, disabled, onTeam, onSign, onAsset, onRemove }: {
+function TradeColumn({ names, item, position, participants, assets, disabled, canSign, onTeam, onSign, onAsset, onRemove }: {
   names: Record<string, string>; item: TradeRequest["participants"][number]; position: number;
-  participants: TradeRequest["participants"]; assets: TradeAsset[]; disabled: boolean;
+  participants: TradeRequest["participants"]; assets: TradeAsset[]; disabled: boolean; canSign: boolean;
   onTeam: (team: string) => void; onSign: (signed: boolean) => void; onAsset: (asset: TradeAsset, selected: boolean) => void; onRemove?: () => void;
 }) {
-  const query = useOfficeQuery(`trade-team:${item.team}`, (signal) => item.team ? api.team(item.team, signal) : Promise.resolve(null));
+  const query = useOfficeQuery(`trade-team:${item.team}`, (signal) => item.team && !disabled ? api.team(item.team, signal) : Promise.resolve(null));
   const destinations = participants.filter(({ team }) => team && team !== item.team).map(({ team }) => team);
   const choices = Object.fromEntries(Object.entries(names).filter(([team]) => team === item.team || !participants.some((item) => item.team === team)));
   function checklist(asset: TradeAsset, label: React.ReactNode) {
@@ -45,10 +45,14 @@ function TradeColumn({ names, item, position, participants, assets, disabled, on
     <div className="panel-pad grid gap-3">
       {!disabled && <TeamSelect names={choices} value={item.team} onChange={onTeam} label={`Team ${position + 1}`} all="Choose a team" />}
       <label className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" className="accent-accent" checked={item.signed} disabled={!item.team}
+        <input type="checkbox" className="accent-accent" checked={item.signed} disabled={!canSign || !item.team}
           onChange={(event) => onSign(event.target.checked)} /> JPD signature recorded
       </label>
-      <QueryView query={query} rows={4}>{(data) => data && <>
+      {disabled ? assets.length ? <ul className="divide-y divide-line" aria-label={`${item.team} outgoing assets`}>
+        {assets.map((asset) => <li className="trade-asset-row" key={assetKey(asset)}>
+          <span>{assetName(asset)}</span><span className="ml-auto text-muted">To</span><TeamChip abbr={asset.toTeam} size={20} />
+        </li>)}
+      </ul> : <p className="text-muted">No outgoing assets.</p> : <QueryView query={query} rows={4}>{(data) => data && <>
         <details open><summary className="min-h-9 py-1 font-semibold">Roster · {data.roster.length}</summary>
           <ul className="trade-assets">{data.roster.map((player) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", playerSlug: player.slug, playerName: player.name }, <>
             {player.name}<span className="ml-1 text-muted">{player.salaryCost} cost</span>
@@ -58,7 +62,7 @@ function TradeColumn({ names, item, position, participants, assets, disabled, on
           <ul className="trade-assets">{data.picks.filter((pick) => pick.status !== "USED" && pick.status !== "FORFEITED")
             .map((pick) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", pickId: pick.id }, <PickDescription pick={pick} />))}</ul>
         </details>
-      </>}</QueryView>
+      </>}</QueryView>}
     </div>
   </Panel>;
 }
@@ -144,7 +148,7 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
     </div>
     <div className="trade-columns">
       {form.participants.map((item, index) => <TradeColumn key={index} names={names} item={item} position={index} participants={form.participants}
-        assets={form.assets.filter((asset) => asset.fromTeam === item.team)} disabled={!!selected}
+        assets={form.assets.filter((asset) => asset.fromTeam === item.team)} disabled={!!selected} canSign={open}
         onRemove={index === 2 && !selected ? () => {
           const removed = form.participants[2]!.team;
           setForm({ ...form, participants: form.participants.slice(0, 2), assets: form.assets.filter((asset) => asset.fromTeam !== removed && asset.toTeam !== removed) });
