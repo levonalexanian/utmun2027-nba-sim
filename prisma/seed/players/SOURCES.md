@@ -21,7 +21,7 @@ The NBA register and the existing player citations identify the last college pro
 
 ## 2025–26 contract reconciliation
 
-Count each separately signed contract once, including equal-value 10-days. Use verified season cash after releases, buyouts and offsets. Exclude cap-only charges and bonuses. On conversion, the day-count estimates use the two-way amount earned through the previous day plus the new standard base from its effective date. The regular season began October 21, 2025, and ran 174 days. The two-way rate was half of the $1,272,869 rookie minimum, or $636,434.50 before whole-dollar rounding. [CBA](https://nbpa.com/cba) · [2025–26 salary schedule](https://www.salaryswish.com/minimum-salary-calculator/2026)
+Count each separately signed contract once, including equal-value 10-days. Use verified season cash after releases, buyouts and offsets. Exclude cap-only charges and bonuses. On conversion, the day-count estimates use the two-way amount earned through the previous day plus the new standard base from its effective date. The regular season began October 21, 2025, and ran 174 days. The two-way rate was half of the $1,272,869 rookie minimum, or $636,435 rounded to whole dollars before proration. [CBA](https://nbpa.com/cba) · [2025–26 salary schedule](https://www.salaryswish.com/minimum-salary-calculator/2026)
 
 | Player | 2025–26 components in USD | Sources |
 | --- | --- | --- |
@@ -36,3 +36,16 @@ Count each separately signed contract once, including equal-value 10-days. Use v
 | Mike Conley | 10,774,038 original base − 857,804 Charlotte give-back on Feb 5 + 1,148,727 Minnesota base = 11,064,961 | [Buyout and Minnesota contract](https://www.salaryswish.com/players/mike-conley) |
 | Jalen Green | 33,333,333 stated pre-kicker base on the rookie extension. SalarySwish lists 33,300,000 as base and both sources give 33,584,499 after the July 2025 trade kicker. | [Pre-kicker breakdown](https://www.ldsport.com/jalen-green.html) · [Alternate contract table](https://www.salaryswish.com/players/jalen-green) |
 | Nick Smith Jr. | 2,710,680 Charlotte + 649,632 Lakers reported cash = 3,360,312. Prorating through the Apr 12 Lakers conversion yields 3,356,654, a difference of 3,658. | [Reported team cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/nick-smith-jr/1401374/) · [Conversion date](https://www.salaryswish.com/players/nick-smith-jr) |
+
+## Independent seed data check
+
+Build a full scratch database. Download `per100.csv` and `box_scores.csv` from the pinned
+2025–26 dataset into that scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
+
+```sh
+python3 prisma/seed/players/check-data.py /tmp/league.db /tmp
+```
+
+The check recomputes all 30 opening rotations from published minutes and ESPN starts. It also
+checks the corrected player facts, known prospect ages, the three pinned boards, linked protections,
+and the published 2026 picks. The ordinary seed check validates the loaded database against the SQL.
