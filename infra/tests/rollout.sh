@@ -169,7 +169,7 @@ test_s3 cp --only-show-errors "$1" "s3://nba-test/$bad_key"
 assert_failure rollout "$release" snapshot "$bad_key" '' "$(epoch)"
 [[ -f $live/isolated ]]
 rollout "$release" snapshot "$source_key" '' "$(epoch)"
-[[ -f $scratch/run/tunnel ]]
+[[ -f $scratch/run/tunnel && -s $scratch/run/blocked-trial-writes ]]
 popularity 50
 mutation=$(admin /settings '{"salaryCap":46,"reason":"Preserved through keep release","confirmation":"CAPS"}' PATCH | audit_id)
 cp -R "$release" "$good"
@@ -223,8 +223,11 @@ printf '%s\n' "$scratch/data/datasets/$before" "$(readlink "$live")" "$restore_i
     "$(request_digest "$good" snapshot "$source_key" "$archive" "$before")" snapshot >"$scratch/data/rollout"
 touch "$scratch/data/deploying"
 systemctl stop nba-tunnel.service nba-app.service nba-replica.service
+mv "$live/credentials/admin-token" "$live/credentials/admin-token.pending"
+printf '%s' synthetic-trial-token-that-was-never-published >"$live/credentials/admin-token"
 rollout "$good" snapshot "$source_key" "$archive" "$before" "$restore_id"
 [[ $(epoch) == "$after" && -f $scratch/run/tunnel && ! -e $scratch/data/rollout ]]
+admin /snapshots '{"reason":"The committed credential was activated after the reboot"}' >/dev/null
 popularity 50
 assert_failure rollout "$good" snapshot "$source_key" "$archive" "$before"
 

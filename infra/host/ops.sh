@@ -261,6 +261,14 @@ start_origin() {
         wait_for_app "$readiness"
 }
 
+publish_admin_token() {
+    local credentials=$1/credentials
+    if [[ -f $credentials/admin-token.pending ]]; then
+        mv -Tf -- "$credentials/admin-token.pending" "$credentials/admin-token" &&
+            sync -f -- "$credentials"
+    fi
+}
+
 keep_maintenance() {
     local marker=$1
     persist "$gate" "$marker" &&
@@ -278,8 +286,8 @@ recover() {
         dataset_path "$candidate" && [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]] || return
         if [[ -f $store/completed/$id ]]; then
             [[ $(readlink "$live") == "$candidate" ]] || fail 'Completed rollout has an unexpected live dataset.' || return
-            keep_maintenance maintenance || return
-            if ! start_origin "$candidate" || ! start_tunnel; then
+            keep_maintenance maintenance && stop_if_installed nba-app.service || return
+            if ! publish_admin_token "$candidate" || ! start_origin "$candidate" || ! start_tunnel; then
                 keep_maintenance maintenance || return
                 printf 'Could not restart the completed rollout. Maintenance remains enabled.\n' >&2
                 return 3
@@ -336,8 +344,8 @@ rollback() {
 }
 
 verify_dump() {
-    local code
-    code=$( { printf 'Authorization: Bearer '; cat "$work/admin-token"; printf '\n'; } |
+    local token_file=$1 code
+    code=$( { printf 'Authorization: Bearer '; cat "$token_file"; printf '\n'; } |
         curl -fsS --max-time 45 -H @- -o "$work/http-dump.db" -w '%{http_code}' http://127.0.0.1:8080/api/admin/dump)
     [[ $code == 200 ]] && valid_snapshot "$work/http-dump.db"
 }
@@ -427,7 +435,9 @@ deploy() {
     install -d -m 0755 "$candidate"
     install -d -m 0700 -o nba-sim -g nba-sim "$candidate/db" "$candidate/undo"
     install -d -m 0700 "$candidate/credentials"
-    install -m 0600 "$work/admin-token" "$work/tunnel-token" "$candidate/credentials/"
+    install -m 0600 "$work/admin-token" "$candidate/credentials/admin-token.pending"
+    install -m 0600 "$work/tunnel-token" "$candidate/credentials/tunnel-token"
+    od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$candidate/credentials/admin-token"
     ln -s -- "$release" "$candidate/release"
     replica_config "$candidate/db/nba.db" "$epoch" >"$candidate/litestream.yml"
     chmod 0644 "$candidate/litestream.yml"
@@ -483,12 +493,15 @@ deploy() {
     replica_fingerprint=$(python3 "$checkpoint" fingerprint "$work/replica.db")
     [[ $origin_fingerprint == "$replica_fingerprint" ]] ||
         fail 'Restored replica does not match the candidate league.'
-    verify_dump
+    verify_dump "$candidate/credentials/admin-token"
     snapshot rollout "$candidate"
-    start_tunnel
     systemctl enable nba-replica.service nba-app.service nba-tunnel.service nba-backup.timer nba-replica-probe.timer
     systemctl start nba-backup.timer nba-replica-probe.timer
+    start_tunnel
     persist "$store/completed/$id" "$request" "$epoch"
+    publish_admin_token "$candidate"
+    systemctl restart nba-app.service
+    wait_for_app "$readiness"
     remove_record "$gate" "$journal"
     rm -f -- "$permit"
     trap 'rm -rf -- "$work"' EXIT

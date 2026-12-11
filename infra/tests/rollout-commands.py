@@ -5,6 +5,8 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 
 
 root = Path(os.environ["SIM_ROOT"])
@@ -40,6 +42,27 @@ def stop(unit):
         (run / "tunnel-pending").unlink(missing_ok=True)
 
 
+def check_trial_auth():
+    if not (live / "credentials/admin-token.pending").is_file():
+        return True
+    token = (root / "params/admin-token").read_text()
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{os.environ['SIM_PORT']}/api/admin/popularity",
+        data=b'{"value":99,"reason":"Fixture write during connector startup"}',
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=2):
+            print("The production credential admitted a write before commit.", file=sys.stderr)
+            return False
+    except urllib.error.HTTPError as error:
+        if error.code != 401:
+            raise
+    with (run / "blocked-trial-writes").open("a") as log:
+        log.write("unauthorized\n")
+    return True
+
+
 def start(unit):
     if unit == "nba-tunnel.service":
         if (store / "deploying").exists() or (live / "isolated").exists():
@@ -49,7 +72,7 @@ def start(unit):
         if (live / "release/delay-ready").exists():
             (run / "tunnel-pending").touch()
         (run / "tunnel").touch()
-        return True
+        return check_trial_auth()
     if active(unit) or unit.endswith(".timer"):
         return True
     env = os.environ.copy()
@@ -99,7 +122,10 @@ def systemctl(args):
         for unit in units:
             stop(unit)
         return True
-    if verb == "start":
+    if verb == "restart":
+        for unit in units:
+            stop(unit)
+    if verb in {"start", "restart"}:
         return all(start(unit) for unit in units)
     return False
 
