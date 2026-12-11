@@ -1,0 +1,307 @@
+open Db
+
+let roster_moves = [ "OFFSEASON"; "FREE_AGENCY"; "DRAFT"; "REGULAR_SEASON" ]
+
+let rotation db season req body =
+  League.demand_phase season roster_moves;
+  let body = Input.object_ ~allow_actor:true [ "players" ] "body" body in
+  let team = Input.param_team req in
+  let decode name row =
+    let row =
+      Input.object_
+        [ "playerSlug"; "rotationOrder"; "isStarter"; "targetMinutes" ]
+        name row
+    in
+    let slug = Input.require "playerSlug" Input.slug_field row in
+    let order =
+      Input.optional "rotationOrder"
+        (Input.int_field ~max:season.League.roster_max)
+        row
+    in
+    let starter = Input.require "isStarter" Input.a_bool row in
+    let minutes =
+      Input.optional "targetMinutes" (Input.int_field ~min:0 ~max:48) row
+    in
+    (slug, order, starter, minutes)
+  in
+  let requested =
+    Input.require "players" (Input.an_array ~max:100 decode) body
+  in
+  let slugs =
+    List.map (fun (slug, _, _, _) -> slug) requested |> Input.unique "players"
+  in
+  let _ =
+    List.filter_map (fun (_, order, _, _) -> order) requested
+    |> Input.unique "rotation orders"
+  in
+  if List.length (List.filter (fun (_, _, starter, _) -> starter) requested) > 5
+  then Error.invalid "The rotation can have at most five starters.";
+  let target =
+    List.fold_left
+      (fun total (_, _, _, minutes) -> total + Option.value ~default:0 minutes)
+      0 requested
+  in
+  if target > 240 then
+    Error.invalid
+      "The rotation can assign at most 240 total regulation minutes.";
+  let* team_id = League.team_id db team in
+  let* before = Catalog.roster db team_id in
+  let players =
+    List.map
+      (fun row -> (League.string "slug" row, League.integer "id" row))
+      before
+  in
+  if List.sort compare (List.map fst players) <> List.sort compare slugs then
+    Error.conflict "Send the complete current roster when editing the rotation.";
+  let* () =
+    exec db "UPDATE RosterSpot SET rotationOrder = NULL WHERE teamId = ?"
+      [ int team_id ]
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun (slug, order, starter, minutes) ->
+        exec db
+          "UPDATE RosterSpot SET rotationOrder = ?, isStarter = ?, \
+           targetMinutes = ? WHERE playerId = ?"
+          [
+            option int order;
+            bool starter;
+            option int minutes;
+            int (List.assoc slug players);
+          ])
+      requested
+  in
+  let+ after = Catalog.roster db team_id in
+  let result = Json.list after in
+  Office.change ~kind:"ROSTER_EDIT" ~teams:[ team_id ]
+    ~summary:("Updated the " ^ team ^ " rotation.")
+    ~before:(Json.list before) ~after:result result
+
+let contract db season req body =
+  League.demand_phase season roster_moves;
+  let body =
+    Input.object_ ~allow_actor:true
+      [ "salaryCost"; "status"; "endSeasonYear"; "reason" ]
+      "body" body
+  in
+  let slug = Input.param_slug req in
+  let reason = Input.require "reason" Input.note body in
+  let* card = Catalog.player db slug in
+  let player_id = League.integer "id" card in
+  let team =
+    match Json.get "team" card with
+    | `String team -> team
+    | _ -> Error.conflict "This player is not on a roster."
+  in
+  let* team_id = League.team_id db team in
+  let* contract = Catalog.contract db player_id in
+  let before = Option.value contract ~default:Json.null in
+  let salary =
+    Input.optional "salaryCost"
+      (Input.int_field ~max:season.League.max_salary)
+      body
+    |> Input.default (League.integer "salaryCost" card)
+  in
+  let status =
+    Input.optional "status" (Input.enum_field [ "ACTIVE"; "EXPIRING" ]) body
+    |> Input.default
+         (if before = Json.null then "ACTIVE" else League.string "status" before)
+  in
+  let end_year =
+    if Json.has "endSeasonYear" body then
+      Input.optional "endSeasonYear"
+        (Input.int_field ~min:season.year ~max:9999)
+        body
+    else
+      match Json.get "endSeasonYear" before with
+      | `Int year -> Some year
+      | _ -> None
+  in
+  if status = "EXPIRING" && end_year = None then
+    Error.invalid "Expiring contracts require an end season.";
+  let* caps = League.caps db season in
+  let _, used = List.assoc team_id caps in
+  let old =
+    match contract with
+    | Some row
+      when League.integer "startSeasonYear" row <= season.year
+           &&
+           match Json.get "endSeasonYear" row with
+           | `Int year -> year >= season.year
+           | _ -> true ->
+        League.integer "salaryCost" row
+    | _ -> 0
+  in
+  let new_total = used - old + salary in
+  if new_total > season.salary_cap && new_total > used then
+    Error.conflict ~code:"CAP_EXCEEDED"
+      ("The contract would exceed " ^ team ^ "'s cap.");
+  if salary > season.max_salary && salary > old then
+    Error.conflict "The salary exceeds the individual maximum.";
+  let* () =
+    exec db
+      {sql|
+        INSERT INTO PlayerContract(playerId,status,salaryCost,startSeasonYear,endSeasonYear)
+        VALUES (?,?,?,?,?) ON CONFLICT(playerId) DO UPDATE SET status=excluded.status,
+          salaryCost=excluded.salaryCost, endSeasonYear=excluded.endSeasonYear
+      |sql}
+      [
+        int player_id;
+        text status;
+        int salary;
+        int season.year;
+        option int end_year;
+      ]
+  in
+  let+ after = Catalog.contract db player_id in
+  let result = Option.get after in
+  Office.change ~kind:"CONTRACT_EDIT" ~player:player_id ~teams:[ team_id ]
+    ~summary:reason ~before ~after:result result
+
+let tactics db _season req body =
+  let body =
+    Input.object_ ~allow_actor:true Catalog.tactics_fields "body" body
+  in
+  let abbr = Input.param_team req in
+  let pace = Input.require "pace" (Input.int_field ~min:(-2) ~max:2) body in
+  let threes =
+    Input.require "threePointEmphasis" (Input.int_field ~min:(-2) ~max:2) body
+  in
+  let defense =
+    Input.require "defensiveFocus"
+      (Input.enum_field [ "BALANCED"; "PERIMETER"; "INTERIOR" ])
+      body
+  in
+  let load =
+    Input.require "loadManagement" (Input.int_field ~min:0 ~max:2) body
+  in
+  let development =
+    Input.require "developmentPlan"
+      (Input.enum_field
+         [ "BALANCED"; "SHOOTING"; "PLAYMAKING"; "DEFENSE"; "REBOUNDING" ])
+      body
+  in
+  let notes = Input.optional "notes" Input.note body in
+  let* team = League.team_id db abbr in
+  let* before = Catalog.tactics db team in
+  let* () =
+    exec db
+      {sql|
+        INSERT INTO TeamTactics(teamId,pace,threePointEmphasis,defensiveFocus,loadManagement,developmentPlan,notes)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT(teamId) DO UPDATE SET pace=excluded.pace,
+          threePointEmphasis=excluded.threePointEmphasis,defensiveFocus=excluded.defensiveFocus,
+          loadManagement=excluded.loadManagement, developmentPlan=excluded.developmentPlan,notes=excluded.notes
+      |sql}
+      [
+        int team;
+        int pace;
+        int threes;
+        text defense;
+        int load;
+        text development;
+        option text notes;
+      ]
+  in
+  let+ after = Catalog.tactics db team in
+  let result = Option.get after in
+  Office.change ?before ~after:result ~kind:"TACTICS_EDIT" ~teams:[ team ]
+    ~summary:("Updated " ^ abbr ^ " tactics.")
+    result
+
+let staff db _season req body =
+  let body =
+    Input.object_ ~allow_actor:true [ "name"; "quality"; "plan" ] "body" body
+  in
+  let abbr = Input.param_team req in
+  let role =
+    Input.choice "staff role"
+      [ "HEAD_COACH"; "DEVELOPMENT"; "NUTRITION" ]
+      (Dream.param req "role")
+  in
+  let name = Input.optional "name" (Input.note ~max:100) body in
+  let quality = Input.require "quality" (Input.int_field ~min:0 ~max:10) body in
+  let plan = Input.optional "plan" Input.note body in
+  let* team = League.team_id db abbr in
+  let get () =
+    maybe db Catalog.staff_fields
+      "SELECT * FROM TeamStaff WHERE teamId = ? AND role = ?"
+      [ int team; text role ]
+  in
+  let* before = get () in
+  let* () =
+    exec db
+      {sql|
+        INSERT INTO TeamStaff(teamId,role,name,quality,plan) VALUES(?,?,?,?,?)
+        ON CONFLICT(teamId,role) DO UPDATE SET name=excluded.name,quality=excluded.quality,plan=excluded.plan
+      |sql}
+      [ int team; text role; option text name; int quality; option text plan ]
+  in
+  let+ after = get () in
+  let result = Option.get after in
+  Office.change ?before ~after:result ~kind:"STAFF_EDIT" ~teams:[ team ]
+    ~summary:("Updated " ^ abbr ^ " staff.")
+    result
+
+let settings db season _req body =
+  let keys = [ "salaryCap"; "maxIndividualSalary"; "rosterMin"; "rosterMax" ] in
+  let body =
+    Input.object_ ~allow_actor:true
+      ("reason" :: "confirmation" :: keys)
+      "body" body
+  in
+  let reason = Input.require "reason" Input.note body in
+  if not (List.exists (fun key -> Json.has key body) keys) then
+    Error.invalid "Supply at least one setting.";
+  if Json.has "salaryCap" body || Json.has "maxIndividualSalary" body then
+    Input.confirmation "CAPS" body;
+  let new_value key min max initial =
+    Input.optional key (Input.int_field ~min ~max) body |> Input.default initial
+  in
+  let cap = new_value "salaryCap" 1 1000 season.League.salary_cap in
+  let max_salary = new_value "maxIndividualSalary" 1 cap season.max_salary in
+  let roster_min = new_value "rosterMin" 5 100 season.roster_min in
+  let roster_max = new_value "rosterMax" 5 100 season.roster_max in
+  if max_salary > cap then
+    Error.invalid "The individual salary maximum must fit within the cap.";
+  if roster_min > roster_max then
+    Error.invalid "Roster minimum cannot exceed roster maximum.";
+  let* () =
+    exec db
+      "UPDATE SimSeason SET salaryCap = ?, maxIndividualSalary = ? WHERE id = ?"
+      [ int cap; int max_salary; int season.id ]
+  in
+  let* () =
+    exec db
+      "UPDATE LeagueSettings SET rosterMin = ?, rosterMax = ? WHERE id = 1"
+      [ int roster_min; int roster_max ]
+  in
+  let+ updated = League.current db in
+  let result = League.settings updated in
+  Office.change ~kind:"SETTINGS_EDIT" ~public:true ~summary:reason
+    ~before:(League.settings season) ~after:result result
+
+let popularity db season _req body =
+  let body =
+    Input.object_ ~allow_actor:true [ "value"; "reason" ] "body" body
+  in
+  let value = Input.require "value" (Input.int_field ~min:0 ~max:100) body in
+  let reason = Input.require "reason" Input.note body in
+  if value = season.League.popularity then
+    Error.conflict "Popularity is already at that value.";
+  let* () =
+    exec db "UPDATE LeagueSettings SET popularity = ? WHERE id = 1"
+      [ int value ]
+  in
+  let* () =
+    exec db
+      ("INSERT INTO \
+        PopularityLog(seasonId,previousValue,newValue,reason,createdAt) VALUES \
+        (?,?,?,?," ^ now ^ ")")
+      [ int season.id; int season.popularity; int value; text reason ]
+  in
+  let* id = id db in
+  let+ rows = Feed.popularity_log db "p.id = ?" [ int id ] in
+  let result = single rows in
+  Office.change ~kind:"POPULARITY_EDIT" ~public:true ~summary:reason
+    ~before:(Json.int season.popularity)
+    ~after:result result
