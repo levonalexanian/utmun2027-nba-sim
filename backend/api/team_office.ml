@@ -1,5 +1,6 @@
 open Db
 open Engine.Phase
+module Players = Map.Make (String)
 
 let roster_moves = [ Offseason; Free_agency; Draft; Regular_season ]
 
@@ -51,11 +52,12 @@ let rotation db season req body =
     List.map
       (fun row -> (League.string "slug" row, League.integer "id" row))
       before
+    |> List.to_seq |> Players.of_seq
   in
-  if List.exists (fun slug -> not (List.mem_assoc slug players)) slugs then
+  if List.exists (fun slug -> not (Players.mem slug players)) slugs then
     Error.invalid ~field:"players"
       "A submitted player is absent from this roster.";
-  if List.sort compare (List.map fst players) <> List.sort compare slugs then
+  if Players.cardinal players <> List.length slugs then
     Error.conflict "Send the complete current roster when editing the rotation.";
   let* () =
     exec db "UPDATE RosterSpot SET rotationOrder = NULL WHERE teamId = ?"
@@ -71,7 +73,7 @@ let rotation db season req body =
             option int order;
             bool starter;
             option int minutes;
-            int (List.assoc slug players);
+            int (Players.find slug players);
           ])
       requested
   in
@@ -100,48 +102,70 @@ let contract db season req body =
   let* team_id = League.team_id db team in
   let* contract = Catalog.contract db player_id in
   let before = Option.value contract ~default:Json.null in
+  let start_year =
+    Option.fold ~none:season.year
+      ~some:(League.integer "startSeasonYear")
+      contract
+  in
   let salary =
-    Input.optional "salaryCost"
-      (Input.int_field ~max:season.League.max_salary)
+    Input.patch_value "salaryCost"
+      (Input.int_field ~max:season.max_salary)
       body
-    |> Input.default (League.integer "salaryCost" card)
+      (League.integer "salaryCost" card)
   in
   let status =
-    Input.optional "status" (Input.enum_field [ "ACTIVE"; "EXPIRING" ]) body
-    |> Input.default
-         (if before = Json.null then "ACTIVE" else League.string "status" before)
+    Input.patch_value "status"
+      (Input.enum_field [ "ACTIVE"; "EXPIRING" ])
+      body
+      (if before = Json.null then "ACTIVE" else League.string "status" before)
   in
   let end_year =
-    if Json.has "endSeasonYear" body then
-      Input.optional "endSeasonYear"
-        (Input.int_field ~min:season.year ~max:9999)
+    match
+      Input.patch "endSeasonYear"
+        (Input.int_field ~min:(max season.year start_year) ~max:9999)
         body
-    else
-      match Json.get "endSeasonYear" before with
-      | `Int year -> Some year
-      | _ -> None
+    with
+    | Null -> None
+    | Value year -> Some year
+    | Absent -> (
+        match Json.get "endSeasonYear" before with
+        | `Int year -> Some year
+        | _ -> None)
   in
   if status = "EXPIRING" && end_year = None then
-    Error.invalid "Expiring contracts require an end season.";
-  let* caps = League.caps db season in
+    Error.invalid ~field:"endSeasonYear"
+      "Expiring contracts require an end season.";
+  let* caps = League.caps ~team:team_id db season in
   let _, used = List.assoc team_id caps in
-  let old =
-    match contract with
-    | Some row
-      when League.integer "startSeasonYear" row <= season.year
-           &&
-           match Json.get "endSeasonYear" row with
-           | `Int year -> year >= season.year
-           | _ -> true ->
-        League.integer "salaryCost" row
-    | _ -> 0
+  let active_salary = League.active_salary season contract in
+  let proposed =
+    Json.obj
+      [
+        ("salaryCost", Json.int salary);
+        ("startSeasonYear", Json.int start_year);
+        ("endSeasonYear", Json.option Json.int end_year);
+      ]
   in
-  let new_total = used - old + salary in
+  let new_salary = League.active_salary season (Some proposed) in
+  let new_total =
+    used
+    - Option.value ~default:0 active_salary
+    + Option.value ~default:0 new_salary
+  in
   if new_total > season.salary_cap && new_total > used then
     Error.conflict ~code:"CAP_EXCEEDED"
       ("The contract would exceed " ^ team ^ "'s cap.");
-  if salary > season.max_salary && salary > old then
+  let previous_salary =
+    Option.fold ~none:0 ~some:(League.integer "salaryCost") contract
+  in
+  if salary > season.max_salary && salary > previous_salary then
     Error.conflict "The salary exceeds the individual maximum.";
+  let* () =
+    if Option.is_some active_salary && Option.is_none new_salary then
+      League.ensure_lineup_after_departure db season ~team:team_id ~abbr:team
+        ~player:player_id
+    else Lwt.return_unit
+  in
   let* () =
     exec db
       {sql|
@@ -153,7 +177,7 @@ let contract db season req body =
         int player_id;
         text status;
         int salary;
-        int season.year;
+        int start_year;
         option int end_year;
       ]
   in
@@ -246,7 +270,7 @@ let staff db _season req body =
     ~summary:("Updated " ^ abbr ^ " staff.")
     result
 
-let settings db season _req body =
+let settings_values season body =
   let keys = [ "salaryCap"; "maxIndividualSalary"; "rosterMin"; "rosterMax" ] in
   let body =
     Input.object_ ~allow_actor:true
@@ -259,7 +283,7 @@ let settings db season _req body =
   if Json.has "salaryCap" body || Json.has "maxIndividualSalary" body then
     Input.confirmation "CAPS" body;
   let new_value key min max initial =
-    Input.optional key (Input.int_field ~min ~max) body |> Input.default initial
+    Input.patch_value key (Input.int_field ~min ~max) body initial
   in
   let cap = new_value "salaryCap" 1 1000 season.League.salary_cap in
   let max_salary = new_value "maxIndividualSalary" 1 cap season.max_salary in
@@ -269,6 +293,19 @@ let settings db season _req body =
     Error.invalid "The individual salary maximum must fit within the cap.";
   if roster_min > roster_max then
     Error.invalid "Roster minimum cannot exceed roster maximum.";
+  if
+    (cap, max_salary, roster_min, roster_max)
+    = ( season.salary_cap,
+        season.max_salary,
+        season.roster_min,
+        season.roster_max )
+  then Error.conflict "League settings already have those values.";
+  (reason, cap, max_salary, roster_min, roster_max)
+
+let settings db season _req body =
+  let reason, cap, max_salary, roster_min, roster_max =
+    settings_values season body
+  in
   let* () =
     exec db
       "UPDATE SimSeason SET salaryCap = ?, maxIndividualSalary = ? WHERE id = ?"
@@ -338,15 +375,9 @@ let move_player db season req body =
   let player = League.integer "id" before in
   let* contract = Catalog.contract db player in
   let salary =
-    match contract with
-    | Some contract
-      when League.integer "startSeasonYear" contract <= season.year
-           &&
-           match Json.get "endSeasonYear" contract with
-           | `Int ending -> ending >= season.year
-           | _ -> true ->
-        League.integer "salaryCost" contract
-    | _ -> Error.conflict "A roster correction requires an active contract."
+    match League.active_salary season contract with
+    | Some salary -> salary
+    | None -> Error.conflict "A roster correction requires an active contract."
   in
   let* destination = League.team_id db to_team in
   let* caps = League.caps db season in
@@ -354,6 +385,10 @@ let move_player db season req body =
   if count <= season.roster_min then
     Error.conflict (from_team ^ " would fall below the roster minimum.");
   League.room season (List.assoc destination caps) ~salary ~abbr:to_team;
+  let* () =
+    League.ensure_lineup_after_departure db season ~team:source ~abbr:from_team
+      ~player
+  in
   let* () = League.move_roster db ~team:destination ~player in
   let* after = Catalog.player db slug in
   let+ roster = Catalog.roster db destination in

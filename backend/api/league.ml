@@ -159,38 +159,82 @@ let team db abbr =
     [ text abbr ]
 
 let team_id db abbr =
-  let+ result = team db abbr in
-  integer "id" result
+  scalar_int db "SELECT id AS value FROM Team WHERE abbreviation = ?"
+    [ text abbr ]
 
 let player_id db slug =
   scalar_int db "SELECT id AS value FROM Player WHERE slug = ?" [ text slug ]
 
-let take count xs = List.filteri (fun index _ -> index < count) xs
+let take = List.take
 
 let page fields key limit offset rows =
-  let visible = take limit rows in
-  let next = if List.length rows > limit then Some (offset + limit) else None in
+  let rec take_page remaining visible = function
+    | rest when remaining = 0 -> (List.rev visible, rest)
+    | [] -> (List.rev visible, [])
+    | row :: rest -> take_page (remaining - 1) (row :: visible) rest
+  in
+  let visible, rest = take_page limit [] rows in
+  let next = if rest = [] then None else Some (offset + limit) in
   Json.obj
     (fields
     @ [ (key, Json.list visible); ("nextOffset", Json.option Json.int next) ])
 
-let caps db season =
+let payroll_sql =
+  {sql|
+    SELECT t.id AS teamId, COUNT(r.playerId) AS rosterCount, COALESCE(SUM(c.salaryCost), 0) AS spent
+    FROM Team t LEFT JOIN RosterSpot r ON t.id = r.teamId
+    LEFT JOIN PlayerContract c ON r.playerId = c.playerId
+      AND c.startSeasonYear <= ? AND (c.endSeasonYear IS NULL OR c.endSeasonYear >= ?)
+    WHERE t.id = COALESCE(?, t.id) GROUP BY t.id
+  |sql}
+
+let caps ?team db season =
   let+ rows =
     query db
-      {sql|
-        SELECT json_array(t.id, COUNT(r.playerId), COALESCE(SUM(c.salaryCost), 0))
-        FROM Team t LEFT JOIN RosterSpot r ON t.id = r.teamId
-        LEFT JOIN PlayerContract c ON r.playerId = c.playerId
-          AND c.startSeasonYear <= ? AND (c.endSeasonYear IS NULL OR c.endSeasonYear >= ?)
-        GROUP BY t.id
-      |sql}
-      [ int season.year; int season.year ]
+      ("SELECT json_array(teamId,rosterCount,spent) FROM (" ^ payroll_sql ^ ")")
+      [ int season.year; int season.year; option int team ]
   in
   List.map
     (function
       | `List [ `Int id; `Int count; `Int cost ] -> (id, (count, cost))
       | _ -> assert false)
     rows
+
+let active_salary season = function
+  | Some row
+    when integer "startSeasonYear" row <= season.year
+         &&
+         match Json.get "endSeasonYear" row with
+         | `Int year -> year >= season.year
+         | _ -> true ->
+      Some (integer "salaryCost" row)
+  | _ -> None
+
+let minimum_lineup = 5
+
+let healthy_roster db season team =
+  query db
+    {sql|
+      SELECT json_quote(r.playerId) FROM RosterSpot r
+      JOIN PlayerContract c ON c.playerId=r.playerId
+        AND c.startSeasonYear<=? AND (c.endSeasonYear IS NULL OR c.endSeasonYear>=?)
+      WHERE r.teamId=? AND NOT EXISTS (
+        SELECT 1 FROM Injury i WHERE i.seasonId=? AND i.playerId=r.playerId AND i.gamesRemaining>0)
+    |sql}
+    [ int season.year; int season.year; int team; int season.id ]
+  |> Lwt.map (List.map Json.as_int)
+
+let playable season =
+  List.mem season.phase [ Phase.Regular_season; Phase.Play_in; Phase.Playoffs ]
+
+let ensure_lineup_after_departure db season ~team ~abbr ~player =
+  if not (playable season) then Lwt.return_unit
+  else
+    let+ healthy = healthy_roster db season team in
+    if List.mem player healthy && List.length healthy <= minimum_lineup then
+      Error.conflict ~code:"LINEUP_UNAVAILABLE"
+        (abbr
+       ^ " would have fewer than five healthy players with active contracts.")
 
 let cap_json season (count, used) =
   Json.(
@@ -230,3 +274,40 @@ let add_contract db season ~player ~salary =
     "INSERT INTO PlayerContract(playerId, status, salaryCost, startSeasonYear) \
      VALUES (?, 'ACTIVE', ?, ?)"
     [ int player; int salary; int season.year ]
+
+let roster_spot db player =
+  maybe ~booleans:[ "isStarter" ] db
+    [ "teamId"; "rotationOrder"; "targetMinutes"; "isStarter" ]
+    "SELECT * FROM RosterSpot WHERE playerId=?"
+    [ int player ]
+
+let nullable_int = function `Int value -> int value | _ -> Null
+
+let restore_roster db ~player ~from_team ~to_team spot =
+  let order = nullable_int (Json.get "rotationOrder" spot) in
+  let* occupied =
+    scalar_int db
+      "SELECT EXISTS(SELECT 1 FROM RosterSpot WHERE teamId=? AND \
+       rotationOrder=? AND playerId<>?) AS value"
+      [ int to_team; order; int player ]
+  in
+  if occupied <> 0 then
+    Error.conflict ~code:"ROTATION_SLOT_OCCUPIED"
+      "The original rotation slot is occupied.";
+  let+ moved =
+    returning_int db
+      "UPDATE RosterSpot SET \
+       teamId=?,rotationOrder=?,targetMinutes=?,isStarter=?\n\
+      \       WHERE playerId=? AND teamId=? RETURNING playerId"
+      [
+        int to_team;
+        order;
+        nullable_int (Json.get "targetMinutes" spot);
+        bool (Json.get "isStarter" spot = Json.bool true);
+        int player;
+        int from_team;
+      ]
+  in
+  if moved <> Some player then
+    Error.conflict ~code:"ROSTER_CHANGED"
+      "The player is no longer on the expected roster."
