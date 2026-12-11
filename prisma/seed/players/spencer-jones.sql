@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'spencer-jones', 1642461, 'Spencer Jones', 'SF', 'PF',
     79, 225, '2001-06-14', 'USA', 'Stanford', 'Stanford',
-    NULL, NULL, 2, '21', 1260401
+    NULL, NULL, 2, '21', 1066545
 );
 
 INSERT INTO "HistoricalSeasonStat" (

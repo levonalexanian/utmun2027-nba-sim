@@ -1,7 +1,7 @@
 -- https://www.nba.com/stats/player/203935
 -- https://www.basketball-reference.com/players/s/smartma01.html
 -- https://www.salaryswish.com/players/marcus-smart
--- https://www.hoopshype.com/salaries/players/marcus-smart/697132/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/marcus-smart/697132/
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",

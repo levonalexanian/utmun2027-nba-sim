@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'jd-davison', 1631120, 'JD Davison', 'PG', 'SG',
     73, 195, '2002-10-03', 'USA', 'Alabama', 'Alabama',
-    2022, 53, 4, '4', 718464
+    2022, 53, 4, '4', 696519
 );
 
 INSERT INTO "HistoricalSeasonStat" (

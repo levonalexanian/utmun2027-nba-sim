@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'olivier-maxence-prosper', 1641765, 'Olivier-Maxence Prosper', 'PF', NULL,
     79, 230, '2002-07-03', 'Canada', 'Marquette', 'Marquette',
-    2023, 24, 3, '18', 4171393
+    2023, 24, 3, '18', 1964553
 );
 
 INSERT INTO "HistoricalSeasonStat" (

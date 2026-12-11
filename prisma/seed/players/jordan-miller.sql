@@ -1,7 +1,7 @@
 -- https://www.nba.com/stats/player/1641757
 -- https://www.basketball-reference.com/players/m/millejo02.html
 -- https://www.salaryswish.com/players/jordan-miller
--- https://www.hoopshype.com/salaries/players/jordan-miller/1134092/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/jordan-miller/1134092/
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",

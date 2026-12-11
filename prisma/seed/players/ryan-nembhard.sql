@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'ryan-nembhard', 1642948, 'Ryan Nembhard', 'PG', NULL,
     71, 180, '2003-03-10', 'Canada', 'Gonzaga', 'Gonzaga',
-    2025, NULL, 1, '9', 958309
+    2025, NULL, 1, '9', 797372
 );
 
 INSERT INTO "HistoricalSeasonStat" (

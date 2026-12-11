@@ -1,7 +1,7 @@
 -- https://www.nba.com/stats/player/1629028
 -- https://www.basketball-reference.com/players/a/aytonde01.html
 -- https://www.salaryswish.com/players/deandre-ayton
--- https://www.hoopshype.com/salaries/players/deandre-ayton/1061507/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/deandre-ayton/1061507/
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",

@@ -1,7 +1,7 @@
 -- https://www.nba.com/stats/player/1641733
 -- https://www.basketball-reference.com/players/s/smithni01.html
 -- https://www.salaryswish.com/players/nick-smith-jr
--- https://www.hoopshype.com/salaries/players/nick-smith-jr/1401374/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/nick-smith-jr/1401374/
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",

@@ -1,7 +1,7 @@
 -- https://www.nba.com/stats/player/1629312
 -- https://www.basketball-reference.com/players/h/highsha01.html
 -- https://www.salaryswish.com/players/haywood-highsmith
--- https://www.hoopshype.com/salaries/players/haywood-highsmith/1083019/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/haywood-highsmith/1083019/
 -- https://statsdmz.nba.com/pdfs/20260412/20260412_PHXOKC_book.pdf#page=1
 
 INSERT INTO "Player" (

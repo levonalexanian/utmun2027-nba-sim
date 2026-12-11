@@ -1,0 +1,38 @@
+# Opening player sources
+
+The NBA register and the existing player citations identify the last college program played for. `previousTeam` records the last team or school played for before the player's first regular-season NBA roster stint. Training camp and summer league alone do not start that stint. College can match `previousTeam` when there was no intervening team. `yearsPro` counts completed seasons with at least one NBA regular-season appearance through 2025–26. [NBA 2025–26 roster archive](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_rosters) · [Pinned Basketball-Reference career and season exports](https://github.com/sumitrodatta/bball-reference-datasets/tree/2193619c0ebb671b8a3ce495edfbeaa666726e5c/Data)
+
+| Player | Bio evidence |
+| --- | --- |
+| Jamal Shead | [Toronto's opening-night roster lists July 24, 2002](https://www.nba.com/raptors/news/raptors-set-opening-night-roster-2) |
+| D’Angelo Russell | [Career teams through 2025–26](https://www.nba.com/news/dangelo-russell-waived-grizzlies) · [Jamir Watkins wore Washington No. 5](https://statsdmz.nba.com/pdfs/20260407/20260407_CHIWAS.pdf#page=1) |
+| Gary Payton II | [Milwaukee signing from the Rio Grande Valley Vipers](https://www.nba.com/news/milwaukee-bucks-sign-gary-payton-ii-multiyear-deal-0) |
+| Haywood Highsmith | [Philadelphia signing from the Delaware Blue Coats](https://www.nba.com/sixers/news/coat-check-011119) |
+| Jamaree Bouyea | [Sioux Falls recap and Miami call-up](https://siouxfalls.gleague.nba.com/news/player-recap-jamaree-bouyea) |
+| Javonte Green | [Boston signing after Ratiopharm Ulm](https://www.nba.com/celtics/news/pressrelease/celtics-sign-four-players) |
+| Micah Potter | [Sioux Falls–Detroit call-up](https://siouxfalls.gleague.nba.com/news/behind-the-scenes-of-an-nba-call-up-part-one-the-rookies) |
+| Mouhamadou Gueye | [Toronto signing from Raptors 905](https://www.nba.com/raptors/news/raptors-sign-gueye-to-two-way-contract) |
+| Nae’Qwan Tomlin | [Cleveland Charge season and Cavaliers call-up](https://www.nba.com/cavaliers/news/features-naeqwan-tomlin-250724) |
+| Pat Spencer | [Santa Cruz, Northwestern and undrafted in 2020](https://gleague.nba.com/news/warriors-sign-guard-pat-spencer-to-two-way-contract) |
+| Pete Nance | [Cleveland Charge call-up after going undrafted in 2023](https://cleveland.gleague.nba.com/news/nance-earns-nba-call-up-from-cavaliers) |
+| Quenton Jackson | [Capital City Go-Go and undrafted in 2022](https://www.nba.com/wizards/news/wizards-sign-quenton-jackson-to-two-way-contract) |
+| Seth Curry | [Memphis signing from Santa Cruz after Duke](https://www.nba.com/grizzlies/news/grizzlies-sign-seth-curry-131224) |
+| Tolu Smith | [Detroit and Motor City career after going undrafted in 2024](https://detroit.gleague.nba.com/news/detroit-pistons-sign-tolu-smith) |
+
+## 2025–26 contract reconciliation
+
+Count each separately signed contract once, including equal-value 10-days. Use verified season cash after releases, buyouts and offsets. Exclude cap-only charges and bonuses. On conversion, the day-count estimates use the two-way amount earned through the previous day plus the new standard base from its effective date. The regular season began October 21, 2025, and ran 174 days. The two-way rate was half of the $1,272,869 rookie minimum, or $636,434.50 before whole-dollar rounding. [CBA](https://nbpa.com/cba) · [2025–26 salary schedule](https://www.salaryswish.com/minimum-salary-calculator/2026)
+
+| Player | 2025–26 components in USD | Sources |
+| --- | --- | --- |
+| Bryce McGowens | 446,236 for 122 days on a two-way + 710,927 standard from Feb 20 = 1,157,163 | [Conversion](https://gleague.nba.com/news/the-new-orleans-pelicans-convert-bryce-mcgowens-to-a-standard-nba-contract) · [Contract](https://www.salaryswish.com/players/bryce-mcgowens) |
+| Damian Lillard | 21,311,053 on Milwaukee’s July 2025 waiver and stretch after set-off + 14,104,000 Portland base = 35,415,053 | [Waiver table and Portland base](https://www.salaryswish.com/players/damian-lillard) · [Stretched payout](https://apnews.com/article/978b8bd4076ca59d7bb8c3dddd25003e) |
+| JD Davison | 614,489 for 168 days on a two-way + 82,030 standard from Apr 7 = 696,519 | [Conversion](https://www.nba.com/rockets/news/rockets-convert-jd-davison-to-standard-nba-contract) · [Contract](https://www.salaryswish.com/players/jd-davison) |
+| Ryan Nembhard | 475,497 for 130 days on a two-way + 321,875 standard from Feb 28 = 797,372 | [Effective date](https://www.nba.com/hornets/news/charlotte-hornets-acquire-buddy-hield-and-ryan-nembhard) · [Contract](https://www.salaryswish.com/players/ryan-nembhard) |
+| Spencer Jones | 442,578 for 121 days on a two-way + 623,967 standard from Feb 19 = 1,066,545 | [Conversion](https://www.nba.com/nuggets/news/nuggets-sign-spencer-jones-to-nba-contract) · [Contract](https://www.salaryswish.com/players/spencer-jones) |
+| Olivier-Maxence Prosper | 1,002,360 Dallas after the August 2025 waiver and stretch + 962,193 reported Memphis pay after converting in February 2026 = 1,964,553 | [Team pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/oliviermaxence-prosper/1232483/) · [Contract dates](https://www.salaryswish.com/players/olivier-maxence-prosper) |
+| Blake Wesley | 4,726,328 San Antonio base − 1,378,870 July 2025 give-back + 2,378,870 Portland base = 5,726,328 | [Cash history](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/blake-wesley/1325125/) · [Buyout](https://www.salaryswish.com/players/blake-wesley) |
+| Jordan Clarkson | 14,285,714 Utah base − 3,634,153 June 2025 give-back + 3,634,153 Knicks base = 14,285,714 | [Jazz buyout](https://www.nba.com/jazz/news/utah-jazz-and-jordan-clarkson-reach-buyout-agreement) · [Contract](https://www.salaryswish.com/players/jordan-clarkson) |
+| Mike Conley | 10,774,038 original base − 857,804 Charlotte give-back on Feb 5 + 1,148,727 Minnesota base = 11,064,961 | [Buyout and Minnesota contract](https://www.salaryswish.com/players/mike-conley) |
+| Jalen Green | 33,333,333 stated pre-kicker base on the rookie extension. SalarySwish lists 33,300,000 as base and both sources give 33,584,499 after the July 2025 trade kicker. | [Pre-kicker breakdown](https://www.ldsport.com/jalen-green.html) · [Alternate contract table](https://www.salaryswish.com/players/jalen-green) |
+| Nick Smith Jr. | 2,710,680 Charlotte + 649,632 Lakers reported cash = 3,360,312. Prorating through the Apr 12 Lakers conversion yields 3,356,654, a difference of 3,658. | [Reported team cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/nick-smith-jr/1401374/) · [Conversion date](https://www.salaryswish.com/players/nick-smith-jr) |

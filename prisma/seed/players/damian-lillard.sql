@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'damian-lillard', 203081, 'Damian Lillard', 'PG', NULL,
     74, 200, '1990-07-15', 'USA', 'Weber State', 'Weber State',
-    2012, 6, 13, '0', 68230450
+    2012, 6, 13, '0', 35415053
 );
 
 INSERT INTO "HistoricalSeasonStat" (

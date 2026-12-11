@@ -1,7 +1,7 @@
 -- https://www.nba.com/stats/player/1642920
 -- https://www.basketball-reference.com/players/s/sandeko01.html
 -- https://www.salaryswish.com/players/kobe-sanders
--- https://www.hoopshype.com/salaries/players/kobe-sanders/1231938/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/kobe-sanders/1231938/
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
