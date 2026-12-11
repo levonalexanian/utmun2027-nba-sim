@@ -10,7 +10,7 @@ tar -xzf "${1:-$scratch/release.tgz}" -C "$scratch/release"
 infra/host/validate-release.sh "$scratch/release" linux/arm64
 docker run --rm --platform linux/arm64 -v "$scratch/release:/release:ro,Z" \
     amazonlinux:2023@sha256:386e13524bda53c8d004bb94298afa46ed683b5af2ffbda75f73912de14d6fb9 bash -euo pipefail -c '
-        dnf install -y libev sqlite >/dev/null
+        dnf install -y libev sqlite shadow-utils util-linux >/dev/null
         useradd --system --no-create-home nba-sim
         export DB_PATH=/tmp/smoke.db MIGRATIONS_DIR=/release/migrations STATIC_DIR=/release/static
         export BIND_ADDRESS=127.0.0.1 APP_ENV=production REQUEST_LOG=0
