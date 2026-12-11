@@ -140,7 +140,7 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
   </Panel>;
 
   return <>
-    {status?.tradeDeadlinePassed && <div role="status" className="panel panel-pad border-loss text-loss">The trade deadline has passed. Approval requires a server-authorized override.</div>}
+    {status?.tradeDeadlinePassed && <div role="status" className="panel panel-pad border-loss text-loss">The trade deadline has passed. New trades are closed.</div>}
     <div className="cluster">
       <h2 className="text-[24px]">{selected ? `Trade #${selected.id} · ${words(selected.status)}` : "Trade builder"}</h2>
       {!selected && form.participants.length === 2 && <button type="button" className="action ml-auto" onClick={() =>

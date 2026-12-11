@@ -41,7 +41,7 @@ afterEach(() => {
 function setupTrade(override = false) {
   let saved: Trade | undefined;
   const result: TradeValidation = override ? {
-    valid: false, issues: [{ code: "TRADE_DEADLINE", message: "The trade deadline has passed.", team: null, overridable: true }], teams: [],
+    valid: false, issues: [{ code: "ROSTER_LIMIT", message: "LAL would have 16 players, outside the 12–15 range.", team: "LAL", overridable: true }], teams: [],
   } : { valid: true, issues: [], teams: [] };
   officeRequest.mockImplementation((path, options) => {
     switch (path) {
@@ -104,7 +104,7 @@ describe("League Office workflows", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /#42/ })).toBeNull());
   });
 
-  it("requires an explanation when staff override the deadline", async () => {
+  it("requires an explanation when staff override a roster limit", async () => {
     setupTrade(true);
     const user = open("/office/trades");
     await enterTrade(user);
@@ -112,12 +112,12 @@ describe("League Office workflows", () => {
     const confirm = await dialog("Approve with an override?");
     const apply = within(confirm).getByRole("button", { name: "Approve with override" }) as HTMLButtonElement;
     expect(apply.disabled).toBe(true);
-    await user.type(within(confirm).getByRole("textbox", { name: "Override reason" }), "The signed agreement arrived before the cutoff.");
+    await user.type(within(confirm).getByRole("textbox", { name: "Override reason" }), "The league approved a temporary roster exception.");
     expect(apply.disabled).toBe(false);
     await user.click(apply);
     await screen.findByText("Trade approved.");
     expect(officeRequest).toHaveBeenCalledWith("/admin/trades/approve", expect.objectContaining({
-      body: expect.objectContaining({ overrideReason: "The signed agreement arrived before the cutoff." }),
+      body: expect.objectContaining({ overrideReason: "The league approved a temporary roster exception." }),
     }));
   });
 
