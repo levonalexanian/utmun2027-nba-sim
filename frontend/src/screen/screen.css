@@ -4,6 +4,21 @@
   .projection-canvas { position: absolute; top: 50%; left: 50%; width: 1920px; height: 1080px; overflow: hidden; transform-origin: center; }
   .projection-canvas .status-strip { min-height: 34px; font-size: 17px; }
   .projection-main { display: grid; align-content: start; gap: 20px; padding: 28px 52px; font-size: 28px; }
+  .projection-main > .panel[role="status"] {
+    position: absolute;
+    z-index: 4;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 24px;
+    border-radius: 0;
+    font-size: 17px;
+  }
+  .projection-main > .panel[role="status"] button { min-height: 26px; padding-block: 2px; }
   .screen-title { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 0 0 16px; border-bottom: 1px solid var(--color-rule); }
   .screen-title h1 { font-size: 78px; line-height: .92; }
   .screen-title-detail { color: var(--color-muted); font-family: var(--font-display); text-transform: uppercase; letter-spacing: .07em; font-size: 32px; }

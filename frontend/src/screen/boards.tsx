@@ -18,11 +18,15 @@ export function ScreenDraft() {
       const next = ordered.filter((pick) => clock && pick.pickNumber! > clock.pickNumber! && !pick.playerSlug && pick.status !== "FORFEITED").slice(0, 3);
       const lottery = [...draft.lottery.slots].sort((a, b) => b.pickNumber - a.pickNumber).slice(0, draft.lottery.revealedCount);
       const latest = lottery.at(-1);
+      const finished = last && draft.picks.every((pick) => pick.status === "USED" || pick.status === "FORFEITED");
       return <div className="screen-draft">
         <section className="panel screen-clock">
           {clock ? <>
             <p className="eyebrow text-accent">On the clock</p><TeamChip abbr={clock.ownerTeam} size={160} />
             <p className="display text-[64px]">Pick {clock.pickNumber} · Round {clock.round}</p>
+          </> : last ? <>
+            <p className="eyebrow">Draft board</p>
+            <h2 className="text-[76px]">{finished ? "Draft complete" : "Awaiting the next pick"}</h2>
           </> : latest ? <div className="screen-reveal" key={latest.pickNumber}>
             <p className="eyebrow text-accent">Lottery reveal · No. {latest.pickNumber}</p><TeamChip abbr={latest.team} size={160} />
           </div> : <>
