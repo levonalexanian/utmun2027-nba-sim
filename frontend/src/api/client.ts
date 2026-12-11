@@ -60,7 +60,7 @@ export function createClient(request: Transport) {
         expansionPick: (playerSlug: string, team: string) => write<Expansion>("/expansion/picks", { playerSlug, team }),
         undoExpansionPick: () => write<Expansion>("/expansion/picks/undo"),
         draft: (signal?: AbortSignal) => admin<Draft>("/draft", { signal }),
-        runLottery: (seed?: number) => write<Draft>("/lottery/run", { seed }),
+        runLottery: () => write<Draft>("/lottery/run"),
         revealLottery: () => write<Draft>("/lottery/reveal", { count: 1 }),
         draftOrder: (expansionPicks: { team: string; round: number; pickNumber: number }[]) => write<Draft>("/draft/order", { expansionPicks }, "PUT"),
         resolvePick: (id: number, body: { status: string; ownerTeam: string | null; reason: string }) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
