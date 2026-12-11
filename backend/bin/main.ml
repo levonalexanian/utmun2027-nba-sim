@@ -21,7 +21,17 @@ module Q = struct
 
   let list_teams =
     Caqti_type.(unit ->* t3 int string int)
-      {sql| SELECT id, name, wins FROM "Team" ORDER BY name |sql}
+      {sql|
+        SELECT t.id, t.name,
+          (SELECT COUNT(*) FROM "Game" g
+           WHERE g.seasonId = s.currentSeasonId AND g.stage = 'REGULAR_SEASON'
+             AND g.status = 'FINAL'
+             AND ((g.homeTeamId = t.id AND g.homeScore > g.awayScore)
+               OR (g.awayTeamId = t.id AND g.awayScore > g.homeScore)))
+        FROM "Team" t
+        LEFT JOIN "LeagueSettings" s ON s.id = 1
+        ORDER BY t.name
+      |sql}
 
   (* A consistent copy of the whole database, taken while the app runs. *)
   let vacuum_into = Caqti_type.(string ->. unit) "VACUUM INTO ?"

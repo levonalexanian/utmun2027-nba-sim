@@ -1,14 +1,701 @@
-// Prisma owns the schema and the migrations. The OCaml backend queries the
-// tables directly with Caqti, so no Prisma Client is generated.
-// Table and column names are the model and field names, e.g. "Team"."wins".
-
 datasource db {
   provider = "sqlite"
 }
 
-// Example model: replace it with the real sim schema.
+enum Conference {
+  EAST
+  WEST
+}
+
+enum Division {
+  ATLANTIC
+  CENTRAL
+  SOUTHEAST
+  NORTHWEST
+  PACIFIC
+  SOUTHWEST
+}
+
+enum Position {
+  PG
+  SG
+  SF
+  PF
+  C
+}
+
+enum SeasonPhase {
+  EXPANSION_DRAFT
+  OFFSEASON
+  REGULAR_SEASON
+  PLAY_IN
+  PLAYOFFS
+  COMPLETE
+}
+
+enum ContractStatus {
+  ACTIVE
+  EXPIRING
+  FREE_AGENT
+  UNSIGNED
+}
+
+enum RatingBasis {
+  NBA_STATS
+  PROJECTION
+}
+
+enum DefensiveFocus {
+  BALANCED
+  PERIMETER
+  INTERIOR
+}
+
+enum StaffRole {
+  HEAD_COACH
+  DEVELOPMENT
+  NUTRITION
+}
+
+enum GameStage {
+  REGULAR_SEASON
+  PLAY_IN
+  PLAYOFFS
+}
+
+enum GameStatus {
+  SCHEDULED
+  FINAL
+}
+
+enum PlayoffRound {
+  FIRST_ROUND
+  CONFERENCE_SEMIFINALS
+  CONFERENCE_FINALS
+  FINALS
+}
+
+enum DraftPickStatus {
+  AVAILABLE
+  UNRESOLVED
+  USED
+  FORFEITED
+}
+
+enum FreeAgencyStatus {
+  AVAILABLE
+  SIGNED
+  WITHDRAWN
+}
+
+enum BidStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum TradeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVERTED
+}
+
+enum TransactionKind {
+  TRADE_APPROVED
+  TRADE_REVERTED
+  FREE_AGENT_SIGNED
+  DRAFT_SELECTION
+  DRAFT_PICK_RESOLVED
+  EXPANSION_SELECTION
+  ROSTER_EDIT
+  CONTRACT_EDIT
+  TACTICS_EDIT
+  STAFF_EDIT
+  SETTINGS_EDIT
+  PHASE_CHANGE
+  GAME_SIMULATED
+  INJURY_EDIT
+  POPULARITY_EDIT
+  DRAFT_LOTTERY
+  ROLLBACK
+}
+
 model Team {
-  id   Int    @id @default(autoincrement())
-  name String @unique
-  wins Int    @default(0)
+  id             Int        @id @default(autoincrement())
+  name           String     @unique
+  abbreviation   String     @unique
+  conference     Conference
+  division       Division
+  gmName         String
+  primaryColor   String?
+  secondaryColor String?
+  isExpansion    Boolean    @default(false)
+
+  openingRoster        OpeningRosterSpot[]
+  roster               RosterSpot[]
+  historicalStats      HistoricalSeasonStat[]
+  tactics              TeamTactics?
+  staff                TeamStaff[]
+  seasons              SeasonTeam[]
+  homeGames            Game[]                 @relation("HomeGames")
+  awayGames            Game[]                 @relation("AwayGames")
+  boxScores            BoxScoreLine[]
+  seriesAsHigherSeed   PlayoffSeries[]        @relation("HigherSeed")
+  seriesAsLowerSeed    PlayoffSeries[]        @relation("LowerSeed")
+  seriesWon            PlayoffSeries[]        @relation("SeriesWinner")
+  originalDraftPicks   DraftPick[]            @relation("OriginalDraftPicks")
+  ownedDraftPicks      DraftPick[]            @relation("OwnedDraftPicks")
+  freeAgentEligibility FreeAgentAllowedTeam[]
+  freeAgentBids        FreeAgentBid[]
+  tradeParticipants    TradeParticipant[]
+  expansionDraftStarts ExpansionDraft[]       @relation("ExpansionFirstTeam")
+  expansionProtections ExpansionProtection[]
+  expansionPicksFrom   ExpansionPick[]        @relation("ExpansionFrom")
+  expansionPicksTo     ExpansionPick[]        @relation("ExpansionTo")
+  transactions         LeagueTransaction[]
+
+  @@index([conference, division, name])
+}
+
+model Player {
+  id                Int       @id @default(autoincrement())
+  slug              String    @unique
+  nbaPlayerId       Int?      @unique
+  name              String
+  position          Position
+  secondaryPosition Position?
+  heightInches      Int?
+  weightLbs         Int?
+  birthDate         String?
+  country           String?
+  college           String?
+  previousTeam      String?
+  draftYear         Int?
+  draftPickNumber   Int?
+  yearsPro          Int       @default(0)
+  jerseyNumber      String?
+  salary2025Usd     Int?
+  openingSalaryCost Int
+  noHistoryReason   String?
+
+  openingRoster        OpeningRosterSpot?
+  roster               RosterSpot?
+  contract             PlayerContract?
+  ratings              PlayerRating?
+  historicalStats      HistoricalSeasonStat[]
+  boxScores            BoxScoreLine[]
+  injuries             Injury[]
+  prospect             DraftProspect?
+  freeAgencies         FreeAgent[]
+  tradeAssets          TradeAsset[]
+  expansionProtections ExpansionProtection[]
+  expansionPicks       ExpansionPick[]
+  transactions         LeagueTransaction[]
+
+  @@index([name])
+}
+
+model HistoricalSeasonStat {
+  playerId              Int
+  seasonYear            Int
+  teamCode              String
+  teamId                Int?
+  games                 Int
+  starts                Int
+  minutes               Int
+  points                Int
+  rebounds              Int
+  offensiveRebounds     Int
+  defensiveRebounds     Int
+  assists               Int
+  steals                Int
+  blocks                Int
+  turnovers             Int
+  fouls                 Int
+  fieldGoalsMade        Int
+  fieldGoalsAttempted   Int
+  threesMade            Int
+  threesAttempted       Int
+  freeThrowsMade        Int
+  freeThrowsAttempted   Int
+  trueShootingPct       Float?
+  effectiveFieldGoalPct Float?
+  usagePct              Float?
+  per                   Float?
+  winShares             Float?
+  boxPlusMinus          Float?
+  vorp                  Float?
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  team   Team?  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@id([playerId, seasonYear, teamCode])
+  @@index([teamId, seasonYear])
+}
+
+model PlayerRating {
+  playerId   Int         @id
+  basis      RatingBasis @default(NBA_STATS)
+  offense    Int
+  defense    Int
+  shooting   Int
+  playmaking Int
+  rebounding Int
+  durability Int
+  overall    Int
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+}
+
+model PlayerContract {
+  playerId        Int            @id
+  status          ContractStatus
+  salaryCost      Int?
+  startSeasonYear Int?
+  endSeasonYear   Int?
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([status, endSeasonYear])
+}
+
+model OpeningRosterSpot {
+  playerId      Int     @id
+  teamId        Int
+  rotationOrder Int
+  isStarter     Boolean
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, rotationOrder])
+}
+
+model RosterSpot {
+  playerId      Int     @id
+  teamId        Int
+  rotationOrder Int?
+  isStarter     Boolean @default(false)
+  targetMinutes Int?
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, rotationOrder])
+}
+
+model SimSeason {
+  id               Int     @id @default(autoincrement())
+  startYear        Int     @unique
+  seed             BigInt
+  lotterySeed      BigInt?
+  regularSeasonDay Int     @default(0)
+
+  settings       LeagueSettings?
+  teams          SeasonTeam[]
+  games          Game[]
+  playoffSeries  PlayoffSeries[]
+  injuries       Injury[]
+  trades         Trade[]
+  freeAgents     FreeAgent[]
+  expansionDraft ExpansionDraft?
+  popularityLogs PopularityLog[]
+  transactions   LeagueTransaction[]
+}
+
+model LeagueSettings {
+  id                  Int         @id @default(1)
+  salaryCap           Int
+  maxIndividualSalary Int
+  rosterMin           Int
+  rosterMax           Int
+  tradeDeadlinePassed Boolean     @default(false)
+  currentSeasonId     Int         @unique
+  phase               SeasonPhase
+  popularity          Int
+
+  currentSeason SimSeason @relation(fields: [currentSeasonId], references: [id], onDelete: Restrict)
+}
+
+model PopularityLog {
+  id            Int      @id @default(autoincrement())
+  seasonId      Int
+  previousValue Int
+  newValue      Int
+  reason        String
+  createdAt     DateTime @default(now())
+
+  season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+
+  @@index([seasonId, createdAt, id])
+}
+
+model TeamTactics {
+  teamId             Int            @id
+  pace               Int            @default(0)
+  threePointEmphasis Int            @default(0)
+  defensiveFocus     DefensiveFocus @default(BALANCED)
+  loadManagement     Int            @default(0)
+  developmentPlan    String?
+  notes              String?
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model TeamStaff {
+  teamId  Int
+  role    StaffRole
+  name    String?
+  quality Int       @default(5)
+  plan    String?
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, role])
+}
+
+model SeasonTeam {
+  seasonId       Int
+  teamId         Int
+  conferenceSeed Int?
+  playoffSeed    Int?
+  lotteryOrder   Int?
+
+  season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  team   Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@id([seasonId, teamId])
+  @@unique([seasonId, lotteryOrder])
+  @@index([teamId, seasonId])
+}
+
+model PlayoffSeries {
+  id               Int          @id @default(autoincrement())
+  seasonId         Int
+  round            PlayoffRound
+  conference       Conference?
+  slot             String
+  higherSeedTeamId Int
+  lowerSeedTeamId  Int
+  winnerTeamId     Int?
+
+  season     SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  higherSeed Team      @relation("HigherSeed", fields: [higherSeedTeamId], references: [id], onDelete: Restrict)
+  lowerSeed  Team      @relation("LowerSeed", fields: [lowerSeedTeamId], references: [id], onDelete: Restrict)
+  winner     Team?     @relation("SeriesWinner", fields: [winnerTeamId], references: [id], onDelete: Restrict)
+  games      Game[]
+
+  @@unique([seasonId, slot])
+  @@unique([id, seasonId])
+}
+
+model Game {
+  id               Int        @id @default(autoincrement())
+  seasonId         Int
+  stage            GameStage
+  day              Int
+  homeTeamId       Int
+  awayTeamId       Int
+  status           GameStatus @default(SCHEDULED)
+  seed             BigInt
+  homeScore        Int?
+  awayScore        Int?
+  overtimePeriods  Int        @default(0)
+  playInSlot       String?
+  seriesId         Int?
+  seriesGameNumber Int?
+  playedAt         DateTime?
+
+  season    SimSeason      @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  homeTeam  Team           @relation("HomeGames", fields: [homeTeamId], references: [id], onDelete: Restrict)
+  awayTeam  Team           @relation("AwayGames", fields: [awayTeamId], references: [id], onDelete: Restrict)
+  series    PlayoffSeries? @relation(fields: [seriesId, seasonId], references: [id, seasonId], onDelete: Restrict)
+  boxScores BoxScoreLine[]
+  injuries  Injury[]
+
+  @@unique([seasonId, playInSlot])
+  @@unique([seriesId, seriesGameNumber])
+  @@unique([seasonId, stage, day, homeTeamId, awayTeamId])
+  @@index([seasonId, stage, status, day])
+  @@index([homeTeamId, seasonId, day])
+  @@index([awayTeamId, seasonId, day])
+}
+
+model BoxScoreLine {
+  gameId              Int
+  playerId            Int
+  teamId              Int
+  isStarter           Boolean @default(false)
+  minutes             Float
+  points              Int
+  rebounds            Int
+  offensiveRebounds   Int
+  defensiveRebounds   Int
+  assists             Int
+  steals              Int
+  blocks              Int
+  turnovers           Int
+  fouls               Int
+  fieldGoalsMade      Int
+  fieldGoalsAttempted Int
+  threesMade          Int
+  threesAttempted     Int
+  freeThrowsMade      Int
+  freeThrowsAttempted Int
+  plusMinus           Int
+
+  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@id([gameId, playerId])
+  @@index([playerId, gameId])
+  @@index([gameId, teamId])
+  @@index([teamId, gameId])
+}
+
+model Injury {
+  id             Int      @id @default(autoincrement())
+  playerId       Int
+  seasonId       Int
+  gameId         Int?
+  description    String
+  gamesOut       Int
+  gamesRemaining Int
+  createdAt      DateTime @default(now())
+
+  player Player    @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  game   Game?     @relation(fields: [gameId], references: [id], onDelete: SetNull)
+
+  @@index([playerId, gamesRemaining])
+  @@index([seasonId, gameId])
+  @@index([gameId])
+}
+
+model DraftProspect {
+  id            Int     @id @default(autoincrement())
+  playerId      Int     @unique
+  draftYear     Int
+  scoutingRank  Int?
+  scoutingNotes String?
+
+  player Player      @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  picks  DraftPick[]
+
+  @@unique([id, draftYear])
+  @@index([draftYear, scoutingRank])
+}
+
+model DraftPick {
+  id                 Int             @id @default(autoincrement())
+  draftYear          Int
+  round              Int
+  originalTeamId     Int
+  ownerTeamId        Int?
+  originalPickNumber Int?
+  pickNumber         Int?
+  status             DraftPickStatus @default(AVAILABLE)
+  protectionNotes    String?
+  resolutionNotes    String?
+  resolvedAt         DateTime?
+  selectedProspectId Int?            @unique
+  moraleBoost        Boolean         @default(false)
+
+  originalTeam Team                @relation("OriginalDraftPicks", fields: [originalTeamId], references: [id], onDelete: Restrict)
+  ownerTeam    Team?               @relation("OwnedDraftPicks", fields: [ownerTeamId], references: [id], onDelete: Restrict)
+  prospect     DraftProspect?      @relation(fields: [selectedProspectId, draftYear], references: [id, draftYear], onDelete: Restrict)
+  tradeAssets  TradeAsset[]
+  transactions LeagueTransaction[]
+
+  @@unique([draftYear, round, originalTeamId])
+  @@unique([draftYear, originalPickNumber])
+  @@unique([draftYear, pickNumber])
+  @@index([ownerTeamId, draftYear, round])
+  @@index([originalTeamId, draftYear, round])
+}
+
+model FreeAgent {
+  id       Int              @id @default(autoincrement())
+  seasonId Int
+  playerId Int
+  status   FreeAgencyStatus @default(AVAILABLE)
+  notes    String?
+
+  season       SimSeason              @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  player       Player                 @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  allowedTeams FreeAgentAllowedTeam[]
+  bids         FreeAgentBid[]
+
+  @@unique([seasonId, playerId])
+  @@index([seasonId, status])
+  @@index([playerId, seasonId])
+}
+
+model FreeAgentAllowedTeam {
+  freeAgentId Int
+  teamId      Int
+
+  freeAgent FreeAgent @relation(fields: [freeAgentId], references: [id], onDelete: Cascade)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@id([freeAgentId, teamId])
+  @@index([teamId, freeAgentId])
+}
+
+model FreeAgentBid {
+  id          Int       @id @default(autoincrement())
+  freeAgentId Int
+  teamId      Int
+  attempt     Int
+  salaryCost  Int
+  status      BidStatus @default(PENDING)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+
+  freeAgent    FreeAgent           @relation(fields: [freeAgentId], references: [id], onDelete: Restrict)
+  team         Team                @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  transactions LeagueTransaction[]
+
+  @@unique([freeAgentId, teamId, attempt])
+  @@index([freeAgentId, status])
+  @@index([teamId, status])
+}
+
+model Trade {
+  id            Int         @id @default(autoincrement())
+  seasonId      Int
+  status        TradeStatus @default(PENDING)
+  notes         String?
+  decisionNotes String?
+  createdAt     DateTime    @default(now())
+  decidedAt     DateTime?
+  revertedAt    DateTime?
+
+  season       SimSeason           @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  participants TradeParticipant[]
+  transactions LeagueTransaction[]
+
+  @@index([seasonId, status, createdAt])
+}
+
+model TradeParticipant {
+  tradeId  Int
+  teamId   Int
+  slot     Int
+  signedAt DateTime?
+
+  trade          Trade        @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  team           Team         @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  sentAssets     TradeAsset[] @relation("TradeSender")
+  receivedAssets TradeAsset[] @relation("TradeReceiver")
+
+  @@id([tradeId, teamId])
+  @@unique([tradeId, slot])
+  @@index([teamId, tradeId])
+}
+
+model TradeAsset {
+  id          Int  @id @default(autoincrement())
+  tradeId     Int
+  fromTeamId  Int
+  toTeamId    Int
+  playerId    Int?
+  draftPickId Int?
+
+  sender    TradeParticipant @relation("TradeSender", fields: [tradeId, fromTeamId], references: [tradeId, teamId], onDelete: Cascade)
+  receiver  TradeParticipant @relation("TradeReceiver", fields: [tradeId, toTeamId], references: [tradeId, teamId], onDelete: Cascade)
+  player    Player?          @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  draftPick DraftPick?       @relation(fields: [draftPickId], references: [id], onDelete: Restrict)
+
+  @@unique([tradeId, playerId])
+  @@unique([tradeId, draftPickId])
+  @@index([tradeId, fromTeamId])
+  @@index([tradeId, toTeamId])
+  @@index([playerId])
+  @@index([draftPickId])
+}
+
+model ExpansionDraft {
+  seasonId    Int  @id
+  firstTeamId Int?
+
+  season      SimSeason             @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  firstTeam   Team?                 @relation("ExpansionFirstTeam", fields: [firstTeamId], references: [id], onDelete: Restrict)
+  protections ExpansionProtection[]
+  picks       ExpansionPick[]
+}
+
+model ExpansionProtection {
+  seasonId Int
+  teamId   Int
+  playerId Int
+  slot     Int
+
+  draft  ExpansionDraft @relation(fields: [seasonId], references: [seasonId], onDelete: Cascade)
+  team   Team           @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  player Player         @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  @@id([seasonId, playerId])
+  @@unique([seasonId, teamId, slot])
+  @@index([playerId])
+}
+
+model ExpansionPick {
+  id         Int      @id @default(autoincrement())
+  seasonId   Int
+  pickNumber Int
+  fromTeamId Int
+  toTeamId   Int
+  playerId   Int
+  pickedAt   DateTime @default(now())
+
+  draft        ExpansionDraft      @relation(fields: [seasonId], references: [seasonId], onDelete: Restrict)
+  fromTeam     Team                @relation("ExpansionFrom", fields: [fromTeamId], references: [id], onDelete: Restrict)
+  toTeam       Team                @relation("ExpansionTo", fields: [toTeamId], references: [id], onDelete: Restrict)
+  player       Player              @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  transactions LeagueTransaction[]
+
+  @@unique([seasonId, pickNumber])
+  @@unique([seasonId, fromTeamId])
+  @@unique([seasonId, playerId])
+  @@index([seasonId, toTeamId])
+}
+
+model LeagueTransaction {
+  id              Int             @id @default(autoincrement())
+  seasonId        Int
+  kind            TransactionKind
+  notes           String
+  before          Json?
+  after           Json?
+  teamId          Int?
+  playerId        Int?
+  tradeId         Int?
+  draftPickId     Int?
+  freeAgentBidId  Int?
+  expansionPickId Int?
+  revertsId       Int?            @unique
+  createdAt       DateTime        @default(now())
+
+  season        SimSeason          @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  team          Team?              @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  player        Player?            @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  trade         Trade?             @relation(fields: [tradeId], references: [id], onDelete: Restrict)
+  draftPick     DraftPick?         @relation(fields: [draftPickId], references: [id], onDelete: Restrict)
+  freeAgentBid  FreeAgentBid?      @relation(fields: [freeAgentBidId], references: [id], onDelete: Restrict)
+  expansionPick ExpansionPick?     @relation(fields: [expansionPickId], references: [id], onDelete: Restrict)
+  reverts       LeagueTransaction? @relation("TransactionReversion", fields: [revertsId], references: [id], onDelete: Restrict)
+  revertedBy    LeagueTransaction? @relation("TransactionReversion")
+
+  @@index([seasonId, createdAt, id])
+  @@index([teamId, createdAt, id])
+  @@index([playerId, createdAt, id])
+  @@index([tradeId])
+  @@index([draftPickId])
+  @@index([freeAgentBidId])
+  @@index([expansionPickId])
 }
