@@ -70,7 +70,7 @@ let read db season =
     match Json.get "firstTeam" header with `String t -> Some t | _ -> None
   in
   let on_clock = team_on_clock first (List.length picks) in
-  Json.add header
+  Json.extend header
     [
       ("seasonYear", Json.int season.year);
       ("onTheClock", Json.option Json.string on_clock);
@@ -108,7 +108,13 @@ let replace_protections db season req body =
           (slug ^ " is not on the " ^ team ^ " roster.")
   in
   let players = List.map player_id slugs in
-  let* before = read db season in
+  let* before =
+    query db
+      "SELECT json_quote(p.slug) FROM ExpansionProtection e JOIN Player p ON \
+       p.id=e.playerId\n\
+      \       WHERE e.seasonId=? AND e.teamId=? ORDER BY e.slot"
+      [ int season.id; int team_id ]
+  in
   let* () =
     exec db "DELETE FROM ExpansionProtection WHERE seasonId=? AND teamId=?"
       [ int season.id; int team_id ]
@@ -125,9 +131,7 @@ let replace_protections db season req body =
   let+ after = read db season in
   Office.change ~kind:"EXPANSION_SELECTION" ~teams:[ team_id ]
     ~summary:("Updated " ^ team ^ " expansion protections.")
-    ~before:(Json.get "protections" before)
-    ~after:(Json.get "protections" after)
-    after
+    ~before:(Json.list before) ~after:(Json.strings slugs) after
 
 let lock db season _req body =
   let _ = Input.object_ ~allow_actor:true [] "body" body in
@@ -190,9 +194,9 @@ let select db season _req body =
   let body =
     Input.object_ ~allow_actor:true [ "team"; "playerSlug" ] "body" body
   in
-  let team = Input.require "team" Input.team_field body in
+  let team = Input.require "team" (Input.enum_field [ "SEA"; "LVJ" ]) body in
   let slug = Input.require "playerSlug" Input.slug_field body in
-  let* _ = header_for_write db season in
+  League.demand_phase season [ Expansion_draft ];
   let* before = read db season in
   if Json.get "protectionsLockedAt" before = Json.null then
     Error.conflict "Lock expansion protections first.";
@@ -221,10 +225,8 @@ let select db season _req body =
     ~salary:(League.integer "salaryCost" choice);
   let number = List.length (Json.get "picks" before |> Json.as_list) + 1 in
   let* original =
-    one ~booleans:[ "isStarter" ] db
-      [ "rotationOrder"; "targetMinutes"; "isStarter" ]
-      "SELECT * FROM RosterSpot WHERE playerId=?"
-      [ int player ]
+    let+ spot = League.roster_spot db player in
+    Option.get spot
   in
   let* () =
     exec db
@@ -258,7 +260,7 @@ let select db season _req body =
 
 let undo db season _req body =
   let _ = Input.object_ ~allow_actor:true [] "body" body in
-  let* _ = header_for_write db season in
+  League.demand_phase season [ Expansion_draft ];
   let* rows = picks db season "1 ORDER BY e.pickNumber DESC LIMIT 1" [] in
   let chosen =
     match rows with
@@ -276,22 +278,8 @@ let undo db season _req body =
       [ int pick_id ]
   in
   let before = Json.get "before" audit in
-  let nullable key =
-    match Json.get key before with `Int v -> int v | _ -> Null
-  in
   let* () =
-    exec db
-      "UPDATE RosterSpot SET \
-       teamId=?,rotationOrder=?,targetMinutes=?,isStarter=? WHERE playerId=? \
-       AND teamId=?"
-      [
-        int from_id;
-        nullable "rotationOrder";
-        nullable "targetMinutes";
-        bool (Json.get "isStarter" before = Json.bool true);
-        int player;
-        int to_id;
-      ]
+    League.restore_roster db ~player ~from_team:to_id ~to_team:from_id before
   in
   let* () = exec db "DELETE FROM ExpansionPick WHERE id=?" [ int pick_id ] in
   let* () =

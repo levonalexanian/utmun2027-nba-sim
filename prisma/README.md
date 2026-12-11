@@ -101,12 +101,12 @@ lose one player. SEA and LVJ alternate starting with the coin toss winner until 
   If an expiring player enters the pool, the office ends the contract and removes the
   roster spot in that transaction. Awarding a bid creates the contract and roster spot and
   marks the listing `SIGNED`. `SIGNED` and `WITHDRAWN` rows retain the listing history.
-  An empty allowed-team list means the league can bid. In each round, a team gets attempts 1 and 2
-  and at most one bid wins across the listing. `FreeAgent.bidRound` identifies the current round
-  and `FreeAgentBid.bidRound` identifies the round of each bid. Reopening the listing in the
-  same season advances the round and withdraws any pending bids from the previous round.
-  Teams get fresh attempts and previous winners stay in the audit history. A new season can
-  list the same player again.
+  An empty allowed-team list means the league can bid. Within each listing round, SQLite keeps
+  attempts 1 and 2 unique per team and allows one winning bid. `FreeAgent.bidRound` identifies
+  the current round and `FreeAgentBid.bidRound` identifies the round of each bid. Reopening a
+  listing advances the round and withdraws prior pending bids. The API counts attempts across
+  all rounds toward the team's two-bid allowance for that player in the season. Winners stay in
+  the audit history. A new season can list the same player again.
 - `RosterSpot.rotationOrder` and `targetMinutes` can be empty. Uniqueness checks each
   SQLite update immediately. Swap or reorder by first setting affected orders to NULL,
   then applying the final orders and starter flags in one transaction. Target minutes

@@ -10,4 +10,9 @@
   digestif
   caqti.classic
   caqti-lwt
+  caqti-lwt.unix
+  uri
+  uucp
+  uunf
+  uutf
   nba_sim.engine))

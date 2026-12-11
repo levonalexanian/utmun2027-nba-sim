@@ -33,13 +33,21 @@ let recent db season =
     |sql}
     [ int season.League.id ]
 
-let data db season =
-  let* east =
-    Engine_backend.standings ~conference:Engine.East db
-      ~season_id:season.League.id
+let data ?conference db season =
+  let conferences =
+    Option.fold
+      ~none:[ Engine.East; Engine.West ]
+      ~some:(fun conference -> [ conference ])
+      conference
   in
-  let* west =
-    Engine_backend.standings ~conference:Engine.West db ~season_id:season.id
+  let* grouped =
+    Lwt_list.map_s
+      (fun conference ->
+        let+ standings =
+          Engine_backend.standings ~conference db ~season_id:season.League.id
+        in
+        (Engine_backend.conference conference, standings))
+      conferences
   in
   let* seeds = Engine_backend.seeds db ~season_id:season.id in
   let+ results = recent db season in
@@ -69,9 +77,12 @@ let data db season =
       streak = Option.map (League.string "streak") recent;
     }
   in
-  [ ("EAST", List.map record east); ("WEST", List.map record west) ]
-  |> List.map (fun (conference, teams) ->
-      (conference, List.sort (fun a b -> Int.compare a.seed b.seed) teams))
+  List.map
+    (fun (conference, teams) ->
+      ( conference,
+        List.map record teams
+        |> List.sort (fun a b -> Int.compare a.seed b.seed) ))
+    grouped
 
 let group_rows = function
   | [] -> []

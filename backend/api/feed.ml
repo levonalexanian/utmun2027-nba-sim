@@ -105,31 +105,50 @@ let popularity_log db where args =
 
 let popularity db req =
   let* season = League.find_season db (Input.year req) in
-  let* current = League.current db in
+  let limit, offset = Input.page req in
+  let* value =
+    scalar db
+      {sql|
+        SELECT CASE
+          WHEN selected.id=current.id THEN settings.popularity
+          WHEN selected.startYear<current.startYear THEN COALESCE(
+            (SELECT p.newValue FROM PopularityLog p JOIN SimSeason s ON s.id=p.seasonId
+              WHERE s.startYear<=selected.startYear ORDER BY s.startYear DESC,p.id DESC LIMIT 1),
+            (SELECT p.previousValue FROM PopularityLog p JOIN SimSeason s ON s.id=p.seasonId
+              WHERE s.startYear>selected.startYear ORDER BY s.startYear,p.id LIMIT 1),
+            settings.popularity)
+          END AS value
+        FROM LeagueSettings settings JOIN SimSeason current ON current.id=settings.currentSeasonId
+        JOIN SimSeason selected ON selected.id=? WHERE settings.id=1
+      |sql}
+      [ int season.id ]
+  in
   let+ history =
-    popularity_log db "p.seasonId = ? ORDER BY p.id" [ int season.id ]
+    popularity_log db "p.seasonId=? ORDER BY p.id DESC LIMIT ? OFFSET ?"
+      [ int season.id; int (limit + 1); int offset ]
   in
-  let value =
-    if season.id = current.id then Json.int current.popularity
-    else
-      match List.rev history with
-      | latest :: _ -> Json.get "newValue" latest
-      | [] -> Json.null
-  in
-  Json.obj [ ("value", value); ("history", Json.list history) ]
+  let page = League.page [ ("value", value) ] "history" limit offset history in
+  Json.obj
+    [
+      ("value", value);
+      ("history", Json.list (List.rev (Json.as_list (Json.get "history" page))));
+      ("nextOffset", Json.get "nextOffset" page);
+    ]
 
 let team_page db req =
   let abbr = Input.param_team req in
   let* season = League.current db in
   let* team = League.team db abbr in
   let id = League.integer "id" team in
-  let* standings = Standings.data db season in
+  let conference = League.string "conference" team in
+  let scope = if conference = "EAST" then Engine.East else Engine.West in
+  let* standings = Standings.data ~conference:scope db season in
   let standing =
     List.assoc (League.string "conference" team) standings
     |> Standings.group_rows
     |> List.find (fun row -> League.string "team" row = abbr)
   in
-  let* caps = League.caps db season in
+  let* caps = League.caps ~team:id db season in
   let* roster = Catalog.roster db id in
   let* picks =
     Catalog.picks db "d.ownerTeamId = ? AND d.draftYear >= ?"

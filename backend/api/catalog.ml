@@ -50,20 +50,27 @@ let player_joins =
 
 let player_expr = object_expr ~booleans:player_bools player_fields
 
-let player_rows ?(extra = []) ?(extra_bools = []) db fields suffix args =
-  let additional = if extra = [] then "" else ", " ^ String.concat ", " extra in
+let player_rows ?(extra_bools = []) db extra suffix args =
+  let additional =
+    String.concat ""
+      (List.map (fun (key, expr) -> ", " ^ expr ^ " AS " ^ key) extra)
+  in
   rows
     ~booleans:(player_bools @ extra_bools)
-    db (player_fields @ fields)
+    db
+    (player_fields @ List.map fst extra)
     ("SELECT " ^ player_columns ^ additional ^ " FROM Player p " ^ player_joins
    ^ suffix)
     args
 
 let roster db team_id =
   player_rows db
-    [ "rotationOrder"; "isStarter"; "targetMinutes"; "overall" ]
-    ~extra:
-      [ "r.rotationOrder"; "r.isStarter"; "r.targetMinutes"; "rating.overall" ]
+    [
+      ("rotationOrder", "r.rotationOrder");
+      ("isStarter", "r.isStarter");
+      ("targetMinutes", "r.targetMinutes");
+      ("overall", "rating.overall");
+    ]
     ~extra_bools:[ "isStarter" ]
     " LEFT JOIN PlayerRating rating ON rating.playerId = p.id WHERE r.teamId = \
      ? ORDER BY r.rotationOrder IS NULL, r.rotationOrder, p.name, p.id"
@@ -72,6 +79,52 @@ let roster db team_id =
 let player db slug =
   let+ cards = player_rows db [] " WHERE p.slug = ?" [ text slug ] in
   single cards
+
+let fold_name name =
+  let output = Buffer.create (String.length name) in
+  let separator = ref false in
+  let append part =
+    if !separator && Buffer.length output > 0 then Buffer.add_char output '-';
+    separator := false;
+    Buffer.add_string output part
+  in
+  let lowercase u =
+    match Uucp.Case.Map.to_lower u with
+    | `Self -> [ u ]
+    | `Uchars letters -> letters
+  in
+  let append_letter letter =
+    match Uchar.to_int letter with
+    | n when (n >= 97 && n <= 122) || (n >= 48 && n <= 57) ->
+        append (String.make 1 (Char.chr n))
+    | 0x0111 -> append "d"
+    | 0x00f8 -> append "o"
+    | 0x0142 -> append "l"
+    | 0x00df -> append "ss"
+    | 0x0131 -> append "i"
+    | 0x00e6 -> append "ae"
+    | 0x0153 -> append "oe"
+    | 0x0027 | 0x002e | 0x2019 -> ()
+    | _ -> (
+        match Uucp.Gc.general_category letter with
+        | `Mn | `Mc | `Me -> ()
+        | _ -> separator := true)
+  in
+  let normalizer = Uunf.create `NFKD in
+  let rec consume event =
+    match Uunf.add normalizer event with
+    | `Uchar letter ->
+        List.iter append_letter (lowercase letter);
+        consume `Await
+    | `Await | `End -> ()
+  in
+  Uutf.String.fold_utf_8
+    (fun () _ -> function
+      | `Uchar letter -> consume (`Uchar letter)
+      | `Malformed _ -> consume (`Uchar Uchar.rep))
+    () name;
+  consume `End;
+  Buffer.contents output
 
 let players db req =
   let team = Input.query_team req in
@@ -84,6 +137,7 @@ let players db req =
       (Input.choice "pool" [ "ROSTER"; "FREE_AGENT"; "PROSPECT" ])
   in
   let name = Input.query req "q" (Input.text ~max:80 "q") in
+  let folded = Option.map fold_name name |> Option.value ~default:"" in
   let limit, offset = Input.page req in
   let* () =
     match team with
@@ -93,7 +147,7 @@ let players db req =
   let+ items =
     player_rows db []
       {sql|
-        WHERE (? IS NULL OR instr(lower(p.name), lower(?)) > 0 OR instr(p.slug, lower(?)) > 0)
+        WHERE (? IS NULL OR instr(lower(p.name), lower(?)) > 0 OR instr(p.slug, NULLIF(?, '')) > 0)
           AND (? IS NULL OR t.abbreviation = ?)
           AND (? IS NULL OR p.position = ? OR p.secondaryPosition = ?)
           AND CASE ? WHEN 'ROSTER' THEN r.playerId IS NOT NULL
@@ -104,7 +158,7 @@ let players db req =
       [
         option text name;
         option text name;
-        option text name;
+        text folded;
         option text team;
         option text team;
         option text position;
@@ -206,13 +260,15 @@ let game_log db season player_id =
   | _ ->
       let ids = List.map (League.integer "gameId") lines in
       let+ games =
-        Games.list db
-          ("g.id IN (" ^ placeholders ids ^ ") ORDER BY day DESC, g.id DESC")
-          (List.map int ids)
+        Games.list db ("g.id IN (" ^ placeholders ids ^ ")") (List.map int ids)
       in
+      let by_id = Hashtbl.create (List.length games) in
+      List.iter
+        (fun game -> Hashtbl.add by_id (League.integer "id" game) game)
+        games;
       List.filter_map
         (fun line ->
-          let gid = Json.get "gameId" line in
+          let gid = League.integer "gameId" line in
           Option.map
             (fun game ->
               Json.obj
@@ -221,7 +277,7 @@ let game_log db season player_id =
                   ( "line",
                     Json.obj (List.remove_assoc "gameId" (Json.fields line)) );
                 ])
-            (List.find_opt (fun game -> Json.get "id" game = gid) games))
+            (Hashtbl.find_opt by_id gid))
         lines
 
 let profile db req =
@@ -279,13 +335,13 @@ let staff db team_id =
 
 let leader_columns =
   [
-    ("PTS", "SUM(b.points) * 1.0 / COUNT(*)");
-    ("REB", "SUM(b.rebounds) * 1.0 / COUNT(*)");
-    ("AST", "SUM(b.assists) * 1.0 / COUNT(*)");
-    ("STL", "SUM(b.steals) * 1.0 / COUNT(*)");
-    ("BLK", "SUM(b.blocks) * 1.0 / COUNT(*)");
-    ("TOV", "SUM(b.turnovers) * 1.0 / COUNT(*)");
-    ("MIN", "SUM(b.minutes) * 1.0 / COUNT(*)");
+    ("PTS", "AVG(b.points)");
+    ("REB", "AVG(b.rebounds)");
+    ("AST", "AVG(b.assists)");
+    ("STL", "AVG(b.steals)");
+    ("BLK", "AVG(b.blocks)");
+    ("TOV", "AVG(b.turnovers)");
+    ("MIN", "AVG(b.minutes)");
     ( "FG_PCT",
       "SUM(b.fieldGoalsMade) * 1.0 / NULLIF(SUM(b.fieldGoalsAttempted), 0)" );
     ("THREE_PCT", "SUM(b.threesMade) * 1.0 / NULLIF(SUM(b.threesAttempted), 0)");
@@ -304,7 +360,7 @@ let leaders db req =
   in
   let* season = League.find_season db (Input.year req) in
   let* min_games =
-    count db
+    scalar_int db
       {sql|
         WITH teams AS (
           SELECT MAX(1, COUNT(*)) AS teamCount FROM SeasonTeam WHERE seasonId = ?
@@ -334,7 +390,9 @@ let leaders db req =
       [ int season.id; int min_games; int limit ]
   in
   let ranked =
-    List.mapi (fun i row -> Json.add row [ ("rank", Json.int (i + 1)) ]) ranked
+    List.mapi
+      (fun i row -> Json.extend row [ ("rank", Json.int (i + 1)) ])
+      ranked
   in
   Json.obj
     [
@@ -382,6 +440,12 @@ let picks ?(admin = false) db where params =
    ^ ", d.round, o.abbreviation")
     params
 
+let on_the_clock db year =
+  scalar db
+    {sql|SELECT (SELECT id FROM DraftPick WHERE draftYear=? AND pickNumber IS NOT NULL
+           AND status IN ('AVAILABLE','UNRESOLVED') ORDER BY pickNumber LIMIT 1) AS value|sql}
+    [ int year ]
+
 let draft ?(admin = false) db year =
   let* year =
     match year with
@@ -390,21 +454,26 @@ let draft ?(admin = false) db year =
         let+ season = League.current db in
         season.year
   in
-  let* _ =
-    count db "SELECT draftYear AS value FROM DraftClass WHERE draftYear = ?"
+  let* exists =
+    scalar_int db
+      "SELECT EXISTS(SELECT 1 FROM DraftClass WHERE draftYear=?) AS value"
       [ int year ]
   in
+  if exists = 0 then Error.not_found "That draft class does not exist.";
   let* lottery =
-    maybe ~booleans:[ "ran" ] db [ "ran"; "revealedCount" ]
+    maybe ~booleans:[ "ran" ] db
+      [ "ran"; "revealedCount"; "phase" ]
       "SELECT lotterySeed IS NOT NULL AS ran, lotteryRevealedCount AS \
-       revealedCount FROM SimSeason WHERE startYear = ?"
+       revealedCount, phase FROM SimSeason WHERE startYear = ?"
       [ int year ]
   in
+  let phase = Option.fold ~none:Json.null ~some:(Json.get "phase") lottery in
   let lottery =
     Option.value lottery
       ~default:
         (Json.obj [ ("ran", Json.bool false); ("revealedCount", Json.int 0) ])
   in
+  let lottery = Json.obj (List.remove_assoc "phase" (Json.fields lottery)) in
   let revealed = League.integer "revealedCount" lottery in
   let* teams =
     rows db [ "team"; "weight" ]
@@ -425,23 +494,9 @@ let draft ?(admin = false) db year =
       [ int year; int (if admin then 0 else 16 - revealed) ]
   in
   let* picks = picks ~admin db "d.draftYear = ?" [ int year ] in
-  let* phase =
-    scalar db
-      "SELECT (SELECT phase FROM SimSeason WHERE startYear = ?) AS value"
-      [ int year ]
-  in
-  let on_the_clock =
-    if phase <> Json.string "DRAFT" then Json.null
-    else
-      List.find_opt
-        (fun pick ->
-          Json.get "pickNumber" pick <> Json.null
-          && List.mem
-               (League.string "status" pick)
-               [ "AVAILABLE"; "UNRESOLVED" ])
-        picks
-      |> Option.map (Json.get "id")
-      |> Option.value ~default:Json.null
+  let* on_the_clock =
+    if phase = Json.string "DRAFT" then on_the_clock db year
+    else Lwt.return Json.null
   in
   let+ prospects =
     query db
@@ -458,7 +513,7 @@ let draft ?(admin = false) db year =
       [
         ("year", int year);
         ( "lottery",
-          add lottery
+          extend lottery
             [
               ("total", int (if year = 2026 then 0 else 16));
               ("teams", list teams);

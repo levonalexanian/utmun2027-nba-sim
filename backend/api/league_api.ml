@@ -1,16 +1,19 @@
 open Db
 
-let public_routes cache =
-  let rate = Http.buckets ~limit:600 ~seconds:10 in
+let public_routes cache rate =
   let get path query handler =
-    Dream.get ("/api" ^ path)
-      (Http.handle_error (Http.public cache rate query handler))
+    ( "/api" ^ path,
+      `GET,
+      Http.handle_error (Http.public cache rate query handler) )
   in
   [
-    Dream.get "/api/health"
-      (Http.handle_error (fun req ->
-           Http.limit rate (Http.client req);
-           Http.json (Json.obj [ ("status", Json.string "ok") ])));
+    ( "/api/health",
+      `GET,
+      Http.handle_error (fun req ->
+          Http.limit rate (Http.client req);
+          Http.check_target req;
+          Http.validate_queries req [];
+          Http.json (Json.obj [ ("status", Json.string "ok") ])) );
     get "/status" [] (fun db _ ->
         let+ season = League.current db in
         League.status season);
@@ -48,64 +51,57 @@ let public_routes cache =
     get "/transactions"
       [ "season"; "team"; "kind"; "limit"; "offset" ]
       Feed.public;
-    get "/popularity" [ "season" ] Feed.popularity;
+    get "/popularity" [ "season"; "limit"; "offset" ] Feed.popularity;
   ]
 
-let admin_routes office =
-  let auth = Http.auth () in
+let admin_routes office auth =
   let jobs = Simulation.jobs () in
-  let protect handler =
-    Http.handle_error (fun req ->
-        Http.authorize auth req;
-        handler req)
-  in
-  let get path names handler =
-    Dream.get ("/api/admin" ^ path)
-      (protect (fun req ->
-           ignore (Http.key req names);
-           let* response =
-             Dream.sql req (fun db -> transaction db (fun db -> handler db req))
-           in
-           Http.json response))
+  let register meth path names handler =
+    ( "/api/admin" ^ path,
+      meth,
+      Http.handle_error (fun req ->
+          Http.authorize auth req;
+          Http.check_target req;
+          Http.validate_queries req names;
+          handler req) )
   in
   let with_season handler db req =
     let* season = League.current db in
     handler db season req
   in
-  let post path handler =
-    Dream.post ("/api/admin" ^ path)
-      (protect (fun req ->
-           ignore (Http.key req []);
-           let* body = Http.body req in
-           handler req body))
+  let read req handler =
+    let* value =
+      Db.read req (fun db -> transaction db (fun db -> handler db req))
+    in
+    Http.json value
   in
+  let get path names handler =
+    register `GET path names (fun req -> read req handler)
+  in
+  let with_body handler req =
+    let* body = Http.body req in
+    handler req body
+  in
+  let post path handler = register `POST path [] (with_body handler) in
   let preview path handler =
     post path (fun req body ->
-        let* result =
-          Dream.sql req (fun db ->
-              transaction db (fun db ->
-                  let* season = League.current db in
-                  handler db season req body))
-        in
-        Http.json result)
+        read req (with_season (fun db season req -> handler db season req body)))
   in
-  let change route ?status path handler =
-    route ("/api/admin" ^ path)
-      (protect (fun req ->
-           ignore (Http.key req []);
-           let* body = Http.body req in
+  let change meth ?status path handler =
+    register meth path []
+      (with_body (fun req body ->
            Office.change_request ?status office handler req body))
   in
-  let create = change Dream.post ~status:`Created in
-  let mutate = change Dream.post in
-  let put = change Dream.put in
-  let patch = change Dream.patch in
+  let create = change `POST ~status:`Created in
+  let mutate = change `POST in
+  let put = change `PUT in
+  let patch = change `PATCH in
   [
     get "/overview" [] (fun db _ -> Office.overview db);
     preview "/simulate/preview" Simulation.preview;
     post "/simulate" (Simulation.launch office jobs);
-    Dream.get "/api/admin/simulate/:id"
-      (protect (fun req -> Http.json (Simulation.get jobs req)));
+    register `GET "/simulate/:id" [] (fun req ->
+        Http.json (Simulation.get jobs req));
     post "/simulate/:id/cancel" (fun req body ->
         Http.json (Simulation.cancel jobs req body));
     get "/playoffs" []
@@ -154,25 +150,78 @@ let admin_routes office =
     patch "/settings" Team_office.settings;
     mutate "/popularity" Team_office.popularity;
     get "/audit" [ "kind"; "team"; "limit"; "offset" ] Feed.audit;
-    get "/snapshots" [ "limit"; "offset" ] Office.snapshots;
+    get "/snapshots" [ "limit"; "offset" ] (Office.snapshots office);
     post "/snapshots" (Office.manual_snapshot office);
-    get "/snapshots/:id" [] (fun db req ->
-        Office.snapshot_info db (Input.param_id req));
-    Dream.post "/api/admin/snapshots/:id/rollback"
-      (protect (fun req -> Office.rollback office req ~undo:false));
-    Dream.post "/api/admin/audit/:id/undo"
-      (protect (fun req -> Office.rollback office req ~undo:true));
-    Dream.get "/api/admin/dump" (protect (Download.handler office));
+    register `GET "/snapshots/:id" [ "limit"; "offset" ] (fun req ->
+        let* value = Office.snapshot_info office req in
+        Http.json value);
+    post "/snapshots/:id/rollback" (fun req body ->
+        Office.rollback office req body ~undo:false);
+    post "/audit/:id/undo" (fun req body ->
+        Office.rollback office req body ~undo:true);
+    register `GET "/dump" [] (Download.handler office);
   ]
 
 let routes ~db_path =
   let cache = Http.cache () in
+  let rate = Http.buckets ~limit:600 ~seconds:10 () in
+  let auth = Http.auth () in
   let office =
     Office.create ~db_path ~invalidate:(fun () -> Http.invalidate cache)
   in
-  public_routes cache @ admin_routes office
+  let pool = Db.pool db_path in
+  let reader = Db.pool ~write:false db_path in
+  let definitions = public_routes cache rate @ admin_routes office auth in
+  let handlers_by_path = Hashtbl.create (List.length definitions) in
+  List.iter
+    (fun (path, meth, handler) ->
+      let handlers =
+        Hashtbl.find_opt handlers_by_path path |> Option.value ~default:[]
+      in
+      Hashtbl.replace handlers_by_path path ((meth, handler) :: handlers))
+    definitions;
+  let segments path =
+    String.split_on_char '/' path
+    |> List.map (fun segment ->
+        (String.starts_with ~prefix:":" segment, segment))
+  in
+  let guard path req =
+    if String.starts_with ~prefix:"/api/admin/" path then
+      Http.authorize auth req
+    else Http.limit rate (Http.client req);
+    Http.check_target req
+  in
+  let known_paths =
+    Hashtbl.to_seq handlers_by_path
+    |> List.of_seq
+    |> List.sort (fun (a, _) (b, _) -> compare (segments a) (segments b))
+    |> List.map (fun (path, handlers) ->
+        let allow =
+          List.map (fun (meth, _) -> Dream.method_to_string meth) handlers
+          |> List.sort_uniq String.compare
+          |> String.concat ", "
+        in
+        let unsupported =
+          Http.handle_error (fun req ->
+              guard path req;
+              Error.raise
+                ~headers:[ ("Allow", allow) ]
+                `Method_Not_Allowed "METHOD_NOT_ALLOWED"
+                "This method is unavailable for the API route.")
+        in
+        Dream.any path (fun req ->
+            match List.assoc_opt (Dream.method_ req) handlers with
+            | Some handler ->
+                Dream.set_field req Db.request_pool pool;
+                Dream.set_field req Db.reader_pool reader;
+                handler req
+            | None -> unsupported req))
+  in
+  known_paths
   @ [
       Dream.any "/api/**"
-        (Http.handle_error (fun _ ->
+        (Http.handle_error (fun req ->
+             Http.limit rate (Http.client req);
+             Http.check_target req;
              Error.not_found "The API route was not found."));
     ]
