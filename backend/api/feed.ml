@@ -1,0 +1,160 @@
+open Db
+
+let common_fields =
+  [
+    "id";
+    "kind";
+    "seasonYear";
+    "simDay";
+    "summary";
+    "teams";
+    "playerSlug";
+    "createdAt";
+  ]
+
+let audit_fields =
+  [
+    "actorNote"; "before"; "after"; "hasSnapshot"; "revertsId"; "rolledBackById";
+  ]
+
+let entries ?(admin = false) db where args =
+  let extra_fields =
+    if admin then
+      ", x.actorNote, x.\"before\", x.\"after\", x.snapshotFile IS NOT NULL AS \
+       hasSnapshot, x.revertsId, x.rolledBackById"
+    else ""
+  in
+  rows
+    ~json:(if admin then [ "teams"; "before"; "after" ] else [ "teams" ])
+    ~booleans:(if admin then [ "hasSnapshot" ] else [])
+    db
+    (common_fields @ if admin then audit_fields else [])
+    ("SELECT x.id, x.kind, s.startYear AS seasonYear, x.simDay, x.notes AS \
+      summary, " ^ timestamp "x.createdAt"
+   ^ " AS createdAt, p.slug AS playerSlug, "
+   ^ {sql|(SELECT json_group_array(abbreviation) FROM (
+           SELECT t.abbreviation FROM LeagueTransactionTeam tt JOIN Team t ON t.id = tt.teamId
+           WHERE tt.transactionId = x.id ORDER BY t.abbreviation)) AS teams|sql}
+   ^ extra_fields
+   ^ {sql| FROM LeagueTransaction x JOIN SimSeason s ON x.seasonId = s.id
+          LEFT JOIN Player p ON x.playerId = p.id WHERE |sql}
+    ^ (if admin then "" else "x.isPublic = 1 AND x.rolledBackById IS NULL AND ")
+    ^ where)
+    args
+
+let filters db req =
+  let* team =
+    match Input.query_team req with
+    | None -> Lwt.return_none
+    | Some abbr -> Lwt.map Option.some (League.team_id db abbr)
+  in
+  let kind = Input.query req "kind" (Input.choice "kind" League.kinds) in
+  let limit, offset = Input.page req in
+  Lwt.return (team, kind, limit, offset)
+
+let filter_sql =
+  {sql|
+    (? IS NULL OR x.kind = ?) AND (? IS NULL OR EXISTS(
+    SELECT 1 FROM LeagueTransactionTeam tf WHERE tf.transactionId = x.id AND tf.teamId = ?))
+    ORDER BY x.id DESC LIMIT ? OFFSET ?
+  |sql}
+
+let filter_args team kind limit offset =
+  [
+    option text kind;
+    option text kind;
+    option int team;
+    option int team;
+    int (limit + 1);
+    int offset;
+  ]
+
+let public db req =
+  let* season = League.find_season db (Input.year req) in
+  let* team, kind, limit, offset = filters db req in
+  let+ items =
+    entries db
+      ("x.seasonId = ? AND " ^ filter_sql)
+      (int season.id :: filter_args team kind limit offset)
+  in
+  League.page
+    [ ("seasonYear", Json.int season.year) ]
+    "transactions" limit offset items
+
+let audit db req =
+  let* team, kind, limit, offset = filters db req in
+  let+ items =
+    entries ~admin:true db filter_sql (filter_args team kind limit offset)
+  in
+  League.page [] "entries" limit offset items
+
+let popularity_fields =
+  [ "id"; "seasonYear"; "previousValue"; "newValue"; "reason"; "createdAt" ]
+
+let popularity_log db where args =
+  rows db popularity_fields
+    ("SELECT p.id, s.startYear AS seasonYear, p.previousValue, p.newValue, \
+      p.reason, " ^ timestamp "p.createdAt"
+   ^ " AS createdAt FROM PopularityLog p JOIN SimSeason s ON p.seasonId = s.id \
+      WHERE " ^ where)
+    args
+
+let popularity db req =
+  let* season = League.find_season db (Input.year req) in
+  let* current = League.current db in
+  let+ history =
+    popularity_log db "p.seasonId = ? ORDER BY p.id" [ int season.id ]
+  in
+  let value =
+    if season.id = current.id then Json.int current.popularity
+    else
+      match List.rev history with
+      | latest :: _ -> Json.get "newValue" latest
+      | [] -> Json.null
+  in
+  Json.obj [ ("value", value); ("history", Json.list history) ]
+
+let team_page db req =
+  let abbr = Input.param_team req in
+  let* season = League.current db in
+  let* team = League.team db abbr in
+  let id = League.integer "id" team in
+  let* standings = Standings.data db season in
+  let standing =
+    List.assoc (League.string "conference" team) standings
+    |> Standings.group_rows
+    |> List.find (fun row -> League.string "team" row = abbr)
+  in
+  let* caps = League.caps db season in
+  let* roster = Catalog.roster db id in
+  let* picks =
+    Catalog.picks db "d.ownerTeamId = ? AND d.draftYear >= ?"
+      [ int id; int season.year ]
+  in
+  let* tactics = Catalog.tactics db id in
+  let* staff = Catalog.staff db id in
+  let* games =
+    Games.list db
+      "g.seasonId = ? AND g.revealedAt IS NOT NULL AND (g.homeTeamId = ? OR \
+       g.awayTeamId = ?) ORDER BY day DESC, g.id DESC LIMIT 5"
+      [ int season.id; int id; int id ]
+  in
+  let+ transactions =
+    entries db
+      "x.seasonId = ? AND EXISTS (SELECT 1 FROM LeagueTransactionTeam tt WHERE \
+       tt.transactionId = x.id AND tt.teamId = ?) ORDER BY x.id DESC LIMIT 10"
+      [ int season.id; int id ]
+  in
+  Json.(
+    obj
+      [
+        ("team", team);
+        ("standing", standing);
+        ("cap", League.cap_json season (List.assoc id caps));
+        ("roster", list roster);
+        ("picks", list picks);
+        ("tactics", option Fun.id tactics);
+        ("staff", list staff);
+        ("recentGames", list games);
+        ("transactions", list transactions);
+      ])

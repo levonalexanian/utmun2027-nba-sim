@@ -1,0 +1,3 @@
+(library
+ (name league_api)
+ (libraries dream lwt yojson unix sqlite3 digestif caqti.classic caqti-lwt))
