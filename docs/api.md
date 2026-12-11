@@ -94,7 +94,7 @@ type Line = Totals & {
   plusMinus: number; dnpReason: string | null;
 };
 type Box = {team: string; lines: Line[]; totals: (Totals & {plusMinus: number}) | null};
-type Injury = {playerSlug: string; description: string; gamesOut: number};
+type Injury = {playerSlug: string; playerName: string; description: string; gamesOut: number};
 type PlayerCard = {
   id: number; slug: string; name: string; position: string;
   secondaryPosition: string | null; team: string | null; jerseyNumber: string | null;
@@ -127,7 +127,7 @@ type Series = {id: number; slot: string; round: string; conference: string | nul
   revealed: boolean; games: Game[]};
 type Pick = {id: number; year: number; round: number; originalTeam: string; ownerTeam: string | null;
   originalPickNumber: number | null; pickNumber: number | null; status: string;
-  protectionNotes: string | null; resolutionNotes: string | null; playerSlug: string | null; moraleBoost: boolean};
+  protectionNotes: string | null; resolutionNotes: string | null; playerSlug: string | null; playerName: string | null; moraleBoost: boolean};
 type Draft = {year: number; lottery: {ran: boolean; revealedCount: number; total: number;
   teams: {team: string; weight: number}[]; slots: {pickNumber: number; team: string}[]};
   picks: Pick[]; onTheClock: number | null; prospects: Prospect[]};
@@ -193,11 +193,12 @@ Phase advance checks that required picks, games, and reveals have finished. The 
 | GET `/trades/:id` | | `Trade` |
 | POST `/trades/validate` | Trade request above | `TradeValidation` |
 | POST `/trades` | Trade request above | 201 `Write<Trade>` |
+| POST `/trades/approve` | Trade request with optional `overrideReason` | 201 `Write<Trade & {checklist: TradeAsset[]}>` |
 | POST `/trades/:id/approve` | `{"signatures":["LAL","TOR"],"overrideReason":"League Office ruling"}`, both fields optional | `Write<Trade & {checklist: TradeAsset[]}>` |
 | POST `/trades/:id/reject` | `{"reason":"JPD withdrawn"}`, reason optional | `Write<Trade>` |
 | POST `/trades/:id/revert` | `{"reason":"Incorrect pick recorded"}` | `Write<Trade>` |
 
-`Trade` contains the request fields plus `id`, `seasonYear`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `REVERTED`), `decisionNotes`, `createdAt`, `decidedAt`, and `revertedAt`. Each `TradeAsset` has exactly one of `playerSlug` and `pickId`. A trade requires two or three distinct participating teams with assets moving between them. Validation shows cap, individual salary, roster, asset ownership, deadline and signature issues. Approval revalidates all rules against the current league state. An existing cap or roster violation only blocks a trade if that trade makes it worse. Approval accepts a non-empty `overrideReason` when every reported issue is a cap, roster, or deadline violation. All required signatures, asset checks, and the individual salary limit still apply. A deadline override remains available during the play-in and playoffs. Expansion and completed seasons are closed to trade transfers. The audit entry and public transaction record the override reason. Revert checks that the trade is approved and the original assets can still be moved back.
+`Trade` contains the request fields plus `id`, `seasonYear`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `REVERTED`), `decisionNotes`, `createdAt`, `decidedAt`, and `revertedAt`. Each `TradeAsset` has exactly one of `playerSlug` and `pickId`. Player assets in responses also include `playerName`. A trade requires two or three distinct participating teams with assets moving between them. Validation shows cap, individual salary, roster, asset ownership, deadline and signature issues. Approval revalidates all rules against the current league state. Direct approval and roster transfers commit together. Undo removes a directly approved trade or restores a previously saved trade to Pending. An existing cap or roster violation only blocks a trade if that trade makes it worse. Approval accepts a non-empty `overrideReason` when every reported issue is a cap, roster, or deadline violation. All required signatures, asset checks, and the individual salary limit still apply. A deadline override remains available during the play-in and playoffs. Expansion and completed seasons are closed to trade transfers. The audit entry and public transaction record the override reason. Revert checks that the trade is approved and the original assets can still be moved back.
 
 ```json
 {"valid":false,"issues":[{"code":"MISSING_SIGNATURE","message":"TOR has not signed.","team":"TOR","overridable":false}],"teams":[{"team":"TOR","capBefore":38,"capAfter":42,"salaryCap":45,"rosterBefore":14,"rosterAfter":15,"rosterMin":12,"rosterMax":15}]}
@@ -222,7 +223,7 @@ Phase advance checks that required picks, games, and reveals have finished. The 
 | POST `/draft/picks/undo` | `{}` | `Write<Draft>` |
 | POST `/draft/reset` | `{"confirmation":"RESET"}` | `Write<Draft>` |
 
-`Expansion` contains `seasonYear`, nullable `firstTeam`, `onTheClock`, `protectionsLockedAt`, and `completedAt`; `protections` entries `{team,playerSlugs:string[]}`; `available` player cards; and `picks` entries `{id,pickNumber,fromTeam,toTeam,playerSlug,pickedAt}`. Pick submissions require the current team on the clock. Thirty existing teams protect eight players each and lose at most one player. The 24 selections alternate between the two expansion teams. Locking requires at least one eligible unprotected player per existing team.
+`Expansion` contains `seasonYear`, nullable `firstTeam`, `onTheClock`, `protectionsLockedAt`, and `completedAt`; `protections` entries `{team,playerSlugs:string[]}`; `available` player cards; and `picks` entries `{id,pickNumber,fromTeam,toTeam,playerSlug,playerName,pickedAt}`. Pick submissions require the current team on the clock. Thirty existing teams protect eight players each and lose at most one player. The 24 selections alternate between the two expansion teams. Locking requires at least one eligible unprotected player per existing team.
 
 The engine derives the lottery seed from the stored season seed. Reveals advance from the bottom of the lottery to the top. In 2026, the manual order slots SEA and LVJ around the existing teams' published order. Adjudicate an unresolved pick by setting `AVAILABLE` with a known owner or `FORFEITED` without an owner. Pass an available pick on the clock by sending `{"status":"FORFEITED","reason":"The team passed"}` to the same endpoint. A passed pick retains its owner on the board. Selections require the pick on the clock and a prospect from the correct class. The office resolves roster and cap violations before opening the regular season. Undo targets the last selection or pass in the active draft.
 
@@ -261,8 +262,8 @@ Roster corrections move a rostered player with their existing contract and requi
 | POST `/audit/:id/undo` | `{}` | `Write<Status>`, for the latest recoverable change |
 | GET `/dump` | | SQLite download, `Content-Type: application/vnd.sqlite3` and an attachment filename |
 
-Manual snapshots capture the state at creation. Simulations, phase changes, cap and roster limit edits, draft resets, and rollbacks save the state before the action. Generic Undo applies to the latest snapshot-backed change, and the draft, expansion, and trade controls can reverse their own actions. Ordinary writes return `undoable:false` and still produce audit entries. Rollback preserves the audit log and marks superseded entries. The transaction feed hides entries that an active reversal supersedes. The binary dump remains available for offline archival and uses stricter throttling than normal reads.
+Manual snapshots capture the state at creation. League Office writes save the state before each change. Generic Undo applies to the latest change, and the draft, expansion, and trade controls can reverse their own actions. State-changing writes return `undoable:true` when they create a recovery point. Manual snapshot creation returns `undoable:false`. Rollback preserves the audit log and marks superseded entries. The transaction feed hides entries that an active reversal supersedes. The binary dump remains available for offline archival and uses stricter throttling than normal reads.
 
 Audit filters distinguish pending, approved, rejected, and reverted trades. Bids use `FREE_AGENT_BID`, closed listings use `FREE_AGENT_CLOSED`, postseason reveals use `POSTSEASON_REVEAL`, and manual snapshots use `SNAPSHOT_CREATED`.
 
-Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. The server keeps the 16 newest recovery files by default. Set `SNAPSHOT_LIMIT` to a positive integer to change that count. Pruning removes the snapshot reference and file while retaining the audit entry. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available.
+Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. The server retains the latest change for Undo and the 16 newest recovery points from manual snapshots, simulations, phase changes, settings edits, draft resets, and rollbacks. Set `SNAPSHOT_LIMIT` to change the recovery point count. Pruning removes the snapshot reference and file while retaining the audit entry. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available.

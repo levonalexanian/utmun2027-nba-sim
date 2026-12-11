@@ -173,9 +173,10 @@ let box db game_id =
   let+ injuries =
     if revealed then
       rows db
-        [ "playerSlug"; "description"; "gamesOut" ]
-        "SELECT p.slug AS playerSlug, i.description, i.gamesOut FROM Injury i \
-         JOIN Player p ON p.id = i.playerId WHERE i.gameId = ? ORDER BY i.id"
+        [ "playerSlug"; "playerName"; "description"; "gamesOut" ]
+        "SELECT p.slug AS playerSlug, p.name AS playerName, i.description, \
+         i.gamesOut FROM Injury i JOIN Player p ON p.id = i.playerId WHERE \
+         i.gameId = ? ORDER BY i.id"
         [ int game_id ]
     else Lwt.return []
   in

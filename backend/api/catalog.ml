@@ -357,6 +357,7 @@ let pick_fields =
     "protectionNotes";
     "resolutionNotes";
     "playerSlug";
+    "playerName";
     "moraleBoost";
   ]
 
@@ -372,7 +373,7 @@ let picks ?(admin = false) db where params =
       originalTeam, " ^ "t.abbreviation AS ownerTeam, d.originalPickNumber, "
    ^ pick_num ^ " AS pickNumber,"
    ^ {sql|
-       d.status, d.protectionNotes, d.resolutionNotes, p.slug AS playerSlug, d.moraleBoost
+       d.status, d.protectionNotes, d.resolutionNotes, p.slug AS playerSlug, p.name AS playerName, d.moraleBoost
        FROM DraftPick d JOIN Team o ON d.originalTeamId = o.id
        LEFT JOIN Team t ON t.id = d.ownerTeamId LEFT JOIN DraftProspect dp ON dp.id = d.selectedProspectId
        LEFT JOIN Player p ON p.id = dp.playerId LEFT JOIN SimSeason s ON s.startYear = d.draftYear WHERE
