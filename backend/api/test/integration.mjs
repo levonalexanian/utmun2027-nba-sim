@@ -292,6 +292,13 @@ async function draftAndTrades(fixture) {
   assert.equal((await admin("/draft")).picks.filter((p) => p.status === "USED").length, 2);
   const bos = (await get("/teams/BOS")).roster[0];
   const lal = (await get("/teams/LAL")).roster[0];
+  const move = await write("/teams/BOS/roster",
+    { playerSlug: lal.slug, fromTeam: "LAL", reason: "Fixture roster correction" }, 200, "PATCH");
+  assert.ok(move.data.some((player) => player.slug === lal.slug));
+  await write("/teams/BOS/roster",
+    { playerSlug: lal.slug, fromTeam: "LAL", reason: "Stale source roster" }, 409, "PATCH");
+  await write(`/audit/${move.auditId}/undo`);
+  assert.equal((await get(`/players/${lal.slug}`)).player.team, "LAL");
   const { id, abbreviation } = fixture.tradablePick;
   const opposite = abbreviation === "LAL" ? "BOS" : "LAL";
   const proposal = {

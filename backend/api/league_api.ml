@@ -140,6 +140,7 @@ let admin_routes office =
     mutate "/free-agents/:id/award" Free_agency.award;
     mutate "/free-agents/:id/close" Free_agency.close;
     mutate "/players/:slug/release" Free_agency.release;
+    patch "/teams/:team/roster" Team_office.move_player;
     put "/teams/:team/rotation" Team_office.rotation;
     patch "/players/:slug/contract" Team_office.contract;
     put "/teams/:team/tactics" Team_office.tactics;

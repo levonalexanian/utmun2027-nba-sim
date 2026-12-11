@@ -231,6 +231,7 @@ The engine derives the lottery seed from the stored season seed. Reveals advance
 | POST `/free-agents/:id/award` | `{"bidId":13,"reason":"Player accepted"}`, reason optional | `Write<FreeAgent>` |
 | POST `/free-agents/:id/close` | `{"reason":"Player declined"}`, reason optional | `Write<FreeAgent>` |
 | POST `/players/:slug/release` | `{"reason":"Roster movement"}` | `Write<FreeAgent>` |
+| PATCH `/teams/:team/roster` | `{"playerSlug":"lebron-james","fromTeam":"LAL","reason":"Corrected roster assignment"}` | `Write<RosterPlayer[]>` for the destination roster |
 | PUT `/teams/:team/rotation` | `{"players":[{"playerSlug":"lebron-james","rotationOrder":1,"isStarter":true,"targetMinutes":34}]}` | `Write<RosterPlayer[]>` |
 | PATCH `/players/:slug/contract` | `{"salaryCost":3,"status":"EXPIRING","endSeasonYear":2027,"reason":"League ruling"}` | `Write<Contract>` |
 | PUT `/teams/:team/tactics` | `{"pace":1,"threePointEmphasis":2,"defensiveFocus":"PERIMETER","loadManagement":1,"developmentPlan":"SHOOTING","notes":null}` | `Write<Tactics>` |
@@ -241,7 +242,7 @@ The engine derives the lottery seed from the stored season seed. Reveals advance
 
 `Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can record two bids per listing. Award revalidates availability, team eligibility, current salary limits, cap space and roster room, then signs at that bid's salary and closes all other bids. Release removes the player from their current roster and opens a listing.
 
-Rotation writes include the complete current roster, with unique non-null orders, at most five starters, and nullable minutes between 0 and 48 with at most 240 total assigned minutes. Contract amendments require a reason. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits; cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
+Roster corrections move a rostered player with their existing contract and require the expected source team, a reason, and room on both rosters. Rotation writes include the complete current roster, with unique non-null orders, at most five starters, and nullable minutes between 0 and 48 with at most 240 total assigned minutes. Contract amendments require a reason. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits; cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
 
 ### Audit, snapshots, and recovery
 

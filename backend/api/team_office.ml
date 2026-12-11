@@ -305,3 +305,52 @@ let popularity db season _req body =
   Office.change ~kind:"POPULARITY_EDIT" ~public:true ~summary:reason
     ~before:(Json.int season.popularity)
     ~after:result result
+
+let move_player db season req body =
+  League.demand_phase season roster_moves;
+  if season.League.phase = "REGULAR_SEASON" && season.deadline then
+    Error.conflict "The regular-season roster deadline has passed.";
+  let body =
+    Input.object_ ~allow_actor:true
+      [ "playerSlug"; "fromTeam"; "reason" ]
+      "body" body
+  in
+  let from_team = Input.require "fromTeam" Input.team_field body in
+  let to_team = Input.param_team req in
+  if from_team = to_team then
+    Error.invalid "Choose a different destination team.";
+  let slug = Input.require "playerSlug" Input.slug_field body in
+  let reason = Input.require "reason" Input.note body in
+  let* before = Catalog.player db slug in
+  if Json.get "team" before <> Json.string from_team then
+    Error.conflict "The player is no longer on the specified source roster.";
+  let player = League.integer "id" before in
+  let* contract = Catalog.contract db player in
+  let salary =
+    match contract with
+    | Some contract
+      when League.integer "startSeasonYear" contract <= season.year
+           &&
+           match Json.get "endSeasonYear" contract with
+           | `Int ending -> ending >= season.year
+           | _ -> true ->
+        League.integer "salaryCost" contract
+    | _ -> Error.conflict "A roster correction requires an active contract."
+  in
+  let* source = League.team_id db from_team in
+  let* destination = League.team_id db to_team in
+  let* caps = League.caps db season in
+  let count, _ = List.assoc source caps in
+  if count <= season.roster_min then
+    Error.conflict (from_team ^ " would fall below the roster minimum.");
+  League.room season (List.assoc destination caps) ~salary ~abbr:to_team;
+  let* () = League.move_roster db ~team:destination ~player in
+  let* after = Catalog.player db slug in
+  let+ roster = Catalog.roster db destination in
+  let summary =
+    Printf.sprintf "%s moved from %s to %s. %s"
+      (League.string "name" before)
+      from_team to_team reason
+  in
+  Office.change ~kind:"ROSTER_EDIT" ~public:true ~teams:[ source; destination ]
+    ~player ~summary ~before ~after (Json.list roster)
