@@ -1,0 +1,23 @@
+INSERT INTO "Player" (
+    "slug", "name", "position",
+    "heightInches", "weightLbs", "birthDate", "country",
+    "previousTeam",
+    "noHistoryReason"
+)
+VALUES (
+    'demarcus-henry', 'Demarcus Henry', 'SF',
+    79, 190, '2008-10-30', 'USA',
+    'AZ Compass Prep',
+    'High school prospect at AZ Compass Prep with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/demarcus-henry/'
+);
+
+INSERT INTO "DraftProspect" (
+    "draftYear", "scoutingRank",
+    "scoutingNotes"
+)
+VALUES (
+    2028, 5,
+    'Represented the USA at the 2026 U18 AmeriCup.
+Ultimate Big Board No. 6 (December 10, 2026), https://ultimatebigboard.com/nba/2028/players/demarcus-henry/
+https://usab.prowly.com/459711-2026-usa-basketball-mens-u18-national-team-announced'
+);
