@@ -111,7 +111,7 @@ jobs:
       - name: Check the lock, build, and exercise the API
         run: |
           mise exec opam -- infra/scripts/check-opam-lock.sh
-          mise exec node opam -- make check-api
+          mise exec node opam -- make check-backend check-api SEED_CHECK_MODE=full
 
   terraform:
     name: Terraform
@@ -133,11 +133,11 @@ jobs:
         run: mise exec terraform tflint -- make check-terraform
 
   database:
-    name: Database and HTTP API
+    name: Database
     needs: changes
-    if: needs.changes.outputs.database == 'true' || needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,14 +146,14 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: backend
-
-      - uses: ./.github/actions/mise-env
-        with:
           area: prisma
 
-      - name: Check migrations, full seeds, and HTTP workflows
-        run: mise exec node opam -- make check-api SEED_CHECK_MODE=full
+      - name: Apply migrations and check full seeds
+        env:
+          DB_PATH: ${{ runner.temp }}/ci.db
+        run: |
+          mise exec node -- make db-fresh SEED_CHECK_MODE=full
+          mise exec node -- make db-status
 
       - name: Test Prisma migrations and seed loading
         run: mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
