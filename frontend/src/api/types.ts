@@ -29,7 +29,7 @@ export type Totals = {
 };
 export type Line = Totals & { playerSlug: string; playerName: string; isStarter: boolean; plusMinus: number; dnpReason: string | null };
 export type Box = { team: string; lines: Line[]; totals: (Totals & { plusMinus: number }) | null };
-export type Injury = { playerSlug: string; description: string; gamesOut: number };
+export type Injury = { playerSlug: string; playerName?: string; description: string; gamesOut: number };
 export type GameDetail = { game: Game; home: Box; away: Box; injuries: Injury[] };
 export type PlayerCard = {
   id: number; slug: string; name: string; position: string; secondaryPosition: string | null;
@@ -72,7 +72,7 @@ export type Playoffs = { seasonYear: number; playIn: Game[]; series: Series[] };
 export type Pick = {
   id: number; year: number; round: number; originalTeam: string; ownerTeam: string | null; originalPickNumber: number | null;
   pickNumber: number | null; status: string; protectionNotes: string | null; resolutionNotes: string | null;
-  playerSlug: string | null; moraleBoost: boolean;
+  playerSlug: string | null; playerName?: string | null; moraleBoost: boolean;
 };
 export type Draft = {
   year: number; lottery: { ran: boolean; revealedCount: number; total: number;

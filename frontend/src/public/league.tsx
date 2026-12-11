@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { LeaderStat, Leaders, Popularity } from "../api/types";
+import { apiUrl } from "../api/transport";
 import { useQuery } from "../api/use-query";
 import { fraction, missing, seasonLabel, signed, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
@@ -33,7 +34,7 @@ export function LeadersPage() {
   const [params, setParams] = useSearchParams();
   const key = params.get("stat") ?? "PTS";
   const stat = (Object.hasOwn(metrics, key) ? key : "PTS") as LeaderStat;
-  const query = useQuery(`leaders:${stat}`, (signal) => api.leaders({ stat, limit: 20 }, signal), publicPoll, 250);
+  const query = useQuery(apiUrl("/leaders", { stat, limit: 20 }), (signal) => api.leaders({ stat, limit: 20 }, signal), publicPoll);
   return <>
     <PageTitle title="League leaders" detail={query.data ? `Top 20 · Minimum ${query.data.minGames} games` : "Top 20 qualified players by statistic."} />
     <div className="cluster" role="group" aria-label="Leaderboard statistic">
@@ -79,7 +80,7 @@ export function PopularityChart({ data }: { data: Popularity }) {
 }
 
 export function PopularityPage() {
-  const query = useQuery("popularity", api.popularity, publicPoll, 250);
+  const query = useQuery("/api/popularity", api.popularity, publicPoll);
   return <>
     <PageTitle title="League popularity" detail="The League Office records a reason for every change." />
     <QueryView query={query}>{(data) => <>
@@ -110,7 +111,7 @@ export function TransactionsPage() {
   const kind = params.get("kind") ?? "";
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const { names } = useTeams();
-  const query = useQuery(`transactions:${team}:${kind}:${offset}`, (signal) => api.transactions({ team, kind, offset, limit: 30 }, signal), publicPoll, 250);
+  const query = useQuery(apiUrl("/transactions", { team, kind, offset, limit: 30 }), (signal) => api.transactions({ team, kind, offset, limit: 30 }, signal), publicPoll);
   function change(key: string, value: string | number) {
     const next = new URLSearchParams(params);
     if (key !== "offset") next.delete("offset");
@@ -136,7 +137,7 @@ export function TransactionsPage() {
 }
 
 export function FreeAgentsPage() {
-  const query = useQuery("free-agents", api.freeAgents, publicPoll, 250);
+  const query = useQuery("/api/free-agents", api.freeAgents, publicPoll);
   return <>
     <PageTitle title="Free agents" detail="Available players, team eligibility and announced signings." />
     <QueryView query={query}>{({ freeAgents }) => ["AVAILABLE", "SIGNED"].map((status) => {
@@ -157,18 +158,18 @@ export function FreeAgentsPage() {
   </>;
 }
 
-function MiniLeaders({ stat, stagger }: { stat: LeaderStat; stagger: number }) {
-  const query = useQuery(`home-leader:${stat}`, (signal) => api.leaders({ stat, limit: 5 }, signal), publicPoll, stagger);
+function MiniLeaders({ stat }: { stat: LeaderStat }) {
+  const query = useQuery(apiUrl("/leaders", { stat, limit: 5 }), (signal) => api.leaders({ stat, limit: 5 }, signal), publicPoll);
   return <Panel title={metrics[stat]}><QueryView query={query}>{(data) => <LeaderList data={data} compact />}</QueryView></Panel>;
 }
 
 export function HomePage() {
   const { status } = useLeagueStatus();
   const { names } = useTeams();
-  const standings = useQuery("home-standings", api.standings, publicPoll, 300);
-  const results = useQuery("home-schedule", (signal) => api.schedule({ limit: 12 }, signal), publicPoll, 150);
-  const transactions = useQuery("home-transactions", (signal) => api.transactions({ limit: 10 }, signal), publicPoll, 450);
-  const popularity = useQuery("home-popularity", api.popularity, publicPoll, 650);
+  const standings = useQuery("/api/standings", api.standings, publicPoll);
+  const results = useQuery(apiUrl("/schedule", { limit: 12 }), (signal) => api.schedule({ limit: 12 }, signal), publicPoll);
+  const transactions = useQuery(apiUrl("/transactions", { limit: 10 }), (signal) => api.transactions({ limit: 10 }, signal), publicPoll);
+  const popularity = useQuery("/api/popularity", api.popularity, publicPoll);
   const records = Object.fromEntries(standings.data?.conferences.flatMap(({ teams }) => teams.map((row) => [row.team, row])) ?? []);
   return <>
     <header className="home-header panel">
@@ -201,7 +202,7 @@ export function HomePage() {
     <section className="grid gap-3"><div className="home-section-link">
       <h2 className="text-[32px]">Stat leaders</h2><Link className="action" to="/leaders">All leaders <span aria-hidden="true">↗</span></Link>
     </div><div className="home-leaders">
-      <MiniLeaders stat="PTS" stagger={850} /><MiniLeaders stat="REB" stagger={1050} /><MiniLeaders stat="AST" stagger={1250} />
+      <MiniLeaders stat="PTS" /><MiniLeaders stat="REB" /><MiniLeaders stat="AST" />
     </div></section>
     <Panel title="Latest transactions" actions={<Link className="action" to="/transactions">All transactions <span aria-hidden="true">↗</span></Link>}>
       <QueryView query={transactions}>{({ transactions }) => <TransactionFeed entries={transactions} />}</QueryView>

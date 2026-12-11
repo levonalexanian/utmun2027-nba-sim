@@ -96,3 +96,23 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass, foote
     </table>
   </div>;
 }
+
+export function Tabs({ id, label, options, selected, select, className }: {
+  id: string; label: string; options: readonly (readonly [string, string])[];
+  selected: string; select: (key: string) => void; className?: string;
+}) {
+  return <div role="tablist" aria-label={label} className={className} onKeyDown={(event) => {
+    const index = options.findIndex(([key]) => key === selected);
+    const last = options.length - 1;
+    const next = { Home: 0, End: last, ArrowLeft: index ? index - 1 : last, ArrowRight: index === last ? 0 : index + 1 }[event.key];
+    const key = next === undefined ? undefined : options[next]?.[0];
+    if (!key) return;
+    event.preventDefault();
+    select(key);
+    document.getElementById(`${id}-tab-${key}`)?.focus();
+  }}>
+    {options.map(([key, text]) => <button className="action" type="button" key={key} role="tab"
+      id={`${id}-tab-${key}`} aria-controls={`${id}-panel-${key}`} aria-selected={key === selected}
+      tabIndex={key === selected ? 0 : -1} onClick={() => select(key)}>{text}</button>)}
+  </div>;
+}

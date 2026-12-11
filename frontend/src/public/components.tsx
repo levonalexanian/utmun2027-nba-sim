@@ -7,6 +7,10 @@ import { DataTable, Empty, TeamChip, type TableColumn } from "../ui/ui";
 
 export const publicPoll = 15_000;
 
+export function PlayerLink({ slug, name, className }: { slug: string; name?: string | null; className?: string }) {
+  return <Link to={`/players/${encodeURIComponent(slug)}`} className={className}>{name ?? "Player profile"}</Link>;
+}
+
 export function TeamLink({ abbr, name }: { abbr: string; name?: string }) {
   return <Link className="team-link" to={`/teams/${abbr}`} aria-label={name ? undefined : abbr}>
     <TeamChip abbr={abbr} size={20} />{name && <span>{name}</span>}
@@ -126,11 +130,13 @@ export function PlayerPortrait({ player, bio, stats, className = "" }: { player:
     ["STL", perGame(stats, "steals")], ["BLK", perGame(stats, "blocks")],
     ["FG%", stats?.fieldGoalsAttempted ? fraction(stats.fieldGoalsMade / stats.fieldGoalsAttempted) : missing],
   ];
-  const status = player.injured ? "Injured" : player.freeAgent ? "Free agent" : player.prospect ? "Prospect" : null;
-  return <article className={`panel player-portrait ${className}`} style={{ "--team-primary": teamColor(player.team)?.primary } as CSSProperties}>
+  const status = player.injured ? "Injured" : player.freeAgent ? "Free agent" : player.prospect ? "Prospect" :
+    bio?.yearsPro === 0 ? "Rookie" : "Active";
+  const color = teamColor(player.team);
+  return <article className={`panel player-portrait ${className}`} style={{ "--team-primary": color?.primary, "--team-on": color?.onPrimary } as CSSProperties}>
     <div className="player-portrait-band">
       <TeamChip abbr={player.team ?? (player.freeAgent ? "FA" : undefined)} />
-      <span className="eyebrow text-text">{player.position}</span>
+      <span className="eyebrow">{player.position}</span>
     </div>
     <div className="player-portrait-body">
       <p className="player-number display">{player.jerseyNumber ?? missing}</p>
@@ -138,7 +144,7 @@ export function PlayerPortrait({ player, bio, stats, className = "" }: { player:
       {bioLine && <p className="text-[12px] text-muted">{bioLine}</p>}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
         <SalaryPips cost={player.salaryCost} />
-        {status && <span className={`badge ${player.injured ? "text-loss" : ""}`}>{status}</span>}
+        <span className={`badge ${player.injured ? "text-loss" : ""}`}>{status}</span>
       </div>
       {stats !== undefined && <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-2">
         {metrics.map(([label, value]) => <div key={label}><dt className="eyebrow">{label}</dt><dd className="font-semibold">{value}</dd></div>)}

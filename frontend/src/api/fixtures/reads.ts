@@ -150,7 +150,7 @@ export function publicRead(state: FixtureLeague, path: string, query: Query = {}
       if (!game) return notFound("Game");
       return {
         game: publicGame(game), home: box(state, game, game.homeTeam), away: box(state, game, game.awayTeam),
-        injuries: game.revealed && involved(game, "BOS") ? [{ playerSlug: "jayson-tatum", description: "Ankle soreness", gamesOut: 2 }] : [],
+        injuries: game.revealed && involved(game, "BOS") ? [{ playerSlug: "jayson-tatum", playerName: "Jayson Tatum", description: "Ankle soreness", gamesOut: 2 }] : [],
       };
     }
     case "players": {

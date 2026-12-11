@@ -2,12 +2,13 @@ import { useDeferredValue, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { RosterPlayer, SeasonStats } from "../api/types";
+import { apiUrl } from "../api/transport";
 import { useQuery } from "../api/use-query";
 import { teamColor } from "../teams";
 import { decimal, fraction, missing, seasonLabel, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { DataTable, Empty, PageTitle, Panel, TeamChip, type TableColumn } from "../ui/ui";
-import { CapMeter, PickDescription, PlayerPortrait, RowList, ScoreGrid, TeamDetailLabel, TeamSelect, TransactionFeed, groupLabel, perGame, publicPoll } from "./components";
+import { CapMeter, PickDescription, PlayerLink, PlayerPortrait, RowList, SalaryPips, ScoreGrid, TeamDetailLabel, TeamSelect, TransactionFeed, groupLabel, perGame, publicPoll } from "./components";
 import { useTeams } from "./competition";
 
 export function TeamsPage() {
@@ -32,18 +33,19 @@ export function TeamsPage() {
 }
 
 const rosterColumns: TableColumn<RosterPlayer>[] = [
-  { id: "player", label: "Player", pinned: true, cell: (p) => <Link to={`/players/${p.slug}`}>{p.name}</Link>, sort: (p) => p.name },
+  { id: "player", label: "Player", pinned: true, cell: (p) => <PlayerLink slug={p.slug} name={p.name} />, sort: (p) => p.name },
   { id: "position", label: "Pos", cell: (p) => p.position },
   { id: "role", label: "Role", cell: (p) => p.isStarter ? "Starter" : "Bench" },
-  { id: "cost", label: "Cost", numeric: true, cell: (p) => p.salaryCost, sort: (p) => p.salaryCost },
+  { id: "cost", label: "Cost", numeric: true, cell: (p) => <SalaryPips cost={p.salaryCost} />, sort: (p) => p.salaryCost },
   { id: "minutes", label: "Min target", numeric: true, cell: (p) => p.targetMinutes ?? missing, sort: (p) => p.targetMinutes },
   { id: "overall", label: "OVR", numeric: true, cell: (p) => p.overall ?? missing, sort: (p) => p.overall },
   { id: "status", label: "Status", cell: (p) => p.injured ? <span className="text-loss">Injured</span> : missing },
 ];
 
 export function TeamPage() {
-  const { abbr = "" } = useParams();
-  const query = useQuery(`team:${abbr}`, (signal) => api.team(abbr.toUpperCase(), signal), publicPoll, 250);
+  const params = useParams();
+  const abbr = (params.abbr ?? "").toUpperCase();
+  const query = useQuery(apiUrl(`/teams/${encodeURIComponent(abbr)}`), (signal) => api.team(abbr, signal), publicPoll);
   return <QueryView query={query}>{({ team, standing, cap, roster, picks, tactics, staff, recentGames, transactions }) => <>
     <header className="flex flex-wrap items-center gap-4 border-l-3 pl-4" style={{ borderColor: teamColor(team.abbreviation)?.primary }}>
       <TeamChip abbr={team.abbreviation} size={40} />
@@ -53,17 +55,17 @@ export function TeamPage() {
         <TeamDetailLabel seed={standing.seed} wins={standing.wins} losses={standing.losses} gmName={team.gmName} />
       </div>
     </header>
-    <div className="team-detail-layout">
-      <div className="stack content-start">
-        <Panel title="Roster" actions={<span className="eyebrow">{roster.length} players</span>}>
+    <div className="team-detail-layout" style={{ "--team-primary": teamColor(team.abbreviation)?.primary } as CSSProperties}>
+      <Panel title="Salary cap" className="team-cap"><div className="panel-pad"><CapMeter cap={cap} abbr={team.abbreviation} /></div></Panel>
+      <div className="stack team-games content-start">
+        <Panel title="Roster" className="team-roster" actions={<span className="eyebrow">{roster.length} players</span>}>
           {roster.length ? <DataTable caption={`${team.name} roster`} columns={rosterColumns} rows={roster} rowKey={(player) => player.slug} /> :
             <Empty>{team.isExpansion ? "The roster fills through the expansion draft and later signings." : "Players appear once the opening roster is loaded."}</Empty>}
         </Panel>
         <Panel title="Recent games"><div className="p-3"><ScoreGrid games={recentGames} empty="Results appear after the team plays its first game." /></div></Panel>
         <Panel title="Team transactions"><TransactionFeed entries={transactions} /></Panel>
       </div>
-      <div className="stack content-start">
-        <Panel title="Salary cap"><div className="panel-pad"><CapMeter cap={cap} abbr={team.abbreviation} /></div></Panel>
+      <div className="stack team-details content-start">
         <Panel title="Draft picks">{picks.length ? <RowList>{picks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList> : <Empty>Draft assets appear when assigned to this team.</Empty>}</Panel>
         <Panel title="Tactics &amp; staff">
           {tactics && <dl className="panel-pad grid grid-cols-[1fr_auto] gap-2 text-[13px]">
@@ -92,8 +94,8 @@ export function PlayersPage() {
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const deferred = useDeferredValue(q);
   const { names } = useTeams();
-  const query = useQuery(`players:${deferred}:${team}:${position}:${pool}:${offset}`, (signal) =>
-    api.players({ q: deferred, team, position, pool, offset, limit: 24 }, signal));
+  const filters = { q: deferred, team, position, pool, offset, limit: 24 };
+  const query = useQuery(apiUrl("/players", filters), (signal) => api.players(filters, signal));
   function change(key: string, value: string | number) {
     const next = new URLSearchParams(params);
     if (key !== "offset") next.delete("offset");
@@ -137,7 +139,7 @@ const seasonColumns: TableColumn<SeasonRow>[] = [
 
 export function PlayerPage() {
   const { slug = "" } = useParams();
-  const query = useQuery(`player:${slug}`, (signal) => api.player(slug, signal), publicPoll, 250);
+  const query = useQuery(apiUrl(`/players/${encodeURIComponent(slug)}`), (signal) => api.player(slug, signal), publicPoll);
   return <QueryView query={query}>{({ player, bio, contract, ratings, historicalStats, seasonStats, currentSeasonStats, gameLog }) => {
     const simulated = currentSeasonStats && !seasonStats.some((row) => row.seasonYear === currentSeasonStats.seasonYear) ? [currentSeasonStats, ...seasonStats] : seasonStats;
     const rows: SeasonRow[] = [
@@ -149,7 +151,7 @@ export function PlayerPage() {
         player.team ? <Link className="action" to={`/teams/${player.team}`}>View {player.team} roster</Link> : undefined} />
       <div className="player-profile-layout">
         <div className="stack content-start">
-          <PlayerPortrait player={player} bio={bio} stats={currentSeasonStats ?? historicalStats[0] ?? null} className="player-portrait-xl" />
+          <PlayerPortrait player={player} bio={bio} stats={(currentSeasonStats?.games ? currentSeasonStats : historicalStats[0]) ?? null} className="player-portrait-xl" />
           <Panel title="Player file"><dl className="panel-pad grid grid-cols-[1fr_auto] gap-2 text-[13px]">
             <dt>Experience</dt><dd>{bio.yearsPro} seasons</dd>
             <dt>Country</dt><dd>{bio.country ?? missing}</dd>

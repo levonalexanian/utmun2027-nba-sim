@@ -2,21 +2,17 @@ import { Link } from "react-router";
 import { api } from "../api/client";
 import type { Draft, Pick } from "../api/types";
 import { useQuery } from "../api/use-query";
-import { missing, words } from "../ui/format";
+import { missing } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { Empty, PageTitle, Panel, TeamChip } from "../ui/ui";
-import { RowList, publicPoll } from "./components";
+import { PlayerLink, RowList, publicPoll } from "./components";
 
 export function pickOnClock(draft: Draft) {
   return draft.picks.find((pick) => pick.id === draft.onTheClock && pick.pickNumber !== null);
 }
 
-export function playerLabel(slug: string) {
-  return words(slug.replaceAll("-", "_")).replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
-}
-
 export function PickLabel({ pick }: { pick: Pick }) {
-  return <>{pick.playerSlug ? <Link className="min-h-11 inline-flex items-center hover:underline" to={`/players/${pick.playerSlug}`}>{playerLabel(pick.playerSlug)}</Link> :
+  return <>{pick.playerSlug ? <PlayerLink className="min-h-11 inline-flex items-center hover:underline" slug={pick.playerSlug} name={pick.playerName} /> :
     <span className="text-muted">{pick.status === "FORFEITED" ? "Forfeited" : "Awaiting selection"}</span>}</>;
 }
 
@@ -52,7 +48,7 @@ export function LotterySlots({ lottery }: { lottery: Draft["lottery"] }) {
 }
 
 export function DraftPage() {
-  const query = useQuery("draft", api.draft, publicPoll, 250);
+  const query = useQuery("/api/draft", api.draft, publicPoll);
   const clock = query.data && pickOnClock(query.data);
   return <>
     <PageTitle title="Draft" detail={query.data ? `${query.data.year} draft class` : undefined}

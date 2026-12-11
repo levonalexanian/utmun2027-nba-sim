@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Playoffs, Series } from "../api/types";
 import { api } from "../api/client";
 import { useQuery } from "../api/use-query";
 import { missing, seasonLabel } from "../ui/format";
 import { QueryView } from "../ui/query-view";
-import { Empty, PageTitle, Panel, TeamChip } from "../ui/ui";
+import { Empty, PageTitle, Panel, Tabs, TeamChip } from "../ui/ui";
 import { ScoreGrid, publicPoll } from "./components";
 import { useTeams } from "./competition";
 
@@ -27,17 +27,22 @@ function SeriesCard({ series }: { series: Series }) {
 }
 
 export function Bracket({ series, projector = false }: { series: Series[]; projector?: boolean }) {
-  const [round, setRound] = useState<string>("FIRST_ROUND");
+  const [round, setRound] = useState("FIRST_ROUND");
+  const tabsId = useId();
   const visible = series.filter((item) => item.revealed);
   if (!visible.length) return <div className="panel"><Empty>Matchups appear when the League Office reveals the playoff round.</Empty></div>;
   const bySlot = (items: Series[]) => [...items].sort((a, b) => a.slot.localeCompare(b.slot, undefined, { numeric: true }));
-  const mobile = bySlot(visible.filter((item) => item.round === round));
   return <>
     {!projector && <div className="bracket-mobile grid gap-3">
-      <div className="cluster" role="group" aria-label="Playoff round">
-        {rounds.map(([key, label]) => <button className="action" type="button" key={key} aria-pressed={round === key} onClick={() => setRound(key)}>{label}</button>)}
-      </div>
-      {mobile.length ? mobile.map((series) => <SeriesCard key={series.id} series={series} />) : <div className="panel"><Empty>This round is awaiting its matchups.</Empty></div>}
+      <Tabs id={tabsId} label="Playoff round" options={rounds} selected={round} select={setRound} className="cluster" />
+      {rounds.map(([key]) => {
+        const matchups = bySlot(visible.filter((item) => item.round === key));
+        return <div key={key} role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`}
+          tabIndex={0} hidden={key !== round}>
+          <div className="grid gap-3">{matchups.length ? matchups.map((series) => <SeriesCard key={series.id} series={series} />) :
+            <div className="panel"><Empty>This round is awaiting its matchups.</Empty></div>}</div>
+        </div>;
+      })}
     </div>}
     <div className={`bracket-desktop ${projector ? "bracket-projection" : ""}`}>
       <div className="bracket-side">
@@ -76,7 +81,7 @@ function PlayIn({ games }: { games: Playoffs["playIn"] }) {
 }
 
 export function PlayoffsPage() {
-  const query = useQuery("playoffs", api.playoffs, publicPoll, 250);
+  const query = useQuery("/api/playoffs", api.playoffs, publicPoll);
   return <>
     <PageTitle title="Playoffs" detail={query.data ? `${seasonLabel(query.data.seasonYear)} · Play-in tournament and championship bracket` : undefined} />
     <QueryView query={query}>{({ playIn, series }) => <>
