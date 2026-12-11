@@ -283,6 +283,11 @@ let game () =
   in
   assert_equal (Some "Sprain") (reason 0);
   assert_equal (Some "Rest") (reason 1);
+  assert (
+    List.for_all
+      (fun (injury : injury) ->
+        not (List.mem injury.player_id (ids (take 2 home.players))))
+      first.injuries);
   assert_equal (ids (take 5 (drop 2 home.players))) (starter_ids home first);
   assert_equal (ids (take 5 away.players)) (starter_ids away first);
   let high_minutes_reserve =
@@ -714,6 +719,36 @@ let shooting_fouls () =
   assert_equal (0, 2) (run 2 0L);
   assert_equal (0, 3) (run 3 37L)
 
+let pinned_scoring () =
+  let lineups = Array.of_list (List.map Fixture.lineup Fixture.teams) in
+  let scores =
+    [ 202627L; 202728L; 202829L ]
+    |> List.concat_map (fun season_seed ->
+        let games =
+          unwrap (schedule ~start_year:2026 ~season_seed Fixture.teams)
+        in
+        List.concat_map
+          (fun ({ home; away; seed; _ } : scheduled_game) ->
+            let result =
+              unwrap
+                (simulate_game ~calibration ~seed ~stage:Regular_season
+                   ~home:lineups.(home.id - 1)
+                   ~away:lineups.(away.id - 1))
+            in
+            [ result.home_score; result.away_score ])
+          games)
+    |> List.sort Int.compare |> Array.of_list
+  in
+  let percentile pct = scores.((Array.length scores - 1) * pct / 100) in
+  List.iter
+    (fun (pct, low, high) ->
+      let score = percentile pct in
+      if score < low || score > high then
+        failwith
+          (Printf.sprintf "Pinned score percentile %d was %d, expected %d–%d"
+             pct score low high))
+    [ (10, 91, 102); (50, 108, 118); (90, 132, 146) ]
+
 let () =
   randomness ();
   calendar ();
@@ -725,4 +760,5 @@ let () =
   foul_out ();
   rotation_clock ();
   tactic_effects ();
-  shooting_fouls ()
+  shooting_fouls ();
+  pinned_scoring ()

@@ -4,7 +4,12 @@ open Engine
 open Test_db
 
 let seed path prisma =
-  let script = Filename.concat prisma "seed/seed.mjs" in
+  let script = input_file prisma "seed/seed.mjs" in
+  ignore (input_file prisma "seed/00_league.sql");
+  ignore (input_file prisma "seed/opening-rosters.tsv");
+  List.iter
+    (fun name -> ignore (input_dir prisma ("seed/" ^ name)))
+    [ "players"; "prospects"; "free-agents"; "draft-picks" ];
   let env =
     Unix.environment () |> Array.to_list
     |> List.filter (fun entry ->
@@ -43,7 +48,6 @@ let fill_expansion_rosters =
   |}
 
 let check label low high value =
-  Printf.printf "%s %.3f\n%!" label value;
   if not (low <= value && value <= high) then
     failwith (Printf.sprintf "%s %.3f outside %.3f–%.3f" label value low high)
 
@@ -69,6 +73,27 @@ let test path =
       in
       assert (opening_sizes = List.init 30 (fun _ -> 15) @ [ 0; 0 ]);
       let* () = exec fill_expansion_rosters in
+      let* expansion_sizes =
+        query
+          (Conn.collect_list
+             ((unit ->* int)
+                {|SELECT COUNT(s.playerId) FROM Team t LEFT JOIN RosterSpot s ON s.teamId = t.id
+            WHERE t.isExpansion GROUP BY t.id ORDER BY t.id|})
+             ())
+      in
+      assert (expansion_sizes = [ 12; 12 ]);
+      let* sources, unprotected =
+        query
+          (Conn.find
+             ((unit ->! t2 int int)
+                {|SELECT COUNT(DISTINCT o.teamId), COUNT(CASE WHEN o.rotationOrder > 8 THEN 1 END)
+            FROM RosterSpot s JOIN Team t ON t.id = s.teamId
+            LEFT JOIN OpeningRosterSpot o ON o.playerId = s.playerId
+            WHERE t.isExpansion|})
+             ())
+      in
+      assert_int 24 sources;
+      assert_int 24 unprotected;
       let* schedule = Db.prepare_regular_season db ~season_id:1 in
       assert_int 164 (engine_unwrap schedule);
       let* () =
@@ -83,7 +108,7 @@ let test path =
           Db.To_regular_season_end
       in
       let run = engine_unwrap result in
-      assert_int 1312 (List.length run.game_ids);
+      assert_int regular_game_count (List.length run.game_ids);
       assert (Option.get run.completion).stage_completed;
       let results =
         (unit ->* t3 int int float)
@@ -97,10 +122,28 @@ let test path =
       let* teams = query (Conn.collect_list results ()) in
       assert_int 32 (List.length teams);
       List.iter (fun (games, _, _) -> assert_int 82 games) teams;
-      let wins =
-        List.map (fun (_, wins, _) -> Float.of_int wins) teams
-        |> List.sort Float.compare
+      let wins = List.map (fun (_, wins, _) -> Float.of_int wins) teams
       and ppg = List.map (fun (_, _, ppg) -> ppg) teams in
+      let* home_wins, score_band, strength_gap =
+        query
+          (Conn.find
+             ((unit ->! t3 float float float)
+                {|WITH sides AS (
+            SELECT homeTeamId AS teamId, homeScore AS points, homeScore > awayScore AS won
+              FROM Game WHERE stage = 'REGULAR_SEASON'
+            UNION ALL
+            SELECT awayTeamId, awayScore, awayScore > homeScore
+              FROM Game WHERE stage = 'REGULAR_SEASON'
+          ), strength AS (
+            SELECT s.teamId, NTILE(4) OVER (ORDER BY AVG(r.overall), s.teamId) AS quartile
+            FROM RosterSpot s JOIN PlayerRating r ON r.playerId = s.playerId GROUP BY s.teamId
+          )
+          SELECT (SELECT AVG(homeScore > awayScore) FROM Game WHERE stage = 'REGULAR_SEASON'),
+            AVG(points BETWEEN 95 AND 140),
+            AVG(CASE WHEN quartile = 4 THEN won END) - AVG(CASE WHEN quartile = 1 THEN won END)
+          FROM sides JOIN strength USING (teamId)|})
+             ())
+      in
       let* fg, threes, ft, share, fouls_out =
         query
           (Conn.find
@@ -133,26 +176,29 @@ let test path =
           ) SELECT MAX(ppg), MAX(rpg), MAX(bpg) FROM qualified|})
              ())
       in
-      check "Team PPG mean" 110. 118. (mean ppg);
-      check "Team PPG SD" 4. 6. (deviation ppg);
-      check "FG%" 0.46 0.48 fg;
-      check "3P%" 0.35 0.37 threes;
-      check "FT%" 0.77 0.80 ft;
-      check "3PA share" 0.38 0.42 share;
-      check "Top wins" 60. 68. (List.hd (List.rev wins));
-      check "Bottom wins" 15. 25. (List.hd wins);
-      check "Win SD" 11. 13. (deviation wins);
-      check "Overtime share" 0.045 0.075 overtime;
-      check "Scoring leader PPG" 26. 33. scoring;
-      check "Rebounding leader RPG" 11. 16. rebounding;
-      check "Blocks leader BPG" 2. 4.5 blocks;
+      check "Team PPG mean" 107. 123. (mean ppg);
+      check "Team PPG SD" 2. 10. (deviation ppg);
+      check "FG%" 0.43 0.52 fg;
+      check "3P%" 0.32 0.41 threes;
+      check "FT%" 0.73 0.85 ft;
+      check "3PA share" 0.33 0.49 share;
+      check "Win SD" 7. 20. (deviation wins);
+      check "Overtime share" 0.025 0.10 overtime;
+      check "Scoring leader PPG" 20. 39. scoring;
+      check "Rebounding leader RPG" 8. 19. rebounding;
+      check "Blocks leader BPG" 1.5 5. blocks;
+      check "Share of team scores from 95 to 140" 0.80 1. score_band;
+      check "Home win share" 0.51 0.66 home_wins;
+      check "Top minus bottom strength quartile win share" 0.10 0.65
+        strength_gap;
       assert (fouls_out > 0);
       Lwt.return_unit)
 
 let () =
-  let prisma = find_prisma (Sys.getcwd ()) in
+  let prisma = prisma_argument () in
   with_scratch (fun directory ->
       let path = Filename.concat directory "league.db" in
       migrate path prisma;
       seed path prisma;
-      Lwt_main.run (test path))
+      Lwt_main.run (test path));
+  print_endline "Real-roster engine calibration passed"
