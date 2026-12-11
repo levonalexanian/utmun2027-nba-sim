@@ -223,8 +223,21 @@ let prune office db =
         transaction ~write:true db (fun db ->
             let* expired =
               rows db [ "id"; "snapshotFile" ]
-                {sql|SELECT id, snapshotFile FROM LeagueTransaction
-                  WHERE snapshotFile IS NOT NULL ORDER BY id DESC LIMIT -1 OFFSET ?|sql}
+                {sql|
+                  WITH checkpoints AS (
+                    SELECT id FROM LeagueTransaction
+                    WHERE snapshotFile IS NOT NULL
+                      AND kind IN ('SNAPSHOT_CREATED','SIM_RUN','PHASE_CHANGE','SETTINGS_EDIT','DRAFT_RESET','ROLLBACK')
+                    ORDER BY id DESC LIMIT ?
+                  ), latest AS (
+                    SELECT MAX(id) AS id FROM LeagueTransaction
+                    WHERE rolledBackById IS NULL AND kind <> 'SNAPSHOT_CREATED'
+                  )
+                  SELECT id,snapshotFile FROM LeagueTransaction
+                  WHERE snapshotFile IS NOT NULL
+                    AND id NOT IN (SELECT id FROM checkpoints)
+                    AND id IS NOT (SELECT id FROM latest)
+                |sql}
                 [ int office.snapshot_limit ]
             in
             let+ () =
@@ -254,7 +267,7 @@ let without_lost_snapshot office work =
       remove_snapshot office key;
       Lwt.fail error)
 
-let change_request ?(status = `OK) ?(snapshot = false) office handler req body =
+let change_request ?(status = `OK) office handler req body =
   let actor = Input.actor body in
   write_lock office (fun () ->
       let apply key =
@@ -271,15 +284,10 @@ let change_request ?(status = `OK) ?(snapshot = false) office handler req body =
       in
       Lwt.no_cancel
         (let* audit_id, change =
-           if snapshot then
-             without_lost_snapshot office (fun key -> apply (Some key))
-           else apply None
+           without_lost_snapshot office (fun key -> apply (Some key))
          in
-         let* () =
-           if snapshot then Dream.sql req (prune office) else Lwt.return_unit
-         in
-         Http.json ~status
-           (write_result ~undoable:snapshot audit_id change.result)))
+         let* () = Dream.sql req (prune office) in
+         Http.json ~status (write_result audit_id change.result)))
 
 let overview db =
   let* season = League.current db in

@@ -13,10 +13,10 @@ type proposal = {
 
 let statuses = [ "PENDING"; "APPROVED"; "REJECTED"; "REVERTED" ]
 
-let parse body =
+let parse ?(fields = []) body =
   let body =
     Input.object_ ~allow_actor:true
-      [ "participants"; "assets"; "notes" ]
+      ("participants" :: "assets" :: "notes" :: fields)
       "body" body
   in
   let participant name json =
@@ -344,7 +344,7 @@ let select db where args =
        (SELECT json_group_array(json(item)) FROM (
          SELECT CASE WHEN a.playerId IS NULL
            THEN json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'pickId',a.draftPickId)
-           ELSE json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'playerSlug',p.slug) END AS item
+           ELSE json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'playerSlug',p.slug,'playerName',p.name) END AS item
          FROM TradeAsset a JOIN Team f ON f.id=a.fromTeamId JOIN Team r ON r.id=a.toTeamId
          LEFT JOIN Player p ON p.id=a.playerId WHERE a.tradeId=x.id ORDER BY a.id
        )) AS assets FROM Trade x JOIN SimSeason s ON s.id=x.seasonId WHERE
@@ -375,11 +375,18 @@ let read db req =
   League.page [] "trades" limit offset trades
 
 let proposal_of_row row =
+  let assets =
+    Json.get "assets" row |> Json.as_list
+    |> List.map (fun asset ->
+        Json.obj (List.remove_assoc "playerName" (Json.fields asset)))
+  in
   parse
     (Json.obj
-       (List.filter
-          (fun (key, _) -> List.mem key [ "participants"; "assets"; "notes" ])
-          (Json.fields row)))
+       [
+         ("participants", Json.get "participants" row);
+         ("assets", Json.list assets);
+         ("notes", Json.get "notes" row);
+       ])
 
 let validate_request db season _req body =
   let+ validation = validate db season (parse body) in
@@ -399,18 +406,15 @@ let participant_rows db validation trade_id participants =
         ])
     (List.mapi (fun i participant -> (i + 1, participant)) participants)
 
-let submit db season _req body =
-  let proposal = parse body in
-  let* validation = validate db season proposal in
-  if validation.structural <> [] then reject validation;
+let insert db season proposal validation =
   let* () =
     exec db
       ("INSERT INTO Trade(seasonId,notes,createdAt) VALUES (?,?," ^ now ^ ")")
-      [ int season.id; option text proposal.notes ]
+      [ int season.League.id; option text proposal.notes ]
   in
   let* trade_id = id db in
   let* () = participant_rows db validation trade_id proposal.participants in
-  let* () =
+  let+ () =
     Lwt_list.iter_s
       (fun item ->
         let player, pick =
@@ -431,6 +435,13 @@ let submit db season _req body =
           ])
       validation.resolved
   in
+  trade_id
+
+let submit db season _req body =
+  let proposal = parse body in
+  let* validation = validate db season proposal in
+  if validation.structural <> [] then reject validation;
+  let* trade_id = insert db season proposal validation in
   let+ result = get db trade_id in
   Office.change ~kind:"TRADE_PENDING" ~trade:trade_id
     ~teams:(List.map snd validation.team_ids)
@@ -454,6 +465,49 @@ let move db validation =
           exec db "UPDATE DraftPick SET ownerTeamId=? WHERE id=?"
             [ int team; int item.entity_id ])
     validation.resolved
+
+let validate_approval db season proposal reason =
+  let+ validation = validate db season proposal in
+  if validation.issues = [] then (validation, None)
+  else if
+    Option.is_some reason
+    && List.for_all (fun issue -> issue.overridable) validation.issues
+  then (validation, reason)
+  else reject validation
+
+let approve_trade db trade_id validation reason before =
+  let* () =
+    exec db
+      ("UPDATE TradeParticipant SET signedAt=COALESCE(signedAt," ^ now
+     ^ ") WHERE tradeId=?")
+      [ int trade_id ]
+  in
+  let* () = move db validation in
+  let* () =
+    exec db
+      ("UPDATE Trade SET status='APPROVED',decidedAt=" ^ now
+     ^ ",decisionNotes=? WHERE id=?")
+      [ option text reason; int trade_id ]
+  in
+  let+ trade = get db trade_id in
+  let result = Json.add trade [ ("checklist", Json.get "assets" trade) ] in
+  let teams = List.map fst validation.team_ids |> String.concat ", " in
+  let summary =
+    match reason with
+    | None -> "Approved a trade involving " ^ teams ^ "."
+    | Some reason ->
+        "Approved a trade involving " ^ teams ^ " by override. " ^ reason
+  in
+  Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
+    ~teams:(List.map snd validation.team_ids)
+    ~public:true ~summary ?before ~after:trade result
+
+let approve_new db season _req body =
+  let proposal = parse ~fields:[ "overrideReason" ] body in
+  let reason = Input.optional "overrideReason" Input.note body in
+  let* validation, reason = validate_approval db season proposal reason in
+  let* trade_id = insert db season proposal validation in
+  approve_trade db trade_id validation reason None
 
 let approve db season req body =
   let body =
@@ -488,38 +542,8 @@ let approve db season req body =
         }
   in
   let reason = Input.optional "overrideReason" Input.note body in
-  let* validation = validate db season proposal in
-  let override =
-    validation.issues <> [] && Option.is_some reason
-    && List.for_all (fun issue -> issue.overridable) validation.issues
-  in
-  if validation.issues <> [] && not override then reject validation;
-  let reason = if override then reason else None in
-  let* () =
-    exec db
-      ("UPDATE TradeParticipant SET signedAt=COALESCE(signedAt," ^ now
-     ^ ") WHERE tradeId=?")
-      [ int trade_id ]
-  in
-  let* () = move db validation in
-  let* () =
-    exec db
-      ("UPDATE Trade SET status='APPROVED',decidedAt=" ^ now
-     ^ ",decisionNotes=? WHERE id=?")
-      [ option text reason; int trade_id ]
-  in
-  let+ trade = get db trade_id in
-  let result = Json.add trade [ ("checklist", Json.get "assets" trade) ] in
-  let teams = List.map fst validation.team_ids |> String.concat ", " in
-  let summary =
-    match reason with
-    | None -> "Approved a trade involving " ^ teams ^ "."
-    | Some reason ->
-        "Approved a trade involving " ^ teams ^ " by override. " ^ reason
-  in
-  Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
-    ~teams:(List.map snd validation.team_ids)
-    ~public:true ~summary ~before ~after:trade result
+  let* validation, reason = validate_approval db season proposal reason in
+  approve_trade db trade_id validation reason (Some before)
 
 let reject_trade db season req body =
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in

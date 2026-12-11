@@ -13,9 +13,18 @@ let header db season =
 
 let picks db season where params =
   rows db
-    [ "id"; "pickNumber"; "fromTeam"; "toTeam"; "playerSlug"; "pickedAt" ]
+    [
+      "id";
+      "pickNumber";
+      "fromTeam";
+      "toTeam";
+      "playerSlug";
+      "playerName";
+      "pickedAt";
+    ]
     ("SELECT e.id,e.pickNumber,f.abbreviation AS fromTeam,t.abbreviation AS \
-      toTeam,p.slug AS playerSlug," ^ timestamp "e.pickedAt"
+      toTeam,p.slug AS playerSlug,p.name AS playerName,"
+   ^ timestamp "e.pickedAt"
    ^ " AS pickedAt FROM ExpansionPick e JOIN Team f ON f.id=e.fromTeamId"
    ^ " JOIN Team t ON t.id=e.toTeamId JOIN Player p ON p.id=e.playerId WHERE \
       e.seasonId=? AND " ^ where)

@@ -268,18 +268,22 @@ async function publicAndRecovery() {
   assert.equal(capChange.undoable, true);
   await write(`/audit/${capChange.auditId}/undo`);
   assert.equal((await admin("/settings")).salaryCap, 45);
+  const temporary = await write("/popularity", { value: 52, reason: "Check immediate Undo" });
+  assert.equal(temporary.undoable, true);
+  await write("/snapshots", { reason: "Keep Undo across a manual snapshot" }, 201);
+  await write(`/audit/${temporary.auditId}/undo`);
+  assert.equal((await get("/status")).popularity, 50);
   const snap = await write("/snapshots", { reason: "Before test adjustment" }, 201);
   const status = await call("/status");
   const edit = await write("/popularity", { value: 55, reason: "Rehearsal adjustment", actorNote: "Office" });
   assert.equal(edit.data.newValue, 55);
-  assert.equal(edit.undoable, false);
+  assert.equal(edit.undoable, true);
   const changed = await call("/status", { headers: { "If-None-Match": status.headers.get("etag") } });
   assert.equal(changed.value.popularity, 55);
   assert.notEqual(changed.headers.get("etag"), status.headers.get("etag"));
   const audited = await admin("/audit?kind=POPULARITY_EDIT");
   assert.equal(audited.entries[0].actorNote, "Office");
-  assert.equal(audited.entries[0].hasSnapshot, false);
-  await write(`/audit/${edit.auditId}/undo`, {}, 404);
+  assert.equal(audited.entries[0].hasSnapshot, true);
   const concurrent = await Promise.all(Array.from({ length: 8 }, (_, i) =>
     write("/popularity", { value: 61 + i, reason: `Queued edit ${i}` })));
   assert.equal(new Set(concurrent.map((row) => row.auditId)).size, 8);
@@ -288,6 +292,7 @@ async function publicAndRecovery() {
   for (let i = 1; i < auditedQueue.length; i++) {
     assert.equal(auditedQueue[i].before, auditedQueue[i - 1].after.newValue);
   }
+  await write(`/audit/${edit.auditId}/undo`, {}, 404);
   assert.ok((await admin("/snapshots")).snapshots.some((s) => s.id === snap.auditId));
   assert.ok((await admin(`/snapshots/${snap.auditId}`)).affectedEntries.length > 0);
   await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "DROP", reason: "Wrong confirmation" }, 400);
@@ -300,15 +305,17 @@ async function publicAndRecovery() {
     confirmation: "ROLLBACK", reason: "Invalid recovery point",
   }, 409)).error.code, "CONFLICT");
   setSnapshotFile(snapshotFile);
-  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearsal" });
+  const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearsal" });
   assert.equal((await get("/status")).popularity, 50);
   assert.ok((await admin("/audit")).entries.find((entry) => entry.id === edit.auditId).rolledBackById);
   const points = [];
   for (let i = 0; i < 9; i++) {
     points.push(await write("/snapshots", { reason: `Retention check ${i}` }, 201));
   }
-  assert.equal((await admin("/snapshots")).snapshots.length, 8);
-  assert.equal(readdirSync(snapshotDir).length, 8);
+  const retained = (await admin("/snapshots")).snapshots;
+  assert.equal(retained.length, 9);
+  assert.equal(readdirSync(snapshotDir).length, 9);
+  assert.ok(retained.some((entry) => entry.id === rolledBack.auditId));
   assert.equal((await admin("/audit?kind=SNAPSHOT_CREATED")).entries.find(
     (entry) => entry.id === points[0].auditId).hasSnapshot, false);
   await call(`/admin/snapshots/${points[0].auditId}`, { admin: true, code: 404 });
@@ -344,6 +351,7 @@ async function expansion(teams) {
   const selected = await write("/expansion/picks", { playerSlug: first.slug, team: state.onTheClock }, 201);
   state = selected.data;
   assert.equal(state.picks.length, 1);
+  assert.equal(state.picks[0].playerName, first.name);
   state = (await write("/expansion/picks/undo")).data;
   assert.equal(state.picks.length, 0);
   assert.equal(state.onTheClock, state.firstTeam);
@@ -378,6 +386,7 @@ async function draftAndTrades(fixture) {
   assert.equal((await pick(first.id, 9999999, false, 400)).error.details.field, "prospectId");
   const selected = await pick(first.id, firstProspect, true);
   assert.equal(selected.data.picks.find((p) => p.id === first.id).moraleBoost, true);
+  assert.equal((await get("/draft")).picks.find((p) => p.id === first.id).playerName, board.prospects[0].player.name);
   assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
   assert.ok(!(await get("/transactions?kind=DRAFT_SELECTION")).transactions.some(
     (entry) => entry.id === selected.auditId));
@@ -444,11 +453,28 @@ async function draftAndTrades(fixture) {
     ...proposal, assets: [{ ...proposal.assets[0], playerSlug: "unknown-player" }, ...proposal.assets.slice(1)],
   }, 400);
   assert.equal(unknown.error.details.field, "playerSlug");
+  await write("/trades/approve", { ...proposal, overrideReason: "A signature is still required." }, 409);
+  assert.deepEqual((await admin("/trades")).trades, []);
+  const signed = { ...proposal, participants: proposal.participants.map((item) => ({ ...item, signed: true })) };
+  const direct = await write("/trades/approve", signed, 201);
+  assert.equal(direct.undoable, true);
+  assert.equal(direct.data.checklist[0].playerName, bos.name);
+  assert.equal((await admin("/audit?kind=TRADE_PENDING")).entries.length, 0);
+  assert.equal((await get(`/players/${bos.slug}`)).player.team, "LAL");
+  await write(`/audit/${direct.auditId}/undo`);
+  assert.equal((await get(`/players/${bos.slug}`)).player.team, "BOS");
+  assert.deepEqual((await admin("/trades")).trades, []);
+
   const trade = (await write("/trades", proposal, 201)).data;
   assert.equal((await admin(`/trades/${trade.id}`)).status, "PENDING");
   assert.ok((await admin("/audit?kind=TRADE_PENDING")).entries.length > 0);
   await write(`/trades/${trade.id}/approve`, { overrideReason: "The signature is still required." }, 409);
-  const approval = await write(`/trades/${trade.id}/approve`, { signatures: ["BOS", "LAL", "NYK"] });
+  const signatures = { signatures: ["BOS", "LAL", "NYK"] };
+  const firstApproval = await write(`/trades/${trade.id}/approve`, signatures);
+  assert.equal(firstApproval.undoable, true);
+  await write(`/audit/${firstApproval.auditId}/undo`);
+  assert.equal((await admin(`/trades/${trade.id}`)).status, "PENDING");
+  const approval = await write(`/trades/${trade.id}/approve`, signatures);
   assert.equal(approval.data.checklist.length, 4);
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "LAL");
   assert.equal((await get(`/players/${lal.slug}`)).player.team, "NYK");
@@ -679,7 +705,9 @@ async function engineFlow(proposal, expiredSlug) {
     `).run(row.playerId, row.seasonId, row.gameId);
     return row;
   });
-  assert.equal((await get(`/players/${injured.slug}`)).player.injured, true);
+  const injuredPlayer = (await get(`/players/${injured.slug}`)).player;
+  assert.equal(injuredPlayer.injured, true);
+  assert.equal((await get(`/games/${injured.gameId}`)).injuries.find((entry) => entry.playerSlug === injured.slug).playerName, injuredPlayer.name);
   const beforeHidden = await call("/status");
   const next = await job("NEXT_GAME");
   await call("/status", { headers: { "If-None-Match": beforeHidden.headers.get("etag") }, code: 304 });

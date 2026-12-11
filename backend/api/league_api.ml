@@ -89,16 +89,15 @@ let admin_routes office =
         in
         Http.json result)
   in
-  let change route ?status ?snapshot path handler =
+  let change route ?status path handler =
     route ("/api/admin" ^ path)
       (protect (fun req ->
            ignore (Http.key req []);
            let* body = Http.body req in
-           Office.change_request ?status ?snapshot office handler req body))
+           Office.change_request ?status office handler req body))
   in
   let create = change Dream.post ~status:`Created in
   let mutate = change Dream.post in
-  let checkpoint = change Dream.post ~snapshot:true in
   let put = change Dream.put in
   let patch = change Dream.patch in
   [
@@ -112,11 +111,12 @@ let admin_routes office =
     get "/playoffs" []
       (with_season (fun db season _ -> Simulation.private_playoffs db season));
     mutate "/playoffs/reveal" Simulation.reveal;
-    checkpoint "/phase/advance" Simulation.advance;
+    mutate "/phase/advance" Simulation.advance;
     get "/trades" [ "status"; "limit"; "offset" ] Trades.read;
     get "/trades/:id" [] (fun db req -> Trades.get db (Input.param_id req));
     preview "/trades/validate" Trades.validate_request;
     create "/trades" Trades.submit;
+    create "/trades/approve" Trades.approve_new;
     mutate "/trades/:id/approve" Trades.approve;
     mutate "/trades/:id/reject" Trades.reject_trade;
     mutate "/trades/:id/revert" Trades.revert;
@@ -136,7 +136,7 @@ let admin_routes office =
     patch "/draft/picks/:id" Draft_office.resolve;
     mutate "/draft/picks/:id/select" Draft_office.select;
     mutate "/draft/picks/undo" Draft_office.undo;
-    checkpoint "/draft/reset" Draft_office.reset;
+    mutate "/draft/reset" Draft_office.reset;
     get "/free-agents" []
       (with_season (fun db season _ -> Free_agency.read db season));
     create "/free-agents" Free_agency.list_player;
@@ -151,7 +151,7 @@ let admin_routes office =
     put "/teams/:team/staff/:role" Team_office.staff;
     get "/settings" []
       (with_season (fun _ season _ -> Lwt.return (League.settings season)));
-    change Dream.patch ~snapshot:true "/settings" Team_office.settings;
+    patch "/settings" Team_office.settings;
     mutate "/popularity" Team_office.popularity;
     get "/audit" [ "kind"; "team"; "limit"; "offset" ] Feed.audit;
     get "/snapshots" [ "limit"; "offset" ] Office.snapshots;
