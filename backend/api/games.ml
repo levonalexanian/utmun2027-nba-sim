@@ -55,35 +55,49 @@ let game_day =
         COALESCE((SELECT MAX(day) FROM Game p WHERE p.seasonId = g.seasonId AND p.stage = 'PLAY_IN'),0)
       ELSE 0 END END|sql}
 
-let select =
-  {sql|
-    SELECT g.id, s.startYear AS seasonYear, g.stage, |sql} ^ game_day
-  ^ {sql| AS day,
-      h.abbreviation AS homeTeam, a.abbreviation AS awayTeam,
-      CASE WHEN g.revealedAt IS NULL THEN 'SCHEDULED' ELSE g.status END AS status,
-      CASE WHEN g.revealedAt IS NOT NULL THEN g.homeScore END AS homeScore,
-      CASE WHEN g.revealedAt IS NOT NULL THEN g.awayScore END AS awayScore,
-      CASE WHEN g.revealedAt IS NULL THEN 0 ELSE g.overtimePeriods END AS overtimePeriods,
-      g.revealedAt IS NOT NULL AS revealed, g.playInSlot, g.seriesId, g.seriesGameNumber
-    FROM Game g JOIN SimSeason s ON g.seasonId = s.id
-    JOIN Team h ON g.homeTeamId = h.id JOIN Team a ON g.awayTeamId = a.id
+type visibility = Public | Private
+
+let select visibility =
+  let projection =
+    match visibility with
+    | Public ->
+        {sql|
+          CASE WHEN g.revealedAt IS NULL THEN 'SCHEDULED' ELSE g.status END AS status,
+          CASE WHEN g.revealedAt IS NOT NULL THEN g.homeScore END AS homeScore,
+          CASE WHEN g.revealedAt IS NOT NULL THEN g.awayScore END AS awayScore,
+          CASE WHEN g.revealedAt IS NULL THEN 0 ELSE g.overtimePeriods END AS overtimePeriods,
+        |sql}
+    | Private -> "g.status,g.homeScore,g.awayScore,g.overtimePeriods,"
+  in
+  "SELECT g.id,s.startYear AS seasonYear,g.stage," ^ game_day ^ " AS day,"
+  ^ "h.abbreviation AS homeTeam,a.abbreviation AS awayTeam," ^ projection
+  ^ {sql|
+      g.revealedAt IS NOT NULL AS revealed,g.playInSlot,g.seriesId,g.seriesGameNumber
+      FROM Game g JOIN SimSeason s ON g.seasonId=s.id
+      JOIN Team h ON g.homeTeamId=h.id JOIN Team a ON g.awayTeamId=a.id
   |sql}
 
-let list db where args =
+let list ?(visibility = Public) db where args =
+  let condition =
+    match visibility with Public -> visible ^ " AND " | Private -> ""
+  in
   rows ~booleans:[ "revealed" ] db fields
-    (select ^ " WHERE " ^ visible ^ " AND " ^ where)
+    (select visibility ^ " WHERE " ^ condition ^ where)
     args
 
 let latest_day db season stage =
-  scalar db
-    ({sql|
+  let+ day =
+    scalar db
+      ({sql|
       SELECT COALESCE(MAX(CASE WHEN g.revealedAt IS NOT NULL THEN |sql}
-   ^ game_day ^ " END), MIN(" ^ game_day
-   ^ {sql|)) AS value
+     ^ game_day ^ " END), MIN(" ^ game_day
+     ^ {sql|)) AS value
       FROM Game g WHERE g.seasonId = ? AND (? IS NULL OR g.stage = ?) AND
     |sql}
-   ^ visible)
-    [ int season.League.id; option text stage; option text stage ]
+     ^ visible)
+      [ int season.League.id; option text stage; option text stage ]
+  in
+  match day with `Int day -> Some day | _ -> None
 
 let schedule db req =
   let season_year = Input.year req in
@@ -100,9 +114,8 @@ let schedule db req =
   let* day =
     match (day, team) with
     | None, None -> latest_day db season stage
-    | _ -> Lwt.return (Json.option Json.int day)
+    | _ -> Lwt.return day
   in
-  let day_id = match day with `Int id -> Some id | _ -> None in
   let+ games =
     list db
       ({sql|
@@ -115,8 +128,8 @@ let schedule db req =
       )
       [
         int season.id;
-        option int day_id;
-        option int day_id;
+        option int day;
+        option int day;
         option int team_id;
         option int team_id;
         option int team_id;
@@ -127,7 +140,7 @@ let schedule db req =
       ]
   in
   League.page
-    [ ("seasonYear", Json.int season.year); ("day", day) ]
+    [ ("seasonYear", Json.int season.year); ("day", Json.option Json.int day) ]
     "games" limit offset games
 
 let counting =
@@ -180,24 +193,41 @@ let box db game_id =
         [ int game_id ]
     else Lwt.return []
   in
+  let count_fields = Array.of_list ("plusMinus" :: counting) in
+  let home_team = League.string "homeTeam" game in
+  let totals () = (ref 0., Array.make (Array.length count_fields) 0) in
+  let home_totals, away_totals = (totals (), totals ()) in
+  let add (minutes, counts) line =
+    minutes := !minutes +. Json.as_float (Json.get "minutes" line);
+    Array.iteri
+      (fun index key ->
+        counts.(index) <- counts.(index) + League.integer key line)
+      count_fields
+  in
+  let home_lines, away_lines =
+    List.fold_right
+      (fun line (home, away) ->
+        if League.string "team" line = home_team then (
+          add home_totals line;
+          (line :: home, away))
+        else (
+          add away_totals line;
+          (home, line :: away)))
+      lines ([], [])
+  in
   let box_score home =
-    let team = League.string (if home then "homeTeam" else "awayTeam") game in
-    let lines =
-      List.filter (fun line -> League.string "team" line = team) lines
+    let team = if home then home_team else League.string "awayTeam" game in
+    let lines, (minutes, counts) =
+      if home then (home_lines, home_totals) else (away_lines, away_totals)
     in
     let totals =
       if lines = [] then Json.null
       else
-        let sum key convert =
-          List.fold_left
-            (fun total line -> total +. convert (Json.get key line))
-            0. lines
-        in
         Json.obj
-          (("minutes", Json.float (sum "minutes" Json.as_float))
-          :: List.map
-               (fun k -> (k, Json.int (int_of_float (sum k Json.as_float))))
-               ("plusMinus" :: counting))
+          (("minutes", Json.float !minutes)
+          :: List.mapi
+               (fun index key -> (key, Json.int counts.(index)))
+               (Array.to_list count_fields))
     in
     let lines =
       List.map
@@ -241,7 +271,17 @@ let playoffs db req =
         if seed.team_id = id then seed.playoff_seed else None)
       seeds
   in
-  let game_series game = Json.get "seriesId" game in
+  let series_games = Hashtbl.create 15 in
+  List.iter
+    (fun game ->
+      match Json.get "seriesId" game with
+      | `Int id ->
+          let existing =
+            Hashtbl.find_opt series_games id |> Option.value ~default:[]
+          in
+          Hashtbl.replace series_games id (game :: existing)
+      | _ -> ())
+    games;
   let played_for team (higher, lower) game =
     let won =
       match (Json.get "homeScore" game, Json.get "awayScore" game) with
@@ -260,7 +300,8 @@ let playoffs db req =
   let public_series (entry : Engine.Db.Bracket.entry) =
     let matchup = entry.matchup in
     let in_series =
-      List.filter (fun game -> game_series game = Json.int entry.id) games
+      Hashtbl.find_opt series_games entry.id
+      |> Option.fold ~none:[] ~some:List.rev
     in
     match in_series with
     | [] -> None
@@ -298,7 +339,8 @@ let playoffs db req =
     [
       ("seasonYear", Json.int season.year);
       ( "playIn",
-        Json.list (List.filter (fun game -> game_series game = Json.null) games)
+        Json.list
+          (List.filter (fun game -> Json.get "seriesId" game = Json.null) games)
       );
       ("series", Json.list (List.filter_map public_series bracket.series));
     ]
