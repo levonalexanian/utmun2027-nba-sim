@@ -73,7 +73,10 @@ def start(unit):
         token = credentials / "admin-token"
         token.write_bytes((live / "credentials/admin-token").read_bytes())
         if os.getuid() == 0:
-            os.chown(token, int(os.environ["SIM_UID"]), int(os.environ["SIM_GID"]))
+            uid, gid = int(os.environ["SIM_UID"]), int(os.environ["SIM_GID"])
+            os.chown(credentials, uid, gid)
+            os.chown(token, uid, gid)
+        credentials.chmod(0o700)
         token.chmod(0o600)
         command = [live / "release/nba-sim"]
     else:
