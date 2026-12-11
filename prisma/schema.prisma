@@ -26,6 +26,9 @@ enum Position {
 
 enum SeasonPhase {
   EXPANSION_DRAFT
+  DRAFT_LOTTERY
+  DRAFT
+  FREE_AGENCY
   OFFSEASON
   REGULAR_SEASON
   PLAY_IN
@@ -36,8 +39,6 @@ enum SeasonPhase {
 enum ContractStatus {
   ACTIVE
   EXPIRING
-  FREE_AGENT
-  UNSIGNED
 }
 
 enum RatingBasis {
@@ -49,6 +50,14 @@ enum DefensiveFocus {
   BALANCED
   PERIMETER
   INTERIOR
+}
+
+enum DevelopmentPlan {
+  BALANCED
+  SHOOTING
+  PLAYMAKING
+  DEFENSE
+  REBOUNDING
 }
 
 enum StaffRole {
@@ -106,6 +115,8 @@ enum TransactionKind {
   TRADE_APPROVED
   TRADE_REVERTED
   FREE_AGENT_SIGNED
+  FREE_AGENT_LISTED
+  PLAYER_RELEASED
   DRAFT_SELECTION
   DRAFT_PICK_RESOLVED
   EXPANSION_SELECTION
@@ -115,7 +126,7 @@ enum TransactionKind {
   STAFF_EDIT
   SETTINGS_EDIT
   PHASE_CHANGE
-  GAME_SIMULATED
+  SIM_RUN
   INJURY_EDIT
   POPULARITY_EDIT
   DRAFT_LOTTERY
@@ -123,15 +134,13 @@ enum TransactionKind {
 }
 
 model Team {
-  id             Int        @id @default(autoincrement())
-  name           String     @unique
-  abbreviation   String     @unique
-  conference     Conference
-  division       Division
-  gmName         String
-  primaryColor   String?
-  secondaryColor String?
-  isExpansion    Boolean    @default(false)
+  id           Int        @id @default(autoincrement())
+  name         String     @unique
+  abbreviation String     @unique
+  conference   Conference
+  division     Division
+  gmName       String
+  isExpansion  Boolean    @default(false)
 
   openingRoster        OpeningRosterSpot[]
   roster               RosterSpot[]
@@ -139,22 +148,22 @@ model Team {
   tactics              TeamTactics?
   staff                TeamStaff[]
   seasons              SeasonTeam[]
-  homeGames            Game[]                 @relation("HomeGames")
-  awayGames            Game[]                 @relation("AwayGames")
+  homeGames            Game[]                  @relation("HomeGames")
+  awayGames            Game[]                  @relation("AwayGames")
   boxScores            BoxScoreLine[]
-  seriesAsHigherSeed   PlayoffSeries[]        @relation("HigherSeed")
-  seriesAsLowerSeed    PlayoffSeries[]        @relation("LowerSeed")
-  seriesWon            PlayoffSeries[]        @relation("SeriesWinner")
-  originalDraftPicks   DraftPick[]            @relation("OriginalDraftPicks")
-  ownedDraftPicks      DraftPick[]            @relation("OwnedDraftPicks")
+  seriesAsHigherSeed   PlayoffSeries[]         @relation("HigherSeed")
+  seriesAsLowerSeed    PlayoffSeries[]         @relation("LowerSeed")
+  seriesWon            PlayoffSeries[]         @relation("SeriesWinner")
+  originalDraftPicks   DraftPick[]             @relation("OriginalDraftPicks")
+  ownedDraftPicks      DraftPick[]             @relation("OwnedDraftPicks")
   freeAgentEligibility FreeAgentAllowedTeam[]
   freeAgentBids        FreeAgentBid[]
   tradeParticipants    TradeParticipant[]
-  expansionDraftStarts ExpansionDraft[]       @relation("ExpansionFirstTeam")
+  expansionDraftStarts ExpansionDraft[]        @relation("ExpansionFirstTeam")
   expansionProtections ExpansionProtection[]
-  expansionPicksFrom   ExpansionPick[]        @relation("ExpansionFrom")
-  expansionPicksTo     ExpansionPick[]        @relation("ExpansionTo")
-  transactions         LeagueTransaction[]
+  expansionPicksFrom   ExpansionPick[]         @relation("ExpansionFrom")
+  expansionPicksTo     ExpansionPick[]         @relation("ExpansionTo")
+  transactions         LeagueTransactionTeam[]
 
   @@index([conference, division, name])
 }
@@ -252,8 +261,8 @@ model PlayerRating {
 model PlayerContract {
   playerId        Int            @id
   status          ContractStatus
-  salaryCost      Int?
-  startSeasonYear Int?
+  salaryCost      Int
+  startSeasonYear Int
   endSeasonYear   Int?
 
   player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
@@ -287,11 +296,16 @@ model RosterSpot {
 }
 
 model SimSeason {
-  id               Int     @id @default(autoincrement())
-  startYear        Int     @unique
-  seed             BigInt
-  lotterySeed      BigInt?
-  regularSeasonDay Int     @default(0)
+  id                   Int         @id @default(autoincrement())
+  startYear            Int         @unique
+  seed                 BigInt
+  lotterySeed          BigInt?
+  lotteryRevealedCount Int         @default(0)
+  phase                SeasonPhase
+  salaryCap            Int
+  maxIndividualSalary  Int
+  tradeDeadlinePassed  Boolean     @default(false)
+  regularSeasonDay     Int         @default(0)
 
   settings       LeagueSettings?
   teams          SeasonTeam[]
@@ -306,15 +320,11 @@ model SimSeason {
 }
 
 model LeagueSettings {
-  id                  Int         @id @default(1)
-  salaryCap           Int
-  maxIndividualSalary Int
-  rosterMin           Int
-  rosterMax           Int
-  tradeDeadlinePassed Boolean     @default(false)
-  currentSeasonId     Int         @unique
-  phase               SeasonPhase
-  popularity          Int
+  id              Int @id @default(1)
+  rosterMin       Int
+  rosterMax       Int
+  currentSeasonId Int @unique
+  popularity      Int
 
   currentSeason SimSeason @relation(fields: [currentSeasonId], references: [id], onDelete: Restrict)
 }
@@ -333,12 +343,12 @@ model PopularityLog {
 }
 
 model TeamTactics {
-  teamId             Int            @id
-  pace               Int            @default(0)
-  threePointEmphasis Int            @default(0)
-  defensiveFocus     DefensiveFocus @default(BALANCED)
-  loadManagement     Int            @default(0)
-  developmentPlan    String?
+  teamId             Int             @id
+  pace               Int             @default(0)
+  threePointEmphasis Int             @default(0)
+  defensiveFocus     DefensiveFocus  @default(BALANCED)
+  loadManagement     Int             @default(0)
+  developmentPlan    DevelopmentPlan @default(BALANCED)
   notes              String?
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -362,6 +372,7 @@ model SeasonTeam {
   conferenceSeed Int?
   playoffSeed    Int?
   lotteryOrder   Int?
+  lotteryWeight  Int?
 
   season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   team   Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
@@ -380,6 +391,7 @@ model PlayoffSeries {
   higherSeedTeamId Int
   lowerSeedTeamId  Int
   winnerTeamId     Int?
+  revealedAt       DateTime?
 
   season     SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   higherSeed Team      @relation("HigherSeed", fields: [higherSeedTeamId], references: [id], onDelete: Restrict)
@@ -407,6 +419,7 @@ model Game {
   seriesId         Int?
   seriesGameNumber Int?
   playedAt         DateTime?
+  revealedAt       DateTime?
 
   season    SimSeason      @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   homeTeam  Team           @relation("HomeGames", fields: [homeTeamId], references: [id], onDelete: Restrict)
@@ -429,6 +442,7 @@ model BoxScoreLine {
   teamId              Int
   isStarter           Boolean @default(false)
   minutes             Float
+  dnpReason           String?
   points              Int
   rebounds            Int
   offensiveRebounds   Int
@@ -475,18 +489,24 @@ model Injury {
   @@index([gameId])
 }
 
+model DraftClass {
+  draftYear Int             @id
+  prospects DraftProspect[]
+}
+
 model DraftProspect {
   id            Int     @id @default(autoincrement())
   playerId      Int     @unique
   draftYear     Int
-  scoutingRank  Int?
+  scoutingRank  Int
   scoutingNotes String?
 
-  player Player      @relation(fields: [playerId], references: [id], onDelete: Restrict)
-  picks  DraftPick[]
+  player     Player      @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  draftClass DraftClass  @relation(fields: [draftYear], references: [draftYear], onDelete: Restrict)
+  picks      DraftPick[]
 
   @@unique([id, draftYear])
-  @@index([draftYear, scoutingRank])
+  @@unique([draftYear, scoutingRank])
 }
 
 model DraftPick {
@@ -620,8 +640,10 @@ model TradeAsset {
 }
 
 model ExpansionDraft {
-  seasonId    Int  @id
-  firstTeamId Int?
+  seasonId            Int       @id
+  firstTeamId         Int?
+  protectionsLockedAt DateTime?
+  completedAt         DateTime?
 
   season      SimSeason             @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   firstTeam   Team?                 @relation("ExpansionFirstTeam", fields: [firstTeamId], references: [id], onDelete: Restrict)
@@ -672,30 +694,49 @@ model LeagueTransaction {
   notes           String
   before          Json?
   after           Json?
-  teamId          Int?
+  simDay          Int
+  isPublic        Boolean         @default(false)
+  actorNote       String?
+  snapshotFile    String?         @unique
   playerId        Int?
   tradeId         Int?
   draftPickId     Int?
   freeAgentBidId  Int?
   expansionPickId Int?
-  revertsId       Int?            @unique
+  revertsId       Int?
+  rolledBackById  Int?
   createdAt       DateTime        @default(now())
 
-  season        SimSeason          @relation(fields: [seasonId], references: [id], onDelete: Restrict)
-  team          Team?              @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  player        Player?            @relation(fields: [playerId], references: [id], onDelete: Restrict)
-  trade         Trade?             @relation(fields: [tradeId], references: [id], onDelete: Restrict)
-  draftPick     DraftPick?         @relation(fields: [draftPickId], references: [id], onDelete: Restrict)
-  freeAgentBid  FreeAgentBid?      @relation(fields: [freeAgentBidId], references: [id], onDelete: Restrict)
-  expansionPick ExpansionPick?     @relation(fields: [expansionPickId], references: [id], onDelete: Restrict)
-  reverts       LeagueTransaction? @relation("TransactionReversion", fields: [revertsId], references: [id], onDelete: Restrict)
-  revertedBy    LeagueTransaction? @relation("TransactionReversion")
+  season            SimSeason               @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  teams             LeagueTransactionTeam[]
+  player            Player?                 @relation(fields: [playerId], references: [id], onDelete: SetNull)
+  trade             Trade?                  @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  draftPick         DraftPick?              @relation(fields: [draftPickId], references: [id], onDelete: SetNull)
+  freeAgentBid      FreeAgentBid?           @relation(fields: [freeAgentBidId], references: [id], onDelete: SetNull)
+  expansionPick     ExpansionPick?          @relation(fields: [expansionPickId], references: [id], onDelete: SetNull)
+  reverts           LeagueTransaction?      @relation("TransactionReversion", fields: [revertsId], references: [id], onDelete: Restrict)
+  revertedBy        LeagueTransaction[]     @relation("TransactionReversion")
+  rolledBackBy      LeagueTransaction?      @relation("TransactionRollback", fields: [rolledBackById], references: [id], onDelete: Restrict)
+  rolledBackEntries LeagueTransaction[]     @relation("TransactionRollback")
 
   @@index([seasonId, createdAt, id])
-  @@index([teamId, createdAt, id])
+  @@index([seasonId, isPublic, simDay, id])
+  @@index([revertsId])
+  @@index([rolledBackById])
   @@index([playerId, createdAt, id])
   @@index([tradeId])
   @@index([draftPickId])
   @@index([freeAgentBidId])
   @@index([expansionPickId])
+}
+
+model LeagueTransactionTeam {
+  transactionId Int
+  teamId        Int
+
+  transaction LeagueTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  team        Team              @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@id([transactionId, teamId])
+  @@index([teamId, transactionId])
 }

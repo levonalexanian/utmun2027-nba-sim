@@ -23,7 +23,7 @@ VALUES
     ('Utah Jazz', 'UTA', 'WEST', 'NORTHWEST', 'Justin Zanik', 0),
     ('Golden State Warriors', 'GSW', 'WEST', 'PACIFIC', 'Mike Dunleavy Jr.', 0),
     ('LA Clippers', 'LAC', 'WEST', 'PACIFIC', 'Trent Redden', 0),
-    ('Las Vegas Jacks', 'LVA', 'WEST', 'PACIFIC', 'Jordan Farmar', 1),
+    ('Las Vegas Jacks', 'LVJ', 'WEST', 'PACIFIC', 'Jordan Farmar', 1),
     ('Los Angeles Lakers', 'LAL', 'WEST', 'PACIFIC', 'Rob Pelinka', 0),
     ('Phoenix Suns', 'PHX', 'WEST', 'PACIFIC', 'Brian Gregory', 0),
     ('Sacramento Kings', 'SAC', 'WEST', 'PACIFIC', 'Scott Perry', 0),
@@ -34,18 +34,19 @@ VALUES
     ('San Antonio Spurs', 'SAS', 'WEST', 'SOUTHWEST', 'Brian Wright', 0)
 ON CONFLICT ("abbreviation") DO NOTHING;
 
-INSERT INTO "SimSeason" ("startYear", "seed")
-VALUES (2026, 202627), (2027, 202728), (2028, 202829)
+INSERT INTO "SimSeason" ("startYear", "seed", "phase", "salaryCap", "maxIndividualSalary")
+VALUES
+    (2026, 202627, 'EXPANSION_DRAFT', 45, 4),
+    (2027, 202728, 'OFFSEASON', 45, 4),
+    (2028, 202829, 'OFFSEASON', 45, 4)
 ON CONFLICT ("startYear") DO NOTHING;
 
-INSERT INTO "LeagueSettings" (
-    "id", "salaryCap", "maxIndividualSalary", "rosterMin", "rosterMax",
-    "currentSeasonId", "phase", "popularity"
-)
-VALUES (
-    1, 45, 4, 12, 15,
-    (SELECT "id" FROM "SimSeason" WHERE "startYear" = 2026), 'EXPANSION_DRAFT', 50
-)
+INSERT INTO "DraftClass" ("draftYear")
+VALUES (2026), (2027), (2028)
+ON CONFLICT ("draftYear") DO NOTHING;
+
+INSERT INTO "LeagueSettings" ("id", "rosterMin", "rosterMax", "currentSeasonId", "popularity")
+VALUES (1, 12, 15, (SELECT "id" FROM "SimSeason" WHERE "startYear" = 2026), 50)
 ON CONFLICT ("id") DO NOTHING;
 
 INSERT INTO "SeasonTeam" ("seasonId", "teamId")

@@ -120,16 +120,14 @@ CREATE TABLE "PlayerRating" (
 CREATE TABLE "PlayerContract" (
     "playerId" INTEGER NOT NULL PRIMARY KEY,
     "status" TEXT NOT NULL,
-    "salaryCost" INTEGER,
-    "startSeasonYear" INTEGER,
+    "salaryCost" INTEGER NOT NULL,
+    "startSeasonYear" INTEGER NOT NULL,
     "endSeasonYear" INTEGER,
     CONSTRAINT "PlayerContract_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CHECK ("status" IN ('ACTIVE', 'EXPIRING', 'FREE_AGENT', 'UNSIGNED')),
-    CHECK (("status" IN ('ACTIVE', 'EXPIRING') AND "salaryCost" IS NOT NULL AND "startSeasonYear" IS NOT NULL)
-        OR ("status" IN ('FREE_AGENT', 'UNSIGNED') AND "salaryCost" IS NULL)),
-    CHECK ("salaryCost" IS NULL OR (typeof("salaryCost") = 'integer' AND "salaryCost" >= 1)),
-    CHECK ("startSeasonYear" IS NULL OR (typeof("startSeasonYear") = 'integer' AND "startSeasonYear" >= 2026)),
-    CHECK ("endSeasonYear" IS NULL OR (typeof("endSeasonYear") = 'integer' AND "endSeasonYear" >= 2026 AND "startSeasonYear" IS NOT NULL AND "endSeasonYear" >= "startSeasonYear"))
+    CHECK ("status" IN ('ACTIVE', 'EXPIRING')),
+    CHECK (typeof("salaryCost") = 'integer' AND "salaryCost" >= 1),
+    CHECK (typeof("startSeasonYear") = 'integer' AND "startSeasonYear" >= 2026),
+    CHECK ("endSeasonYear" IS NULL OR (typeof("endSeasonYear") = 'integer' AND "endSeasonYear" >= 2026 AND "endSeasonYear" >= "startSeasonYear"))
 ) WITHOUT ROWID;
 
 CREATE TABLE "OpeningRosterSpot" (
@@ -161,28 +159,32 @@ CREATE TABLE "SimSeason" (
     "startYear" INTEGER NOT NULL,
     "seed" BIGINT NOT NULL,
     "lotterySeed" BIGINT,
+    "lotteryRevealedCount" INTEGER NOT NULL DEFAULT 0,
+    "phase" TEXT NOT NULL,
+    "salaryCap" INTEGER NOT NULL,
+    "maxIndividualSalary" INTEGER NOT NULL,
+    "tradeDeadlinePassed" BOOLEAN NOT NULL DEFAULT false,
     "regularSeasonDay" INTEGER NOT NULL DEFAULT 0,
     CHECK (typeof("startYear") = 'integer' AND "startYear" >= 2026),
+    CHECK (typeof("seed") = 'integer' AND "seed" BETWEEN 0 AND 9007199254740991),
+    CHECK ("lotterySeed" IS NULL OR (typeof("lotterySeed") = 'integer' AND "lotterySeed" BETWEEN 0 AND 9007199254740991)),
+    CHECK (typeof("lotteryRevealedCount") = 'integer' AND "lotteryRevealedCount" BETWEEN 0 AND 16),
+    CHECK ("phase" IN ('EXPANSION_DRAFT', 'DRAFT_LOTTERY', 'DRAFT', 'FREE_AGENCY', 'OFFSEASON', 'REGULAR_SEASON', 'PLAY_IN', 'PLAYOFFS', 'COMPLETE')),
+    CHECK (typeof("salaryCap") = 'integer' AND "salaryCap" >= 1),
+    CHECK (typeof("maxIndividualSalary") = 'integer' AND "maxIndividualSalary" BETWEEN 1 AND "salaryCap"),
+    CHECK ("tradeDeadlinePassed" IN (0, 1)),
     CHECK (typeof("regularSeasonDay") = 'integer' AND "regularSeasonDay" >= 0)
 );
 
 CREATE TABLE "LeagueSettings" (
     "id" INTEGER NOT NULL PRIMARY KEY DEFAULT 1,
-    "salaryCap" INTEGER NOT NULL,
-    "maxIndividualSalary" INTEGER NOT NULL,
     "rosterMin" INTEGER NOT NULL,
     "rosterMax" INTEGER NOT NULL,
-    "tradeDeadlinePassed" BOOLEAN NOT NULL DEFAULT false,
     "currentSeasonId" INTEGER NOT NULL,
-    "phase" TEXT NOT NULL,
     "popularity" INTEGER NOT NULL,
     CONSTRAINT "LeagueSettings_currentSeasonId_fkey" FOREIGN KEY ("currentSeasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK ("id" = 1),
-    CHECK (typeof("salaryCap") = 'integer' AND "salaryCap" >= 1),
-    CHECK (typeof("maxIndividualSalary") = 'integer' AND "maxIndividualSalary" >= 1 AND "maxIndividualSalary" <= "salaryCap"),
     CHECK (typeof("rosterMin") = 'integer' AND "rosterMin" >= 0 AND typeof("rosterMax") = 'integer' AND "rosterMax" >= 1 AND "rosterMin" <= "rosterMax"),
-    CHECK ("tradeDeadlinePassed" IN (0, 1)),
-    CHECK ("phase" IN ('EXPANSION_DRAFT', 'OFFSEASON', 'REGULAR_SEASON', 'PLAY_IN', 'PLAYOFFS', 'COMPLETE')),
     CHECK (typeof("popularity") = 'integer' AND "popularity" BETWEEN 0 AND 100)
 ) WITHOUT ROWID;
 
@@ -205,12 +207,13 @@ CREATE TABLE "TeamTactics" (
     "threePointEmphasis" INTEGER NOT NULL DEFAULT 0,
     "defensiveFocus" TEXT NOT NULL DEFAULT 'BALANCED',
     "loadManagement" INTEGER NOT NULL DEFAULT 0,
-    "developmentPlan" TEXT,
+    "developmentPlan" TEXT NOT NULL DEFAULT 'BALANCED',
     "notes" TEXT,
     CONSTRAINT "TeamTactics_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CHECK (typeof("pace") = 'integer' AND "pace" BETWEEN -2 AND 2),
     CHECK (typeof("threePointEmphasis") = 'integer' AND "threePointEmphasis" BETWEEN -2 AND 2),
     CHECK ("defensiveFocus" IN ('BALANCED', 'PERIMETER', 'INTERIOR')),
+    CHECK ("developmentPlan" IN ('BALANCED', 'SHOOTING', 'PLAYMAKING', 'DEFENSE', 'REBOUNDING')),
     CHECK (typeof("loadManagement") = 'integer' AND "loadManagement" BETWEEN 0 AND 2)
 ) WITHOUT ROWID;
 
@@ -233,13 +236,15 @@ CREATE TABLE "SeasonTeam" (
     "conferenceSeed" INTEGER,
     "playoffSeed" INTEGER,
     "lotteryOrder" INTEGER,
+    "lotteryWeight" INTEGER,
 
     PRIMARY KEY ("seasonId", "teamId"),
     CONSTRAINT "SeasonTeam_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "SeasonTeam_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK ("conferenceSeed" IS NULL OR (typeof("conferenceSeed") = 'integer' AND "conferenceSeed" BETWEEN 1 AND 16)),
     CHECK ("playoffSeed" IS NULL OR (typeof("playoffSeed") = 'integer' AND "playoffSeed" BETWEEN 1 AND 8)),
-    CHECK ("lotteryOrder" IS NULL OR (typeof("lotteryOrder") = 'integer' AND "lotteryOrder" BETWEEN 1 AND 16))
+    CHECK ("lotteryOrder" IS NULL OR (typeof("lotteryOrder") = 'integer' AND "lotteryOrder" BETWEEN 1 AND 16)),
+    CHECK ("lotteryWeight" IS NULL OR (typeof("lotteryWeight") = 'integer' AND "lotteryWeight" >= 0))
 );
 
 CREATE TABLE "PlayoffSeries" (
@@ -251,13 +256,18 @@ CREATE TABLE "PlayoffSeries" (
     "higherSeedTeamId" INTEGER NOT NULL,
     "lowerSeedTeamId" INTEGER NOT NULL,
     "winnerTeamId" INTEGER,
+    "revealedAt" DATETIME,
     CONSTRAINT "PlayoffSeries_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "PlayoffSeries_higherSeedTeamId_fkey" FOREIGN KEY ("higherSeedTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "PlayoffSeries_lowerSeedTeamId_fkey" FOREIGN KEY ("lowerSeedTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "PlayoffSeries_winnerTeamId_fkey" FOREIGN KEY ("winnerTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CHECK ("round" IN ('FIRST_ROUND', 'CONFERENCE_SEMIFINALS', 'CONFERENCE_FINALS', 'FINALS')),
-    CHECK (("round" = 'FINALS' AND "conference" IS NULL)
-        OR ("round" <> 'FINALS' AND "conference" IS NOT NULL AND "conference" IN ('EAST', 'WEST'))),
+    CHECK (("round" = 'FINALS' AND "conference" IS NULL AND "slot" = 'FINALS')
+        OR ("conference" IS NOT NULL AND "conference" IN ('EAST', 'WEST')
+            AND substr("slot", 1, 2) = substr("conference", 1, 1) || '-'
+            AND (("round" = 'FIRST_ROUND' AND substr("slot", 3) IN ('1-8', '4-5', '2-7', '3-6'))
+                OR ("round" = 'CONFERENCE_SEMIFINALS' AND substr("slot", 3) IN ('SF1', 'SF2'))
+                OR ("round" = 'CONFERENCE_FINALS' AND substr("slot", 3) = 'CF')))),
+    CHECK ("revealedAt" IS NULL OR "winnerTeamId" IS NOT NULL),
     CHECK ("winnerTeamId" IN ("higherSeedTeamId", "lowerSeedTeamId")),
     CHECK ("higherSeedTeamId" <> "lowerSeedTeamId")
 );
@@ -278,6 +288,7 @@ CREATE TABLE "Game" (
     "seriesId" INTEGER,
     "seriesGameNumber" INTEGER,
     "playedAt" DATETIME,
+    "revealedAt" DATETIME,
     CONSTRAINT "Game_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Game_homeTeamId_fkey" FOREIGN KEY ("homeTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Game_awayTeamId_fkey" FOREIGN KEY ("awayTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -295,7 +306,10 @@ CREATE TABLE "Game" (
     CHECK (("stage" = 'PLAYOFFS' AND "seriesId" IS NOT NULL AND "seriesGameNumber" IS NOT NULL
             AND typeof("seriesGameNumber") = 'integer' AND "seriesGameNumber" BETWEEN 1 AND 7)
         OR ("stage" <> 'PLAYOFFS' AND "seriesId" IS NULL AND "seriesGameNumber" IS NULL)),
-    CHECK (("stage" = 'PLAY_IN') = ("playInSlot" IS NOT NULL))
+    CHECK (typeof("seed") = 'integer' AND "seed" BETWEEN 0 AND 9007199254740991),
+    CHECK ("revealedAt" IS NULL OR "status" = 'FINAL'),
+    CHECK (("stage" = 'PLAY_IN') = ("playInSlot" IS NOT NULL)),
+    CHECK ("playInSlot" IN ('E-7-8', 'E-9-10', 'E-8-SEED', 'W-7-8', 'W-9-10', 'W-8-SEED'))
 );
 
 CREATE TABLE "BoxScoreLine" (
@@ -304,6 +318,7 @@ CREATE TABLE "BoxScoreLine" (
     "teamId" INTEGER NOT NULL,
     "isStarter" BOOLEAN NOT NULL DEFAULT false,
     "minutes" REAL NOT NULL,
+    "dnpReason" TEXT,
     "points" INTEGER NOT NULL,
     "rebounds" INTEGER NOT NULL,
     "offensiveRebounds" INTEGER NOT NULL,
@@ -326,7 +341,12 @@ CREATE TABLE "BoxScoreLine" (
     CONSTRAINT "BoxScoreLine_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "BoxScoreLine_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK ("isStarter" IN (0, 1)),
-    CHECK (typeof("minutes") IN ('integer', 'real') AND "minutes" > 0),
+    CHECK (typeof("minutes") IN ('integer', 'real') AND "minutes" >= 0),
+    CHECK (("minutes" > 0 AND "dnpReason" IS NULL)
+        OR ("minutes" = 0 AND "dnpReason" IS NOT NULL AND length(trim("dnpReason")) > 0
+            AND "isStarter" = 0 AND "plusMinus" = 0 AND "points" = 0 AND "rebounds" = 0
+            AND "assists" = 0 AND "steals" = 0 AND "blocks" = 0 AND "turnovers" = 0 AND "fouls" = 0
+            AND "fieldGoalsAttempted" = 0 AND "freeThrowsAttempted" = 0 AND "threesAttempted" = 0)),
     CHECK (typeof("points") = 'integer' AND "points" >= 0 AND
         typeof("rebounds") = 'integer' AND "rebounds" >= 0 AND
         typeof("offensiveRebounds") = 'integer' AND "offensiveRebounds" >= 0 AND
@@ -366,15 +386,20 @@ CREATE TABLE "Injury" (
     CHECK (length(trim("description")) > 0)
 );
 
+CREATE TABLE "DraftClass" (
+    "draftYear" INTEGER NOT NULL PRIMARY KEY,
+    CHECK (typeof("draftYear") = 'integer' AND "draftYear" >= 2026)
+) WITHOUT ROWID;
+
 CREATE TABLE "DraftProspect" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     "playerId" INTEGER NOT NULL,
     "draftYear" INTEGER NOT NULL,
-    "scoutingRank" INTEGER,
+    "scoutingRank" INTEGER NOT NULL,
     "scoutingNotes" TEXT,
     CONSTRAINT "DraftProspect_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CHECK (typeof("draftYear") = 'integer' AND "draftYear" >= 2026),
-    CHECK ("scoutingRank" IS NULL OR (typeof("scoutingRank") = 'integer' AND "scoutingRank" >= 1))
+    CONSTRAINT "DraftProspect_draftYear_fkey" FOREIGN KEY ("draftYear") REFERENCES "DraftClass" ("draftYear") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CHECK (typeof("scoutingRank") = 'integer' AND "scoutingRank" >= 1)
 );
 
 CREATE TABLE "DraftPick" (
@@ -486,8 +511,11 @@ CREATE TABLE "TradeAsset" (
 CREATE TABLE "ExpansionDraft" (
     "seasonId" INTEGER NOT NULL PRIMARY KEY,
     "firstTeamId" INTEGER,
+    "protectionsLockedAt" DATETIME,
+    "completedAt" DATETIME,
     CONSTRAINT "ExpansionDraft_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "ExpansionDraft_firstTeamId_fkey" FOREIGN KEY ("firstTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+    CONSTRAINT "ExpansionDraft_firstTeamId_fkey" FOREIGN KEY ("firstTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CHECK ("completedAt" IS NULL OR ("protectionsLockedAt" IS NOT NULL AND "completedAt" >= "protectionsLockedAt" AND "firstTeamId" IS NOT NULL))
 ) WITHOUT ROWID;
 
 CREATE TABLE "ExpansionProtection" (
@@ -526,27 +554,46 @@ CREATE TABLE "LeagueTransaction" (
     "notes" TEXT NOT NULL,
     "before" JSONB,
     "after" JSONB,
-    "teamId" INTEGER,
+    "actorNote" TEXT,
+    "simDay" INTEGER NOT NULL,
+    "isPublic" BOOLEAN NOT NULL DEFAULT false,
+    "snapshotFile" TEXT,
     "playerId" INTEGER,
     "tradeId" INTEGER,
     "draftPickId" INTEGER,
     "freeAgentBidId" INTEGER,
     "expansionPickId" INTEGER,
     "revertsId" INTEGER,
+    "rolledBackById" INTEGER,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "LeagueTransaction_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "LeagueTransaction_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "LeagueTransaction_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "LeagueTransaction_tradeId_fkey" FOREIGN KEY ("tradeId") REFERENCES "Trade" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "LeagueTransaction_draftPickId_fkey" FOREIGN KEY ("draftPickId") REFERENCES "DraftPick" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "LeagueTransaction_freeAgentBidId_fkey" FOREIGN KEY ("freeAgentBidId") REFERENCES "FreeAgentBid" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "LeagueTransaction_expansionPickId_fkey" FOREIGN KEY ("expansionPickId") REFERENCES "ExpansionPick" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "LeagueTransaction_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "LeagueTransaction_tradeId_fkey" FOREIGN KEY ("tradeId") REFERENCES "Trade" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "LeagueTransaction_draftPickId_fkey" FOREIGN KEY ("draftPickId") REFERENCES "DraftPick" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "LeagueTransaction_freeAgentBidId_fkey" FOREIGN KEY ("freeAgentBidId") REFERENCES "FreeAgentBid" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "LeagueTransaction_expansionPickId_fkey" FOREIGN KEY ("expansionPickId") REFERENCES "ExpansionPick" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT "LeagueTransaction_revertsId_fkey" FOREIGN KEY ("revertsId") REFERENCES "LeagueTransaction" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CHECK ("kind" IN ('TRADE_APPROVED', 'TRADE_REVERTED', 'FREE_AGENT_SIGNED', 'DRAFT_SELECTION', 'DRAFT_PICK_RESOLVED', 'EXPANSION_SELECTION', 'ROSTER_EDIT', 'CONTRACT_EDIT', 'TACTICS_EDIT', 'STAFF_EDIT', 'SETTINGS_EDIT', 'PHASE_CHANGE', 'GAME_SIMULATED', 'INJURY_EDIT', 'POPULARITY_EDIT', 'DRAFT_LOTTERY', 'ROLLBACK')),
+    CONSTRAINT "LeagueTransaction_rolledBackById_fkey" FOREIGN KEY ("rolledBackById") REFERENCES "LeagueTransaction" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CHECK (typeof("simDay") = 'integer' AND "simDay" >= 0),
+    CHECK ("isPublic" IN (0, 1)),
+    CHECK ("kind" NOT IN ('TACTICS_EDIT', 'STAFF_EDIT', 'ROLLBACK') OR "isPublic" = 0),
+    CHECK ("snapshotFile" IS NULL OR length(trim("snapshotFile")) > 0),
+    CHECK ("kind" NOT IN ('SIM_RUN', 'ROLLBACK') OR "snapshotFile" IS NOT NULL),
+    CHECK ("kind" <> 'ROLLBACK' OR "revertsId" IS NOT NULL),
+    CHECK ("kind" IN ('TRADE_APPROVED', 'TRADE_REVERTED', 'FREE_AGENT_SIGNED', 'FREE_AGENT_LISTED', 'PLAYER_RELEASED', 'DRAFT_SELECTION', 'DRAFT_PICK_RESOLVED', 'EXPANSION_SELECTION', 'ROSTER_EDIT', 'CONTRACT_EDIT', 'TACTICS_EDIT', 'STAFF_EDIT', 'SETTINGS_EDIT', 'PHASE_CHANGE', 'SIM_RUN', 'INJURY_EDIT', 'POPULARITY_EDIT', 'DRAFT_LOTTERY', 'ROLLBACK')),
     CHECK ("before" IS NULL OR json_valid("before")),
     CHECK ("after" IS NULL OR json_valid("after")),
-    CHECK ("revertsId" IS NULL OR "revertsId" <> "id")
+    CHECK ("revertsId" IS NULL OR "revertsId" < "id"),
+    CHECK ("rolledBackById" IS NULL OR "rolledBackById" > "id")
 );
+
+CREATE TABLE "LeagueTransactionTeam" (
+    "transactionId" INTEGER NOT NULL,
+    "teamId" INTEGER NOT NULL,
+    PRIMARY KEY ("transactionId", "teamId"),
+    CONSTRAINT "LeagueTransactionTeam_transactionId_fkey" FOREIGN KEY ("transactionId") REFERENCES "LeagueTransaction" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "LeagueTransactionTeam_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+) WITHOUT ROWID;
 
 PRAGMA defer_foreign_keys=ON;
 PRAGMA foreign_keys=OFF;
@@ -557,8 +604,6 @@ CREATE TABLE "new_Team" (
     "conference" TEXT NOT NULL,
     "division" TEXT NOT NULL,
     "gmName" TEXT NOT NULL,
-    "primaryColor" TEXT,
-    "secondaryColor" TEXT,
     "isExpansion" BOOLEAN NOT NULL DEFAULT false,
     CHECK (length("abbreviation") BETWEEN 2 AND 3 AND "abbreviation" NOT GLOB '*[^A-Z]*'
         AND "abbreviation" <> 'TOT'),
@@ -631,7 +676,7 @@ CREATE INDEX "Injury_gameId_idx" ON "Injury"("gameId");
 
 CREATE UNIQUE INDEX "DraftProspect_playerId_key" ON "DraftProspect"("playerId");
 
-CREATE INDEX "DraftProspect_draftYear_scoutingRank_idx" ON "DraftProspect"("draftYear", "scoutingRank");
+CREATE UNIQUE INDEX "DraftProspect_draftYear_scoutingRank_key" ON "DraftProspect"("draftYear", "scoutingRank");
 
 CREATE UNIQUE INDEX "DraftProspect_id_draftYear_key" ON "DraftProspect"("id", "draftYear");
 
@@ -691,11 +736,17 @@ CREATE UNIQUE INDEX "ExpansionPick_seasonId_fromTeamId_key" ON "ExpansionPick"("
 
 CREATE UNIQUE INDEX "ExpansionPick_seasonId_playerId_key" ON "ExpansionPick"("seasonId", "playerId");
 
-CREATE UNIQUE INDEX "LeagueTransaction_revertsId_key" ON "LeagueTransaction"("revertsId");
+CREATE UNIQUE INDEX "LeagueTransaction_snapshotFile_key" ON "LeagueTransaction"("snapshotFile");
+
+CREATE INDEX "LeagueTransaction_revertsId_idx" ON "LeagueTransaction"("revertsId");
+
+CREATE INDEX "LeagueTransaction_rolledBackById_idx" ON "LeagueTransaction"("rolledBackById");
 
 CREATE INDEX "LeagueTransaction_seasonId_createdAt_id_idx" ON "LeagueTransaction"("seasonId", "createdAt", "id");
 
-CREATE INDEX "LeagueTransaction_teamId_createdAt_id_idx" ON "LeagueTransaction"("teamId", "createdAt", "id");
+CREATE INDEX "LeagueTransaction_seasonId_isPublic_simDay_id_idx" ON "LeagueTransaction"("seasonId", "isPublic", "simDay", "id");
+
+CREATE INDEX "LeagueTransactionTeam_teamId_transactionId_idx" ON "LeagueTransactionTeam"("teamId", "transactionId");
 
 CREATE INDEX "LeagueTransaction_playerId_createdAt_id_idx" ON "LeagueTransaction"("playerId", "createdAt", "id");
 
@@ -710,3 +761,28 @@ CREATE INDEX "LeagueTransaction_expansionPickId_idx" ON "LeagueTransaction"("exp
 CREATE UNIQUE INDEX "Injury_one_active_per_player" ON "Injury"("playerId") WHERE "gamesRemaining" > 0;
 
 CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing" ON "FreeAgentBid"("freeAgentId") WHERE "status" = 'APPROVED';
+
+CREATE TRIGGER "Game_no_double_booking_insert"
+BEFORE INSERT ON "Game"
+WHEN EXISTS (
+    SELECT 1 FROM "Game" g
+    WHERE g."seasonId" = NEW."seasonId" AND g."stage" = NEW."stage" AND g."day" = NEW."day"
+      AND (g."homeTeamId" IN (NEW."homeTeamId", NEW."awayTeamId")
+           OR g."awayTeamId" IN (NEW."homeTeamId", NEW."awayTeamId"))
+)
+BEGIN
+    SELECT RAISE(ABORT, 'team already has a game on this season, stage and day');
+END;
+
+CREATE TRIGGER "Game_no_double_booking_update"
+BEFORE UPDATE OF "seasonId", "stage", "day", "homeTeamId", "awayTeamId" ON "Game"
+WHEN EXISTS (
+    SELECT 1 FROM "Game" g
+    WHERE g."seasonId" = NEW."seasonId" AND g."stage" = NEW."stage" AND g."day" = NEW."day"
+      AND g."id" <> OLD."id"
+      AND (g."homeTeamId" IN (NEW."homeTeamId", NEW."awayTeamId")
+           OR g."awayTeamId" IN (NEW."homeTeamId", NEW."awayTeamId"))
+)
+BEGIN
+    SELECT RAISE(ABORT, 'team already has a game on this season, stage and day');
+END;
