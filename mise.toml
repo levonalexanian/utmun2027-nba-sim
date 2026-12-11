@@ -8,7 +8,6 @@ aws-cli = "2.43.3"
 gh = "2.106.1"
 
 [env]
-# A local switch in _opam/ keeps this checkout's OCaml apart from every other one.
 OPAMSWITCH = "{{config_root}}"
 _.path = ["{{config_root}}/_opam/bin"]
 
@@ -25,15 +24,24 @@ set -euo pipefail
 area=${usage_area:-all}
 if [[ $area == all || $area == backend ]]; then
   opam init --bare --disable-sandboxing --no-setup -y >/dev/null
-  [ -d _opam ] || opam switch create . 5.3.0 --no-install -y
-  packages=(dune ocamlformat.0.30.0)
-  if [[ $area == all ]]; then
-    packages+=(ocaml-lsp-server utop)
+  switch=$(pwd -P)
+  switches=$(env -u OPAMSWITCH opam switch list --short)
+  if ! grep -Fxq -- "$switch" <<< "$switches"; then
+    if [[ -e _opam || -L _opam ]]; then
+      echo "Unregistered _opam directory. Move it aside and rerun mise run setup $area." >&2
+      exit 1
+    fi
+    opam switch create . 5.3.0 --no-install -y
   fi
-  opam install -y "${packages[@]}"
+  if [[ ! -x _opam/bin/ocamlc || $(_opam/bin/ocamlc -version) != 5.3.0 ]] ||
+     ! opam list --installed --short 'ocaml-base-compiler.5.3.0' | grep -Fxq ocaml-base-compiler; then
+    echo "The local opam switch must have a working OCaml 5.3.0 compiler." >&2
+    echo "Repair the local switch or recreate it with opam switch create . 5.3.0 --no-install." >&2
+    exit 1
+  fi
 fi
 if [[ $area == all ]]; then
-  make install
+  make install INSTALL_EDITOR_TOOLS=1
 else
   make "install-$area"
 fi

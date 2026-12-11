@@ -1,6 +1,3 @@
-# The commands of the repository. Run `mise run setup` once first: mise
-# provides every tool (Node, opam/dune, Terraform, tflint, AWS CLI).
-
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
@@ -48,7 +45,7 @@ install-prisma:
 	npm --prefix prisma ci
 
 install-backend:
-	$(OPAM) opam install ./backend --deps-only -y
+	opam install ./backend --locked --deps-only --with-test $(if $(filter 1,$(INSTALL_EDITOR_TOOLS)),--with-dev-setup) -y
 
 install-terraform:
 	$(TF) init -backend=false -lockfile=readonly
@@ -94,7 +91,7 @@ engine-calibration: $(wildcard prisma/seed/*.mjs prisma/seed/*.sql prisma/seed/*
 check-terraform: tf-validate
 
 fmt: ## Format the backend and the Terraform
-	cd backend && $(OPAM) dune fmt || true
+	cd backend && { $(OPAM) dune fmt || $(OPAM) dune build @fmt; }
 	terraform -chdir=infra fmt -recursive
 
 clean: ## Remove build outputs
@@ -159,7 +156,7 @@ db-dump: ## Download an API snapshot from APP_URL using ADMIN_TOKEN
 
 ##@ Infrastructure
 
-tf-validate: ## Check Terraform formatting, validation and lint without credentials
+tf-validate: ## Check Terraform without cloud credentials (run install-terraform first)
 	terraform -chdir=infra fmt -check -recursive
 	$(TF) validate
 	$(TF_STATE) validate
