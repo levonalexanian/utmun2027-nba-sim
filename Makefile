@@ -21,11 +21,12 @@ export MIGRATIONS_DIR := $(CURDIR)/prisma/migrations
 export DATABASE_URL := file:$(DB_PATH)
 export ADMIN_TOKEN ?= dev
 export APP_URL ?= http://127.0.0.1:8080
+export SEED_CHECK_MODE ?= partial
 export NAME
 
 .DEFAULT_GOAL := help
 .PHONY: help install install-frontend install-prisma install-backend install-terraform
-.PHONY: dev dev-frontend dev-backend build check check-frontend check-backend check-terraform fmt clean
+.PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api check-terraform fmt clean
 .PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
@@ -63,21 +64,30 @@ dev-backend: ## Run the backend on :8080 (applies the migrations at start), rebu
 	cd backend && $(OPAM) dune exec --watch ./bin/main.exe
 
 ##@ Build and check
-build: ## Build the frontend (frontend/dist) and the backend
+build: build-backend ## Build the frontend (frontend/dist) and the backend
 	npm --prefix frontend run build
-	cd backend && $(OPAM) dune build
 
-check: check-frontend check-backend check-terraform ## Run type, build, format, Terraform and seed checks
-	@scratch=$$(mktemp -d /tmp/nba-seed-check.XXXXXXXX); \
+build-backend:
+	cd backend && $(OPAM) dune build @all
+
+check: check-frontend check-backend check-terraform check-api ## Run build, format, Terraform, seed and API HTTP checks
+
+check-api: build-backend ## Verify migrations, startup and the HTTP API on a scratch database
+	@source backend/bin/scratch-db.sh; \
+		scratch=$$(scratch_directory nba-api-check); \
 		trap 'rm -rf -- "$$scratch"' EXIT; \
-		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=partial TEAM=; \
+		bash backend/bin/test/scratch-db.sh "$$scratch"; \
+		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" TEAM=; \
+		node --disable-warning=ExperimentalWarning backend/bin/test/startup.mjs "$$scratch" backend/_build/default/bin/main.exe; \
+		$(MAKE) db-status DB_PATH="$$scratch/league.db"; \
+		$(MAKE) db-status DB_PATH="$$scratch/backend.db"; \
 		node --disable-warning=ExperimentalWarning backend/api/test/integration.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe
 
 check-frontend:
-	npm --prefix frontend run typecheck
+	npm --prefix frontend run build
 
-check-backend:
-	cd backend && $(OPAM) dune build @all @fmt
+check-backend: build-backend
+	cd backend && $(OPAM) dune build @fmt
 	cd backend && $(OPAM) dune test
 	$(MAKE) engine-db-smoke engine-calibration
 
