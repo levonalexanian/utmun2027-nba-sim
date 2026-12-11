@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/201942
 -- https://www.basketball-reference.com/players/d/derozde01.html
 -- https://www.salaryswish.com/players/demar-derozan
+-- https://fanspo.com/nba/players/demar-derozan/201942/contract
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -9,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'demar-derozan', 201942, 'DeMar DeRozan', 'SF', 'SG',
     78, 220, '1989-08-07', 'USA', 'Southern California',
-    2009, 9, 17, '10', 24750000
+    2009, 9, 17, '10', 24570000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

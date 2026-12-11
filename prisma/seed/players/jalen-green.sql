@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630224
 -- https://www.basketball-reference.com/players/g/greenja05.html
 -- https://www.salaryswish.com/players/jalen-green
+-- https://fanspo.com/nba/players/jalen-green/1630224/contract
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -9,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'jalen-green', 1630224, 'Jalen Green', 'SG', NULL,
     76, 186, '2002-02-09', 'USA', 'NBA G League Ignite',
-    2021, 2, 5, '4', 33300000
+    2021, 2, 5, '4', 33333333
 );
 
 INSERT INTO "HistoricalSeasonStat" (
