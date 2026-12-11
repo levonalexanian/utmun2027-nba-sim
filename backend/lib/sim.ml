@@ -29,7 +29,8 @@ let strength team =
   match best with
   | [] -> 0.
   | ps ->
-      float_of_int (List.fold_left (fun acc (p : player) -> acc + p.rating) 0 ps)
+      float_of_int
+        (List.fold_left (fun acc (p : player) -> acc + p.rating) 0 ps)
       /. float_of_int (List.length ps)
 
 (** Draft order: worst record picks first. *)

@@ -1,5 +1,5 @@
-# The commands of the repository. Run them inside the devcontainer, which has
-# every tool (Node, opam/dune, Terraform, tflint, AWS CLI).
+# The commands of the repository. Run `mise run setup` once first: mise
+# provides every tool (Node, opam/dune, Terraform, tflint, AWS CLI).
 
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -8,7 +8,7 @@ TF := terraform -chdir=infra/terraform
 # The tf-* targets read the deploy settings from infra/terraform/.env.local.
 TF_ENV := source infra/terraform/.env.local &&
 OPAM := opam exec --
-PRISMA := npm --prefix prisma exec -- prisma
+PRISMA := cd prisma && npm exec -- prisma
 
 # One SQLite file, shared by Prisma (migrations) and the backend (queries).
 export DB_PATH ?= $(CURDIR)/prisma/dev.db

@@ -1,0 +1,23 @@
+[tools]
+node = "22.23.5"
+opam = "2.6.1"
+terraform = "1.17.3"
+tflint = "0.66.0"
+aws-cli = "2.43.3"
+gh = "2.106.1"
+
+[env]
+# A local switch in _opam/ keeps this checkout's OCaml apart from every other one.
+OPAMSWITCH = "{{config_root}}"
+_.path = ["{{config_root}}/_opam/bin"]
+
+[tasks.setup]
+description = "Create the OCaml switch, then install every dependency"
+shell = "bash -c"
+run = """
+set -euo pipefail
+opam init --bare --disable-sandboxing --no-setup -y >/dev/null
+[ -d _opam ] || opam switch create . 5.3.0 --no-install -y
+opam install -y dune ocaml-lsp-server ocamlformat.0.30.0 utop
+make install
+"""
