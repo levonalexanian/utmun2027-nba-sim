@@ -2,6 +2,7 @@ open Engine
 open Engine.Game
 open Engine.Postseason
 open Engine.Lottery
+open Engine.Standings
 
 let take count items = List.of_seq (Seq.take count (List.to_seq items))
 let drop count items = List.of_seq (Seq.drop count (List.to_seq items))
@@ -16,6 +17,12 @@ let randomness () =
   let game = derive (Regular_game { day = 1; home = "LAL"; away = "BOS" }) in
   assert_equal 5201312226961292L game;
   assert_equal 0x35dc35a1b3d68523L (Rng.next (Rng.create game));
+  List.iter
+    (fun (home, away) ->
+      match derive (Regular_game { day = 1; home; away }) with
+      | exception Invalid_argument _ -> ()
+      | _ -> failwith "Expected a malformed seed key to be rejected")
+    [ ("A|B", "C"); ("A", "B|C"); ("", "C") ];
   let stream = Rng.create 0L in
   assert_equal 0xe220a8397b1dcdafL (Rng.next stream);
   assert_equal 0x6e789e6aa1b965f4L (Rng.next stream);
@@ -36,6 +43,58 @@ let calendar () =
   in
   assert_equal games regenerated;
   assert_equal 1312 (List.length games);
+  let venue_counts games =
+    let daily = Array.make 165 0 in
+    let counts = Array.make_matrix 32 32 0 in
+    List.iter
+      (fun ({ day; home; away; _ } : scheduled_game) ->
+        daily.(day) <- daily.(day) + 1;
+        counts.(home.id - 1).(away.id - 1) <-
+          counts.(home.id - 1).(away.id - 1) + 1)
+      games;
+    Array.iteri
+      (fun day count -> assert_equal (if day = 0 then 0 else 8) count)
+      daily;
+    Array.iter (fun row -> assert_equal 41 (Array.fold_left ( + ) 0 row)) counts;
+    for team = 0 to 31 do
+      assert_equal 41
+        (Array.fold_left (fun sum row -> sum + row.(team)) 0 counts)
+    done;
+    counts
+  in
+  let counts = venue_counts games in
+  List.iter
+    (fun season_seed ->
+      let other =
+        unwrap (schedule ~start_year:2026 ~season_seed Fixture.teams)
+      in
+      assert (other <> games);
+      let other_counts = venue_counts other in
+      Array.iteri
+        (fun home row ->
+          Array.iteri
+            (fun away count ->
+              let a = Fixture.team home and b = Fixture.team away in
+              if a.conference <> b.conference then
+                assert_equal count other_counts.(home).(away)
+              else if home <> away then
+                let meetings =
+                  other_counts.(home).(away) + other_counts.(away).(home)
+                in
+                if a.division = b.division then assert_equal 4 meetings
+                else assert (meetings = 3 || meetings = 4))
+            row)
+        counts)
+    [ 11L; 54L; 202728L ];
+  List.iter
+    (fun abbr ->
+      let teams =
+        List.mapi
+          (fun index team -> if index = 0 then { team with abbr } else team)
+          Fixture.teams
+      in
+      assert (Result.is_error (schedule ~start_year:2026 ~season_seed:0L teams)))
+    [ ""; "A|B" ];
   let visits = Hashtbl.create 2624 in
   List.iter
     (fun (game : scheduled_game) ->
@@ -84,17 +143,29 @@ let calendar () =
             else assert (count = 3 || count = 4))
         Fixture.teams)
     Fixture.teams;
-  assert_equal (Some "2027-04-01") (date_of_day ~start_year:2026 164);
-  assert_equal (Some "2028-02-29") (date_of_day ~start_year:2027 133);
+  assert_equal (Some 1) (day_of_date ~start_year:2026 "2026-10-20");
+  assert_equal (Some 164) (day_of_date ~start_year:2026 "2027-04-01");
+  assert_equal (Some 133) (day_of_date ~start_year:2027 "2028-02-29");
   assert_equal None (day_of_date ~start_year:2026 "2027-02-29");
   assert_equal None (day_of_date ~start_year:2026 "2026-10-19");
-  assert_equal None (day_of_date ~start_year:2026 "2027-2-09");
-  for day = 1 to 170 do
-    assert_equal (Some day)
-      (Option.bind
-         (date_of_day ~start_year:2026 day)
-         (day_of_date ~start_year:2026))
-  done
+  assert_equal None (day_of_date ~start_year:2026 "2027-2-09")
+
+let phases () =
+  let open Phase in
+  List.iter
+    (fun phase -> assert_equal (Some phase) (of_string (to_string phase)))
+    [
+      Expansion_draft;
+      Draft_lottery;
+      Draft;
+      Free_agency;
+      Offseason;
+      Regular_season;
+      Play_in;
+      Playoffs;
+      Complete;
+    ];
+  assert_equal None (of_string "INVALID")
 
 let sum field rows = List.fold_left (fun acc row -> acc + field row) 0 rows
 
@@ -274,6 +345,14 @@ let postseason () =
   assert_equal
     [ true; true; false; false; true; false; true ]
     (List.init 7 (fun index -> higher_seed_hosts (index + 1)));
+  List.iter
+    (fun (games, winners) ->
+      assert (Result.is_error (deciding_play_in East games winners)))
+    [
+      (play_in, [ ("E-7-8", 1) ]);
+      (play_in, [ ("E-7-8", 8); ("E-7-8", 7) ]);
+      (List.hd play_in :: play_in, []);
+    ];
   let league_order = west @ east in
   let start =
     bracket ~east:[ 1; 2; 3; 4; 5; 6; 8; 10 ] ~west:(take 8 west) ~league_order
@@ -327,17 +406,47 @@ let lottery_fixture () =
           else if conference_seed = 9 then Some 8
           else None
         in
-        ({ team_id = index + 1; conference_seed; playoff_seed } : lottery_team))
+        ({
+           team_id = index + 1;
+           conference = (if index < 16 then East else West);
+           conference_seed;
+           playoff_seed;
+         }
+          : lottery_team))
     |> List.sort (fun (a : lottery_team) b ->
         compare (b.conference_seed, a.team_id) (a.conference_seed, b.team_id))
   in
   assert (Result.is_error (lottery ~seed:54L (drop 1 teams)));
+  let bad_conferences =
+    List.map
+      (fun (team : lottery_team) ->
+        match team.team_id with
+        | 1 -> { team with conference = West }
+        | 18 -> { team with conference = East }
+        | _ -> team)
+      teams
+  in
+  assert (Result.is_error (lottery ~seed:54L bad_conferences));
   let picks = unwrap (lottery ~seed:54L teams) in
   assert_equal picks (unwrap (lottery ~seed:54L teams));
   assert_equal 16
     (List.length
        (List.sort_uniq compare
           (List.map (fun (pick : lottery_pick) -> pick.team_id) picks)));
+  let drawn =
+    List.map (fun (pick : lottery_pick) -> pick.team_id) (take 4 picks)
+  in
+  assert_equal [ 26; 27; 31; 29 ] drawn;
+  assert (take 4 picks <> take 4 (unwrap (lottery ~seed:55L teams)));
+  List.iteri
+    (fun i (pick : lottery_pick) ->
+      assert_equal (i + 1) pick.slot;
+      assert (
+        List.exists
+          (fun (team : lottery_team) ->
+            team.team_id = pick.team_id && Option.is_none team.playoff_seed)
+          teams))
+    picks;
   let expected_remaining =
     let ids =
       List.map (fun (pick : lottery_pick) -> pick.team_id) (take 4 picks)
@@ -400,6 +509,7 @@ let foul_out () =
 let () =
   randomness ();
   calendar ();
+  phases ();
   game ();
   rankings ();
   postseason ();

@@ -1,4 +1,8 @@
 open Domain
+open Domain.Game_types
+open Domain.Standings_types
+open Domain.Postseason_types
+open Domain.Lottery_types
 open Store
 
 type connection = Store.connection
@@ -41,17 +45,12 @@ module Bracket = struct
   type t = { series : entry list; games : game list }
 end
 
-let phase db ~season_id =
-  protect (fun () ->
-      let* season = season db season_id in
-      ok season.phase)
-
 let standings ?conference db ~season_id =
   transaction db (fun () ->
       let* season = season db season_id in
       let* teams = teams db in
       let* scores = regular_finals db ~revealed_only:true season in
-      ok (Postseason.standings ?conference teams scores))
+      ok (Rankings.standings ?conference teams scores))
 
 let seeds db ~season_id =
   protect (fun () ->
@@ -116,7 +115,7 @@ let prepare_play_in_in_transaction db ~season_id =
     let* teams = teams db in
     let* scores = regular_finals db season in
     let opening conference =
-      let rows = Postseason.standings ~conference teams scores in
+      let rows = Rankings.standings ~conference teams scores in
       let* games =
         pure
           (Postseason.opening_play_in conference
@@ -192,7 +191,7 @@ let next_bracket db season ~winners =
   let east = playoff_seeds East teams seeds
   and west = playoff_seeds West teams seeds in
   let league_order =
-    Postseason.standings teams scores |> List.map (fun row -> row.team.id)
+    Rankings.standings teams scores |> List.map (fun row -> row.team.id)
   in
   pure (Postseason.bracket ~east ~west ~league_order ~winners)
 
@@ -409,7 +408,7 @@ let run_lottery_in_transaction db ~season_id =
           let* scores = regular_finals db prior in
           let* seeds = collect db Q.seeds previous_id in
           let entries =
-            Postseason.standings teams scores
+            Rankings.standings teams scores
             |> List.rev
             |> List.filter_map (fun row ->
                 List.find_map
@@ -418,7 +417,12 @@ let run_lottery_in_transaction db ~season_id =
                     else
                       Option.map
                         (fun conference_seed ->
-                          ({ team_id = id; conference_seed; playoff_seed }
+                          ({
+                             team_id = id;
+                             conference = row.team.conference;
+                             conference_seed;
+                             playoff_seed;
+                           }
                             : lottery_team))
                         conference_seed)
                   seeds)
@@ -444,7 +448,6 @@ let run_lottery db ~season_id =
 
 type command =
   | Days of int
-  | Through_day of int
   | Through_date of string
   | To_trade_deadline
   | To_regular_season_end
@@ -502,7 +505,6 @@ let yield () = Lwt.map (fun () -> Ok ()) (Lwt.pause ())
 let regular_target (season : season) last_day = function
   | Days count when count > 0 ->
       Ok (season.regular_day + min count (max 0 (last_day - season.regular_day)))
-  | Through_day day when day > 0 -> Ok (min day last_day)
   | Through_date date -> (
       match Schedule.day_of_date ~start_year:season.year date with
       | Some day -> Ok (min day last_day)
@@ -621,7 +623,6 @@ let postseason db season stage ~calibration ~regular_length ~play_in_length
 
 let command_name = function
   | Days count -> Printf.sprintf "days:%d" count
-  | Through_day day -> Printf.sprintf "through-day:%d" day
   | Through_date date -> "through-date:" ^ date
   | To_trade_deadline -> "to-trade-deadline"
   | To_regular_season_end -> "to-regular-season-end"

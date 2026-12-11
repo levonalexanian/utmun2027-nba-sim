@@ -1,4 +1,7 @@
 open Domain
+open Domain.Game_types
+open Domain.Standings_types
+open Domain.Postseason_types
 
 type connection = (module Caqti_lwt.CONNECTION)
 

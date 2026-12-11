@@ -1,4 +1,5 @@
 open Domain
+open Domain.Game_types
 
 type calibration = {
   offense_z : float -> float;

@@ -274,7 +274,7 @@ let test directory path =
       assert_int 16 (List.length standings);
       assert (
         List.for_all
-          (fun (row : standing) -> row.wins + row.losses = 82)
+          (fun (row : Standings.standing) -> row.wins + row.losses = 82)
           standings);
       let* () =
         assert_count 0
@@ -353,8 +353,10 @@ let test directory path =
       (match no_op with
       | Error (Db.Conflict _) -> ()
       | _ -> failwith "Expected a no-op conflict");
-      let* phase = Db.phase db ~season_id:1 in
-      assert (engine_unwrap phase = Phase.Playoffs);
+      let* () =
+        assert_count 1
+          "SELECT count(*) FROM SimSeason WHERE id = 1 AND phase = 'PLAYOFFS'"
+      in
       let* seeds = Db.seeds db ~season_id:1 in
       assert_int 32 (List.length (engine_unwrap seeds));
       let* () =

@@ -26,7 +26,6 @@ type scheduled_game = Domain.scheduled_game = {
 module Rng = Random_stream
 
 let schedule = Schedule.schedule
-let date_of_day = Schedule.date_of_day
 let day_of_date = Schedule.day_of_date
 
 module Game = struct
@@ -41,13 +40,8 @@ end
 module Standings = struct
   include Domain.Standings_types
 
-  let standings = Postseason.standings
+  let standings = Rankings.standings
 end
-
-type final_score = Standings.final_score
-type standing = Standings.standing
-
-let standings = Standings.standings
 
 module Lottery = struct
   include Domain.Lottery_types
