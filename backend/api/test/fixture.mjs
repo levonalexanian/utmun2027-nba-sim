@@ -67,7 +67,9 @@ export function prepare(source, target, { synthetic }) {
     addPlayer("jose-nunez", "José Núñez");
     for (const year of [2026, 2027]) {
       for (let rank = 1; rank <= 64; rank++) {
-        insertProspect.run(addPlayer(`api-fixture-prospect-${year}-${rank}`), year, rank);
+        const slug = `api-fixture-prospect-${year}-${rank}`;
+        const name = year === 2026 && rank === 1 ? "Rehearsal Prospect Jr." : slug;
+        insertProspect.run(addPlayer(slug, name), year, rank);
       }
     }
     for (const year of [2026, 2027, 2028, 2029, 2030, 2031]) {

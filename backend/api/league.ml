@@ -61,6 +61,9 @@ type season = {
   roster_max : int;
 }
 
+let sentence text =
+  if String.ends_with ~suffix:"." text then text else text ^ "."
+
 let string key row = Json.(get key row |> as_string)
 let integer key row = Json.(get key row |> as_int)
 let boolean key row = Json.(get key row |> as_bool)
