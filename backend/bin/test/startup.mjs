@@ -250,10 +250,12 @@ async function testRejectedMigrations() {
   await failedStartup(join(scratch, "no-parent", "refused.db"), {}, /Cannot migrate the database: SQLite .*refused.db/);
 }
 
-async function testConcurrentStartup() {
-  const path = join(scratch, "backend.db");
+async function testConcurrentStartup(filename, lock) {
+  const path = join(scratch, filename);
   const reader = new DatabaseSync(path);
-  reader.exec("CREATE TABLE StartupLock (id); BEGIN; SELECT * FROM StartupLock;");
+  reader.exec("CREATE TABLE StartupLock (id)");
+  reader.exec(lock);
+  reader.exec("SELECT * FROM StartupLock");
   const left = await launch(path);
   const right = await launch(path);
   try {
@@ -376,6 +378,7 @@ async function testServing() {
 
 await testPopulatedUpgrade();
 await testRejectedMigrations();
-await testConcurrentStartup();
+await testConcurrentStartup("backend.db", "BEGIN");
+await testConcurrentStartup("backend-exclusive.db", "BEGIN EXCLUSIVE");
 await testServing();
 console.log("Backend migration and startup smoke passed");

@@ -202,11 +202,19 @@ let record_migration db (migration : migration) ~id ~started =
 exception Wal_busy
 
 let journal_mode db operation sql =
-  with_statement db operation sql (fun stmt ->
-      match Sqlite3.step stmt with
-      | Sqlite3.Rc.ROW -> Sqlite3.column_text stmt 0
-      | Sqlite3.Rc.BUSY -> raise Wal_busy
-      | rc -> bad_rc db operation rc)
+  let mode = ref None in
+  match
+    sqlite operation (fun () ->
+        Sqlite3.exec_not_null_no_headers db
+          ~cb:(fun columns -> mode := Some columns.(0))
+          sql)
+  with
+  | Sqlite3.Rc.OK -> (
+      match !mode with
+      | Some mode -> mode
+      | None -> fail "%s: SQLite returned no journal mode" operation)
+  | Sqlite3.Rc.BUSY -> raise Wal_busy
+  | rc -> bad_rc db operation rc
 
 let enable_wal db path =
   let operation = "enable WAL for " ^ path in

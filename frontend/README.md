@@ -15,3 +15,9 @@ The projector can open any of these paths directly.
 Append `?rotate=20` to rotate through the five views every 20 seconds. The projector shows results after League Office release.
 
 Run `npm test`, `npm run typecheck`, and `npm run build` for frontend verification.
+
+From the repository root, run `mise run setup-e2e` after installing dependencies, then `make e2e`.
+The test starts a release build on loopback with a fresh scratch league and drives all three
+conference days in Chromium. Set `E2E_SHOTS` to an absolute directory to save phase screenshots,
+or set `E2E_PORT` if port 18180 is already in use. Failed runs print the scratch directory
+containing the Playwright trace.

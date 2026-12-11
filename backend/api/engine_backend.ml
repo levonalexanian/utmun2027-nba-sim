@@ -13,6 +13,7 @@ let schedule db ~season_id =
 
 let play_in db ~season_id = unwrap (Engine.Db.prepare_play_in db ~season_id)
 let playoffs db ~season_id = unwrap (Engine.Db.prepare_playoffs db ~season_id)
+let lottery_odds db ~year = unwrap (Engine.Db.preview_lottery db ~year)
 
 let lottery db ~season_id =
   Lwt.map ignore (unwrap (Engine.Db.run_lottery db ~season_id))

@@ -312,7 +312,8 @@ let select db season req body =
   let+ result = admin db season in
   Office.change ~kind:"DRAFT_SELECTION" ~pick:pick_id ~player:player_id
     ~teams:[ team ] ~public:true
-    ~summary:(abbr ^ " drafted " ^ League.string "name" player ^ ".")
+    ~summary:
+      (League.sentence (abbr ^ " drafted " ^ League.string "name" player))
     ~before ~after:selected result
 
 let undo_selection db season row =

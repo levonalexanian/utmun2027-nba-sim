@@ -104,7 +104,8 @@ function ProspectPicker({ draft }: { draft: Draft }) {
     <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
       if (!clock || !prospect) return;
-      const result = await action.run(() => action.api.draftPick(clock.id, prospect.id, boost), `${clock.ownerTeam} selected ${prospect.player.name}.`, {
+      const selection = clock.ownerTeam + " selected " + prospect.player.name;
+      const result = await action.run(() => action.api.draftPick(clock.id, prospect.id, boost), selection.endsWith(".") ? selection : selection + ".", {
         title: `Select ${prospect.player.name}?`, label: "Confirm pick", detail: `Pick ${clock.pickNumber} · ${clock.ownerTeam}${boost ? " · Morale boost" : ""}`,
       });
       if (result) {

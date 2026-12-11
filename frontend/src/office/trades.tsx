@@ -55,7 +55,7 @@ function TradeColumn({ names, item, position, participants, assets, disabled, ca
       </ul> : <p className="text-muted">No outgoing assets.</p> : <QueryView query={query} rows={4}>{(data) => data && <>
         <details open><summary className="min-h-9 py-1 font-semibold">Roster · {data.roster.length}</summary>
           <ul className="trade-assets">{data.roster.map((player) => checklist({ fromTeam: item.team, toTeam: destinations[0] ?? "", playerSlug: player.slug, playerName: player.name }, <>
-            {player.name}<span className="ml-1 text-muted">{player.salaryCost} cost</span>
+            {player.name}{" "}<span className="text-muted">{player.salaryCost} cost</span>
           </>))}</ul>
         </details>
         <details><summary className="min-h-9 py-1 font-semibold">Draft picks · {data.picks.length}</summary>
@@ -140,7 +140,7 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
   </Panel>;
 
   return <>
-    {status?.tradeDeadlinePassed && <div role="status" className="panel panel-pad border-loss text-loss">The trade deadline has passed. Approval requires a server-authorized override.</div>}
+    {status?.tradeDeadlinePassed && <div role="status" className="panel panel-pad border-loss text-loss">The trade deadline has passed. New trades are closed.</div>}
     <div className="cluster">
       <h2 className="text-[24px]">{selected ? `Trade #${selected.id} · ${words(selected.status)}` : "Trade builder"}</h2>
       {!selected && form.participants.length === 2 && <button type="button" className="action ml-auto" onClick={() =>

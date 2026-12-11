@@ -309,7 +309,7 @@ let award db season req body =
   in
   Office.change ~kind:"FREE_AGENT_SIGNED" ~player:player_id ~teams:[ team_id ]
     ~bid:bid_id ~public:true ~before ~after
-    ~summary:(team ^ " signed " ^ player_name ^ ".")
+    ~summary:(League.sentence (team ^ " signed " ^ player_name))
     result
 
 let close db season req body =
@@ -363,5 +363,5 @@ let release db season req body =
   let after = Json.extend result [ ("reason", Json.string reason) ] in
   Office.change ~kind:"PLAYER_RELEASED" ~player:player_id ~teams:[ team_id ]
     ~public:true ~before:card ~after
-    ~summary:(team ^ " released " ^ League.string "name" card ^ ".")
+    ~summary:(League.sentence (team ^ " released " ^ League.string "name" card))
     result

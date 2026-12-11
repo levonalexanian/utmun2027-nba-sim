@@ -331,6 +331,9 @@ async function draftAndTrades(fixture) {
   database((db) => db.prepare("UPDATE Player SET openingSalaryCost=1 WHERE slug=?").run(firstSlug));
   assert.equal(selected.data.picks.find((p) => p.id === first.id).moraleBoost, true);
   assert.equal((await get("/draft")).picks.find((p) => p.id === first.id).playerName, board.prospects[0].player.name);
+  const announcement = (await get("/transactions?kind=DRAFT_SELECTION")).transactions.find(
+    (entry) => entry.id === selected.auditId);
+  assert.equal(announcement.summary, `${first.originalTeam} drafted Rehearsal Prospect Jr.`);
   assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
   assert.ok(!(await get("/transactions?kind=DRAFT_SELECTION")).transactions.some(
     (entry) => entry.id === selected.auditId));
