@@ -1,0 +1,71 @@
+name: Project environment
+description: Install the pinned mise toolchain and dependencies for one CI job.
+
+inputs:
+  area:
+    description: Setup area (frontend, backend, prisma, terraform, or lint).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Cache mise tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/share/mise
+        key: mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.area }}-${{ hashFiles('mise.toml', '.github/actions/mise-env/action.yml') }}
+
+    - name: Install mise
+      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      with:
+        version: 2026.12.4
+        sha256: afd33f0ecd6682a1760541af388d3b3edb005b7b225193af87221cba0bc45128
+        install: "false"
+        cache: "false"
+        add_shims_to_path: "false"
+        env: "false"
+        export_path: "false"
+
+    - name: Install OCaml system dependencies
+      if: inputs.area == 'backend'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          libev-dev libgmp-dev libsqlite3-dev libssl-dev pkg-config m4 build-essential sqlite3
+
+    - name: Cache the OCaml switch
+      if: inputs.area == 'backend'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: _opam/
+        key: opam-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('backend/nba_sim.opam', 'mise.toml') }}
+
+    - name: Cache Node.js dependencies
+      if: inputs.area == 'frontend' || inputs.area == 'prisma'
+      id: npm-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.area }}/node_modules
+        key: npm-ubuntu-24.04-${{ runner.arch }}-${{ inputs.area }}-${{ hashFiles('mise.toml', format('{0}/package-lock.json', inputs.area), format('{0}/package.json', inputs.area)) }}
+
+    - name: Install project dependencies
+      shell: bash
+      env:
+        AREA: ${{ inputs.area }}
+        GITHUB_TOKEN: ${{ inputs.area == 'terraform' && github.token || '' }}
+        NPM_CACHE_HIT: ${{ steps.npm-cache.outputs.cache-hit }}
+        MISE_TASK_RUN_AUTO_INSTALL: "false"
+      run: |
+        mise trust --quiet
+        case "$AREA" in
+          frontend|prisma) tools=(node) ;;
+          backend) tools=(opam) ;;
+          terraform) tools=(terraform tflint) ;;
+          lint) exit 0 ;;
+          *) printf 'Unknown setup area %q\n' "$AREA" >&2; exit 1 ;;
+        esac
+        mise install "${tools[@]}"
+        if [[ $NPM_CACHE_HIT != true ]]; then
+          mise run setup "$AREA"
+        fi

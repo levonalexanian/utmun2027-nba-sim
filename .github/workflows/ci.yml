@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.paths.outputs.frontend }}
+      backend: ${{ steps.paths.outputs.backend }}
+      terraform: ${{ steps.paths.outputs.terraform }}
+      database: ${{ steps.paths.outputs.database }}
+    steps:
+      - name: Checkout the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Select jobs by changed paths
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          frontend=false backend=false terraform=false database=false
+          if [[ $EVENT == push ]]; then
+            frontend=true backend=true terraform=true database=true
+          else
+            changed="$RUNNER_TEMP/changed"
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                Makefile|mise.toml|mise.lock|.gitattributes|.github/workflows/ci.yml|.github/actions/*)
+                  frontend=true backend=true terraform=true database=true ;;
+                frontend/*) frontend=true ;;
+                backend/*) backend=true ;;
+                infra/terraform/*) terraform=true ;;
+                prisma/migrations/*) backend=true database=true ;;
+                prisma/*) database=true ;;
+              esac
+            done < "$changed"
+          fi
+          printf 'frontend=%s\nbackend=%s\nterraform=%s\ndatabase=%s\n' \
+            "$frontend" "$backend" "$terraform" "$database" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: Frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: frontend
+
+      - name: Typecheck and build
+        run: |
+          mise exec node -- make check-frontend
+          mise exec node -- npm --prefix frontend run build
+
+  backend:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: backend
+
+      - name: Build, check formatting, and test
+        run: mise exec opam -- make check-backend
+
+  terraform:
+    name: Terraform
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: terraform
+
+      - name: Check formatting, validate, and lint
+        run: mise exec terraform tflint -- make check-terraform
+
+  database:
+    name: Database
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: prisma
+
+      - name: Apply migrations and check seeds
+        env:
+          DB_PATH: ${{ runner.temp }}/ci.db
+        run: |
+          mise exec node -- make db-fresh SEED_CHECK_MODE=partial
+          mise exec node -- make db-status
+
+  whitespace:
+    name: Whitespace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changed files
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          if [[ $EVENT == pull_request ]]; then
+            base=$(git rev-parse HEAD^1)
+          elif git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            base=$PUSH_BEFORE
+          fi
+          changed="$RUNNER_TEMP/changed"
+          if [[ -n $base ]]; then
+            git diff --name-only --no-renames --diff-filter=ACMT -z "$base" HEAD > "$changed"
+          else
+            git ls-files -z > "$changed"
+          fi
+          xargs -0 -r -- .github/scripts/check-whitespace.sh < "$changed"
+
+  workflow-lint:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: lint
+
+      - name: Lint GitHub automation
+        run: mise run lint-workflows
+
+  ci-passed:
+    name: ci passed
+    needs: [changes, frontend, backend, terraform, database, whitespace, workflow-lint]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS"
