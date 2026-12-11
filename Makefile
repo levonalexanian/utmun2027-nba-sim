@@ -61,7 +61,7 @@ dev: ## Run the backend and the frontend, until Ctrl-C
 	$(MAKE) -j2 dev-backend dev-frontend
 
 dev-frontend: ## Run the Vite dev server on :5173 (proxies /api to :8080)
-	npm --prefix frontend run dev
+	npm --prefix frontend run dev -- --host 127.0.0.1
 
 dev-backend: ## Run the backend on :8080 (applies the migrations at start), rebuilding on change
 	cd backend && $(OPAM) dune exec --watch ./bin/main.exe
