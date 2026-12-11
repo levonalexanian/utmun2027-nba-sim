@@ -16,8 +16,8 @@
   sqlite3
   unix))
 
-(test
- (name database_test)
+(tests
+ (names database_test calibration_test)
  (deps (universe))
- (modules database_test)
+ (modules database_test calibration_test)
  (libraries test_db))

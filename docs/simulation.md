@@ -1,7 +1,8 @@
 # Simulation engine
 
 League Office commands use the `nba_sim.engine` Dune library. `Engine` exposes the
-deterministic model and `Engine.Db` applies it to the league through Caqti and SQLite.
+deterministic model through `Game`, `Standings`, `Postseason`, `Lottery`, and `Rng`.
+`Engine.Db` applies it to the league through Caqti and SQLite.
 
 ## Schedule and replay
 
@@ -17,7 +18,9 @@ The schema protocol specifies the SHA-256 keys for game and lottery seeds. The
 schedule shuffles rounds and venues using a separate `nba-mun/v1|schedule|year|seasonSeed`
 stream. Rescheduled rows keep their game seeds. Replay also needs the original
 lineups, ratings, tactics, injuries and recent workload. The pre-run snapshot
-preserves these inputs as well as the prior results. [Seed protocol](../prisma/README.md#deterministic-randomness)
+preserves these inputs as well as the prior results. Replay uses the same engine
+version and the full league roster used to calibrate skill. The random stream
+remains unchanged when the basketball model is tuned. [Seed protocol](../prisma/README.md#deterministic-randomness)
 
 ## Game model
 
@@ -25,17 +28,26 @@ Possessions run with five active players per team. Made shots and free throws
 set the score and drive plus/minus for all ten players on the court. Misses,
 turnovers and fouls produce the rest of the box score. Regulation has 240
 player-minutes per team. A tie adds five-minute overtime periods until one team
-wins, with 25 more player-minutes per side each time. The box score includes a
-DNP reason for every inactive roster spot.
+wins, with 25 more player-minutes per side each time. A team trailing by up to
+three can take a final shot on the clock. A player leaves at six fouls, with
+the next healthy reserve available if the rotation runs out. The game uses an
+emergency lineup if fewer than five players remain eligible. The box score
+includes a DNP reason for every inactive roster spot.
+
+Before a run, the engine calculates the mean and standard deviation of each
+skill dimension from every rostered player's rating, including inactive and
+injured players. It uses those z-scores for shot quality, usage, turnovers,
+blocks, and rebounding. Durability stays on its original scale. The league
+reference stays fixed across the run and updates after roster or rating changes.
 
 | Knob | Effect |
 | --- | --- |
-| Player ratings and position | Offense and playmaking determine shot volume. Offense and shooting determine efficiency, with position shaping shot selection. Defensive and rebounding ratings influence coverage, steals, blocks and who collects misses. |
+| Player ratings and position | Offense and playmaking shape shot volume. Shooter skill and on-court team offense and defense shape efficiency. Position and team tactics set three-point frequency. Defensive and rebounding ratings influence coverage, steals, blocks and who collects misses. |
 | Rotation and target minutes | Healthy starters and rotation order determine playing time. Explicit positive targets are scaled to the available minutes. Zero targets rest players when five others can take the floor. The default rotation tightens from ten to eight players in the postseason. |
 | Pace, three-point emphasis and defensive focus | Pace sets possession volume by up to two possessions from the baseline. Each step in three-point emphasis shifts shot selection by 2.5 percentage points. Perimeter or interior focus changes the corresponding shot's make chance by roughly one percentage point. |
 | Staff and development | Head coaches adjust shot efficiency by up to 0.09 percentage points per quality point of advantage. The selected development plan gives a small bonus to the relevant rating. Nutrition and load management can reduce injury risk by up to 25% combined. |
 | Home court, fatigue and morale | Home court modestly improves scoring chances. Minutes in the previous two calendar days and heavy minutes during a game reduce efficiency. Draft morale provides a small shot bonus that fades over the first 20 regular-season days. |
-| Injuries | Healthy players can sustain injuries after an appearance. Minutes, recent workload and durability affect risk. Most absences last one to three games, with rarer absences of up to 45 games. An injured player serves missed games with their current team, including after a trade. |
+| Injuries | Healthy players can sustain injuries after an appearance. Minutes, recent workload and durability affect risk. Most absences last one to three games, with rarer absences of up to 45 games. Injury counts apply to the season in which they occur and follow the player through trades in that season. When injuries overlap, the longest remaining absence supplies the DNP reason and all active injuries for that season count down together. |
 
 ## Standings, playoffs and lottery
 
@@ -55,16 +67,35 @@ without replacement. Non-play-in teams get three tickets, with the three
 worst-ranked teams receiving two. Eliminated 9/10 seeds receive two, and
 eliminated 7/8 seeds receive one. The remaining slots follow the reverse
 regular-season ranking. The 2026 order follows the published draft with the
-League Office's assignments for Seattle and Las Vegas. [NBA lottery weights](https://www.nba.com/news/nba-board-governors-approve-new-draft-lottery-system)
+League Office's assignments for Seattle and Las Vegas. Lottery slots belong to
+the original franchises. The office applies the result to draft assets, using
+their recorded ownership and adjudicated protections. [NBA lottery weights](https://www.nba.com/news/nba-board-governors-approve-new-draft-lottery-system)
 
 ## Persistence and recovery
 
-The office calls each `prepare_*` helper inside its phase-change transaction.
-For a simulation command, it holds the office write lock and creates a durable
-pre-run snapshot before calling `Engine.Db.run` with the snapshot key. The run
-advances completed days and commits results, injuries, and one private
-`SIM_RUN` entry together. A retry with the same snapshot key and command
-returns the recorded result. Cancellation is checked between days and commits
-any days already completed. The office phase actions explicitly start the
-regular season, play-in and playoffs. Postseason games, series winners and
-dependent public details follow the office reveal workflow. [Snapshot and rollback protocol](../prisma/README.md#snapshots-and-rollback)
+Each `prepare_*` command uses a savepoint and can run inside the office's phase
+transaction. For a simulation, the office holds its write lock and creates a
+durable pre-run snapshot before calling `Engine.Db.run` with the snapshot key.
+The run stores results, injuries, completion details and one private
+`SIM_RUN` entry together. A retry with the same key and command returns the
+recorded result, including completion details for new entries. Cancellation
+commits games from completed days. A command that plays zero games returns
+a conflict and leaves its snapshot key available.
+
+`Db.phase` returns the stored phase. `Db.standings` ranks revealed regular-season
+finals. `Db.seeds`, `Db.bracket`, `Db.run_lottery` and the simulation completion
+summary carry office-only data. Public and projector responses must use
+`revealedAt` for game scores, boxes and series winners and gate downstream
+matchups and seeds on the results that produce them. Lottery reveals release
+slots from 16 down to 1 according to `lotteryRevealedCount`. The office advances
+to `COMPLETE` after revealing the Finals. [Snapshot and rollback protocol](../prisma/README.md#snapshots-and-rollback)
+
+## Calibration checks
+
+The backend CI test migrates a scratch database and loads the checked-in SQL
+seeds with the standard Node loader. It protects the first eight rotation slots
+on each legacy team, takes at most one reserve from each team, and alternates
+24 selections between Seattle and Las Vegas. It simulates all 1,312
+regular-season games and checks team scoring, shooting, win spread, overtime,
+stat leaders and foul-outs. The test scenario measures the model with 32 full
+rosters. Committee rosters are set by the office's actual expansion draft.
