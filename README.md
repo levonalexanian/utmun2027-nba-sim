@@ -9,7 +9,7 @@ The NBA Simulation for the UTMUN 2027 NBA Committee. It handles the simulation l
 | `frontend/` | The web app: React, TypeScript, Tailwind (Vite). |
 | `backend/` | The OCaml server (Dream). `lib/sim.ml` holds the simulation logic; `migrate/` applies the database migrations. |
 | `prisma/` | The SQLite schema and migrations (Prisma). The backend applies them at start. |
-| `infra/terraform/` | AWS: one small EC2, and an S3 bucket of database snapshots. |
+| `infra/` | Cloudflare Tunnel and caching, a small AWS Graviton origin, and continuous SQLite replication and nightly S3 backups. |
 
 ## Getting started
 
@@ -17,10 +17,14 @@ The NBA Simulation for the UTMUN 2027 NBA Committee. It handles the simulation l
 
 ```sh
 mise trust
-mise install      # Node, opam, Terraform, tflint, AWS CLI, gh
+mise install      # Node, Python, opam, Terraform, tflint, AWS CLI, gh
 mise run setup    # OCaml 5.3.0 in a local switch (_opam/), then make install
 make help         # list the commands
 make dev          # backend on :8080, frontend on :5173
 ```
 
-After each session, `make db-dump` downloads a snapshot of the database into `local/dumps/`.
+`make db-dump` downloads an admin snapshot into the project-level artifact directory. Set `APP_URL` and `ADMIN_TOKEN` for a different instance.
+
+## Hosting
+
+The production origin serves the Vite build and API through Cloudflare. See [hosting and operations](docs/infra.md) for the cost audit, setup, and recovery runbook. Use `make tf-validate` for offline Terraform checks. Once the stack is provisioned, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot and `make restore` downloads and verifies a backup locally.
