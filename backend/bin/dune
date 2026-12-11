@@ -7,6 +7,9 @@
   migrate
   dream
   lwt
+  lwt.unix
+  sqlite3
+  digestif
   yojson
   unix
   caqti
