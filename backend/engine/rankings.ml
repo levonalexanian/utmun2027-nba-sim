@@ -42,23 +42,22 @@ let register record ~conference ~home margin =
 
 let compare_record a b = compare_pct (b.wins, b.losses) (a.wins, a.losses)
 
-let rank_tied games teams =
+let rank_tied meetings teams =
   let records = Hashtbl.create (List.length teams) in
-  List.iter (fun row -> Hashtbl.replace records row.team.id (0, 0)) teams;
   List.iter
-    (fun (game : final_score) ->
-      match
-        ( Hashtbl.find_opt records game.home_id,
-          Hashtbl.find_opt records game.away_id )
-      with
-      | Some (hw, hl), Some (aw, al) ->
-          let home_won = game.home_points > game.away_points in
-          Hashtbl.replace records game.home_id
-            (if home_won then (hw + 1, hl) else (hw, hl + 1));
-          Hashtbl.replace records game.away_id
-            (if home_won then (aw, al + 1) else (aw + 1, al))
-      | _ -> ())
-    games;
+    (fun team ->
+      let wins, losses =
+        List.fold_left
+          (fun (wins, losses) opponent ->
+            let results =
+              Hashtbl.find_opt meetings (team.team.id, opponent.team.id)
+              |> Option.value ~default:(0, 0)
+            in
+            (wins + fst results, losses + snd results))
+          (0, 0) teams
+      in
+      Hashtbl.replace records team.team.id (wins, losses))
+    teams;
   List.sort
     (fun a b ->
       let head_to_head =
@@ -86,26 +85,34 @@ let rank_tied games teams =
 let standings ?conference teams games =
   let records = Hashtbl.create (List.length teams) in
   List.iter (fun team -> Hashtbl.add records team.id (record team)) teams;
-  let games =
-    List.filter
-      (fun (game : final_score) ->
-        match
-          ( Hashtbl.find_opt records game.home_id,
-            Hashtbl.find_opt records game.away_id )
-        with
-        | Some home, Some away
-          when game.home_id <> game.away_id
-               && game.home_points <> game.away_points ->
-            let conference = home.team.conference = away.team.conference in
-            let margin = game.home_points - game.away_points in
-            Hashtbl.replace records game.home_id
-              (register home ~conference ~home:true margin);
-            Hashtbl.replace records game.away_id
-              (register away ~conference ~home:false (-margin));
-            true
-        | _ -> false)
-      games
+  let meetings = Hashtbl.create (List.length teams * 8) in
+  let register_meeting from against won =
+    let key = (from, against) in
+    let wins, losses =
+      Hashtbl.find_opt meetings key |> Option.value ~default:(0, 0)
+    in
+    Hashtbl.replace meetings key
+      (wins + Bool.to_int won, losses + Bool.to_int (not won))
   in
+  List.iter
+    (fun (game : final_score) ->
+      match
+        ( Hashtbl.find_opt records game.home_id,
+          Hashtbl.find_opt records game.away_id )
+      with
+      | Some home, Some away
+        when game.home_id <> game.away_id
+             && game.home_points <> game.away_points ->
+          let conference = home.team.conference = away.team.conference in
+          let margin = game.home_points - game.away_points in
+          Hashtbl.replace records game.home_id
+            (register home ~conference ~home:true margin);
+          Hashtbl.replace records game.away_id
+            (register away ~conference ~home:false (-margin));
+          register_meeting game.home_id game.away_id (margin > 0);
+          register_meeting game.away_id game.home_id (margin < 0)
+      | _ -> ())
+    games;
   let sorted =
     List.filter_map
       (fun (team : team) ->
@@ -115,15 +122,18 @@ let standings ?conference teams games =
       teams
     |> List.sort compare_record
   in
+  let rec tied_with first acc = function
+    | row :: rest when compare_record first row = 0 ->
+        tied_with first (row :: acc) rest
+    | rest -> (List.rev acc, rest)
+  in
   let rec resolve = function
     | [] -> []
     | first :: rest ->
-        let tied, rest =
-          List.partition (fun row -> compare_record first row = 0) rest
-        in
+        let tied, rest = tied_with first [] rest in
         (match tied with
           | [] -> [ first ]
-          | _ -> rank_tied games (first :: tied))
+          | _ -> rank_tied meetings (first :: tied))
         @ resolve rest
   in
   List.mapi (fun index row -> { row with rank = index + 1 }) (resolve sorted)

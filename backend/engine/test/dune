@@ -1,7 +1,17 @@
+(library
+ (name fixture)
+ (modules fixture)
+ (libraries nba_sim.engine))
+
 (test
  (name engine_test)
- (modules engine_test fixture)
- (libraries nba_sim.engine))
+ (modules engine_test)
+ (libraries nba_sim.engine fixture))
+
+(test
+ (name model_test)
+ (modules model_test)
+ (libraries nba_sim.engine fixture))
 
 (library
  (name test_db)
@@ -10,7 +20,6 @@
   nba_sim.engine
   migrate
   lwt
-  uri
   caqti-lwt
   caqti-lwt.unix
   caqti-driver-sqlite3

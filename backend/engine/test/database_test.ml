@@ -48,6 +48,11 @@ type scenario = {
   assert_sql_int : int -> string -> unit Lwt.t;
 }
 
+let run_command db ~season_id ~snapshot_file ?cancelled command =
+  Db.run db ~season_id
+    ~snapshot_file:(fixture_key snapshot_file)
+    ?cancelled command
+
 let expect_conflict = function
   | Error (Db.Conflict _) -> ()
   | _ -> failwith "Expected a simulation conflict"
@@ -72,26 +77,34 @@ let with_scenario directory path test =
       in
       let in_phase phase prepare =
         let* () = exec "BEGIN IMMEDIATE" in
-        let* result = prepare db ~season_id:1 in
-        let value = engine_unwrap result in
-        let* set_phase =
-          Conn.exec
-            ((string ->. unit) "UPDATE SimSeason SET phase = ? WHERE id = 1")
-            phase
-        in
-        let* () = sql_result set_phase in
-        let* () = exec "COMMIT" in
-        Lwt.return value
+        Lwt.catch
+          (fun () ->
+            let* result = prepare db ~season_id:1 in
+            let value = engine_unwrap result in
+            let* set_phase =
+              Conn.exec
+                ((string ->. unit) "UPDATE SimSeason SET phase = ? WHERE id = 1")
+                phase
+            in
+            let* () = sql_result set_phase in
+            let* () = exec "COMMIT" in
+            Lwt.return value)
+          (fun error ->
+            let trace = Printexc.get_raw_backtrace () in
+            let* () =
+              Lwt.catch (fun () -> exec "ROLLBACK") (fun _ -> Lwt.return_unit)
+            in
+            Printexc.raise_with_backtrace error trace)
       in
       let snapshot key =
-        let path = Filename.concat directory key in
+        let path = Filename.concat directory (fixture_key key) in
         let* result = Conn.exec ((string ->. unit) "VACUUM INTO ?") path in
         sql_result result
       in
       let run ?cancelled snapshot_file command =
         let* () = snapshot snapshot_file in
         let* result =
-          Db.run db ~season_id:1 ~snapshot_file ?cancelled command
+          run_command db ~season_id:1 ~snapshot_file ?cancelled command
         in
         Lwt.return (engine_unwrap result)
       in
@@ -151,9 +164,30 @@ let schedule_and_store { db; exec; select_int; in_phase; assert_sql_int; _ } =
   let* malformed = Db.prepare_regular_season db ~season_id:1 in
   expect_conflict malformed;
   let* bad_run =
-    Db.run db ~season_id:1 ~snapshot_file:"bad-schedule.db" (Db.Days 1)
+    run_command db ~season_id:1 ~snapshot_file:"bad-schedule.db" (Db.Days 1)
   in
   expect_conflict bad_run;
+  let* () = exec "ROLLBACK" in
+  let* () = exec "BEGIN IMMEDIATE" in
+  let* () =
+    exec
+      {|WITH e AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM Team WHERE conference='EAST'),
+          w AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM Team WHERE conference='WEST'),
+          flipped AS MATERIALIZED (
+            SELECT g.id FROM Game g JOIN e ON e.n<=2 JOIN w ON w.n<=2
+            WHERE (g.homeTeamId=e.id AND g.awayTeamId=w.id AND e.n=w.n)
+               OR (g.homeTeamId=w.id AND g.awayTeamId=e.id AND e.n<>w.n))
+        UPDATE Game SET (homeTeamId,awayTeamId)=(awayTeamId,homeTeamId)
+        WHERE id IN (SELECT id FROM flipped)|}
+  in
+  let* () =
+    assert_sql_int 32
+      {|SELECT COUNT(*) FROM Team t WHERE
+         (SELECT COUNT(*) FROM Game WHERE homeTeamId=t.id)=41
+         AND (SELECT COUNT(*) FROM Game WHERE awayTeamId=t.id)=41|}
+  in
+  let* unbalanced = Db.prepare_regular_season db ~season_id:1 in
+  expect_conflict unbalanced;
   let* () = exec "ROLLBACK" in
   let* () = exec "PRAGMA foreign_keys = OFF" in
   let* () = exec "BEGIN IMMEDIATE" in
@@ -175,7 +209,7 @@ let schedule_and_store { db; exec; select_int; in_phase; assert_sql_int; _ } =
     BEGIN SELECT RAISE(IGNORE); END|}
   in
   let* ignored =
-    Db.run db ~season_id:1 ~snapshot_file:"ignored-game.db" (Db.Days 1)
+    run_command db ~season_id:1 ~snapshot_file:"ignored-game.db" (Db.Days 1)
   in
   expect_conflict ignored;
   let* () = assert_sql_int 0 "SELECT count(*) FROM BoxScoreLine" in
@@ -188,7 +222,8 @@ let schedule_and_store { db; exec; select_int; in_phase; assert_sql_int; _ } =
   let* () =
     expect_exception
       (fun () ->
-        Db.run db ~season_id:1 ~snapshot_file:"lost-savepoint.db" (Db.Days 1))
+        run_command db ~season_id:1 ~snapshot_file:"lost-savepoint.db"
+          (Db.Days 1))
       (function
         | Db.Transaction_cleanup_failed message ->
             assert (
@@ -203,8 +238,13 @@ let schedule_and_store { db; exec; select_int; in_phase; assert_sql_int; _ } =
   in
   let* () = assert_sql_int 0 "SELECT count(*) FROM BoxScoreLine" in
   assert_sql_int 0
-    "SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IN \
-     ('bad-schedule.db', 'ignored-game.db', 'lost-savepoint.db')"
+    ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IN ('"
+    ^ fixture_key "bad-schedule.db"
+    ^ "', '"
+    ^ fixture_key "ignored-game.db"
+    ^ "', '"
+    ^ fixture_key "lost-savepoint.db"
+    ^ "')")
 
 let snapshots_and_cancellation directory
     { db; exec; select_int; in_phase; snapshot; run; assert_sql_int } =
@@ -222,7 +262,7 @@ let snapshots_and_cancellation directory
   in
   let* () = snapshot "failed.db" in
   let* failure =
-    Db.run db ~season_id:1 ~snapshot_file:"failed.db" (Db.Days 1)
+    run_command db ~season_id:1 ~snapshot_file:"failed.db" (Db.Days 1)
   in
   (match failure with
   | Error (Db.Invalid message) ->
@@ -236,7 +276,8 @@ let snapshots_and_cancellation directory
   let* () = assert_sql_int 0 "SELECT count(*) FROM Injury" in
   let* () =
     assert_sql_int 0
-      "SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = 'failed.db'"
+      ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = '"
+     ^ fixture_key "failed.db" ^ "'")
   in
   let* () =
     exec
@@ -256,7 +297,7 @@ let snapshots_and_cancellation directory
   let* () =
     expect_exception
       (fun () ->
-        Db.run db ~season_id:1 ~snapshot_file:"exception.db" ~cancelled
+        run_command db ~season_id:1 ~snapshot_file:"exception.db" ~cancelled
           (Db.Days 2))
       (function
         | Invalid_argument message
@@ -270,7 +311,9 @@ let snapshots_and_cancellation directory
   let* () = assert_sql_int 0 "SELECT count(*) FROM BoxScoreLine" in
   let* () = snapshot "nested.db" in
   let* () = exec "BEGIN IMMEDIATE" in
-  let* nested = Db.run db ~season_id:1 ~snapshot_file:"nested.db" (Db.Days 1) in
+  let* nested =
+    run_command db ~season_id:1 ~snapshot_file:"nested.db" (Db.Days 1)
+  in
   assert_int 8 (List.length (engine_unwrap nested).game_ids);
   let* () = exec "ROLLBACK" in
   let* () =
@@ -278,8 +321,8 @@ let snapshots_and_cancellation directory
   in
   let* () =
     assert_sql_int 0
-      "SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IN \
-       ('nested.db', 'exception.db')"
+      ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IN ('"
+     ^ fixture_key "nested.db" ^ "', '" ^ fixture_key "exception.db" ^ "')")
   in
   let* () =
     exec
@@ -313,15 +356,18 @@ let snapshots_and_cancellation directory
   assert_int 1 first.from_day;
   assert_int 1 first.through_day;
   assert_int 8 (List.length first.game_ids);
-  let* replay = Db.run db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 7) in
+  let* replay =
+    run_command db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 7)
+  in
   assert (engine_unwrap replay = first);
   let* wrong_command =
-    Db.run db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 1)
+    run_command db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 1)
   in
   assert (Result.is_error wrong_command);
   let* () =
     assert_sql_int 1
-      "SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = 'first.db'"
+      ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = '"
+     ^ fixture_key "first.db" ^ "'")
   in
   let* () =
     assert_sql_int 2
@@ -355,7 +401,8 @@ let snapshots_and_cancellation directory
     assert_sql_int 8 "SELECT count(*) FROM Game WHERE revealedAt IS NOT NULL"
   in
   let* () =
-    with_db (Filename.concat directory "first.db")
+    with_db
+      (Filename.concat directory (fixture_key "first.db"))
       (fun (module Snapshot : Caqti_lwt.CONNECTION) ->
         let* before =
           Snapshot.find
@@ -368,9 +415,14 @@ let snapshots_and_cancellation directory
   in
   let* () =
     exec
-      {|UPDATE LeagueTransaction SET "after" = json_remove("after", '$.completion', '$.fromDay', '$.throughDay') WHERE snapshotFile = 'first.db'|}
+      ({|UPDATE LeagueTransaction SET snapshotFile='legacy-first.db',
+        "after"=json_remove("after",'$.completion','$.fromDay','$.throughDay')
+        WHERE snapshotFile='|}
+     ^ fixture_key "first.db" ^ "'")
   in
-  let* legacy = Db.run db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 7) in
+  let* legacy =
+    Db.run db ~season_id:1 ~snapshot_file:"legacy-first.db" (Db.Days 7)
+  in
   assert (engine_unwrap legacy = { first with completion = None; from_day = 0 });
   Lwt.return_unit
 
@@ -383,12 +435,15 @@ let idle_and_stranded { db; exec; in_phase; run; assert_sql_int; _ } =
   assert ((not idle.cancelled) && idle.game_ids = []);
   assert_int 1 idle.from_day;
   assert_int 1 idle.through_day;
-  let* replay = Db.run db ~season_id:1 ~snapshot_file:"idle.db" (Db.Days 1) in
+  let* replay =
+    run_command db ~season_id:1 ~snapshot_file:"idle.db" (Db.Days 1)
+  in
   assert (engine_unwrap replay = idle);
   let* () =
     assert_sql_int 1
-      "SELECT COUNT(*) FROM LeagueTransaction WHERE snapshotFile = 'idle.db' \
-       AND notes = 'Advanced to day 1 with no scheduled games'"
+      ("SELECT COUNT(*) FROM LeagueTransaction WHERE snapshotFile = '"
+     ^ fixture_key "idle.db"
+     ^ "' AND notes = 'Advanced to day 1 with no scheduled games'")
   in
   let* () = exec "BEGIN IMMEDIATE" in
   let* () =
@@ -397,7 +452,7 @@ let idle_and_stranded { db; exec; in_phase; run; assert_sql_int; _ } =
        = 165)"
   in
   let* stranded =
-    Db.run db ~season_id:1 ~snapshot_file:"stranded.db" (Db.Days 1)
+    run_command db ~season_id:1 ~snapshot_file:"stranded.db" (Db.Days 1)
   in
   (match stranded with
   | Error (Db.Conflict message) ->
@@ -436,7 +491,7 @@ let season_progression
   assert (Option.get finish.completion).stage_completed;
   let* () = snapshot "regular-end.db" in
   let* no_op =
-    Db.run db ~season_id:1 ~snapshot_file:"regular-end.db"
+    run_command db ~season_id:1 ~snapshot_file:"regular-end.db"
       ~cancelled:(fun () ->
         failwith "A finished regular season must not sample cancellation")
       Db.To_regular_season_end
@@ -446,8 +501,9 @@ let season_progression
   | _ -> failwith "Expected a no-op conflict");
   let* () =
     assert_sql_int 0
-      "SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = \
-       'regular-end.db'"
+      ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = '"
+      ^ fixture_key "regular-end.db"
+      ^ "'")
   in
   let* standings = Db.standings ~conference:East db ~season_id:1 in
   let standings = engine_unwrap standings in
@@ -495,6 +551,21 @@ let season_progression
   let* invalid_play_in = Db.prepare_play_in db ~season_id:1 in
   expect_conflict invalid_play_in;
   let* () = exec "ROLLBACK" in
+  let invalid_play_in sql =
+    let* () = exec "BEGIN IMMEDIATE" in
+    let* () = exec sql in
+    let* result = Db.prepare_play_in db ~season_id:1 in
+    expect_conflict result;
+    exec "ROLLBACK"
+  in
+  let* () =
+    invalid_play_in "UPDATE Game SET day=2 WHERE playInSlot='E-8-SEED'"
+  in
+  let* () =
+    invalid_play_in
+      "UPDATE SeasonTeam SET conferenceSeed=NULL WHERE seasonId=1 AND \
+       conferenceSeed=1"
+  in
   let* () = in_phase "PLAYOFFS" Db.prepare_playoffs in
   let* () = in_phase "PLAYOFFS" Db.prepare_playoffs in
   let* () = assert_sql_int 8 "SELECT count(*) FROM PlayoffSeries" in
@@ -536,8 +607,9 @@ let season_progression
   assert (earlier.through_day < series.through_day);
   let* () =
     assert_sql_int 1
-      "SELECT COUNT(*) FROM LeagueTransaction WHERE snapshotFile = \
-       'earlier.db' AND notes = 'Simulated 1 game on day 169'"
+      ("SELECT COUNT(*) FROM LeagueTransaction WHERE snapshotFile = '"
+     ^ fixture_key "earlier.db" ^ "' AND notes = 'Simulated 1 game on day 169'"
+      )
   in
   let* round = run "round.db" Db.Finish_round in
   assert (List.length round.game_ids >= 27 && List.length round.game_ids <= 48);
@@ -561,6 +633,28 @@ let season_progression
   let* missing_series = Db.prepare_playoffs db ~season_id:1 in
   expect_conflict missing_series;
   let* () = exec "ROLLBACK" in
+  let invalid_playoffs sql =
+    let* () = exec "BEGIN IMMEDIATE" in
+    let* () = exec sql in
+    let* result = Db.prepare_playoffs db ~season_id:1 in
+    expect_conflict result;
+    exec "ROLLBACK"
+  in
+  let* () =
+    invalid_playoffs
+      {|DELETE FROM Game WHERE seriesId=(SELECT id FROM PlayoffSeries WHERE slot='E-SF1');
+        DELETE FROM PlayoffSeries WHERE slot='E-SF1'|}
+  in
+  let* () =
+    invalid_playoffs
+      {|DELETE FROM Game WHERE seriesGameNumber=2 AND
+        seriesId=(SELECT id FROM PlayoffSeries WHERE slot='E-1-8')|}
+  in
+  let* () =
+    invalid_playoffs
+      "UPDATE PlayoffSeries SET winnerTeamId=higherSeedTeamId WHERE \
+       slot='E-SF1'"
+  in
   let* playoffs = run "playoffs.db" Db.Finish_playoffs in
   let completion = Option.get playoffs.completion in
   assert (
@@ -573,7 +667,7 @@ let season_progression
   assert (completion.champion_team_id = Some champion);
   let* () = snapshot "postseason-end.db" in
   let* no_op =
-    Db.run db ~season_id:1 ~snapshot_file:"postseason-end.db"
+    run_command db ~season_id:1 ~snapshot_file:"postseason-end.db"
       ~cancelled:(fun () ->
         failwith "A finished postseason must not sample cancellation")
       Db.Finish_round
@@ -701,6 +795,16 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
     assert_sql_int owner
       "SELECT ownerTeamId FROM DraftPick WHERE draftYear = 2027"
   in
+  let* () = exec "BEGIN IMMEDIATE" in
+  let* () =
+    exec
+      {|UPDATE SeasonTeam SET lotteryOrder=NULL,lotteryWeight=NULL WHERE seasonId=2 AND lotteryOrder=1;
+        UPDATE SeasonTeam SET lotteryOrder=1,lotteryWeight=3 WHERE seasonId=2 AND teamId=(
+          SELECT teamId FROM SeasonTeam WHERE seasonId=1 AND playoffSeed=1 LIMIT 1)|}
+  in
+  let* wrong_pool = Db.run_lottery db ~season_id:2 in
+  expect_conflict wrong_pool;
+  let* () = exec "ROLLBACK" in
   let* () =
     exec
       "UPDATE SeasonTeam SET lotteryWeight = NULL WHERE seasonId = 2 AND \
@@ -727,7 +831,7 @@ let injury_seasons { db; exec; snapshot; assert_sql_int; _ } =
   in
   let* () = snapshot "second-season.db" in
   let* season_two =
-    Db.run db ~season_id:2 ~snapshot_file:"second-season.db" (Db.Days 1)
+    run_command db ~season_id:2 ~snapshot_file:"second-season.db" (Db.Days 1)
   in
   assert_int 8 (List.length (engine_unwrap season_two).game_ids);
   let* () =
@@ -743,15 +847,50 @@ let injury_seasons { db; exec; snapshot; assert_sql_int; _ } =
   in
   let* () = snapshot "cancel-before-games.db" in
   let* early =
-    Db.run db ~season_id:2 ~snapshot_file:"cancel-before-games.db"
+    run_command db ~season_id:2 ~snapshot_file:"cancel-before-games.db"
       ~cancelled:(fun () -> true)
       (Db.Days 1)
   in
   let early = engine_unwrap early in
   assert (early.cancelled && early.game_ids = [] && early.through_day = 1);
   assert_sql_int 2
-    "SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IN \
-     ('second-season.db', 'cancel-before-games.db')"
+    ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IN ('"
+    ^ fixture_key "second-season.db"
+    ^ "', '"
+    ^ fixture_key "cancel-before-games.db"
+    ^ "')")
+
+let effective_contracts { db; exec; in_phase; run; assert_sql_int; _ } =
+  let* _ = in_phase "REGULAR_SEASON" Db.prepare_regular_season in
+  let* () =
+    exec
+      {|UPDATE PlayerContract SET startSeasonYear=2027 WHERE playerId=(
+          SELECT homeTeamId*100+1 FROM Game WHERE day=1 ORDER BY id LIMIT 1);
+        UPDATE PlayerContract SET startSeasonYear=2025,endSeasonYear=2025 WHERE playerId=(
+          SELECT homeTeamId*100+2 FROM Game WHERE day=1 ORDER BY id LIMIT 1)|}
+  in
+  let* _ = run "active-contracts.db" (Db.Days 1) in
+  let* () =
+    assert_sql_int 0
+      {|SELECT COUNT(*) FROM BoxScoreLine b JOIN PlayerContract c ON c.playerId=b.playerId
+        WHERE c.startSeasonYear>2026 OR c.endSeasonYear<2026|}
+  in
+  let* () =
+    exec
+      {|UPDATE PlayerContract SET startSeasonYear=2027,endSeasonYear=NULL WHERE playerId IN (
+        SELECT r.playerId FROM RosterSpot r
+        WHERE r.teamId=(SELECT homeTeamId FROM Game WHERE day=2 ORDER BY id LIMIT 1)
+          AND r.rotationOrder>4)|}
+  in
+  let* result =
+    run_command db ~season_id:1 ~snapshot_file:"short-lineup.db" (Db.Days 1)
+  in
+  (match result with
+  | Error (Db.Invalid message)
+    when String.ends_with ~suffix:"fewer than five healthy players" message ->
+      ()
+  | _ -> failwith "Expected inactive contracts to leave the lineup below five");
+  assert_sql_int 0 "SELECT COUNT(*) FROM Game WHERE day=2 AND status='FINAL'"
 
 let () =
   let prisma = prisma_argument () in
@@ -763,6 +902,7 @@ let () =
       ("season progression", fun _ -> season_progression);
       ("lottery persistence", fun _ -> lottery_persistence);
       ("injury season boundaries", fun _ -> injury_seasons);
+      ("inactive contracts", fun _ -> effective_contracts);
     ]
   in
   let errors =

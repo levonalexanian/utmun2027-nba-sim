@@ -12,23 +12,37 @@ let handler office =
   let active = ref false in
   let next_at = ref 0. in
   fun _req ->
-    let current = Unix.gettimeofday () in
-    if !active then Http.rate_limited retry_delay;
+    let current = Mtime_clock.elapsed () |> Mtime.Span.to_float_ns in
+    let nanoseconds = 1e9 in
+    if !active then Http.rate_limited 1;
     if current < !next_at then
-      Http.rate_limited (int_of_float (ceil (!next_at -. current)));
-    let path = Filename.temp_file "nba-sim-" ".db" in
+      Http.rate_limited
+        (int_of_float (ceil ((!next_at -. current) /. nanoseconds)));
     active := true;
-    next_at := current +. float_of_int retry_delay;
+    next_at := current +. (float_of_int retry_delay *. nanoseconds);
+    let owned = ref None in
     let cleanup () =
       active := false;
-      (try Sys.remove path with Sys_error _ -> ());
+      Option.iter Office.remove_private_file !owned;
       Lwt.return_unit
     in
     Lwt.catch
       (fun () ->
-        let* () =
-          Lwt_preemptive.detach (Office.vacuum office.Office.db_path) path
+        let* path =
+          Lwt.no_cancel
+            (Lwt_preemptive.detach
+               (fun () ->
+                 Office.create_private_copy
+                   ~next_path:(fun () ->
+                     Filename.concat
+                       (Filename.get_temp_dir_name ())
+                       ("nba-sim-" ^ Office.checkpoint_key ()))
+                   (fun path ->
+                     Office.vacuum office.Office.db_path path;
+                     path))
+               ())
         in
+        owned := Some path;
         Dream.stream
           ~headers:
             (("Content-Type", "application/vnd.sqlite3")
@@ -39,7 +53,7 @@ let handler office =
             Lwt.finalize
               (fun () ->
                 Lwt_io.with_file ~mode:Lwt_io.Input path (fun file ->
-                    Unix.unlink path;
+                    Office.remove_private_file path;
                     let rec send () =
                       let* chunk = Lwt_io.read ~count:65536 file in
                       if chunk = "" then Lwt.return_unit

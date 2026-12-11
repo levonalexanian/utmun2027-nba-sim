@@ -38,7 +38,9 @@ if validate_scratch_db "$scratch/linked.db"; then
 	echo 'Accepted a symlink database' >&2
 	exit 1
 fi
-if validate_scratch_db "$PWD/prisma/dev.db"; then
+repo=$PWD
+[[ $(cd "$scratch" && validate_scratch_db "$scratch/from-other-dir.db") == "$scratch/from-other-dir.db" ]]
+if (cd "$scratch" && RUNNER_TEMP="$repo/prisma" validate_scratch_db "$repo/prisma/dev.db"); then
 	echo 'Accepted the development database' >&2
 	exit 1
 fi

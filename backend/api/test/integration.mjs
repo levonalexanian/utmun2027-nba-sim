@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,56 +10,64 @@ import { serve, refusesWeakTokens } from "./http.mjs";
 
 const seedPath = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
-let call, get, admin, write, advance, dump, database, dbPath, snapshotDir;
 
 async function runCase(run, { synthetic = true } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "nba-api-test-"));
-  dbPath = join(scratch, "league.db");
-  snapshotDir = join(scratch, "office-snapshots");
-  const fixture = prepare(seedPath, dbPath, { synthetic });
-  const http = await serve({ executable, dbPath, snapshotDir });
-  ({ call, get, admin, write, advance, dump } = http);
-  database = (use) => withDatabase(dbPath, use);
   try {
-    await run(fixture);
-    database((db) => {
-      assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
-      assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
-    });
-  } catch (error) {
-    console.error(http.log());
-    throw error;
+    const dbPath = join(scratch, "league.db");
+    const snapshotDir = join(scratch, "office-snapshots");
+    const fixture = prepare(seedPath, dbPath, { synthetic });
+    const http = await serve({ executable, dbPath, snapshotDir });
+    const database = (use) => withDatabase(dbPath, use);
+    try {
+      await run({ ...http, database, dbPath, snapshotDir, fixture });
+      database((db) => {
+        assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
+        assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+      });
+    } catch (error) {
+      console.error(http.log());
+      throw error;
+    } finally {
+      await http.stop();
+    }
   } finally {
-    await http.stop();
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-async function authAndPublicLimits() {
+async function authAndPublicLimits(context) {
+  const { call } = context;
   const sameIp = { "CF-Connecting-IP": "192.0.2.10" };
   const otherIp = { "CF-Connecting-IP": "192.0.2.11" };
   const bad = { ...sameIp, Authorization: "Bearer invalid-test-token" };
-  const failures = await Promise.all(Array.from({ length: 22 }, () =>
-    call("/admin/overview", { headers: bad, code: [401, 429] })));
-  assert.ok(failures.some((response) => response.status === 401));
-  for (const response of failures.filter((value) => value.status === 429)) {
-    assert.ok(Number(response.headers.get("retry-after")) > 0);
+  async function withinWindow() {
+    const remaining = 10_000 - Date.now() % 10_000;
+    if (remaining < 1500) await sleep(remaining + 10);
   }
-  assert.ok(failures.some((response) => response.status === 429));
+  await withinWindow();
+  for (let failure = 0; failure < 10; failure++) {
+    const denied = await call("/admin/overview", { headers: bad, code: 401 });
+    assert.equal(denied.value.error.code, "UNAUTHORIZED");
+  }
+  const limited = await call("/admin/overview", { headers: bad, code: 429 });
+  assert.equal(limited.value.error.code, "RATE_LIMITED");
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
   await call("/admin/overview", { admin: true, headers: sameIp });
   await call("/admin/overview", { headers: otherIp, code: 401 });
-  const routes = ["/schedule", "/transactions", "/playoffs", "/draft", "/standings"];
-  let throttled = false;
-  for (let batch = 0; batch < 16 && !throttled; batch++) {
-    const results = await Promise.all(Array.from({ length: 100 }, (_, i) =>
-      call(routes[i % routes.length], { headers: sameIp, code: [200, 429] })));
-    throttled = results.some((response) => response.status === 429 && response.headers.has("retry-after"));
-  }
-  assert.ok(throttled, "Public reads share a budget within each IP");
+  await call("/standings", { headers: otherIp });
+  await call("/schedule", { headers: otherIp });
+  await withinWindow();
+  for (let read = 0; read < 600; read++)
+    await call(read % 2 ? "/schedule" : "/standings", { headers: sameIp });
+  const exhausted = await call("/teams", { headers: sameIp, code: 429 });
+  assert.equal(exhausted.value.error.code, "RATE_LIMITED");
+  assert.ok(Number(exhausted.headers.get("retry-after")) > 0);
   await call("/standings", { headers: otherIp });
 }
 
-async function publicAndRecovery() {
+async function publicAndRecovery(context) {
+  const { call, get, admin, write, dump, database, dbPath, snapshotDir } = context;
   const teamsResponse = await call("/teams");
   const { teams } = teamsResponse.value;
   assert.equal(teams.length, 32);
@@ -87,15 +95,19 @@ async function publicAndRecovery() {
   }
   assert.equal((await get("/leaders?stat=PTS")).minGames, 1);
   assert.deepEqual((await get("/playoffs")).series, []);
+  const foldedName = await get(`/players?q=${encodeURIComponent("DORDE ŁUKASZ")}`);
+  assert.deepEqual(foldedName.players.map(({ slug }) => slug), ["display-name-fixture"]);
   assert.equal((await get("/draft?season=2026")).year, 2026);
   await call("/draft?season=2026&year=2027", { code: 400 });
   assert.ok((await get("/free-agents")).freeAgents.some((row) => row.player.slug === fixturePlayers[0]));
   assert.deepEqual((await get("/transactions?team=LAL")).transactions, []);
   assert.deepEqual((await get("/popularity")).history, []);
+  await call("/popularity?season=2027", { code: 404 });
   await call("/games/999999", { code: 404 });
   await call("/players?limit=0", { code: 400 });
   await call("/not-a-route", { code: 404 });
-  await call("/admin/not-a-route", { code: 404 });
+  await call("/admin/not-a-route", { code: 401 });
+  await call("/admin/not-a-route", { admin: true, code: 404 });
   assert.equal((await call("/teams", { method: "POST", code: 405 })).headers.get("allow"), "GET");
   assert.equal((await call("/admin/trades", { admin: true, method: "DELETE", code: 405 })).headers.get("allow"), "GET, POST");
   for (const route of ["/draft/picks/undo", "/trades/approve", "/expansion/picks/undo"]) {
@@ -186,6 +198,13 @@ async function publicAndRecovery() {
   assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
   assert.equal((await admin("/snapshots")).snapshots.find((row) => row.id === snap.auditId).recoverable, false);
   await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
+  writeFileSync(original, "invalid SQLite page");
+  const corruptPreview = await call(`/admin/snapshots/${snap.auditId}`, { admin: true, code: 409 });
+  assert.equal(corruptPreview.value.error.code, "SNAPSHOT_INVALID");
+  const rejected = await write(`/snapshots/${snap.auditId}/rollback`, {
+    confirmation: "ROLLBACK", reason: "Invalid recovery point",
+  }, 409);
+  assert.equal(rejected.error.code, "SNAPSHOT_INVALID");
   renameSync(`${original}.missing`, original);
   const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearsal" });
   assert.equal((await get("/status")).popularity, 50);
@@ -215,13 +234,15 @@ async function publicAndRecovery() {
     backup.close();
   }
   assert.ok((await call("/admin/dump", { admin: true, code: 429 })).headers.has("retry-after"));
+  await call("/teams", { headers: { "If-None-Match": etag }, code: 304 });
   const visitors = await Promise.all(Array.from({ length: 100 }, () => call("/teams", {
     headers: { "If-None-Match": etag }, code: 304,
   })));
   assert.equal(visitors.length, 100);
 }
 
-async function expansion(teams) {
+async function expansion(context, teams) {
+  const { get, admin, write, advance, database } = context;
   assert.equal((await admin("/expansion")).protections.length, 30);
   await write("/expansion/lock", {}, 409);
   await advance("EXPANSION_DRAFT", 409);
@@ -288,7 +309,9 @@ async function expansion(teams) {
   assert.equal((await advance("EXPANSION_DRAFT")).data.phase, "DRAFT");
 }
 
-async function draftAndTrades(fixture) {
+async function draftAndTrades(context) {
+  const { get, admin, write, advance, database } = context;
+  const { fixture } = context;
   const order = [ ["SEA", 1, 16], ["LVJ", 1, 24], ["SEA", 2, 48], ["LVJ", 2, 56] ];
   const body = { expansionPicks: order.map(([team, round, pickNumber]) => ({ team, round, pickNumber })) };
   const board = (await write("/draft/order", body, 200, "PUT")).data;
@@ -311,6 +334,14 @@ async function draftAndTrades(fixture) {
   await write("/draft/reset", { confirmation: "RESET" });
   assert.deepEqual(rawPick(), originalPick);
   await adjudicate(first.originalTeam);
+  const reordered = { expansionPicks: body.expansionPicks.map((selection) =>
+    selection.team === "SEA" && selection.round === 1 ? { ...selection, pickNumber: 1 } : selection) };
+  await write("/draft/order", reordered, 200, "PUT");
+  await write("/draft/picks/undo");
+  assert.deepEqual(rawPick(), originalPick);
+  assert.equal((await admin("/draft")).picks.find((p) => p.id === first.id).pickNumber, 2);
+  await write("/draft/order", body, 200, "PUT");
+  await adjudicate(first.originalTeam);
   const pick = (id, prospectId, moraleBoost, code = 200) =>
     write(`/draft/picks/${id}/select`, { prospectId, moraleBoost }, code);
   assert.equal((await pick(first.id, 9999999, false, 400)).error.details.field, "prospectId");
@@ -321,6 +352,18 @@ async function draftAndTrades(fixture) {
   }, 200, "PATCH");
   await pick(first.id, firstProspect, true, 409);
   await write(`/audit/${max.auditId}/undo`);
+  const beforeRookieTrade = await write("/snapshots", { reason: "Before round-trip rookie trade" }, 201);
+  await pick(first.id, firstProspect, true);
+  const recipient = first.originalTeam === "SEA" ? "LVJ" : "SEA";
+  const movedRookie = await write("/trades/approve", {
+    participants: [first.originalTeam, recipient].map((team) => ({ team, signed: true })),
+    assets: [{ playerSlug: firstSlug, fromTeam: first.originalTeam, toTeam: recipient }],
+  }, 201);
+  await write(`/trades/${movedRookie.data.id}/revert`, { reason: "Restore drafted player" });
+  assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
+  await write(`/snapshots/${beforeRookieTrade.auditId}/rollback`, {
+    confirmation: "ROLLBACK", reason: "Isolate draft and trade regression setup",
+  });
   const selected = await pick(first.id, firstProspect, true);
   const beforeAmendment = await write("/snapshots", { reason: "Before rookie extension" }, 201);
   await write(`/players/${firstSlug}/contract`, { status: "EXPIRING", endSeasonYear: 2027, reason: "Extend rookie" }, 200, "PATCH");
@@ -484,7 +527,8 @@ async function draftAndTrades(fixture) {
   return proposal;
 }
 
-async function realLimits() {
+async function realLimits(context) {
+  const { get, admin, write } = context;
   const full = await get("/teams/BOS");
   let payroll = full.cap.used;
   for (const player of full.roster) {
@@ -542,7 +586,8 @@ async function realLimits() {
   await write(`/audit/${max.auditId}/undo`);
 }
 
-async function editTeams() {
+async function editTeams(context) {
+  const { get, write, database } = context;
   const roster = (await get("/teams/LAL")).roster;
   const rotation = roster.map((p, i) => ({
     playerSlug: p.slug, rotationOrder: i + 1, isStarter: i < 5, targetMinutes: i < 5 ? 30 : null,
@@ -579,7 +624,8 @@ async function editTeams() {
   return roster[0].slug;
 }
 
-async function freeAgency() {
+async function freeAgency(context) {
+  const { get, admin, write } = context;
   const listed = (await write("/free-agents", { playerSlug: fixturePlayers[2], allowedTeams: ["SEA"] }, 201)).data;
   await write(`/free-agents/${listed.id}/bids`, { team: "LVJ", salaryCost: 2 }, 409);
   await write(`/free-agents/${listed.id}/bids`, { team: "SEA", salaryCost: 9 }, 400);
@@ -609,14 +655,16 @@ async function freeAgency() {
   await write(`/free-agents/${released.data.id}/close`, { reason: "Fixture closure" });
 }
 
-async function job(mode, confirmation = {}, { cancel = false, atStart, whileRunning, expectedPreview } = {}) {
-  const preview = await write("/simulate/preview", { mode });
+async function job(context, mode, confirmation = {}, { cancel = false, atStart, whileRunning, expectedPreview } = {}) {
+  const { admin, write } = context;
+  const { planVersion, ...preview } = await write("/simulate/preview", { mode });
+  assert.match(planVersion, /^[0-9a-f]{64}$/);
   if (expectedPreview) assert.deepEqual(preview, expectedPreview);
   else assert.ok(preview.gameCount > 0);
   const release = atStart?.();
   let result;
   try {
-    result = await write("/simulate", { mode, ...confirmation }, 202);
+    result = await write("/simulate", { mode, ...confirmation, planVersion }, 202);
     if (cancel) await write(`/simulate/${result.id}/cancel`);
     if (whileRunning) await whileRunning(result);
   } finally {
@@ -633,20 +681,24 @@ async function job(mode, confirmation = {}, { cancel = false, atStart, whileRunn
   return result;
 }
 
-async function engineFlow(proposal, expiredSlug) {
+async function engineFlow(context, proposal, expiredSlug) {
+  const { call, get, admin, write, advance, database, dbPath } = context;
   database((db) => db.exec(`
     UPDATE Game SET day = (SELECT MAX(day) + 1 FROM Game WHERE stage='REGULAR_SEASON')
     WHERE stage='REGULAR_SEASON' AND day=1
   `));
-  const idle = await job("DAY", {}, {
+  const idle = await job(context, "DAY", {}, {
     expectedPreview: { mode: "DAY", fromDay: 1, toDay: 1, gameCount: 0, upperBound: false },
   });
   assert.deepEqual(idle.gameIds, []);
   assert.equal(idle.fromDay, 1);
   assert.equal(idle.toDay, 1);
   const beforeDay = await call("/status");
+  const stalePlan = await write("/simulate/preview", { mode: "WEEK" });
   assert.equal(beforeDay.value.simDay, 1);
-  const day = await job("DAY");
+  const day = await job(context, "DAY");
+  const staleConfirmation = await write("/simulate", { mode: "WEEK", confirmed: true, planVersion: stalePlan.planVersion }, 409);
+  assert.equal(staleConfirmation.error.code, "SIMULATION_PLAN_STALE");
   const afterDay = await call("/status", { headers: { "If-None-Match": beforeDay.headers.get("etag") } });
   assert.equal(afterDay.value.simDay, beforeDay.value.simDay + 1);
   const game = await get(`/games/${day.gameIds[0]}`);
@@ -659,7 +711,7 @@ async function engineFlow(proposal, expiredSlug) {
   assert.ok(playerStats.currentSeasonStats.games > 0);
   assert.ok(playerStats.gameLog[0].line.points > 0);
   await write("/simulate", { mode: "WEEK" }, 400);
-  const cancel = await job("WEEK", { confirmed: true }, {
+  const cancel = await job(context, "WEEK", { confirmed: true }, {
     cancel: true,
     atStart: () => {
       const lock = new DatabaseSync(dbPath);
@@ -691,7 +743,7 @@ async function engineFlow(proposal, expiredSlug) {
   let bid = (await admin("/free-agents")).freeAgents.find((row) => row.id === listing.id).bids[0];
   assert.equal(bid.valid, false);
   await write(`/free-agents/${listing.id}/award`, { bidId: stale.id }, 409);
-  await job("TO_END_OF_SEASON", { confirmation: "FINISH" });
+  await job(context, "TO_END_OF_SEASON", { confirmation: "FINISH" });
   assert.equal((await get("/status")).tradeDeadlinePassed, true);
   bid = (await admin("/free-agents")).freeAgents.find((row) => row.id === listing.id).bids[0];
   assert.equal(bid.status, "WITHDRAWN");
@@ -703,7 +755,7 @@ async function engineFlow(proposal, expiredSlug) {
   const toPlayIn = await advance("REGULAR_SEASON");
   assert.equal(toPlayIn.data.phase, "PLAY_IN");
   const phaseTag = (await call("/status")).headers.get("etag");
-  const rolledBackRun = await job("NEXT_GAME");
+  const rolledBackRun = await job(context, "NEXT_GAME");
   const rollback = await write(`/snapshots/${toPlayIn.auditId}/rollback`, {
     confirmation: "ROLLBACK", reason: "Replay the phase transition",
   });
@@ -713,6 +765,10 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal(restored.value.simDay, toPlayIn.data.simDay);
   assert.deepEqual((await get("/schedule?stage=PLAY_IN")).games, []);
   await call(`/games/${rolledBackRun.gameIds[0]}`, { code: 404 });
+  const discardedJob = await admin(`/simulate/${rolledBackRun.id}`);
+  assert.equal(discardedJob.status, "FAILED");
+  assert.equal(discardedJob.error.code, "SIMULATION_ROLLED_BACK");
+  assert.deepEqual(discardedJob.gameIds, []);
   assert.equal((await admin("/audit?kind=SIM_RUN")).entries.find(
     (entry) => entry.id === rolledBackRun.auditId).rolledBackById, rollback.auditId);
   assert.equal((await advance("REGULAR_SEASON")).data.phase, "PLAY_IN");
@@ -748,7 +804,7 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal(injuredPlayer.injured, true);
   assert.equal((await get(`/games/${injured.gameId}`)).injuries.find((entry) => entry.playerSlug === injured.slug).playerName, injuredPlayer.name);
   const beforeHidden = await call("/status");
-  const next = await job("NEXT_GAME");
+  const next = await job(context, "NEXT_GAME");
   await call("/status", { headers: { "If-None-Match": beforeHidden.headers.get("etag") }, code: 304 });
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, true);
   const held = await get(`/games/${next.gameIds[0]}`);
@@ -764,7 +820,7 @@ async function engineFlow(proposal, expiredSlug) {
   assert.ok((await get("/status")).simDay > beforeHidden.value.simDay);
   assert.ok((await admin("/audit?kind=POSTSEASON_REVEAL")).entries.length > 0);
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, false);
-  const rest = await job("FINISH_ROUND", { confirmed: true });
+  const rest = await job(context, "FINISH_ROUND", { confirmed: true });
   await write("/playoffs/reveal", { gameIds: rest.gameIds });
   assert.equal((await get("/playoffs")).playIn.length, 6);
   assert.equal((await advance("PLAY_IN")).data.phase, "PLAYOFFS");
@@ -774,7 +830,7 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal(finalScope.upperBound, true);
   assert.equal(finalScope.gameCount, 105);
   assert.equal(finalScope.toDay - finalScope.fromDay, 54);
-  const series = await job("FINISH_SERIES", { confirmed: true });
+  const series = await job(context, "FINISH_SERIES", { confirmed: true });
   assert.ok(series.completedGames >= 4);
   const nextHidden = (await admin("/playoffs")).games.find((game) => game.id === series.gameIds[1]);
   await call(`/games/${nextHidden.id}`, { code: 404 });
@@ -793,12 +849,24 @@ async function engineFlow(proposal, expiredSlug) {
   });
   assert.ok((await get("/playoffs")).series.every((s) => s.winnerTeam === null));
   assert.equal((await get(`/players/${injuredPlayoffSlug}`)).player.injured, false);
+  const injuryFeedCount = async () => (
+    await get("/transactions?kind=INJURY_EDIT&limit=100")
+  ).transactions.filter((entry) => entry.playerSlug === injuredPlayoffSlug
+    && entry.summary.includes("Rehearsal playoff injury")).length;
+  assert.equal(await injuryFeedCount(), 0);
+  const reveal = await write("/playoffs/reveal", { gameIds: series.gameIds });
+  assert.equal(await injuryFeedCount(), 1);
+  await write("/playoffs/reveal", { gameIds: series.gameIds }, 409);
+  assert.equal(await injuryFeedCount(), 1);
+  await write(`/audit/${reveal.auditId}/undo`);
+  assert.equal(await injuryFeedCount(), 0);
   await write("/playoffs/reveal", { gameIds: series.gameIds });
+  assert.equal(await injuryFeedCount(), 1);
   const publicBracket = await call("/playoffs", { headers: { "If-None-Match": bracket.headers.get("etag") } });
   assert.ok(publicBracket.value.series.some((s) => s.winnerTeam));
   assert.ok((await get("/status")).simDay > beforeSeries.value.simDay);
   assert.equal((await get(`/players/${injuredPlayoffSlug}`)).player.injured, true);
-  const finish = await job("FINISH_PLAYOFFS", { confirmation: "FINISH" });
+  const finish = await job(context, "FINISH_PLAYOFFS", { confirmation: "FINISH" });
   assert.equal(finish.completion.seasonCompleted, true);
   assert.equal(finish.completion.stageCompleted, true);
   assert.ok(finish.completion.completedRounds.includes("FINALS"));
@@ -868,7 +936,8 @@ async function engineFlow(proposal, expiredSlug) {
 
 
 await test("Reject weak credentials and serve the migrated production seed", async () => {
-  await runCase(async () => {
+  await runCase(async (context) => {
+    const { get, dbPath } = context;
     await refusesWeakTokens(executable, join(dbPath, ".."));
     assert.equal((await get("/teams")).teams.length, 32);
     assert.equal((await get("/players?q=nikola%20jokic")).players[0].slug, "nikola-jokic");
@@ -879,18 +948,73 @@ await test("Reject weak credentials and serve the migrated production seed", asy
 });
 await test("Apply HTTP authentication and public rate limits", async () => runCase(authAndPublicLimits));
 await test("Validate HTTP contracts, audit changes, recover snapshots and export SQLite", async () => runCase(publicAndRecovery));
+await test("Restore all mutable tables across an added-column migration", async (trial) => {
+  const scratch = mkdtempSync(join(tmpdir(), "nba-upgrade-checkpoint-"));
+  trial.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = join(scratch, "league.db");
+  const snapshotDir = join(scratch, "snapshots");
+  prepare(seedPath, dbPath, { synthetic: true });
+  const before = await serve({ executable, dbPath, snapshotDir });
+  let checkpoint, original, tables;
+  try {
+    checkpoint = await before.write("/snapshots", { reason: "Before migration" }, 201);
+    original = withDatabase(dbPath, (db) => join(snapshotDir, db.prepare(
+      "SELECT snapshotFile FROM LeagueTransaction WHERE id=?",
+    ).get(checkpoint.auditId).snapshotFile));
+    tables = withDatabase(original, (db) => {
+      const immutable = new Set(["Team", "Player", "OpeningRosterSpot", "HistoricalSeasonStat", "PlayerRating",
+        "DraftClass", "DraftProspect", "LeagueTransaction", "LeagueTransactionTeam", "_prisma_migrations"]);
+      return new Map(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
+        .filter(({ name }) => !immutable.has(name))
+        .map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}" ORDER BY 1`).all()]));
+    }, { readOnly: true });
+  } finally {
+    await before.stop();
+  }
+  const savedBytes = readFileSync(original);
+  const migrationsDir = join(scratch, "migrations");
+  cpSync(resolve("prisma/migrations"), migrationsDir, { recursive: true });
+  const migration = join(migrationsDir, "99991231000000_checkpoint_fixture");
+  mkdirSync(migration);
+  writeFileSync(join(migration, "migration.sql"),
+    "ALTER TABLE RosterSpot ADD COLUMN fixtureNote TEXT NOT NULL DEFAULT 'new';\n" +
+    "UPDATE RosterSpot SET fixtureNote='migrated' WHERE isStarter=1;\n");
+  const after = await serve({ executable, dbPath, snapshotDir, migrationsDir });
+  try {
+    await after.write("/popularity", { value: 60, reason: "Later change" });
+    withDatabase(dbPath, (db) => db.exec("UPDATE RosterSpot SET fixtureNote='later'"));
+    assert.equal((await after.admin(`/snapshots/${checkpoint.auditId}`)).snapshot.recoverable, true);
+    await after.write(`/snapshots/${checkpoint.auditId}/rollback`, {
+      confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",
+    });
+    withDatabase(dbPath, (db) => {
+      for (const [table, records] of tables) {
+        const byRow = (values) => values.map((row) => JSON.stringify(row)).sort();
+        const expected = table === "RosterSpot"
+          ? records.map((row) => ({ ...row, fixtureNote: row.isStarter ? "migrated" : "new" }))
+          : records;
+        assert.deepEqual(byRow(db.prepare(`SELECT * FROM "${table}"`).all()), byRow(expected), table);
+      }
+    });
+    assert.deepEqual(readFileSync(original), savedBytes);
+  } finally {
+    await after.stop();
+  }
+});
 await test("Finish expansion and safely undo an expansion pick after snapshot rescue", async () => {
-  await runCase(async () => expansion((await get("/teams")).teams));
+  await runCase(async (context) => expansion(context, (await context.get("/teams")).teams));
 });
 await test("Negotiate and reopen free-agent listings within one bid allowance", async () => {
-  await runCase(async () => {
+  await runCase(async (context) => {
+    const { write, database } = context;
     await write("/free-agents", { playerSlug: fixturePlayers[2] }, 409);
     database((db) => db.exec("UPDATE SimSeason SET phase='FREE_AGENCY' WHERE startYear=2026"));
-    await freeAgency();
+    await freeAgency(context);
   });
 });
 await test("Protect playable lineups even when an override or roster correction is requested", async () => {
-  await runCase(async () => {
+  await runCase(async (context) => {
+    const { get, write, database } = context;
     const injury = "Lineup fixture";
     const { roster: bos } = await get("/teams/BOS");
     const { roster: lal } = await get("/teams/LAL");
@@ -921,7 +1045,8 @@ await test("Protect playable lineups even when an override or roster correction 
   });
 });
 await test("Remove temporary SQLite exports after a client disconnect", async () => {
-  await runCase(async () => {
+  await runCase(async (context) => {
+    const { call, dump, database, dbPath } = context;
     database((db) => db.exec("CREATE TABLE DumpFixture(data BLOB); INSERT INTO DumpFixture VALUES (zeroblob(16777216))"));
     const response = await dump();
     assert.equal(response.status, 200);
@@ -936,10 +1061,103 @@ await test("Remove temporary SQLite exports after a client disconnect", async ()
     assert.ok(Number(active.headers.get("retry-after")) >= 1);
   });
 });
+await test("Reject infeasible expansion settings and trade submissions", async () => {
+  await runCase(async (context) => {
+    const { write, database } = context;
+    const { id } = context.fixture.tradablePick;
+    const proposal = {
+      participants: ["BOS", "LAL"].map((team) => ({ team, signed: true })),
+      assets: [{ pickId: id, fromTeam: "BOS", toTeam: "LAL" }],
+    };
+    for (const [partial, field] of [
+      [{ fromTeam: "bos" }, "assets[0].fromTeam"],
+      [{ toTeam: "BOS" }, "assets[0]"],
+      [{ unknown: true }, "assets[0].unknown"],
+    ]) {
+      const invalid = await write("/trades/validate", {
+        ...proposal, assets: [{ ...proposal.assets[0], ...partial }],
+      }, 400);
+      assert.equal(invalid.error.details.field, field);
+    }
+    const preview = await write("/trades/validate", proposal);
+    const denial = await write("/trades", proposal, 409);
+    assert.deepEqual(denial.error.details, preview);
+    assert.ok(preview.issues.some(({ code }) => code === "INVALID_PHASE"));
+    const settings = (body) => write("/settings", { reason: "Expansion limits", ...body }, 409, "PATCH");
+    assert.equal((await settings({ rosterMax: 11, rosterMin: 11 })).error.code, "EXPANSION_INFEASIBLE");
+    assert.equal((await settings({ salaryCap: 11, confirmation: "CAPS" })).error.code, "EXPANSION_INFEASIBLE");
+    database((db) => db.exec("UPDATE PlayerContract SET salaryCost=2"));
+    assert.equal((await settings({ maxIndividualSalary: 1, confirmation: "CAPS" })).error.code, "EXPANSION_INFEASIBLE");
+  });
+});
+
+await test("Reject trade reversal when the pick moved away and came back", async () => {
+  await runCase(async (context) => {
+    const { write, database } = context;
+    const { tradablePick } = context.fixture;
+    database((db) => db.exec("UPDATE SimSeason SET phase='DRAFT' WHERE startYear=2026"));
+    const trade = async (fromTeam, toTeam) => (await write("/trades/approve", {
+      participants: [fromTeam, toTeam].map((team) => ({ team, signed: true })),
+      assets: [{ pickId: tradablePick.id, fromTeam, toTeam }],
+    }, 201)).data;
+    const first = await trade("BOS", "LAL");
+    const second = await trade("LAL", "NYK");
+    const third = await trade("NYK", "LAL");
+    const revert = (id, code = 200) => write(`/trades/${id}/revert`, { reason: "Restore prior owner" }, code);
+    const blocked = await revert(first.id, 409);
+    assert.equal(blocked.error.code, "TRADE_DEPENDENCY");
+    assert.equal(blocked.error.details.tradeId, second.id);
+    await revert(third.id);
+    await revert(second.id);
+    assert.equal((await revert(first.id)).data.status, "REVERTED");
+  });
+});
+
+await test("Separate roster cap charges from inactive contracts and preserve grandfathered salaries", async () => {
+  await runCase(async (context) => {
+    const { get, write, database } = context;
+    database((db) => db.exec(`
+      UPDATE SimSeason SET phase='DRAFT',maxIndividualSalary=2 WHERE startYear=2026;
+      UPDATE PlayerContract SET startSeasonYear=2027,salaryCost=3
+        WHERE playerId=(SELECT id FROM Player WHERE slug='api-fixture-bos-1');
+    `));
+    const { roster, cap } = await get("/teams/BOS");
+    const player = roster.find(({ slug }) => slug === "api-fixture-bos-1");
+    assert.equal(cap.used, 14);
+    assert.equal(player.salaryCost, 0);
+    assert.equal(player.activeSalaryCost, null);
+    assert.equal(player.openingSalaryCost, 1);
+    assert.equal((await get(`/players/${player.slug}`)).contract.salaryCost, 3);
+    const updated = await write(`/players/${player.slug}/contract`, {
+      salaryCost: 3, endSeasonYear: 2027, status: "EXPIRING", reason: "Renew existing salary",
+    }, 200, "PATCH");
+    assert.equal(updated.data.salaryCost, 3);
+    assert.equal(updated.data.endSeasonYear, 2027);
+    const denied = await write("/settings", { rosterMax: 14, reason: "Protect rotation slots" }, 409, "PATCH");
+    assert.equal(denied.error.code, "ROTATION_LIMIT");
+  });
+});
+
+await test("Reject a legacy bid history containing only attempt two", async () => {
+  await runCase(async (context) => {
+    const { admin, write, database } = context;
+    database((db) => db.exec("UPDATE SimSeason SET phase='FREE_AGENCY' WHERE startYear=2026"));
+    const { id } = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[0]);
+    database((db) => db.prepare(`
+      INSERT INTO FreeAgentBid(freeAgentId,teamId,attempt,salaryCost)
+      SELECT ?,id,2,1 FROM Team WHERE abbreviation='SEA'
+    `).run(id));
+    const denied = await write(`/free-agents/${id}/bids`, { team: "SEA", salaryCost: 1 }, 409);
+    assert.equal(denied.error.code, "BID_LIMIT");
+    assert.equal(denied.error.details.field, "team");
+  });
+});
+
 await test("Rehearse draft, trades, regular season, postseason and rollover over HTTP", async () => {
-  await runCase(async (fixture) => {
-    await expansion((await get("/teams")).teams);
-    const proposal = await draftAndTrades(fixture);
+  await runCase(async (context) => {
+    const { get, advance, database } = context;
+    await expansion(context, (await get("/teams")).teams);
+    const proposal = await draftAndTrades(context);
     assert.equal((await get("/teams/BOS")).cap.rosterCount, 14);
     const missing = await get("/teams/BOS");
     const player = missing.roster[0].id;
@@ -958,8 +1176,8 @@ await test("Rehearse draft, trades, regular season, postseason and rollover over
     assert.ok((await advance("DRAFT", 409)).error.details.teams.includes("BOS"));
     database((db) => db.exec("DELETE FROM Injury WHERE description='Opening lineup fixture'"));
     assert.equal((await advance("DRAFT")).data.phase, "REGULAR_SEASON");
-    await realLimits();
-    const expiredSlug = await editTeams();
-    await engineFlow(proposal, expiredSlug);
+    await realLimits(context);
+    const expiredSlug = await editTeams(context);
+    await engineFlow(context, proposal, expiredSlug);
   });
 });

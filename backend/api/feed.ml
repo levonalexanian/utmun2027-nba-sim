@@ -17,7 +17,7 @@ let audit_fields =
     "actorNote"; "before"; "after"; "hasSnapshot"; "revertsId"; "rolledBackById";
   ]
 
-let entries ?(admin = false) db where args =
+let entries ?(admin = false) ?(extras = []) ?(join = "") db where args =
   let extra_fields =
     if admin then
       ", x.actorNote, x.\"before\", x.\"after\", x.snapshotFile IS NOT NULL AS \
@@ -28,7 +28,7 @@ let entries ?(admin = false) db where args =
     ~json:(if admin then [ "teams"; "before"; "after" ] else [ "teams" ])
     ~booleans:(if admin then [ "hasSnapshot" ] else [])
     db
-    (common_fields @ if admin then audit_fields else [])
+    (common_fields @ (if admin then audit_fields else []) @ List.map fst extras)
     ("SELECT x.id, x.kind, s.startYear AS seasonYear, x.simDay, x.notes AS \
       summary, " ^ timestamp "x.createdAt"
    ^ " AS createdAt, p.slug AS playerSlug, "
@@ -36,13 +36,21 @@ let entries ?(admin = false) db where args =
            SELECT t.abbreviation FROM LeagueTransactionTeam tt JOIN Team t ON t.id = tt.teamId
            WHERE tt.transactionId = x.id ORDER BY t.abbreviation)) AS teams|sql}
    ^ extra_fields
-   ^ {sql| FROM LeagueTransaction x JOIN SimSeason s ON x.seasonId = s.id
-          LEFT JOIN Player p ON x.playerId = p.id WHERE |sql}
+    ^ String.concat ""
+        (List.map
+           (fun (name, expression) -> ", " ^ expression ^ " AS " ^ name)
+           extras)
+    ^ {sql| FROM LeagueTransaction x JOIN SimSeason s ON x.seasonId = s.id
+          LEFT JOIN Player p ON x.playerId = p.id |sql}
+    ^ join ^ " WHERE "
     ^ (if admin then ""
        else
-         {sql|x.isPublic = 1 AND x.rolledBackById IS NULL
-         AND NOT EXISTS (SELECT 1 FROM LeagueTransaction later
-           WHERE later.revertsId = x.id AND later.rolledBackById IS NULL) AND |sql})
+         "x.isPublic=1 AND " ^ Audit_sql.unreversed "x" ^ " AND (NOT "
+         ^ Audit_sql.generated_injury "x"
+         ^ {sql| OR EXISTS (
+           SELECT 1 FROM LeagueTransaction source
+           WHERE source.id=json_extract(x."after",'$.sourceAuditId') AND |sql}
+         ^ Audit_sql.active "source" ^ ")) AND ")
     ^ where)
     args
 
@@ -88,7 +96,9 @@ let public db req =
 let audit db req =
   let* team, kind, limit, offset = filters db req in
   let+ items =
-    entries ~admin:true db filter_sql (filter_args team kind limit offset)
+    entries ~admin:true db
+      ("NOT " ^ Audit_sql.generated_injury "x" ^ " AND " ^ filter_sql)
+      (filter_args team kind limit offset)
   in
   League.page [] "entries" limit offset items
 
@@ -105,9 +115,12 @@ let popularity_log db where args =
 
 let popularity db req =
   let* season = League.find_season db (Input.year req) in
+  let* current = League.current db in
+  if season.year > current.year then
+    Error.not_found "Popularity history is unavailable until this season opens.";
   let limit, offset = Input.page req in
   let* value =
-    scalar db
+    scalar_int db
       {sql|
         SELECT CASE
           WHEN selected.id=current.id THEN settings.popularity
@@ -127,12 +140,12 @@ let popularity db req =
     popularity_log db "p.seasonId=? ORDER BY p.id DESC LIMIT ? OFFSET ?"
       [ int season.id; int (limit + 1); int offset ]
   in
-  let page = League.page [ ("value", value) ] "history" limit offset history in
+  let visible, next = League.page_slice limit offset history in
   Json.obj
     [
-      ("value", value);
-      ("history", Json.list (List.rev (Json.as_list (Json.get "history" page))));
-      ("nextOffset", Json.get "nextOffset" page);
+      ("value", Json.int value);
+      ("history", Json.list (List.rev visible));
+      ("nextOffset", Json.option Json.int next);
     ]
 
 let team_page db req =

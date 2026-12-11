@@ -1,6 +1,86 @@
+module Checkpoint_key : sig
+  type t
+
+  val generate : unit -> t
+  val of_string : string -> t option
+  val to_string : t -> string
+end
+
+val box_counting_fields : string list
+
+module Audit_kind : sig
+  type t =
+    | Trade_approved
+    | Trade_pending
+    | Trade_rejected
+    | Trade_reverted
+    | Free_agent_signed
+    | Free_agent_listed
+    | Free_agent_bid
+    | Free_agent_closed
+    | Player_released
+    | Draft_selection
+    | Draft_pick_resolved
+    | Draft_pick_passed
+    | Draft_reset
+    | Expansion_selection
+    | Roster_edit
+    | Contract_edit
+    | Tactics_edit
+    | Staff_edit
+    | Settings_edit
+    | Phase_change
+    | Postseason_reveal
+    | Snapshot_created
+    | Sim_run
+    | Injury_edit
+    | Popularity_edit
+    | Draft_lottery
+    | Rollback
+
+  val all : t list
+  val to_string : t -> string
+  val of_string : string -> t option
+  val checkpoints : t list
+end
+
+module Sqlite_path : sig
+  val uri : ?write:bool -> string -> Uri.t
+end
+
+module Game_sql : sig
+  val regular_final : string -> string
+  val published_final : string -> string
+  val published_regular : string -> string
+
+  val stage_offset :
+    stage:string -> regular_length:string -> play_in_length:string -> string
+end
+
+module Draft_rules : sig
+  val opening_year : int
+  val teams : int
+  val rounds : int
+  val picks : int
+  val lottery_slots : int
+  val weighted_slots : int
+  val round_for_pick : int -> int
+  val pick_number : round:int -> position:int -> int
+end
+
+module Contract : sig
+  val effective : contract:string -> year:string -> string
+  val active : year:int -> start_year:int -> end_year:int option -> bool
+end
+
 type conference = East | West
 type stage = Regular_season | Play_in | Playoffs
 type round = First_round | Conference_semifinals | Conference_finals | Finals
+
+val conference_name : conference -> string
+val stage_name : stage -> string
+val round_name : round -> string
+val stages : stage list
 
 module Phase : sig
   type t =
@@ -14,6 +94,7 @@ module Phase : sig
     | Playoffs
     | Complete
 
+  val all : t list
   val to_string : t -> string
   val of_string : string -> t option
   val stage : t -> stage option
@@ -210,6 +291,14 @@ module Postseason : sig
     (series list, string) result
 
   val higher_seed_hosts : int -> bool
+  val play_in_feeders : (string * (string * string)) list
+  val playoff_feeders : (string * (string * string)) list
+  val play_in_last_day : int
+  val play_in_games : int
+  val series_games : int
+  val series_spacing : int
+  val round_series : (round * int) list
+  val wins_to_clinch : int
 end
 
 module Lottery : sig
@@ -252,6 +341,12 @@ module Db : sig
     }
   end
 
+  val conference_standings :
+    connection ->
+    season_id:int ->
+    conference list ->
+    ((conference * Standings.standing list) list, error) result Lwt.t
+
   val seeds : connection -> season_id:int -> (Seed.t list, error) result Lwt.t
 
   module Bracket : sig
@@ -277,6 +372,9 @@ module Db : sig
     type t = { series : entry list; games : game list }
   end
 
+  val bracket_series :
+    connection -> season_id:int -> (Bracket.entry list, error) result Lwt.t
+
   val bracket : connection -> season_id:int -> (Bracket.t, error) result Lwt.t
 
   val prepare_regular_season :
@@ -290,6 +388,14 @@ module Db : sig
 
   val preview_lottery :
     connection -> year:int -> ((string * int) list, error) result Lwt.t
+
+  type lottery_plan = {
+    picks : Lottery.lottery_pick list;
+    worst_first : int list;
+  }
+
+  val run_lottery_plan :
+    connection -> season_id:int -> (lottery_plan, error) result Lwt.t
 
   val run_lottery :
     connection ->
@@ -305,6 +411,35 @@ module Db : sig
     | Finish_series of int
     | Finish_round
     | Finish_playoffs
+
+  type regular_preview = { first_day : int; last_day : int; game_count : int }
+
+  val preview_regular :
+    connection ->
+    season_id:int ->
+    command ->
+    (regular_preview, error) result Lwt.t
+
+  type audit_entry = {
+    season_id : int;
+    kind : Audit_kind.t;
+    summary : string;
+    before : Yojson.Safe.t option;
+    after : Yojson.Safe.t option;
+    sim_day : int;
+    public : bool;
+    actor : string option;
+    snapshot : string option;
+    player : int option;
+    trade : int option;
+    pick : int option;
+    bid : int option;
+    expansion : int option;
+    reverts : int option;
+    teams : int list;
+  }
+
+  val write_audit : connection -> audit_entry -> (int, error) result Lwt.t
 
   type completion = {
     stage_completed : bool;
@@ -325,12 +460,15 @@ module Db : sig
     cancelled : bool;
   }
 
+  val completion_json : completion -> Yojson.Safe.t
+
   val run :
     connection ->
     season_id:int ->
     snapshot_file:string ->
     ?actor_note:string ->
     ?cancelled:(unit -> bool) ->
+    ?on_batch:(unit -> unit) ->
     command ->
     (run, error) result Lwt.t
 end

@@ -21,26 +21,29 @@ let parse ?(fields = []) body =
   in
   let participant name json =
     let obj = Input.object_ [ "team"; "signed" ] name json in
-    let abbr = Input.require "team" Input.team_field obj in
-    let signed = Input.require "signed" Input.a_bool obj in
+    let abbr = Input.require ~at:name "team" Input.team_field obj in
+    let signed = Input.require ~at:name "signed" Input.a_bool obj in
     { abbr; signed }
   in
   let asset name json =
     let obj =
       Input.object_ [ "fromTeam"; "toTeam"; "playerSlug"; "pickId" ] name json
     in
-    let from_team = Input.require "fromTeam" Input.team_field obj in
-    let to_team = Input.require "toTeam" Input.team_field obj in
+    let from_team = Input.require ~at:name "fromTeam" Input.team_field obj in
+    let to_team = Input.require ~at:name "toTeam" Input.team_field obj in
     if from_team = to_team then
-      Error.invalid "A trade asset must move between different teams.";
+      Error.invalid ~field:name
+        "A trade asset must move between different teams.";
     let kind =
       match
-        ( Input.optional "playerSlug" Input.slug_field obj,
-          Input.optional "pickId" Input.int_field obj )
+        ( Input.optional ~at:name "playerSlug" Input.slug_field obj,
+          Input.optional ~at:name "pickId" Input.int_field obj )
       with
       | Some slug, None -> Player slug
       | None, Some id -> Pick id
-      | _ -> Error.invalid "An asset requires exactly one playerSlug or pickId."
+      | _ ->
+          Error.invalid ~field:name
+            "An asset requires exactly one playerSlug or pickId."
     in
     { from_team; to_team; kind }
   in
@@ -77,16 +80,25 @@ let parse ?(fields = []) body =
   { participants; assets; notes = Input.optional "notes" Input.note body }
 
 type resolved = { asset : asset; entity_id : int; salary : int }
+type category = Timing | Ownership | Limit | Signature | Required
 
 type issue = {
   code : string;
   message : string;
   team : string option;
-  overridable : bool;
+  category : category;
 }
 
-let issue ?team ?(overridable = false) code message =
-  { code; message; team; overridable }
+type trade_action = Submit | Approve of bool | Revert
+
+let blocks action issue =
+  match action with
+  | Submit -> List.mem issue.category [ Timing; Ownership ]
+  | Approve true -> issue.category <> Limit
+  | Approve false | Revert -> true
+
+let issue ?team ?(category = Required) code message =
+  { code; message; team; category }
 
 let issue_json issue =
   Json.obj
@@ -94,19 +106,20 @@ let issue_json issue =
       ("code", Json.string issue.code);
       ("message", Json.string issue.message);
       ("team", Json.option Json.string issue.team);
-      ("overridable", Json.bool issue.overridable);
+      ("overridable", Json.bool (issue.category = Limit));
     ]
 
 let player_assets db season slugs =
   rows db
     [ "id"; "slug"; "name"; "owner"; "salary" ]
-    {sql|
+    ({sql|
       SELECT p.id,p.slug,p.name,t.abbreviation AS owner,c.salaryCost AS salary
       FROM Player p LEFT JOIN RosterSpot r ON r.playerId=p.id
       LEFT JOIN Team t ON t.id=r.teamId LEFT JOIN PlayerContract c ON c.playerId=p.id
-        AND c.startSeasonYear <= ? AND (c.endSeasonYear IS NULL OR c.endSeasonYear >= ?)
-      WHERE p.slug IN (SELECT value FROM json_each(?))
+        AND
     |sql}
+    ^ Engine.Contract.effective ~contract:"c" ~year:"?"
+    ^ {sql| WHERE p.slug IN (SELECT value FROM json_each(?)) |sql})
     [
       int season.League.year;
       int season.year;
@@ -141,7 +154,7 @@ let resolve db season proposal =
     (fun asset ->
       let reject label =
         Either.Right
-          (issue ~team:asset.from_team "ASSET_UNAVAILABLE"
+          (issue ~team:asset.from_team ~category:Ownership "ASSET_UNAVAILABLE"
              (label ^ " is unavailable or is no longer controlled by "
             ^ asset.from_team ^ "."))
       in
@@ -218,9 +231,8 @@ let team_projection season caps teams assets healthy participant =
     List.filter_map Fun.id
       [
         (if
-           League.playable season
-           && healthy_after < League.minimum_lineup
-           && healthy_after < healthy_before
+           League.worsens_lineup season ~before:healthy_before
+             ~after:healthy_after
          then
            Some
              (issue ~team:abbr "LINEUP_UNAVAILABLE"
@@ -230,7 +242,7 @@ let team_projection season caps teams assets healthy participant =
          else None);
         (if cap_after > season.League.salary_cap && cap_after > cap_before then
            Some
-             (issue ~team:abbr ~overridable:true "CAP_EXCEEDED"
+             (issue ~team:abbr ~category:Limit "CAP_EXCEEDED"
                 (Printf.sprintf "%s would exceed its salary cap by %d." abbr
                    (cap_after - season.salary_cap)))
          else None);
@@ -239,7 +251,7 @@ let team_projection season caps teams assets healthy participant =
            || (roster_after > season.roster_max && roster_after > roster_before)
          then
            Some
-             (issue ~team:abbr ~overridable:true "ROSTER_LIMIT"
+             (issue ~team:abbr ~category:Limit "ROSTER_LIMIT"
                 (Printf.sprintf
                    "%s would have %d players, outside the %d–%d range." abbr
                    roster_after season.roster_min season.roster_max))
@@ -253,7 +265,8 @@ let team_projection season caps teams assets healthy participant =
         (if participant.signed then None
          else
            Some
-             (issue ~team:abbr "MISSING_SIGNATURE" (abbr ^ " has not signed.")));
+             (issue ~team:abbr ~category:Signature "MISSING_SIGNATURE"
+                (abbr ^ " has not signed.")));
       ]
   in
   let result =
@@ -275,7 +288,6 @@ let team_projection season caps teams assets healthy participant =
 type validation = {
   team_ids : (string * int) list;
   resolved : resolved list;
-  structural : issue list;
   issues : issue list;
   details : Json.t;
 }
@@ -313,11 +325,13 @@ let validate ?(reversal = false) db season proposal =
     match season.League.phase with
     | Expansion_draft ->
         [
-          issue "INVALID_PHASE" "Assets cannot be moved by trade in this phase.";
+          issue ~category:Timing "INVALID_PHASE"
+            "Assets cannot be moved by trade in this phase.";
         ]
     | Complete when not reversal ->
         [
-          issue "INVALID_PHASE" "Assets cannot be moved by trade in this phase.";
+          issue ~category:Timing "INVALID_PHASE"
+            "Assets cannot be moved by trade in this phase.";
         ]
     | _ -> []
   in
@@ -325,7 +339,10 @@ let validate ?(reversal = false) db season proposal =
     if
       (not reversal)
       && (season.deadline || List.mem season.phase [ Play_in; Playoffs ])
-    then [ issue "TRADE_DEADLINE" "The trade deadline has passed." ]
+    then
+      [
+        issue ~category:Timing "TRADE_DEADLINE" "The trade deadline has passed.";
+      ]
     else []
   in
   let issues =
@@ -339,7 +356,7 @@ let validate ?(reversal = false) db season proposal =
         ("teams", Json.list projected);
       ]
   in
-  { team_ids; resolved; structural; issues; details }
+  { team_ids; resolved; issues; details }
 
 let reject validation =
   let first = List.hd validation.issues in
@@ -384,7 +401,7 @@ let select db where args =
 
 let get db id =
   let+ rows = select db "x.id=?" [ int id ] in
-  single rows
+  resource "That trade does not exist." rows
 
 let read db req =
   let status = Input.query req "status" (Input.choice "status" statuses) in
@@ -404,21 +421,10 @@ let read db req =
   in
   League.page [] "trades" limit offset trades
 
-let stored_proposal db trade_id notes =
-  let* participants =
-    rows ~booleans:[ "signed" ] db [ "team"; "signed" ]
-      {sql|SELECT t.abbreviation AS team,tp.signedAt IS NOT NULL AS signed
-        FROM TradeParticipant tp JOIN Team t ON t.id=tp.teamId WHERE tp.tradeId=? ORDER BY tp.slot|sql}
-      [ int trade_id ]
-  in
-  let+ assets =
-    rows db
-      [ "fromTeam"; "toTeam"; "playerSlug"; "pickId" ]
-      {sql|SELECT f.abbreviation AS fromTeam,r.abbreviation AS toTeam,p.slug AS playerSlug,a.draftPickId AS pickId
-        FROM TradeAsset a JOIN Team f ON f.id=a.fromTeamId JOIN Team r ON r.id=a.toTeamId
-        LEFT JOIN Player p ON p.id=a.playerId WHERE a.tradeId=? ORDER BY a.id|sql}
-      [ int trade_id ]
-  in
+let stored_proposal trade =
+  let participants = Json.get "participants" trade |> Json.as_list in
+  let assets = Json.get "assets" trade |> Json.as_list in
+  let notes = Json.get "notes" trade in
   {
     participants =
       List.map
@@ -498,13 +504,7 @@ let insert db season proposal validation =
 let submit db season _req body =
   let proposal = parse body in
   let* validation = validate db season proposal in
-  if
-    validation.structural <> []
-    || season.League.phase = Complete
-    || List.exists
-         (fun issue -> issue.code = "TRADE_DEADLINE")
-         validation.issues
-  then reject validation;
+  if List.exists (blocks Submit) validation.issues then reject validation;
   let* trade_id = insert db season proposal validation in
   let+ result = get db trade_id in
   Office.change ~kind:"TRADE_PENDING" ~trade:trade_id
@@ -525,7 +525,7 @@ let ensure db season trade_id status =
     Error.conflict ("The trade must be " ^ String.lowercase_ascii status ^ ".");
   row
 
-let move ?(spots = []) db validation =
+let move ?(spots = []) db season validation =
   Lwt_list.iter_s
     (fun item ->
       let team = List.assoc item.asset.to_team validation.team_ids in
@@ -538,7 +538,8 @@ let move ?(spots = []) db validation =
               let from_team =
                 List.assoc item.asset.from_team validation.team_ids
               in
-              League.restore_roster db ~player ~from_team ~to_team:team spot)
+              League.restore_roster db season ~player ~from_team ~to_team:team
+                spot)
       | Pick _ ->
           exec db "UPDATE DraftPick SET ownerTeamId=? WHERE id=?"
             [ int team; int item.entity_id ])
@@ -548,12 +549,12 @@ let validate_approval db season proposal reason =
   let+ validation = validate db season proposal in
   if validation.issues = [] then (validation, None)
   else if
-    Option.is_some reason
-    && List.for_all (fun issue -> issue.overridable) validation.issues
+    not
+      (List.exists (blocks (Approve (Option.is_some reason))) validation.issues)
   then (validation, reason)
   else reject validation
 
-let approve_trade db trade_id validation reason before =
+let approve_trade db season trade_id validation reason before =
   let* () =
     exec db
       ("UPDATE TradeParticipant SET signedAt=COALESCE(signedAt," ^ now
@@ -572,7 +573,7 @@ let approve_trade db trade_id validation reason before =
                  [ ("playerId", Json.int item.entity_id) ]))
       validation.resolved
   in
-  let* () = move db validation in
+  let* () = move db season validation in
   let* () =
     exec db
       ("UPDATE Trade SET status='APPROVED',decidedAt=" ^ now
@@ -602,7 +603,7 @@ let approve_new db season _req body =
   let reason = Input.optional "overrideReason" Input.note body in
   let* validation, reason = validate_approval db season proposal reason in
   let* trade_id = insert db season proposal validation in
-  approve_trade db trade_id validation reason None
+  approve_trade db season trade_id validation reason None
 
 let approve db season req body =
   let body =
@@ -612,7 +613,7 @@ let approve db season req body =
   in
   let trade_id = Input.param_id req in
   let* before = ensure db season trade_id "PENDING" in
-  let* proposal = stored_proposal db trade_id (Json.get "notes" before) in
+  let proposal = stored_proposal before in
   let signatures =
     Input.optional "signatures" (Input.an_array ~max:3 Input.team_field) body
   in
@@ -638,7 +639,7 @@ let approve db season req body =
   in
   let reason = Input.optional "overrideReason" Input.note body in
   let* validation, reason = validate_approval db season proposal reason in
-  approve_trade db trade_id validation reason (Some before)
+  approve_trade db season trade_id validation reason (Some before)
 
 let reject_trade db season req body =
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
@@ -665,7 +666,35 @@ let revert db season req body =
   let reason = Input.require "reason" Input.note body in
   let trade_id = Input.param_id req in
   let* before = ensure db season trade_id "APPROVED" in
-  let* proposal = stored_proposal db trade_id (Json.get "notes" before) in
+  let proposal = stored_proposal before in
+  let* original =
+    one ~json:[ "before" ] db [ "id"; "before" ]
+      {sql|SELECT id,"before" FROM LeagueTransaction WHERE tradeId=? AND
+       kind='TRADE_APPROVED' AND isPublic=1 AND rolledBackById IS NULL ORDER BY id DESC LIMIT 1|sql}
+      [ int trade_id ]
+  in
+  let original_id = League.integer "id" original in
+  let* dependency =
+    maybe db [ "tradeId" ]
+      ({sql|SELECT a.tradeId FROM LeagueTransaction a
+        JOIN Trade t ON t.id=a.tradeId AND t.status='APPROVED'
+        WHERE a.id>? AND a.kind='TRADE_APPROVED' AND |sql}
+     ^ Audit_sql.unreversed "a"
+     ^ {sql| AND EXISTS (
+            SELECT 1 FROM TradeAsset later JOIN TradeAsset earlier
+              ON earlier.playerId=later.playerId OR earlier.draftPickId=later.draftPickId
+            WHERE later.tradeId=a.tradeId AND earlier.tradeId=?)
+        ORDER BY a.id LIMIT 1|sql}
+      )
+      [ int original_id; int trade_id ]
+  in
+  Option.iter
+    (fun row ->
+      let dependent = League.integer "tradeId" row in
+      Error.conflict ~code:"TRADE_DEPENDENCY"
+        ~details:Json.(obj [ ("tradeId", int dependent) ])
+        (Printf.sprintf "Trade %d moved an asset from this trade." dependent))
+    dependency;
   let assets =
     List.map
       (fun asset ->
@@ -675,13 +704,7 @@ let revert db season req body =
   let* validation =
     validate ~reversal:true db season { proposal with assets }
   in
-  if validation.issues <> [] then reject validation;
-  let* original =
-    one ~json:[ "before" ] db [ "id"; "before" ]
-      {sql|SELECT id,"before" FROM LeagueTransaction WHERE tradeId=? AND
-       kind='TRADE_APPROVED' AND isPublic=1 AND rolledBackById IS NULL ORDER BY id DESC LIMIT 1|sql}
-      [ int trade_id ]
-  in
+  if List.exists (blocks Revert) validation.issues then reject validation;
   let spots =
     match Json.get "rosterSpots" (Json.get "before" original) with
     | `List rows ->
@@ -697,15 +720,14 @@ let revert db season req body =
           [ int player ])
       spots
   in
-  let* () = move ~spots db validation in
+  let* () = move ~spots db season validation in
   let* () =
     exec db
       ("UPDATE Trade SET status='REVERTED',revertedAt=" ^ now
      ^ ",decisionNotes=? WHERE id=?")
       [ text reason; int trade_id ]
   in
-  let original = League.integer "id" original in
   let+ result = get db trade_id in
-  Office.change ~kind:"TRADE_REVERTED" ~trade:trade_id ~reverts:original
+  Office.change ~kind:"TRADE_REVERTED" ~trade:trade_id ~reverts:original_id
     ~teams:(List.map snd validation.team_ids)
     ~public:true ~summary:reason ~before ~after:result result

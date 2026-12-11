@@ -64,6 +64,8 @@ let unit_float rng =
 
 let below rng bound =
   let bound = Int64.of_int bound in
+  if bound <= 0L || bound > sample_space then
+    invalid_arg "Random draw bound must be between 1 and 2^53";
   let limit = Int64.sub sample_space (Int64.rem sample_space bound) in
   let rec sample () =
     let value = Int64.shift_right_logical (next rng) 11 in

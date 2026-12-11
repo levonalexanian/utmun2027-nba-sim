@@ -12,11 +12,12 @@ type team_record = {
 let recent db season =
   rows db
     [ "teamId"; "lastTenWins"; "lastTenLosses"; "streak" ]
-    {sql|
+    ({sql|
       WITH finals AS (
         SELECT id,day,homeTeamId,awayTeamId,homeScore>awayScore AS homeWon
-        FROM Game WHERE seasonId=? AND stage='REGULAR_SEASON' AND status='FINAL' AND revealedAt IS NOT NULL
-      ), results AS (
+        FROM Game g WHERE seasonId=? AND |sql}
+    ^ Engine.Game_sql.published_regular "g"
+    ^ {sql| ), results AS (
         SELECT id,day,homeTeamId AS teamId,homeWon AS won FROM finals
         UNION ALL SELECT id,day,awayTeamId,1-homeWon FROM finals
       ), ranked AS (
@@ -31,6 +32,7 @@ let recent db season =
           || SUM(position=sameResult) AS streak
       FROM ranked GROUP BY teamId
     |sql}
+    )
     [ int season.League.id ]
 
 let data ?conference db season =
@@ -41,12 +43,7 @@ let data ?conference db season =
       conference
   in
   let* grouped =
-    Lwt_list.map_s
-      (fun conference ->
-        let+ standings =
-          Engine_backend.standings ~conference db ~season_id:season.League.id
-        in
-        (Engine_backend.conference conference, standings))
+    Engine_backend.conference_standings db ~season_id:season.League.id
       conferences
   in
   let* seeds = Engine_backend.seeds db ~season_id:season.id in
@@ -79,7 +76,7 @@ let data ?conference db season =
   in
   List.map
     (fun (conference, teams) ->
-      ( conference,
+      ( Engine_backend.conference conference,
         List.map record teams
         |> List.sort (fun a b -> Int.compare a.seed b.seed) ))
     grouped
@@ -162,13 +159,15 @@ let standings db req =
 let teams db =
   rows ~booleans:[ "isExpansion" ] db
     ("wins" :: League.team_fields)
-    {sql|
+    ({sql|
       WITH revealed AS (
         SELECT CASE WHEN g.homeScore > g.awayScore THEN g.homeTeamId ELSE g.awayTeamId END AS teamId
         FROM Game g JOIN LeagueSettings l ON l.currentSeasonId = g.seasonId
-        WHERE g.stage = 'REGULAR_SEASON' AND g.status = 'FINAL' AND g.revealedAt IS NOT NULL
-      ), totals AS (SELECT teamId, COUNT(*) AS wins FROM revealed GROUP BY teamId)
+        WHERE |sql}
+    ^ Engine.Game_sql.published_regular "g"
+    ^ {sql| ), totals AS (SELECT teamId, COUNT(*) AS wins FROM revealed GROUP BY teamId)
       SELECT t.*, COALESCE(totals.wins, 0) AS wins FROM Team t
       LEFT JOIN totals ON t.id = totals.teamId ORDER BY t.name
     |sql}
+    )
     []

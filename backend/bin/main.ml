@@ -21,36 +21,14 @@ let bind_address () =
   let address =
     Sys.getenv_opt "BIND_ADDRESS" |> Option.value ~default:"127.0.0.1"
   in
-  let address = if address = "localhost" then "127.0.0.1" else address in
-  let loopback =
-    try
-      let ip = Unix.inet_addr_of_string address |> Unix.string_of_inet_addr in
-      ip = "::1" || String.starts_with ~prefix:"127." ip
-    with Failure _ -> false
-  in
-  let has_credentials =
-    match Sys.getenv_opt "CREDENTIALS_DIRECTORY" with
-    | Some dir -> dir <> ""
-    | None -> false
-  in
-  (if not (loopback || has_credentials) then
-     match Sys.getenv_opt "ADMIN_TOKEN" |> Option.map String.trim with
-     | Some token when token <> "" && token <> "dev" -> ()
-     | _ ->
-         startup_error "BIND_ADDRESS"
-           "a non-loopback listener requires an explicit ADMIN_TOKEN other \
-            than dev");
-  address
-
-let database_uri path =
-  let path = Uri.pct_encode ~component:`Path path in
-  Uri.make ~scheme:"sqlite3" ~path
-    ~query:[ ("busy_timeout", [ "5000" ]); ("create", [ "false" ]) ]
-    ()
-  |> Uri.to_string
+  if address = "localhost" then "127.0.0.1" else address
 
 let migrate ~db_path ~migrations_dir =
-  match Migrate.run ~db_path ~migrations_dir with
+  match
+    Migrate.run_with_journal_hook ~db_path ~migrations_dir
+      ~on_journal_busy:(fun () ->
+        Dream.log "SQLite journal mode is locked; retrying")
+  with
   | { applied_names = []; head } ->
       Dream.log "SQLite %s is up to date at %s" db_path head
   | { applied_names; _ } ->
@@ -87,23 +65,40 @@ let static_file ~head cache dir path _ =
           0
       in
       let input = Lwt_io.of_fd ~mode:Lwt_io.Input fd in
-      Lwt.finalize
+      Lwt.catch
         (fun () ->
           let* stat = Lwt_unix.LargeFile.fstat fd in
-          if stat.st_kind <> Unix.S_REG then Dream.empty `Not_Found
+          if stat.st_kind <> Unix.S_REG then
+            let* () = Lwt_io.close input in
+            Dream.empty `Not_Found
           else
-            let headers = ("Cache-Control", cache) :: Dream.mime_lookup path in
+            let headers =
+              ("Content-Length", Int64.to_string stat.st_size)
+              :: ("Cache-Control", cache) :: Dream.mime_lookup path
+            in
             if head then
-              Dream.empty `OK
-                ~headers:
-                  (("Content-Length", Int64.to_string stat.st_size) :: headers)
+              let* () = Lwt_io.close input in
+              Dream.empty `OK ~headers
             else
-              let* body = Lwt_io.read input in
-              Dream.respond body
-                ~headers:
-                  (("Content-Length", string_of_int (String.length body))
-                  :: headers))
-        (fun () -> Lwt_io.close input))
+              Dream.stream ~headers (fun stream ->
+                  let rec send remaining =
+                    if remaining = 0L then Lwt.return_unit
+                    else
+                      let count = Int64.min remaining 65536L |> Int64.to_int in
+                      let* chunk = Lwt_io.read ~count input in
+                      if chunk = "" then Lwt.return_unit
+                      else
+                        let* () = Dream.write stream chunk in
+                        send
+                          (Int64.sub remaining
+                             (Int64.of_int (String.length chunk)))
+                  in
+                  Lwt.finalize
+                    (fun () -> send stat.st_size)
+                    (fun () -> Lwt_io.close input)))
+        (fun error ->
+          let* () = Lwt_io.close input in
+          Lwt.fail error))
     (function
       | Unix.Unix_error _ -> Dream.empty `Not_Found | exn -> Lwt.fail exn)
 
@@ -173,29 +168,25 @@ let static_routes =
           navigation_paths
       @ routes "/**" (files root "no-cache")
 
-let api_root =
-  Dream.any "/api" (fun req ->
-      let headers = [ ("Cache-Control", "private, no-store") ] in
-      match Dream.method_ req with
-      | `HEAD ->
-          Dream.empty `Not_Found
-            ~headers:(("Content-Type", Dream.application_json) :: headers)
-      | _ ->
-          Dream.json ~status:`Not_Found ~headers
-            {|{"error":{"code":"NOT_FOUND","message":"The API route was not found.","details":null}}|})
-
 let () =
   let port = port () in
   let address = bind_address () in
+  let auth =
+    match League_api.auth ~bind_address:address with
+    | auth -> auth
+    | exception Failure message ->
+        startup_error "League Office authentication" message
+  in
   let path = required "DB_PATH" in
   let db_path =
     if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
     else path
   in
   let migrations_dir = required "MIGRATIONS_DIR" in
-  let routes = (api_root :: League_api.routes ~db_path) @ static_routes in
+  let routes =
+    League_api.routes ~auth ~db_path ~migrations_dir @ static_routes
+  in
   migrate ~db_path ~migrations_dir;
   Dream.run ~interface:address ~port
   @@ (if Sys.getenv_opt "REQUEST_LOG" = Some "0" then Fun.id else Dream.logger)
-  @@ Dream.sql_pool ~size:4 (database_uri db_path)
   @@ Dream.router routes

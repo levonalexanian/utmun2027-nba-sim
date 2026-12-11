@@ -1,34 +1,42 @@
 open Db
 
-let stages = [ "REGULAR_SEASON"; "PLAY_IN"; "PLAYOFFS" ]
+let stages = List.map Engine.stage_name Engine.stages
+
+let revealed_feeders ~slot ~prior_column ~prior_games graph =
+  let feeders choose =
+    "CASE " ^ slot
+    ^ String.concat ""
+        (List.map
+           (fun (target, pair) ->
+             Printf.sprintf " WHEN '%s' THEN '%s'" target (choose pair))
+           graph)
+    ^ " END"
+  in
+  Printf.sprintf
+    "(%s NOT IN (%s) OR 2=(SELECT COUNT(*) FROM %s AND %s IN (%s,%s)))" slot
+    (String.concat "," (List.map (fun (target, _) -> "'" ^ target ^ "'") graph))
+    prior_games prior_column (feeders fst) (feeders snd)
 
 let visible_series slot =
-  "(p.round = 'FIRST_ROUND' OR 2 = (SELECT COUNT(*) FROM PlayoffSeries prior "
-  ^ "WHERE prior.seasonId = p.seasonId AND prior.revealedAt IS NOT NULL AND \
-     prior.slot IN (" ^ "CASE " ^ slot
-  ^ " WHEN 'FINALS' THEN 'E-CF' ELSE substr(" ^ slot ^ ",1,2) || CASE substr("
-  ^ slot
-  ^ ",3) WHEN 'SF1' THEN '1-8' WHEN 'SF2' THEN '2-7' WHEN 'CF' THEN 'SF1' END \
-     END, " ^ "CASE " ^ slot ^ " WHEN 'FINALS' THEN 'W-CF' ELSE substr(" ^ slot
-  ^ ",1,2) || CASE substr(" ^ slot
-  ^ ",3) WHEN 'SF1' THEN '4-5' WHEN 'SF2' THEN '3-6' WHEN 'CF' THEN 'SF2' END \
-     END)))"
+  revealed_feeders ~slot ~prior_column:"prior.slot"
+    ~prior_games:
+      "PlayoffSeries prior WHERE prior.seasonId=p.seasonId AND \
+       prior.revealedAt IS NOT NULL"
+    Engine.Postseason.playoff_feeders
 
 let visible =
-  {sql|
-    (g.stage = 'REGULAR_SEASON'
-    OR (g.stage = 'PLAY_IN' AND (substr(g.playInSlot, 3) <> '8-SEED' OR 2 =
-        (SELECT COUNT(*) FROM Game prior WHERE prior.seasonId = g.seasonId
-           AND prior.revealedAt IS NOT NULL AND prior.playInSlot IN
-           (substr(g.playInSlot, 1, 2) || '7-8', substr(g.playInSlot, 1, 2) || '9-10'))))
-    OR (g.stage = 'PLAYOFFS' AND EXISTS (SELECT 1 FROM PlayoffSeries p WHERE p.id = g.seriesId AND
-  |sql}
-  ^ visible_series "p.slot"
+  "(g.stage='REGULAR_SEASON' OR (g.stage='PLAY_IN' AND "
+  ^ revealed_feeders ~slot:"g.playInSlot" ~prior_column:"prior.playInSlot"
+      ~prior_games:
+        "Game prior WHERE prior.seasonId=g.seasonId AND prior.revealedAt IS \
+         NOT NULL"
+      Engine.Postseason.play_in_feeders
+  ^ ") OR (g.stage='PLAYOFFS' AND EXISTS (SELECT 1 FROM PlayoffSeries p WHERE \
+     p.id=g.seriesId AND " ^ visible_series "p.slot"
   ^ {sql|
     ) AND (g.revealedAt IS NOT NULL OR g.seriesGameNumber =
       (SELECT COUNT(*) + 1 FROM Game prior WHERE prior.seriesId = g.seriesId AND prior.revealedAt IS NOT NULL)))
-    )
-  |sql}
+    ) |sql}
 
 let fields =
   [
@@ -48,16 +56,21 @@ let fields =
     "seriesGameNumber";
   ]
 
+let stage_length season stage =
+  "(SELECT COALESCE(MAX(day),0) FROM Game WHERE seasonId=" ^ season
+  ^ " AND stage='" ^ stage ^ "')"
+
+let calendar_offset ~stage ~season =
+  Engine.Game_sql.stage_offset ~stage
+    ~regular_length:(stage_length season "REGULAR_SEASON")
+    ~play_in_length:(stage_length season "PLAY_IN")
+
 let game_day =
-  {sql|g.day + CASE g.stage WHEN 'REGULAR_SEASON' THEN 0 ELSE
-    COALESCE((SELECT MAX(day) FROM Game r WHERE r.seasonId = g.seasonId AND r.stage = 'REGULAR_SEASON'),0)
-    + CASE WHEN g.stage='PLAYOFFS' THEN
-        COALESCE((SELECT MAX(day) FROM Game p WHERE p.seasonId = g.seasonId AND p.stage = 'PLAY_IN'),0)
-      ELSE 0 END END|sql}
+  "g.day + " ^ calendar_offset ~stage:"g.stage" ~season:"g.seasonId"
 
 type visibility = Public | Private
 
-let select visibility =
+let select ?(extra = "") ?(join = "") visibility =
   let projection =
     match visibility with
     | Public ->
@@ -72,10 +85,12 @@ let select visibility =
   "SELECT g.id,s.startYear AS seasonYear,g.stage," ^ game_day ^ " AS day,"
   ^ "h.abbreviation AS homeTeam,a.abbreviation AS awayTeam," ^ projection
   ^ {sql|
-      g.revealedAt IS NOT NULL AS revealed,g.playInSlot,g.seriesId,g.seriesGameNumber
-      FROM Game g JOIN SimSeason s ON g.seasonId=s.id
+      g.revealedAt IS NOT NULL AS revealed,g.playInSlot,g.seriesId,g.seriesGameNumber |sql}
+  ^ extra
+  ^ {sql| FROM Game g JOIN SimSeason s ON g.seasonId=s.id
       JOIN Team h ON g.homeTeamId=h.id JOIN Team a ON g.awayTeamId=a.id
   |sql}
+  ^ join
 
 let list ?(visibility = Public) db where args =
   let condition =
@@ -143,47 +158,55 @@ let schedule db req =
     [ ("seasonYear", Json.int season.year); ("day", Json.option Json.int day) ]
     "games" limit offset games
 
-let counting =
-  [
-    "points";
-    "rebounds";
-    "offensiveRebounds";
-    "defensiveRebounds";
-    "assists";
-    "steals";
-    "blocks";
-    "turnovers";
-    "fouls";
-    "fieldGoalsMade";
-    "fieldGoalsAttempted";
-    "threesMade";
-    "threesAttempted";
-    "freeThrowsMade";
-    "freeThrowsAttempted";
-  ]
-
+let counting = Engine.box_counting_fields
 let numeric = "minutes" :: counting
 
 let line_fields =
   [ "playerSlug"; "playerName"; "isStarter"; "plusMinus"; "dnpReason" ]
   @ numeric
 
+let line_projection =
+  "p.slug AS playerSlug,p.name AS playerName,"
+  ^ String.concat ","
+      (List.map
+         (fun field -> "b." ^ field)
+         ([ "isStarter"; "plusMinus"; "dnpReason" ] @ numeric))
+
+let stat_sums fields =
+  String.concat ", "
+    (List.map (fun field -> "SUM(b." ^ field ^ ") AS " ^ field) fields)
+
+let player_game_log db season player =
+  query db
+    ("SELECT json_object('game',"
+    ^ object_expr ~booleans:[ "revealed" ] fields
+    ^ ",'line',"
+    ^ object_expr ~booleans:[ "isStarter" ] line_fields
+    ^ ") FROM ("
+    ^ select Public ~extra:("," ^ line_projection)
+        ~join:
+          "JOIN BoxScoreLine b ON b.gameId=g.id JOIN Player p ON \
+           p.id=b.playerId"
+    ^ " WHERE b.playerId=? AND g.seasonId=? AND "
+    ^ Engine.Game_sql.published_final "g"
+    ^ " AND " ^ visible ^ " ORDER BY day DESC,g.id DESC LIMIT 25) v")
+    [ int player; int season.League.id ]
+
 let box db game_id =
   let* games = list db "g.id = ?" [ int game_id ] in
-  let game = single games in
+  let game = resource "That game is unavailable." games in
   let revealed = League.boolean "revealed" game in
   let* lines =
     if revealed then
       rows ~booleans:[ "isStarter" ] db ("team" :: line_fields)
-        {sql|
-          SELECT b.*, p.slug AS playerSlug, p.name AS playerName, t.abbreviation AS team
-          FROM BoxScoreLine b JOIN Player p ON b.playerId = p.id JOIN Team t ON b.teamId = t.id
-          WHERE b.gameId = ? ORDER BY b.isStarter DESC, b.minutes DESC, p.name, p.id
-        |sql}
+        ("SELECT t.abbreviation AS team," ^ line_projection
+       ^ {sql| FROM BoxScoreLine b JOIN Player p ON b.playerId = p.id JOIN Team t ON b.teamId = t.id
+          WHERE b.gameId = ? ORDER BY b.isStarter DESC, b.minutes DESC, p.name, p.id |sql}
+        )
         [ int game_id ]
     else Lwt.return []
   in
-  let+ injuries =
+  let* injuries =
     if revealed then
       rows db
         [ "playerSlug"; "playerName"; "description"; "gamesOut" ]
@@ -193,59 +216,38 @@ let box db game_id =
         [ int game_id ]
     else Lwt.return []
   in
-  let count_fields = Array.of_list ("plusMinus" :: counting) in
-  let home_team = League.string "homeTeam" game in
-  let totals () = (ref 0., Array.make (Array.length count_fields) 0) in
-  let home_totals, away_totals = (totals (), totals ()) in
-  let add (minutes, counts) line =
-    minutes := !minutes +. Json.as_float (Json.get "minutes" line);
-    Array.iteri
-      (fun index key ->
-        counts.(index) <- counts.(index) + League.integer key line)
-      count_fields
+  let+ totals =
+    if not revealed then Lwt.return []
+    else
+      let fields = "plusMinus" :: numeric in
+      rows db ("team" :: fields)
+        ("SELECT t.abbreviation AS team," ^ stat_sums fields
+       ^ " FROM BoxScoreLine b JOIN Team t ON t.id=b.teamId WHERE b.gameId=? \
+          GROUP BY b.teamId")
+        [ int game_id ]
   in
-  let home_lines, away_lines =
-    List.fold_right
-      (fun line (home, away) ->
-        if League.string "team" line = home_team then (
-          add home_totals line;
-          (line :: home, away))
-        else (
-          add away_totals line;
-          (home, line :: away)))
-      lines ([], [])
-  in
-  let box_score home =
-    let team = if home then home_team else League.string "awayTeam" game in
-    let lines, (minutes, counts) =
-      if home then (home_lines, home_totals) else (away_lines, away_totals)
-    in
-    let totals =
-      if lines = [] then Json.null
-      else
-        Json.obj
-          (("minutes", Json.float !minutes)
-          :: List.mapi
-               (fun index key -> (key, Json.int counts.(index)))
-               (Array.to_list count_fields))
-    in
-    let lines =
-      List.map
-        (fun line -> Json.obj (List.remove_assoc "team" (Json.fields line)))
-        lines
-    in
+  let omit_team line = Json.obj (List.remove_assoc "team" (Json.fields line)) in
+  let home = League.string "homeTeam" game
+  and away = League.string "awayTeam" game in
+  if
+    List.exists
+      (fun line -> not (List.mem (League.string "team" line) [ home; away ]))
+      totals
+  then failwith "A box score includes a team outside the game";
+  let box_score team =
+    let for_team row = League.string "team" row = team in
     Json.obj
       [
         ("team", Json.string team);
-        ("lines", Json.list lines);
-        ("totals", totals);
+        ("lines", Json.list (List.filter for_team lines |> List.map omit_team));
+        ("totals", Json.option omit_team (List.find_opt for_team totals));
       ]
   in
   Json.obj
     [
       ("game", game);
-      ("home", box_score true);
-      ("away", box_score false);
+      ("home", box_score home);
+      ("away", box_score away);
       ("injuries", Json.list injuries);
     ]
 
@@ -255,7 +257,7 @@ let playoffs db req =
     list db "g.seasonId = ? AND g.stage <> 'REGULAR_SEASON' ORDER BY day, g.id"
       [ int season.id ]
   in
-  let* bracket = Engine_backend.bracket db ~season_id:season.id in
+  let* series = Engine_backend.bracket_series db ~season_id:season.id in
   let* seeds = Engine_backend.seeds db ~season_id:season.id in
   let+ teams = query db "SELECT json_array(id,abbreviation) FROM Team" [] in
   let teams =
@@ -342,5 +344,5 @@ let playoffs db req =
         Json.list
           (List.filter (fun game -> Json.get "seriesId" game = Json.null) games)
       );
-      ("series", Json.list (List.filter_map public_series bracket.series));
+      ("series", Json.list (List.filter_map public_series series));
     ]
