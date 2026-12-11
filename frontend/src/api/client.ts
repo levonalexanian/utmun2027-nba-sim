@@ -96,7 +96,7 @@ export function createClient(request: Transport) {
 type PickContract = Omit<Contract, "startSeasonYear"> & { reason: string };
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;
 
-const useMock = import.meta.env.VITE_API_MODE === "mock" || (import.meta.env.DEV && import.meta.env.VITE_API_MODE !== "http");
+const useMock = import.meta.env.VITE_API_MODE === "mock" || (import.meta.env.MODE === "test" && import.meta.env.VITE_API_MODE !== "http");
 const transport = useMock ? (await import("./mock")).mockTransport : httpTransport();
 export const api = createClient(transport);
 export const fixtureMode = useMock;
