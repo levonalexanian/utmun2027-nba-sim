@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Install the Playwright Chromium build for conference smoke tests"
+#USAGE flag "--with-deps" help="Install Chromium system dependencies on a supported Linux runner"
+
+set -euo pipefail
+args=(install --only-shell chromium)
+if [[ "${usage_with_deps:-false}" == true ]]; then
+  args+=(--with-deps)
+fi
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npm --prefix frontend exec --no -- playwright "${args[@]}"

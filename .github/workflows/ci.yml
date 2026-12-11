@@ -51,7 +51,7 @@ jobs:
               case "$path" in
                 Makefile|mise.toml|mise.lock|.gitattributes|.github/workflows/ci.yml|.github/actions/*)
                   frontend=true backend=true terraform=true database=true ops=true release=true ;;
-                frontend/*) frontend=true ;;
+                frontend/*|.mise/tasks/setup-e2e) frontend=true ;;
                 backend/*) backend=true ;;
                 infra/terraform/*|infra/state/*|infra/.tflint.hcl) terraform=true ops=true ;;
                 prisma/migrations/*|prisma/seed/*) backend=true database=true ;;
