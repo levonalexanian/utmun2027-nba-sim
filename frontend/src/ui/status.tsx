@@ -4,14 +4,19 @@ import type { Status } from "../api/types";
 import { useQuery } from "../api/use-query";
 import { seasonLabel, words } from "./format";
 
-const StatusContext = createContext<{ status?: Status; refresh: () => void }>({ refresh: () => {} });
+import { projectorPoll, publicPoll } from "./polling";
+import { RetryButton, StaleNotice } from "./query-view";
+
+const StatusContext = createContext<{ status?: Status; refresh: () => void } | null>(null);
 
 export function useLeagueStatus() {
-  return useContext(StatusContext);
+  const context = useContext(StatusContext);
+  if (!context) throw new Error("League status requires a StatusProvider.");
+  return context;
 }
 
 export function StatusProvider({ children, projector = false }: { children: ReactNode; projector?: boolean }) {
-  const query = useQuery("/api/status", api.status, projector ? 5000 : 15_000);
+  const query = useQuery("/api/status", api.status, projector ? projectorPoll : publicPoll);
   return <StatusContext.Provider value={{ status: query.data, refresh: query.retry }}>
     <div className="status-strip">
       {query.data ? <>
@@ -19,9 +24,10 @@ export function StatusProvider({ children, projector = false }: { children: Reac
         <span>{words(query.data.phase)}</span>
         <span>Day {query.data.simDay}</span>
         <span>Pop {query.data.popularity}</span>
-      </> : <span>{query.error ? "League status unavailable" : "Loading league status"}</span>}
-      {query.stale && <span className="text-accent" role="status">Updates interrupted</span>}
-      {query.error && !query.data && <button className="text-accent underline" type="button" onClick={query.retry}>Retry</button>}
+        {query.stale && <StaleNotice compact retry={query.retry} />}
+      </> : query.error ? <div className="status-notice">
+        <span role="alert">League status unavailable</span><RetryButton retry={query.retry} />
+      </div> : <span role="status">Loading league status</span>}
       {fixtureMode && <span className="status-demo">Demo</span>}
     </div>
     {children}

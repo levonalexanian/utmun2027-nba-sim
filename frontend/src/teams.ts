@@ -37,5 +37,5 @@ export const teams = {
 } as const;
 
 export function teamColor(abbr: string | null | undefined) {
-  return teams[abbr as keyof typeof teams];
+  return abbr && Object.hasOwn(teams, abbr) ? teams[abbr as keyof typeof teams] : undefined;
 }
