@@ -25,14 +25,20 @@ export function DraftBoard({ draft, onSelect, selected }: { draft: Draft; onSele
       return <Panel title={`Round ${round}`} key={round}>
         {picks.length ? <ol className="draft-grid">{picks.map((pick) => {
           const current = pick.id === clock?.id;
-          return <li className={`draft-cell ${current || selected === pick.id ? "draft-current" : ""}`} key={pick.id}>
-            <div className="cluster justify-between">
+          const editable = Boolean(onSelect && pick.status !== "USED" && !pick.playerSlug);
+          const contents = <>
+            <span className="cluster justify-between">
               <span className="eyebrow">#{pick.pickNumber}</span><TeamChip abbr={pick.ownerTeam} size={20} />
-            </div>
+            </span>
             <PickLabel pick={pick} />
             {current && <span className="badge current">On the clock</span>}
-            {pick.protectionNotes && <p className="text-xs text-muted">{pick.protectionNotes}</p>}
-            {onSelect && pick.status !== "USED" && <button type="button" className="action w-full" onClick={() => onSelect(pick)}>Edit pick</button>}
+            {pick.protectionNotes && <span className="text-xs text-muted">{pick.protectionNotes}</span>}
+          </>;
+          return <li className={`draft-cell ${current || selected === pick.id ? "draft-current" : ""} ${editable ? "draft-cell-editable" : ""}`} key={pick.id}>
+            {editable ? <button className="draft-edit-button" type="button" id={`edit-pick-${pick.id}`}
+              aria-label={`Edit pick ${pick.pickNumber}, ${pick.ownerTeam ?? "team undecided"}`} onClick={() => onSelect?.(pick)}>
+              {contents}
+            </button> : contents}
           </li>;
         })}</ol> : <Empty>Round order appears when the League Office releases it.</Empty>}
       </Panel>;

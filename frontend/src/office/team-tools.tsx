@@ -79,7 +79,12 @@ function ContractEditor({ player, fromTeam, onRelease }: { player: TeamDetail["r
       salaryCost: salary ?? player.salaryCost, status: status ?? contract?.status ?? "ACTIVE",
       endSeasonYear: end === undefined ? contract?.endSeasonYear ?? null : end ? Number(end) : null, reason: reason.trim(),
     }), "Contract amended.", { title: `Amend ${player.name}’s contract?`, label: "Amend contract" });
-    if (ok) setReason("");
+    if (ok) {
+      setReason("");
+      setSalary(undefined);
+      setStatus(undefined);
+      setEnd(undefined);
+    }
   }}>
     {action.error && <ErrorPanel error={action.error} />}
     <div className="office-form-grid">
@@ -115,15 +120,16 @@ export function RostersPage() {
 }
 
 function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics }) {
-  const [form, setForm] = useState(initial);
+  const [edits, setEdits] = useState<Partial<Tactics>>({});
+  const form = { ...initial, ...edits };
   const action = useOfficeAction();
-  function update<K extends keyof Tactics>(key: K, value: Tactics[K]) { setForm((old) => ({ ...old, [key]: value })); }
+  function update<K extends keyof Tactics>(key: K, value: Tactics[K]) { setEdits((old) => ({ ...old, [key]: value })); }
   const sliders = [["Pace", "pace", -2], ["3-point emphasis", "threePointEmphasis", -2], ["Load management", "loadManagement", 0]] as const;
   const options = [["Defensive focus", "defensiveFocus", ["BALANCED", "PERIMETER", "INTERIOR"]], ["Development plan", "developmentPlan", ["BALANCED", "SHOOTING", "PLAYMAKING", "DEFENSE", "REBOUNDING"]]] as const;
   return <Panel title="Tactics">
-    <form className="panel-pad stack" onSubmit={(event) => {
+    <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
-      void action.run(() => action.api.tactics(abbr, form), "Tactics saved.", { title: "Apply team tactics?", label: "Apply tactics" });
+      if (await action.run(() => action.api.tactics(abbr, form), "Tactics saved.", { title: "Apply team tactics?", label: "Apply tactics" })) setEdits({});
     }}>
       {action.error && <ErrorPanel error={action.error} />}
       <div className="office-form-grid">
@@ -141,19 +147,20 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics }) {
 }
 
 function StaffEditor({ abbr, initial }: { abbr: string; initial: Staff }) {
-  const [form, setForm] = useState(initial);
+  const [edits, setEdits] = useState<Partial<Staff>>({});
+  const form = { ...initial, ...edits };
   const action = useOfficeAction();
   return <Panel title={words(initial.role)}>
-    <form className="panel-pad stack" onSubmit={(event) => {
+    <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
-      void action.run(() => action.api.staff(abbr, form), "Staff assignment saved.", { title: "Apply staff assignment?", label: "Apply staff" });
+      if (await action.run(() => action.api.staff(abbr, form), "Staff assignment saved.", { title: "Apply staff assignment?", label: "Apply staff" })) setEdits({});
     }}>
       {action.error && <ErrorPanel error={action.error} />}
       <div className="office-form-grid">
-        <label className="form-label">Staff name<input className="field" value={form.name ?? ""} onChange={(event) => setForm({ ...form, name: event.target.value || null })} /></label>
-        <label className="form-label">Quality<input className="field" type="number" min={0} max={10} required value={form.quality} onChange={(event) => setForm({ ...form, quality: event.target.valueAsNumber })} /></label>
+        <label className="form-label">Staff name<input className="field" value={form.name ?? ""} onChange={(event) => setEdits({ ...edits, name: event.target.value || null })} /></label>
+        <label className="form-label">Quality<input className="field" type="number" min={0} max={10} required value={form.quality} onChange={(event) => setEdits({ ...edits, quality: event.target.valueAsNumber })} /></label>
       </div>
-      <label className="form-label">Plan<textarea className="field" value={form.plan ?? ""} onChange={(event) => setForm({ ...form, plan: event.target.value || null })} /></label>
+      <label className="form-label">Plan<textarea className="field" value={form.plan ?? ""} onChange={(event) => setEdits({ ...edits, plan: event.target.value || null })} /></label>
       <button className="action justify-self-start" type="submit" disabled={action.busy}>Save staff</button>
     </form>
   </Panel>;

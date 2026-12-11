@@ -5,7 +5,14 @@ import { useQuery } from "../api/use-query";
 import { useLeagueStatus } from "../ui/status";
 import { ErrorPanel } from "../ui/ui";
 
-export type Confirmation = { title: string; detail?: ReactNode; label?: string; phrase?: string; danger?: boolean };
+export type Confirmation = {
+  title: string;
+  detail?: ReactNode;
+  label?: string;
+  phrase?: string;
+  danger?: boolean;
+  reason?: { label: string; accept: (reason: string) => void };
+};
 type Pending = Confirmation & { resolve: (approved: boolean) => void };
 type OfficeContextValue = {
   api: OfficeApi;
@@ -22,13 +29,15 @@ export function useOffice() {
   return value;
 }
 
-export function OfficeProvider({ api, children }: { api: OfficeApi; children: ReactNode }) {
+export function OfficeProvider({ api, header, children }: { api: OfficeApi; header: ReactNode; children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState<Pending>();
   const [typed, setTyped] = useState("");
+  const [reason, setReason] = useState("");
   const [toast, setToast] = useState<{ id: number; undoable: boolean; message: string }>();
   const [toastError, setToastError] = useState<Error>();
   const [undoing, setUndoing] = useState(false);
+  const confirmLock = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const { refresh: refreshStatus } = useLeagueStatus();
@@ -38,13 +47,18 @@ export function OfficeProvider({ api, children }: { api: OfficeApi; children: Re
     refreshStatus();
   }
   function confirm(options: Confirmation) {
+    if (confirmLock.current) return Promise.resolve(false);
+    confirmLock.current = true;
     return new Promise<boolean>((resolve) => {
       setTyped("");
+      setReason("");
       setPending({ ...options, resolve });
     });
   }
   function finish(accepted: boolean) {
+    confirmLock.current = false;
     dialog.current?.close();
+    if (accepted) pending?.reason?.accept(reason.trim());
     pending?.resolve(accepted);
     setPending(undefined);
   }
@@ -79,12 +93,25 @@ export function OfficeProvider({ api, children }: { api: OfficeApi; children: Re
   }, [toast, toastError, undoing]);
 
   return <Context.Provider value={{ api, confirm, revision, refresh, changed }}>
+    <div className="office-top">
+      {header}
+      {toast && <div className="office-toast">
+        <div>
+          <p role="status">{toast.message}</p>
+          {toastError && <div className="mt-2"><ErrorPanel error={toastError} /></div>}
+        </div>
+        <div className="cluster">
+          {toast.undoable && <button className="action primary" type="button" onClick={undo} disabled={undoing}>Undo</button>}
+          <button className="action" type="button" onClick={() => setToast(undefined)}>Dismiss</button>
+        </div>
+      </div>}
+    </div>
     {children}
     <dialog ref={dialog} className="panel panel-pad" aria-labelledby="confirm-title"
       onCancel={(event) => { event.preventDefault(); finish(false); }}>
       {pending && <form className="stack" onSubmit={(event) => {
         event.preventDefault();
-        if (!pending.phrase || typed === pending.phrase) finish(true);
+        if ((!pending.phrase || typed === pending.phrase) && (!pending.reason || reason.trim())) finish(true);
       }}>
         <div className="grid gap-3">
           <h2 id="confirm-title" className="text-[32px]">{pending.title}</h2>
@@ -93,20 +120,16 @@ export function OfficeProvider({ api, children }: { api: OfficeApi; children: Re
         {pending.phrase && <label className="form-label">Type {pending.phrase} to continue
           <input className="field" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} />
         </label>}
+        {pending.reason && <label className="form-label">{pending.reason.label}
+          <input className="field" value={reason} onChange={(event) => setReason(event.target.value)} required />
+        </label>}
         <div className="cluster justify-end">
           <button className="action" ref={cancel} type="button" onClick={() => finish(false)}>Cancel</button>
-          <button className={`action ${pending.danger ? "danger" : "primary"}`} type="submit" disabled={Boolean(pending.phrase && typed !== pending.phrase)}>{pending.label ?? "Confirm"}</button>
+          <button className={`action ${pending.danger ? "danger" : "primary"}`} type="submit"
+            disabled={Boolean((pending.phrase && typed !== pending.phrase) || (pending.reason && !reason.trim()))}>{pending.label ?? "Confirm"}</button>
         </div>
       </form>}
     </dialog>
-    {toast && <div className="office-toast panel panel-pad">
-      <p role="status">{toast.message}</p>
-      {toastError && <div className="mt-2"><ErrorPanel error={toastError} /></div>}
-      <div className="cluster mt-2">
-        {toast.undoable && <button className="action primary" type="button" onClick={undo} disabled={undoing}>Undo</button>}
-        <button className="action" type="button" onClick={() => setToast(undefined)}>Dismiss</button>
-      </div>
-    </div>}
   </Context.Provider>;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Audit, Phase, SimulationJob, SimulationMode, Status } from "../api/types";
 import { missing, seasonLabel, words } from "../ui/format";
@@ -34,16 +34,50 @@ function time(createdAt: string) {
   return Number.isNaN(parsed.valueOf()) ? missing : parsed.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+function fieldLabel(key: string) {
+  return words(key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(".", " · "));
+}
+
+function auditChanges(before: unknown, after: unknown, field = ""): { field: string; before: unknown; after: unknown }[] {
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  const object = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value) ?
+    value as Record<string, unknown> : {};
+  const previous = object(before);
+  const next = object(after);
+  const keys = [...new Set([...Object.keys(previous), ...Object.keys(next)])];
+  return keys.length && (before == null || before === previous) && (after == null || after === next) ? keys.flatMap((key) => auditChanges(previous[key], next[key], field ? `${field}.${key}` : key)) :
+    [{ field: field || "Value", before, after }];
+}
+
+function AuditValue({ value }: { value: unknown }) {
+  if (value == null) return missing;
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.length ? <details>
+    <summary>{value.length} {value.length === 1 ? "item" : "items"}</summary>
+    <ol className="audit-items">{value.map((item, index) => <li key={index}><AuditValue value={item} /></li>)}</ol>
+  </details> : "None";
+  if (typeof value === "object") return <dl>{Object.entries(value).map(([key, value]) =>
+    <div key={key}><dt>{fieldLabel(key)}</dt><dd><AuditValue value={value} /></dd></div>)}</dl>;
+  return String(value);
+}
+
+function AuditDiff({ before, after }: { before: unknown; after: unknown }) {
+  const changes = auditChanges(before, after);
+  return changes.length ? <table className="audit-diff">
+    <thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+    <tbody>{changes.map((change) => <tr key={change.field}>
+      <th scope="row">{fieldLabel(change.field)}</th><td><AuditValue value={change.before} /></td><td><AuditValue value={change.after} /></td>
+    </tr>)}</tbody>
+  </table> : <p className="mb-2 text-muted">No field changes recorded.</p>;
+}
+
 function AuditRows({ entries, actions }: { entries: Audit[]; actions?: (entry: Audit) => React.ReactNode }) {
   return entries.length ? <DataTable caption="League Office changes" rows={entries} rowKey={(entry) => entry.id} columns={[
     { id: "time", label: "Time", cell: (entry) => <time dateTime={entry.createdAt}>{time(entry.createdAt)}</time> },
     { id: "kind", label: "Action", cell: (entry) => <span className="badge">{words(entry.kind)}</span> },
     { id: "summary", label: "Summary", cell: (entry) => <details className="audit-details">
       <summary>{entry.summary}{entry.rolledBackById !== null && " · Rolled back"}</summary>
-      <div className="audit-diff">
-        <div><p className="eyebrow">Before</p><pre>{entry.before == null ? missing : JSON.stringify(entry.before, null, 2)}</pre></div>
-        <div><p className="eyebrow">After</p><pre>{entry.after == null ? missing : JSON.stringify(entry.after, null, 2)}</pre></div>
-      </div>
+      <AuditDiff before={entry.before} after={entry.after} />
     </details> },
     { id: "note", label: "Actor note", cell: (entry) => entry.actorNote ?? missing },
     ...(actions ? [{ id: "recovery", label: "Recovery", cell: actions }] : []),
@@ -115,29 +149,23 @@ function SimulationControls({ status, current, onStart }: { status: Status; curr
 
 const jobStorage = "league-office-simulation-job";
 
-function JobProgress({ id, initial, finished, dismiss }: { id: number; initial?: SimulationJob; finished: (job: SimulationJob) => void; dismiss: () => void }) {
+function JobProgress({ id, initial, polling, finished, dismiss }: { id: number; initial?: SimulationJob; polling: boolean; finished: () => void; dismiss: () => void }) {
   const action = useOfficeAction();
-  const [terminal, setTerminal] = useState(false);
   const reported = useRef(false);
-  const query = useOfficeQuery(`job:${id}`, (signal) => action.api.job(id, signal), terminal ? 0 : 1000);
+  const query = useOfficeQuery(`job:${id}`, (signal) => action.api.job(id, signal), polling ? 1000 : 0);
   const job = query.data ?? initial;
   const status = job?.status;
-  const auditId = job?.auditId;
   const isPostseason = postseason.some(([mode]) => mode === job?.mode);
-  const results = useRef<SimulationJob | undefined>(undefined);
-  useEffect(() => { results.current = job; }, [job]);
-  const didFinish = useRef(finished);
-  useEffect(() => { didFinish.current = finished; }, [finished]);
-  const changed = useRef(action.changed);
-  useEffect(() => { changed.current = action.changed; }, [action.changed]);
+  const notify = useEffectEvent((result: SimulationJob) => {
+    finished();
+    if (result.auditId !== null) action.changed({ auditId: result.auditId, undoable: true },
+      result.status === "COMPLETED" ? "Simulation completed." : "Simulation stopped. Committed games are kept.");
+  });
   useEffect(() => {
-    if (!status || status === "RUNNING" || reported.current) return;
+    if (!job || job.status === "RUNNING" || reported.current) return;
     reported.current = true;
-    setTerminal(true);
-    const complete = results.current;
-    if (complete) didFinish.current(complete);
-    if (auditId !== null && auditId !== undefined) changed.current({ auditId, undoable: true }, status === "COMPLETED" ? "Simulation completed." : "Simulation stopped. Committed games are kept.");
-  }, [status, auditId]);
+    notify(job);
+  }, [job]);
   async function cancel() {
     const result = await action.perform(() => action.api.cancelJob(id));
     if (result) query.retry();
@@ -149,11 +177,16 @@ function JobProgress({ id, initial, finished, dismiss }: { id: number; initial?:
       {job?.error && <ErrorPanel error={job.error.message} />}
       {job && <>
         <label className="grid gap-2"><span>{words(job.status)} · {job.completedGames}/{job.gameCount} games</span>
-          <progress className="w-full accent-accent" value={job.completedGames} max={Math.max(1, job.gameCount)} />
+          <progress className="simulation-progress" value={job.completedGames} max={Math.max(1, job.gameCount)} />
         </label>
         {job.status === "RUNNING" && <button className="action danger justify-self-start" type="button" disabled={action.busy} onClick={() => void cancel()}>Cancel after this batch</button>}
-        {!isPostseason && job.gameIds.length > 0 && <div className="cluster">{job.gameIds.map((gameId) =>
-          <Link className="action" key={gameId} to={`/games/${gameId}`}>Game {gameId}</Link>)}</div>}
+        {job.status !== "RUNNING" && job.completedGames > 0 && <div className="cluster">
+          {isPostseason ? <Link className="action" to="/playoffs">View released playoff results</Link> :
+            job.fromDay !== null && job.toDay !== null && <Link className="action"
+              to={`/schedule?fromDay=${job.fromDay}&toDay=${job.toDay}`}>
+              {job.fromDay === job.toDay ? `View day ${job.fromDay}` : `View days ${job.fromDay}–${job.toDay}`}
+            </Link>}
+        </div>}
       </>}
       {(!job || job.status !== "RUNNING") && <button className="action justify-self-start" type="button" onClick={dismiss}>Dismiss run</button>}
     </div>
@@ -198,7 +231,7 @@ export function SimulatePage() {
       setRunning(true);
       sessionStorage.setItem(jobStorage, String(next.id));
     }} />{["PLAY_IN", "PLAYOFFS"].includes(status.phase) && <ReleaseResults />}</>}</QueryView>
-    {jobId !== undefined && <JobProgress key={jobId} id={jobId} initial={job} finished={() => {
+    {jobId !== undefined && <JobProgress key={jobId} id={jobId} initial={job} polling={running} finished={() => {
       setRunning(false);
       sessionStorage.removeItem(jobStorage);
     }} dismiss={() => {
@@ -210,7 +243,12 @@ export function SimulatePage() {
   </>;
 }
 
-const kinds = ["TRADE_APPROVED", "FREE_AGENT_SIGNED", "DRAFT_SELECTION", "EXPANSION_SELECTION", "ROSTER_EDIT", "CONTRACT_EDIT", "SETTINGS_EDIT", "PHASE_CHANGE", "SIM_RUN", "POPULARITY_EDIT", "ROLLBACK"];
+const kinds = ["TRADE_APPROVED", "FREE_AGENT_SIGNED", "DRAFT_SELECTION", "EXPANSION_SELECTION", "ROSTER_EDIT", "CONTRACT_EDIT", "SETTINGS_EDIT", "PHASE_CHANGE", "SIM_RUN", "POPULARITY_EDIT", "SNAPSHOT_CREATED", "ROLLBACK"];
+
+function isManualSnapshot(entry: Audit) {
+  return entry.kind === "SNAPSHOT_CREATED" || entry.kind === "SNAPSHOT" || (typeof entry.after === "object" && entry.after !== null &&
+    "action" in entry.after && entry.after.action === "SNAPSHOT");
+}
 
 export function AuditPage() {
   const [params, setParams] = useSearchParams();
@@ -221,8 +259,8 @@ export function AuditPage() {
   const action = useOfficeAction();
   const { names } = useTeams();
   const query = useOfficeQuery(`audit:${team}:${kind}:${offset}`, (signal) => action.api.audit({ team, kind, offset, limit: 30 }, signal));
-  const latest = useOfficeQuery("audit-latest", (signal) => action.api.audit({ limit: 1 }, signal));
-  const latestId = latest.data?.entries[0]?.id;
+  const latest = useOfficeQuery("audit-latest", (signal) => action.api.audit({ limit: 50 }, signal));
+  const latestId = latest.data?.entries.find((entry) => entry.rolledBackById === null && !isManualSnapshot(entry))?.id;
 
   function change(key: string, value: string | number) {
     const next = new URLSearchParams(params);
@@ -234,8 +272,10 @@ export function AuditPage() {
   async function rollback(id: number) {
     const preview = await action.perform(() => action.api.snapshot(id));
     if (!preview) return;
-    await action.run(() => action.api.rollback(id, "ROLLBACK"), "Snapshot restored.", {
+    let rollbackReason = "";
+    await action.run(() => action.api.rollback(id, "ROLLBACK", rollbackReason), "Snapshot restored.", {
       title: "Roll back to this snapshot?", phrase: "ROLLBACK", label: "Roll back", danger: true,
+      reason: { label: "Rollback reason", accept: (value) => { rollbackReason = value; } },
       detail: <><p>{preview.snapshot.summary}</p><p className="mt-2">The following changes will be discarded:</p>
         {preview.affectedEntries.length ? <ul className="ml-5 list-disc">{preview.affectedEntries.map((entry) => <li key={entry.id}>{entry.summary}</li>)}</ul> : <p>No later changes.</p>}</>,
     });
@@ -251,7 +291,7 @@ export function AuditPage() {
     {action.error && <ErrorPanel error={action.error} />}
     <Panel title="Changes">
       <QueryView query={query}>{({ entries, nextOffset }) => <>
-        <AuditRows entries={entries} actions={(entry) => entry.rolledBackById === null && entry.id === latestId ?
+        <AuditRows entries={entries} actions={(entry) => entry.rolledBackById === null && entry.hasSnapshot && entry.id === latestId ?
           <button className="action" type="button" disabled={action.busy} onClick={() => void action.run(() => action.api.undo(entry.id), "Change undone.", {
             title: "Undo the latest change?", detail: entry.summary, label: "Undo",
           })}>Undo</button> : entry.hasSnapshot && entry.rolledBackById === null ?

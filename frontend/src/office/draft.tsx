@@ -9,7 +9,6 @@ import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 
 function Lottery({ draft }: { draft: Draft }) {
   const action = useOfficeAction();
-  const [seed, setSeed] = useState("");
   const lottery = draft.lottery;
   const totalWeight = lottery.teams.reduce((sum, item) => sum + item.weight, 0);
   const remaining = lottery.total - lottery.revealedCount;
@@ -41,11 +40,10 @@ function Lottery({ draft }: { draft: Draft }) {
         <div className="stack content-start">
           {!lottery.ran ? <form className="grid gap-3" onSubmit={(event) => {
             event.preventDefault();
-            void action.run(() => action.api.runLottery(seed ? Number(seed) : undefined), "Lottery run recorded.", {
-              title: "Run the draft lottery?", label: "Run lottery", detail: "The order remains private until each slot is revealed.",
+            void action.run(action.api.runLottery, "Lottery run recorded.", {
+              title: "Run the draft lottery?", label: "Run lottery", detail: "The draw uses the season’s seed. The order remains private until each slot is revealed.",
             });
           }}>
-            <label className="form-label">Random seed (optional)<input className="field" type="number" min={0} max={Number.MAX_SAFE_INTEGER} value={seed} onChange={(event) => setSeed(event.target.value)} /></label>
             <button className="action primary justify-self-start" disabled={action.busy}>Run lottery</button>
           </form> : remaining > 0 && <button className="action primary justify-self-start" type="button" disabled={action.busy} onClick={() => void reveal()}>
             Reveal pick #{remaining} <kbd className="badge">Space</kbd>
@@ -67,11 +65,11 @@ function DraftTools({ draft }: { draft: Draft }) {
   return <Panel title="Draft controls">
     <div className="panel-pad stack">
       {action.error && <ErrorPanel error={action.error} />}
-      {draft.year === 2026 && <form className="grid gap-3" onSubmit={(event) => {
+      {draft.year === 2026 && <form className="grid gap-3" onSubmit={async (event) => {
         event.preventDefault();
-        void action.run(() => action.api.draftOrder(expansionSlots.map((slot) => ({
+        if (await action.run(() => action.api.draftOrder(expansionSlots.map((slot) => ({
           ...slot, pickNumber: Number(slots[`${slot.team}:${slot.round}`] ?? draft.picks.find((pick) => pick.originalTeam === slot.team && pick.round === slot.round)?.pickNumber),
-        }))), "Expansion draft positions saved.", { title: "Apply expansion pick positions?", label: "Save pick order" });
+        }))), "Expansion draft positions saved.", { title: "Apply expansion pick positions?", label: "Save pick order" })) setSlots({});
       }}>
         <div className="office-form-grid">{expansionSlots.map(({ team, round }) => {
           const key = `${team}:${round}`;
@@ -167,10 +165,17 @@ export function OfficeDraftPage() {
     <PageTitle title="Draft" detail="Run the draw, reveal lottery slots, and enter selections." />
     <QueryView query={query}>{(draft) => <>
       <Lottery draft={draft} /><DraftTools draft={draft} /><ProspectPicker draft={draft} />
-      {edit && <PickResolution key={edit.id} pick={edit} close={() => setEdit(undefined)} />}
+      {edit && <PickResolution key={edit.id} pick={edit} close={() => {
+        document.getElementById(`edit-pick-${edit.id}`)?.focus();
+        setEdit(undefined);
+      }} />}
       <DraftBoard draft={draft} selected={edit?.id} onSelect={(pick) => {
         setEdit(pick);
-        requestAnimationFrame(() => document.querySelector(".draft-edit-anchor")?.scrollIntoView({ block: "center" }));
+        requestAnimationFrame(() => {
+          const editor = document.querySelector(".draft-edit-anchor");
+          editor?.scrollIntoView({ block: "center" });
+          editor?.querySelector("select")?.focus({ preventScroll: true });
+        });
       }} />
     </>}</QueryView>
   </>;

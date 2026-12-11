@@ -1,5 +1,6 @@
 @layer components {
-  .office-header { z-index: 6; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--color-accent); background: color-mix(in srgb, var(--color-bg), var(--color-accent) 7%); color: var(--color-accent); }
+  .office-top { position: sticky; top: 0; z-index: 6; }
+  .office-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--color-accent); background: color-mix(in srgb, var(--color-bg), var(--color-accent) 7%); color: var(--color-accent); }
   .office-layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100dvh - 92px); }
   .office-rail { padding: 12px; background: var(--color-surface); border-bottom: 1px solid var(--color-line); }
   .office-rail nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
@@ -16,11 +17,18 @@
   .phase-stepper li[aria-current="step"] { border-color: var(--color-accent); color: var(--color-accent); }
   .audit-details { max-width: min(470px, 52vw); white-space: normal; }
   .audit-details summary { padding-block: 8px; }
-  .audit-diff { display: grid; margin-bottom: 8px; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .audit-diff pre { overflow: auto; max-height: 240px; padding: 8px; border-radius: 4px; background: var(--color-raised); font-size: 12px; }
-  .office-toast { position: fixed; z-index: 8; right: 16px; bottom: 16px; width: min(100% - 32px, 380px); border-color: var(--color-accent); }
+  .stats-table .audit-diff { width: 100%; margin-bottom: 8px; text-align: left; background: var(--color-raised); }
+  .stats-table .audit-diff :is(th,td) { position: static; vertical-align: top; height: auto; padding: 6px; background: var(--color-raised); overflow-wrap: anywhere; }
+  .audit-diff dd { padding-left: 8px; }
+  .audit-items { max-height: 180px; overflow: auto; padding-left: 24px; list-style: decimal; }
+  .office-toast { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 16px; background: var(--color-raised); border-bottom: 1px solid var(--color-accent); }
+  .office-shortcut { display: none; margin-left: auto; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
+  .simulation-progress { width: 100%; height: 10px; appearance: none; overflow: hidden; border: 0; border-radius: 4px; background: var(--color-raised); }
+  .simulation-progress::-webkit-progress-bar { background: var(--color-raised); }
+  .simulation-progress::-webkit-progress-value { background: var(--color-accent); }
+  .simulation-progress::-moz-progress-bar { background: var(--color-accent); }
   @media (min-width: 640px) {
-    .office-header { position: sticky; top: 0; padding-inline: 24px; }
+    .office-header, .office-toast { padding-inline: 24px; }
     .office-layout { grid-template-columns: clamp(156px, 17vw, 220px) minmax(0, 1fr); }
     .office-rail { position: sticky; top: 64px; height: calc(100dvh - 64px); border-bottom: 0; border-right: 1px solid var(--color-line); overflow: auto; }
     .office-rail nav { display: grid; }
@@ -31,7 +39,20 @@
 @layer components {
   .trade-columns, .trade-verdict-grid, .expansion-layout { display: grid; align-items: start; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
   .trade-assets { max-height: 350px; overflow: auto; padding-inline: 3px; }
+  .trade-asset-row { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 4px; font-size: 13px; }
+  .trade-asset-row:hover, .draft-edit-button:hover { background: var(--color-raised); }
+  .trade-destination { margin: 0 0 4px 24px; }
+  .draft-cell-editable { padding: 0; }
+  .draft-edit-button { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1; padding: 10px; text-align: left; }
+  .draft-cell-editable .badge { align-self: start; }
+  @media (pointer: fine) {
+    .trade-asset-row { min-height: 31px; }
+    .office .stats-table :is(th button,td a,th a,td button.action) { min-height: 30px; padding-block: 2px; }
+  }
   .trade-verdict { position: sticky; bottom: 8px; z-index: 4; max-height: 44vh; overflow: auto; border-top-color: var(--color-rule); }
+  @media (min-width: 960px) {
+    .office-shortcut { display: inline; }
+  }
   .expansion-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pool-player { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 44px; text-align: left; font-size: 13px; }
   .pool-player[aria-pressed="true"] { color: var(--color-accent); border-left: 2px solid var(--color-accent); padding-left: 6px; }
