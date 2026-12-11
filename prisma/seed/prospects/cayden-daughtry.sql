@@ -17,7 +17,8 @@ INSERT INTO "DraftProspect" (
 )
 VALUES (
     2028, 29,
-    'Represented the USA at the 2026 U17 World Cup.
+    '2026 FIBA U17 World Cup for the USA (7 games): 11.7 PPG, 3.4 RPG, 4.7 APG.
+https://www.fiba.basketball/en/players/386978-cayden-daughtry
 UltimateNBA No. 6 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
 https://usab.prowly.com/462526-2026-usa-basketball-mens-u17-national-team-announced
 https://commitodds.com/players/cayden-daughtry-2027-basketball/'
