@@ -18,11 +18,13 @@ PRISMA := cd prisma && npm exec -- prisma
 DB_PATH_ORIGIN := $(origin DB_PATH)
 export DB_PATH ?= $(CURDIR)/prisma/dev.db
 export MIGRATIONS_DIR := $(CURDIR)/prisma/migrations
-export DATABASE_URL := file:$(DB_PATH)
+override export DATABASE_URL := file:$(DB_PATH)
 export ADMIN_TOKEN ?= dev
 export APP_URL ?= http://127.0.0.1:8080
 export SEED_CHECK_MODE ?= partial
-export NAME
+override export NAME := $(value NAME)
+export DEV_HOST ?= 127.0.0.1
+TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 
 .DEFAULT_GOAL := help
 .PHONY: help install install-frontend install-prisma install-backend install-terraform
@@ -50,18 +52,18 @@ install-backend:
 install-terraform:
 	$(TF) init -backend=false -lockfile=readonly
 	$(TF_STATE) init -backend=false -lockfile=readonly
-	cd infra/terraform && tflint --init
-	cd infra/state && tflint --init
+	cd infra/terraform && tflint --config "$(TFLINT_CONFIG)" --init
+	cd infra/state && tflint --config "$(TFLINT_CONFIG)" --init
 
 ##@ Run
 dev: ## Run the backend and the frontend, until Ctrl-C
-	$(MAKE) -j2 dev-backend dev-frontend
+	infra/scripts/dev.sh
 
 dev-frontend: ## Run the Vite dev server on :5173 (proxies /api to :8080)
-	npm --prefix frontend run dev -- --host 127.0.0.1
+	infra/scripts/dev.sh frontend
 
 dev-backend: ## Run the backend on :8080 (applies the migrations at start), rebuilding on change
-	cd backend && $(OPAM) dune exec --watch ./bin/main.exe
+	infra/scripts/dev.sh backend
 
 ##@ Build and check
 build: build-backend ## Build the frontend (frontend/dist) and the backend
@@ -130,17 +132,15 @@ db-seed: ## Apply the SQL seeds to the migrated local database
 	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs apply
 
 db-fresh: ## Migrate, seed and check a new scratch DB (replaces an explicit scratch DB_PATH)
-	@source backend/bin/scratch-db.sh; \
+	+@source backend/bin/scratch-db.sh; \
 		path="$$DB_PATH"; \
 		if [[ "$(DB_PATH_ORIGIN)" == undefined ]]; then \
 			scratch=$$(scratch_directory nba-seed); \
 			trap 'rm -rf -- "$$scratch"' EXIT; \
 			path="$$scratch/league.db"; \
 		fi; \
-		path=$$(replace_scratch_db "$$path"); \
-		$(MAKE) db-migrate DB_PATH="$$path"; \
-		$(MAKE) db-seed DB_PATH="$$path"; \
-		$(MAKE) schema-check seed-check DB_PATH="$$path"
+		path=$$(validate_scratch_db "$$path"); \
+		infra/scripts/scratch-db.py "$$path"
 
 schema-check: ## Compare the live SQLite schema with Prisma and the constraint snapshot
 	node --disable-warning=ExperimentalWarning prisma/check-constraints.mjs
@@ -153,7 +153,7 @@ db-studio: ## Browse and edit the data in Prisma Studio (:5555)
 	$(PRISMA) studio --port 5555 --browser none
 
 db-dump: ## Download an API snapshot into the private dump directory (override with DUMP_DIR)
-	@umask 077; python3 backend/bin/db-dump.py
+	python3 infra/scripts/dump.py "$(DUMP_DIR)"
 
 ##@ Infrastructure
 
@@ -161,8 +161,8 @@ tf-validate: ## Check Terraform without cloud credentials (run install-terraform
 	terraform -chdir=infra fmt -check -recursive
 	$(TF) validate
 	$(TF_STATE) validate
-	cd infra/terraform && tflint
-	cd infra/state && tflint
+	cd infra/terraform && tflint --config "$(TFLINT_CONFIG)"
+	cd infra/state && tflint --config "$(TFLINT_CONFIG)"
 
 tf-state-init: ## Initialize the separate state bucket bootstrap stack
 	$(TF_ENV) $(TF_STATE) init -reconfigure -backend-config="path=$(abspath ../local/secrets/nba-state-bootstrap.tfstate)"
