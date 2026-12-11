@@ -1,0 +1,66 @@
+import {readFileSync, readdirSync} from "node:fs";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
+
+const index = new URL("sources.tsv", import.meta.url);
+const pools = ["players", "free-agents", "prospects", "draft-picks"];
+const shared = [
+    ["draft-rank/2026", "https://www.rookiescale.com/2026-consensus-board/",
+        "https://github.com/levonalexanian/utmun2027-nba-sim/pull/9"],
+    ["draft-rank/2027", "https://spreadsheetsports.com/draft/2027/"],
+    ["draft-rank/2028", "https://ultimatebigboard.com/nba/2028/",
+        "https://www.ultimatenba.com/en/draft/prospects/2028/"],
+    ["published-picks/2026", "https://pr.nba.com/2026-nba-draft-lottery-results/"],
+];
+
+function sourceUrls(file) {
+    const content = readFileSync(join(import.meta.dirname, file), "utf8");
+    const matches = content.match(/https?:\/\/[^\s'"<>]+/g) ?? [];
+    return [...new Set(matches.map((url) => url.replace(/[),.;]+$/, "")))].sort();
+}
+
+function printSources() {
+    const rows = [...shared];
+    for (const pool of pools) {
+        const files = readdirSync(join(import.meta.dirname, pool))
+            .filter((file) => file.endsWith(".sql")).sort();
+        for (const file of files) {
+            const relative = `${pool}/${file}`;
+            const urls = sourceUrls(relative);
+            if (urls.length || pool !== "draft-picks") rows.push([relative, ...urls]);
+        }
+    }
+    process.stdout.write(`seed\tsourceURLs\n${rows.map(([key, ...urls]) => `${key}\t${urls.join(" ")}`).join("\n")}\n`);
+}
+
+export function checkProvenance(people, picks, report) {
+    const [header, ...rows] = readFileSync(index, "utf8").trimEnd().split(/\r?\n/);
+    const records = new Map();
+    report(header === "seed\tsourceURLs", "Invalid sources.tsv header");
+    for (const row of rows) {
+        const [key, sources, ...extra] = row.split("\t");
+        const urls = sources?.split(" ") ?? [];
+        const valid = urls.length > 0 && urls.every((source) => /^https?:\/\//.test(source) && URL.canParse(source));
+        report(!records.has(key) && !extra.length && valid, `sources.tsv: invalid or duplicate source entry for ${key}`);
+        records.set(key, urls);
+    }
+    for (const {file, prospect} of people) {
+        const urls = records.get(file) ?? [];
+        report(urls.length > 0 && urls.join() === sourceUrls(file).join(),
+            `sources.tsv: missing or outdated sources for ${file}`);
+        if (prospect) {
+            report(records.has(`draft-rank/${prospect.draftYear}`), `sources.tsv: missing rank sources for ${prospect.draftYear}`);
+        }
+    }
+    for (const {file, assets} of picks) {
+        const urls = records.get(file) ?? [];
+        report(urls.join() === sourceUrls(file).join(), `sources.tsv: missing or outdated sources for ${file}`);
+        for (const {draftYear, originalPickNumber} of assets) {
+            if (originalPickNumber !== null) {
+                report(records.has(`published-picks/${draftYear}`), `sources.tsv: missing published order for ${draftYear}`);
+            }
+        }
+    }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) printSources();

@@ -438,7 +438,7 @@ model Game {
 
   @@unique([seasonId, playInSlot])
   @@unique([seriesId, seriesGameNumber])
-  @@unique([seasonId, stage, day, homeTeamId, awayTeamId])
+  @@index([seasonId, stage, day])
   @@index([seasonId, stage, status, day])
   @@index([homeTeamId, seasonId, day])
   @@index([awayTeamId, seasonId, day])
@@ -492,7 +492,7 @@ model Injury {
   season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   game   Game?     @relation(fields: [gameId], references: [id], onDelete: SetNull)
 
-  @@index([playerId, gamesRemaining])
+  @@index([playerId, seasonId])
   @@index([seasonId, gameId])
   @@index([gameId])
 }

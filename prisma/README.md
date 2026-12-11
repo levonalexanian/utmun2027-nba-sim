@@ -13,7 +13,7 @@ This folder holds the schema of the app's SQLite database and its migrations. Th
 
 ## How the backend applies the migrations
 
-At each start, in one `BEGIN IMMEDIATE` transaction, the backend applies each migration that the database lacks and records it in Prisma's own table `_prisma_migrations`. It uses the same columns, checksum (the SHA-256 of `migration.sql`) and timestamps (Unix milliseconds) as `prisma migrate deploy`. So `prisma migrate status` tells the truth about a database that the app migrated.
+At each start, in one `BEGIN IMMEDIATE` transaction, the backend applies each migration that the database lacks and records it in Prisma's own table `_prisma_migrations`. It uses the same columns, checksum (the SHA-256 of `migration.sql`) and timestamps (Unix milliseconds) as `prisma migrate deploy`. `prisma migrate status` checks the recorded migration history. Backend startup also compares the applied checksums with the migration files.
 
 The start stops, before any change, when:
 
@@ -21,7 +21,8 @@ The start stops, before any change, when:
 - the database has a migration that the backend does not have, such as after a rollback to an older build;
 - `_prisma_migrations` holds a failed migration that nobody resolved.
 
-Never edit a migration that a database has applied. Write a new one.
+Never edit a migration that a database has applied. Write a new one. Omit generated
+headings that merely restate the SQL when preparing a new migration.
 
 ## Change the schema
 
@@ -35,28 +36,37 @@ only person who lands migration changes.
 3. Inspect the DDL and carry over hand-written CHECKs, partial indexes, triggers and
    `WITHOUT ROWID` when a table is rebuilt. The init migration's placeholder `Team` table
    needs to be empty because it lacks the metadata required by the league migration.
-4. Run `make db-fresh` and inspect any `sqlite_master` differences. For intentional
-   constraint changes only, regenerate the snapshot from the migrated scratch DB with
-   `DB_PATH=/tmp/<scratch>/league.db node prisma/check-constraints.mjs --print > prisma/constraints.expected.sql`.
-   Review its diff and rerun `make check`. Verify the same migrations with backend startup.
+   `make db-migrate` detects a populated placeholder and asks for a mapping from the
+   Character Guide or a rebuild of a disposable database.
+4. Run `make db-fresh` and inspect any schema differences. Column, default, and foreign-key
+   changes can affect the snapshot alongside changes to hand-written constraints.
+   Generate the snapshot into a scratch file, inspect the diff for any constraints that need
+   to be carried over, and copy the reviewed output to `prisma/constraints.expected.sql`.
+   Rerun `make check` and verify the same migrations with backend startup.
 
-Rebuild disposable databases created from the earlier draft of the league migration in PR #2.
+```sh
+DB_PATH=/tmp/<scratch>/league.db node prisma/check-constraints.mjs --print > /tmp/<scratch>/constraints.sql
+diff -u prisma/constraints.expected.sql /tmp/<scratch>/constraints.sql
+```
+
+Before upgrading a populated database, resolve existing `EXPIRING` contracts without an end
+year using the approved contract terms. The new constraint rejects those rows until they
+have an end year.
 
 ## Season and draft state
 
 `LeagueSettings` is the singleton for the current season pointer, roster limits, and league
 popularity. `SimSeason.startYear` is the first year in the label. Each season owns its phase,
-cap, individual maximum, regular season day, and trade deadline flag. On rollover, copy
-the enacted salary settings to the incoming season, reset deadline and day, and leave the
-completed season's state available to readers. Update popularity with a `PopularityLog`.
+cap, individual maximum, regular season day, and trade deadline flag. On rollover, the
+incoming season uses its stored salary limits and the completed season stays available to
+readers. Update popularity with a `PopularityLog`.
 
-- 2026 starts in `EXPANSION_DRAFT`, then moves through `DRAFT_LOTTERY`, `DRAFT`,
-  `FREE_AGENCY`, `REGULAR_SEASON`, `PLAY_IN`, `PLAYOFFS`, and `COMPLETE`.
-  Use the opening lottery screen to reveal the published order with dais-assigned slots for
-  SEA and LVJ. Preserve the relative order of the 30 existing franchises.
-- Later seasons enter `OFFSEASON` before `DRAFT_LOTTERY` and use the same sequence from then
-  on. The seeded lottery draws four slots from the 16 eligible teams. Sort the remaining
-  eligible teams by the prior season's regular-season record using the committee tiebreakers.
+- 2026 starts in `EXPANSION_DRAFT`, followed by `DRAFT`, `REGULAR_SEASON`, `PLAY_IN`,
+  `PLAYOFFS`, and `COMPLETE`. In the draft phase, the dais sets the SEA and LVJ slots
+  on the draft board while preserving the relative published order of the 30 existing franchises.
+- 2027 and 2028 begin with `OFFSEASON`, `DRAFT_LOTTERY`, `DRAFT`, and `FREE_AGENCY`
+  before the regular season. The seeded lottery draws four slots from the 16 eligible teams.
+  Sort the remaining eligible teams by the prior season's regular-season record using the committee tiebreakers.
 
 `DraftClass.draftYear` identifies the 2026, 2027 and 2028 prospect pools. A pick is a tradable
 asset keyed by original franchise, year and round. Assets for 2029–31 are tradable during
@@ -68,7 +78,7 @@ even when another team owns that pick. `lotteryWeight` is the integer draw weigh
 calculate the initial odds for the top-four lottery. A zero weight can represent a team
 eligible for the remaining slots only.
 
-Write actual slots 1–16 to `SeasonTeam.lotteryOrder` and set `lotteryRevealedCount = 0`
+During the 2027 and 2028 lottery phases, write actual slots 1–16 to `SeasonTeam.lotteryOrder` and set `lotteryRevealedCount = 0`
 when the result is ready. The count increments from 0 to 16, revealing order 16 down to 1.
 Non-admin result payloads omit the order and any other fields that would expose a hidden slot.
 The office sees the complete result.
@@ -84,14 +94,19 @@ lose one player. SEA and LVJ alternate starting with the coin toss winner until 
 - `OpeningRosterSpot` is the opening snapshot. Current membership lives in `RosterSpot`.
   Every rostered player has one `PlayerContract` with a positive cost, a starting season,
   and an optional inclusive end season. A trade changes the roster membership and retains
-  the terms. A release removes both current rows, writes `PLAYER_RELEASED` and can create
-  a separate free-agent listing and `FREE_AGENT_LISTED` entry.
+  the terms. A release removes both current rows and opens or reopens a free-agent listing.
+  Its `PLAYER_RELEASED` entry includes the listing in `after`. The standalone listing action
+  writes `FREE_AGENT_LISTED`.
 - `FreeAgent` is a seasonal unrestricted listing for an unrostered player with no contract.
   If an expiring player enters the pool, the office ends the contract and removes the
   roster spot in that transaction. Awarding a bid creates the contract and roster spot and
   marks the listing `SIGNED`. `SIGNED` and `WITHDRAWN` rows retain the listing history.
-  An empty allowed-team list means the league can bid. Each team gets attempts 1 and 2,
-  and at most one bid wins. A new season can list the same player again.
+  An empty allowed-team list means the league can bid. In each round, a team gets attempts 1 and 2
+  and at most one bid wins across the listing. `FreeAgent.bidRound` identifies the current round
+  and `FreeAgentBid.bidRound` identifies the round of each bid. Reopening the listing in the
+  same season advances the round and withdraws any pending bids from the previous round.
+  Teams get fresh attempts and previous winners stay in the audit history. A new season can
+  list the same player again.
 - `RosterSpot.rotationOrder` and `targetMinutes` can be empty. Uniqueness checks each
   SQLite update immediately. Swap or reorder by first setting affected orders to NULL,
   then applying the final orders and starter flags in one transaction. Target minutes
@@ -184,6 +199,10 @@ it under a unique relative path or storage key in `LeagueTransaction.snapshotFil
 Commit that reference with the mutation. Capture a pre-restore snapshot for rollback itself.
 Keep snapshot keys and audit diffs private. Store entity identifiers and labels needed for
 historical display in audit JSON, since live foreign-key targets may disappear.
+
+The service retains the 16 newest snapshots by default. Set `SNAPSHOT_LIMIT` to change
+the count. Pruning clears the older audit row's snapshot reference and removes the file.
+A NULL reference means the row has no available rollback target.
 
 To roll back to an entry, restore its **pre-action** snapshot. With live writes paused, save
 the live audit entries and their team links, stage the target snapshot as a candidate DB,
