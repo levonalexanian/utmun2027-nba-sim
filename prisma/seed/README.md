@@ -1,113 +1,127 @@
-# Seed the opening league
+# Opening seed contract
 
-From the repo root, with the pinned Node and Prisma installed:
+Run from the repo root with the pinned Node and Prisma. Use one SQL file per person.
 
-| Command | Result |
+```sh
+scratch=$(mktemp -d /tmp/nba-seed.XXXXXXXX)
+make db-fresh DB_PATH="$scratch/league.db"
+make seed-check DB_PATH="$scratch/league.db" SEED_CHECK_MODE=partial TEAM=LAL
+make seed-check DB_PATH="$scratch/league.db" SEED_CHECK_MODE=full
+```
+
+`db-fresh` replaces the explicit scratch DB and its SQLite sidecars, applies migrations with
+`migrate deploy`, loads the seeds, and runs both the schema and seed checks. Use an absolute
+`.db` path under `/tmp` or the project-level `local/conversations/<session_id>/`. With no
+explicit `DB_PATH` it creates and cleans up its own scratch DB. `make check` uses that workflow
+on a dedicated scratch DB. For incremental loads, `make db-seed DB_PATH=...` expects an already
+migrated DB. A rerun retains records already present. Rebuild the scratch DB to verify revisions
+or deletions. Use an opening database before any committee actions when running `seed-check`.
+
+- **Partial** is the default and validates the files present and their loaded rows. `TEAM=XXX`
+  scopes the person check to that team's opening roster and the pick check to picks originating
+  with the team. Use the unscoped partial check for prospects and free agents.
+- **Full** requires every opening player, all 12 picks per team for the six years 2026–31,
+  each 2026 published pick number 1–60, at least 64 ranked prospects per class (2026, 2027,
+  2028), and at least 32 opening free agents. Use the full check when those files are in place.
+
+| File | What the author supplies |
 | --- | --- |
-| `make db-migrate` | Apply pending migrations to the local SQLite database. |
-| `make db-seed` | Apply seed SQL to an already migrated database. |
-| `make db-fresh` | Reset the local database, apply all migrations, then seed. This deletes the database's existing contents. |
-| `make seed-check` | Verify the seed on a database before expansion or any committee activity. |
-| `make seed-check SEED_CHECK_MODE=full` | Require all 450 exact opening roster assignments even with only the reference file present. |
+| [`00_league.sql`](00_league.sql) | The guide's 32 teams, the three committee seasons and draft classes, settings, tactics, staff and the opening expansion draft. |
+| [`opening-rosters.tsv`](opening-rosters.tsv) | Authoritative team, slug and opening rotation order for the 450 players in the Character Guide. SEA and LVJ open empty. |
+| [`players/<slug>.sql`](players/lebron-james.sql) | One opening player's real bio, verified 2025–26 base salary when available, and historical stats. |
+| `prospects/<slug>.sql` | The same bio and history format plus one `DraftProspect` record with a class and rank. |
+| `free-agents/<slug>.sql` | The same bio and history format. Directory membership lists this player as an opening free agent. |
+| [`draft-picks/<TEAM>.sql`](draft-picks/LAL.sql) | Pick assets originating with that team, including assets owed to other teams. |
 
-All commands use `DB_PATH`, which defaults to `prisma/dev.db` under the checkout. The seed
-runner uses the pinned Node's built-in SQLite driver with foreign keys enabled, a single
-transaction, and errors identifying the file and statement. It applies `00_league.sql` first,
-then the directories below in table order. Files in each directory run in case-sensitive
-lexicographic filename order. Use UTF-8, an explicit column list for each insert, and a
-semicolon between statements. Each statement starts with `INSERT` or `WITH` for an insert.
-The runner owns the transaction.
+## SQL format
 
-Use scalar subqueries for required IDs, with team abbreviations, player slugs or season
-start years as lookup keys. Use a targeted `ON CONFLICT (<natural key>) DO NOTHING` so reruns
-retain the rows already loaded and ordinary constraint errors stay visible. If mutable rows
-depend on a seed snapshot, gate the mutable inserts on the absence of that snapshot and
-insert the snapshot last. The LeBron file shows this pattern for his assignment and
-contract. To apply revised seed values to a local database, rebuild it with `make db-fresh`.
+Use UTF-8 and `INSERT INTO "Table" ("column", ...) VALUES (...), (...);`. Each statement uses
+explicit columns and literal numbers, single-quoted strings, or `NULL`. Escape a string apostrophe
+by doubling it, as in `'De''Aaron Fox'`. End each statement with a semicolon. `--` and
+`/* ... */` comments are accepted. Put source URLs in comments for new files so fact reviewers can
+verify the bio, stats, salary, ranks and pool eligibility. The loader owns IDs, joins, conflict
+handling, the transaction and derived records.
 
-| Path | Contents |
+Each person file requires exactly one `Player` row whose `slug` matches the filename. Use
+`HistoricalSeasonStat` rows in the same file for that player's stats. Each file in `prospects/`
+also requires one `DraftProspect` row. The loader assigns the related rows to the file's player.
+A person file can write only these facts. The loader fills `playerId`, resolves `teamId` from the
+historical `teamCode`, computes `Player.openingSalaryCost` and `PlayerRating`, and creates the
+opening assignment or free-agent listing where appropriate.
+
+## Player bio and opening assignment
+
+Use the manifest slug for opening players. For new slugs, normalize to NFKD, lowercase and remove
+combining marks, periods, and straight or curly apostrophes. Transliterate the letters below,
+replace each run of remaining non-ASCII-alphanumeric characters with a hyphen and trim hyphens.
+
+| Letter | ASCII |
 | --- | --- |
-| [`00_league.sql`](00_league.sql) | The Character Guide's 32 teams, with `MIN` in East/Central, `SEA` in West/Northwest and `LVA` in West/Pacific. Team colors are optional `#RRGGBB` strings. The seed creates 2026–27 through 2028–29, neutral tactics and staff, and the 2026 expansion draft. |
-| [`players/<slug>.sql`](players/lebron-james.sql) | One file for each of the 450 opening players. Insert the bio, real stats, ratings, contract, current roster spot, and opening roster snapshot. |
-| [`draft-picks/<TEAM>.sql`](draft-picks/LAL.sql) | One uppercase abbreviation per original franchise. Seed the assets originating with it and resolve their owners by abbreviation. |
-| `prospects/<slug>.sql` | One file per real 2026 prospect. Insert the player, contract, ratings, and prospect row. |
-| `free-agents/<slug>.sql` | One file per opening unrestricted free agent. Insert the player, contract, ratings, real stats if present, and free-agency listing. |
+| đ | d |
+| ø | o |
+| ł | l |
+| ß | ss |
+| ı | i |
+| æ | ae |
+| œ | oe |
 
-The opening cap is **45** units per team, the individual maximum is **4**, the roster
-range is **12–15**, and popularity starts at **50**. These are editable starting values.
-The current season starts in `EXPANSION_DRAFT` and the trade deadline flag is open.
-Seattle and Las Vegas start with zero players.
+Keep suffixes such as `-jr`, `-sr` and `-iii`. Preserve accents and spelling in `Player.name`.
+On a new slug collision, append the four-digit birth year, then the NBA player ID if needed.
+A person has one file across `players/`, `prospects/` and `free-agents/`. Public profiles
+use `/players/:slug`.
 
-With just the LeBron player file, the default check verifies the reference dataset,
-including the 32 teams, LeBron's five seasons and opening Lakers assignment, and the 12
-original Lakers pick assets. Adding a second opening-player file activates full validation.
-Full mode requires each legacy team's exact 15 players from
-[the Character Guide roster manifest](opening-rosters.tsv). Both modes check unique
-membership, expansion teams' empty opening rosters, contracts, salary tiers, stat splits,
-rating formulas, and SQLite integrity. The schema also enforces primary and foreign keys.
+`Player` requires `slug`, `name` and `position`. Positions are `PG`, `SG`, `SF`, `PF`
+and `C`; `secondaryPosition` is optional. Anyone with historical stats also requires the
+official numeric `nbaPlayerId`, `birthDate` in YYYY-MM-DD, `heightInches` and `weightLbs`
+in whole units. Optional fields are `country`, `college`, `previousTeam` (last club or school
+before the NBA), `draftYear`, `draftPickNumber` (overall; empty for undrafted),
+`yearsPro` (completed NBA seasons through 2025–26), `jerseyNumber` (text, preserving `'00'`),
+`salary2025Usd` and `noHistoryReason`. Omit or use `NULL` for unknown values;
+`yearsPro` defaults to 0.
 
-## Player files
+The loader takes team and order from the manifest. Slots 1–5 start and slots 6–15 are reserves.
+The order uses 2025–26 players who started at least half their appearances and at least 10 games
+first, then NBA regular-season total minutes, then games started, then slug. Players who missed
+the whole season sort after players with minutes. Season totals cover all real teams a player
+appeared for. NBA totals and ESPN starting lineups come from the pinned dataset. The NBA Cup
+final is outside the regular season.
+[NBA Stats totals and ESPN box scores](https://github.com/ismayc/nba-season-data/tree/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26)
 
-Use lowercase ASCII slugs. Normalize to NFKD, lowercase, remove combining marks, periods,
-and straight or curly apostrophes, then replace each run of remaining non-alphanumeric
-characters with one hyphen and trim hyphens. Keep suffixes such as `-jr`, `-sr`, and
-`-iii`. Examples include `lebron-james`, `jaime-jaquez-jr`, `luka-doncic`,
-`deaaron-fox`, and `aj-lawson`. Use the roster manifest's slugs for opening players
-even when a source spells the display name differently. Preserve the real display name
-and accents in `Player.name`. For new slug collisions append the four-digit birth year,
-then append the NBA player ID if the collision remains. The manifest's existing slugs stay
-stable. Use the official NBA numeric ID when available. One person has one `Player` row and
-one seed file across all three person directories.
+## Historical statistics
 
-Use positions `PG`, `SG`, `SF`, `PF`, and `C`. Store height in whole inches, weight in
-pounds, birth date as YYYY-MM-DD, completed NBA seasons through 2025–26 in `yearsPro`, and
-the opening jersey as text (`'00'` remains distinct from `'0'`). Use `college` for a
-college and `previousTeam` for the club or school last attended before entering the NBA.
-Use `NULL` for unknown or inapplicable fields. The draft pick number is the overall number.
-An undrafted player has no `draftPickNumber`.
+Use regular-season **totals** for all appearances in 2021–22 through 2025–26.
+`seasonYear` is the first year (2021–2025), and `minutes` is total minutes rounded to the
+nearest whole minute. The published [LeBron file](players/lebron-james.sql) provides the full
+column list and column order. Each stats row requires the fields below.
 
-Seed an `ACTIVE` contract starting in 2026 at `Player.openingSalaryCost` for each opening
-roster player. Keep end year empty unless the committee has specified one. For each team,
-assign distinct rotation orders 1–15 in the team’s planned depth chart. Orders 1–5 are the
-five starters and orders 6–15 are reserves. Team file authors should agree on a single order
-for their 15 players. Slot 1 on LAL is LeBron in the reference. Copy the initial order and
-starter flag into both roster tables. Optional `RosterSpot.targetMinutes` is a per-game
-integer from 0 to 48. A missing target lets the sim allocate minutes.
+| Columns | Source fields |
+| --- | --- |
+| `teamCode`, `seasonYear` | Team abbreviation or `TOT`, season start year |
+| `games`, `starts`, `minutes` | GP, GS, MIN |
+| `points`, `rebounds`, `offensiveRebounds`, `defensiveRebounds` | PTS, REB, OREB, DREB |
+| `assists`, `steals`, `blocks`, `turnovers`, `fouls` | AST, STL, BLK, TOV, PF |
+| `fieldGoalsMade`, `fieldGoalsAttempted`, `threesMade`, `threesAttempted` | FGM, FGA, 3PM, 3PA |
+| `freeThrowsMade`, `freeThrowsAttempted` | FTM, FTA |
 
-### Historical statistics
+Optional `trueShootingPct`, `effectiveFieldGoalPct` and `usagePct` are fractions (37.6% is
+`0.376`). TS is PTS divided by twice (FGA + 0.44 × FTA). Effective FG is
+(FGM + 0.5 × 3PM) divided by FGA. Keep at least three decimals. Leave the percentage empty
+when the denominator is zero or the source value is unverified. Optional `per`,
+`winShares`, `boxPlusMinus` and `vorp` use the source's usual units.
 
-Use regular-season **totals** for all appearances in the 2021–22 to 2025–26 window.
-`seasonYear` is the first year (2021–2025), and `minutes` is total whole minutes rounded to
-the nearest minute. Use `games`/GP, `starts`/GS, `minutes`/MIN, `points`/PTS,
-`rebounds`/REB, `offensiveRebounds`/OREB, `defensiveRebounds`/DREB, `assists`/AST,
-`steals`/STL, `blocks`/BLK, `turnovers`/TOV, `fouls`/PF, `fieldGoalsMade`/FGM,
-`fieldGoalsAttempted`/FGA, `threesMade`/3PM, `threesAttempted`/3PA,
-`freeThrowsMade`/FTM, and `freeThrowsAttempted`/FTA. Optional TS%, eFG%, and USG%
-are fractions (37.6% is `0.376`). PER, WS, BPM and VORP use the source's usual units.
-Leave missing advanced data `NULL`.
-
-For a single-team season, write one row. For multiple teams, write one row per team
-plus one aggregate with `teamCode = 'TOT'` and `teamId = NULL`. Normalize provider team
-aliases to the league abbreviations, for example `BRK` → `BKN`, `CHO` → `CHA`,
-and `PHO` → `PHX`. Normalize provider aggregate codes such as `2TM` and `3TM` to
-`TOT`. Use the source's reported aggregate counts across team splits. Use `TOT`
-only once for rating inputs, so season totals and team splits count the same games
-once. Historical affiliations follow real NBA games. The opening assignment follows the
-Character Guide.
-
-For players with no NBA regular-season appearances in the window, omit historical rows and
-record the reason and a supporting source URL in `Player.noHistoryReason`. This includes
-prospects and opening players who have yet to appear in an NBA game. Use the projection
-below. Never create zero-game or estimated NBA stats rows.
+Single-team seasons use one row. Multi-team seasons have each team split and one `TOT`
+with aggregate totals. Normalize real team aliases (`BRK` → `BKN`, `CHO` → `CHA`,
+`PHO` → `PHX`) and aggregate markers (`2TM`, `3TM` → `TOT`). Use the real historical
+team for each split, including seasons before a move to the guide team. The loader uses the
+aggregate once for ratings. If the player logged zero appearances in the five-season window,
+omit the stats and put a reason and supporting URL in `Player.noHistoryReason`.
 
 ### Opening salary tiers
 
-Use the player's reported 2025–26 base salary in whole USD. Prefer a contract salary table
-such as SalarySwish, Spotrac, or HoopsHype, keeping the source with the data review. Add
-distinct 2025–26 base amounts paid on separate contracts when the source gives separate
-amounts. A trade transfers the balance of the same contract, so count it once. Leave out
-bonuses and cap-only adjustments. Use `salary2025Usd = NULL` and cost 1 when the player had
-no NBA salary or no verified amount is available.
+Supply the reported 2025–26 base salary in whole USD, using a salary table like SalarySwish,
+Spotrac, or HoopsHype. Count distinct documented base amounts on separate contracts once each.
+A traded contract counts once. Exclude bonuses and cap-only adjustments. Use `NULL` when
+there was no verified NBA salary. The loader computes the following cost.
 
 | Real 2025–26 base salary | Opening cost |
 | --- | ---: |
@@ -116,22 +130,27 @@ no NBA salary or no verified amount is available.
 | $15,000,000 to $29,999,999 | 3 |
 | $30,000,000 and above | 4 |
 
-`Player.openingSalaryCost` is the historical committee baseline. After a signing, the
-current cap charge comes from `PlayerContract.salaryCost` and must fit the then-current
-individual maximum and team cap.
+The opening season starts with a 45-unit cap and a 4-unit maximum, a 12–15 roster range and
+50 popularity. Opening roster contracts start in 2026 at the computed cost. If a verified opening
+payroll exceeds the cap, bring the totals to the dais. Record an approved opening cap change in
+`00_league.sql` and rebuild before the full check. In play, the current charge comes from
+`PlayerContract.salaryCost`, subject to the season's cap and individual maximum.
 
 ### Ratings
 
 The executable formulas are in [`ratings.mjs`](ratings.mjs). Use 2021–22 through 2025–26
 season weights **0.2, 0.4, 0.6, 0.8, 1.0**. Select one total per season, `TOT` if the
-player played for multiple teams. Missing seasons contribute no weight. Let `W(field)`
+player played for multiple teams. Missing seasons contribute no counting totals. Let `W(field)`
 be the sum of each season's total for that field multiplied by its weight. Use:
 
 - `R(field, prior) = (36 × W(field) + 300 × prior) / (W(MIN) + 300)`
 - `TS = (W(PTS) + 112) / (2 × (W(FGA) + 0.44 × W(FTA) + 100))`
 - `3P = (W(3PM) + 35) / (W(3PA) + 100)`
 - `FT = (W(FTM) + 37.5) / (W(FTA) + 50)`
-- `A` = the weighted mean of `min(GP / 82, 1)` over seasons played.
+- `A` = the weighted mean of `min(GP / 82, 1)` through 2025–26. Start with the
+  earlier of the first observed season and the player's draft year, clamped to 2021–22.
+  With no known draft year, start at the first observed season. Seasons with no appearances
+  in this span contribute zero availability at their full weight.
 
 For each dimension, round to the nearest integer (halves up), then clamp to 1–99.
 Apply the same rule to overall, using the rounded and clamped dimensions.
@@ -146,7 +165,7 @@ Apply the same rule to overall, using the rounded and clamped dimensions.
 | Durability | `35 + 65 × A` |
 | Overall | `0.29 × offense + 0.20 × defense + 0.17 × shooting + 0.17 × playmaking + 0.12 × rebounding + 0.05 × durability` |
 
-Set `basis = 'NBA_STATS'` when historical stats exist. The defense dimension is a box-score
+The loader sets `basis = 'NBA_STATS'` when historical stats exist. The defense dimension is a box-score
 proxy. For a player with no NBA history, set `basis = 'PROJECTION'` and start with these
 primary-position values. Durability is 70. Use the same overall formula.
 
@@ -158,41 +177,42 @@ primary-position values. Durability is 70. Use the same overall formula.
 | PF | 56 | 61 | 53 | 49 | 61 |
 | C | 55 | 64 | 44 | 47 | 66 |
 
-For prospects with a sourced `scoutingRank`, add `max(0, 15 − floor((rank − 1) / 4))`
-to the five skill dimensions before clamping. A missing rank adds zero.
+Add `max(0, 15 − floor((rank − 1) / 4))` to the five skill dimensions before
+clamping. Use the sourced prospect scouting rank if present, otherwise the real overall
+draft pick number. Undrafted players without a prospect rank get the position baseline.
 
 ## Draft-pick files
 
-Use one row for each original team/year/round asset, including ones owned by a different
-franchise. For example, put a 2029 LAL first owed to Dallas in `LAL.sql` with
-`originalTeamId` looked up by `LAL` and `ownerTeamId` by `DAL`. Use 2026 through 2031
-from the Character Guide. The published 2026 order uses `originalPickNumber`. Dais
-allocation sets `pickNumber` when the actual committee order is set with expansion
-teams included. Future drafts use `pickNumber` when the committee determines the order.
+Use `DraftPick` with required columns `draftYear`, `round`, `originalTeam`, `ownerTeam`,
+`originalPickNumber` and `status`, plus optional `protectionNotes`. Use the original
+team's uppercase abbreviation in the filename and `originalTeam`. For example, the LAL
+2029 first owed to Dallas lives in `LAL.sql` with `originalTeam = 'LAL'` and
+`ownerTeam = 'DAL'`. Each legacy file covers both rounds of 2026 through 2031.
+Use the published overall 2026 pick numbers 1–30 for round 1 and 31–60 for round 2;
+`originalPickNumber` is empty for every other year. The actual committee order uses
+`pickNumber`, which the dais fills during play.
 
-Use `AVAILABLE` for a known owner. Use `UNRESOLVED` for outstanding protections,
-swaps or pooled claims, keep the provisional owner if one is known, and store the guide's
-conditions in `protectionNotes`. Note the other original picks by team/year/round. An
-unowned contingent asset uses `NULL` for now. The dais assigns the owner and fills
-`resolvedAt` and `resolutionNotes` when resolving the claim. Reserve `FORFEITED` for an
-extinguished asset. A numbered asset can be selected once, after which its status is
-`USED` and it references `selectedProspectId`. Expansion picks start unnumbered. Published
-numbers are historical reference values, including those for assets held by another team.
+[SEA](draft-picks/SEA.sql) and [LVJ](draft-picks/LVJ.sql) each own 12 picks across the same
+years and their published numbers are empty. The dais slots their 2026 picks into the committee
+order after the expansion draft.
+
+Use `AVAILABLE` for a known owner. For claims such as outstanding protections, swaps or
+pools, use `UNRESOLVED` and transcribe the terms into `protectionNotes`; use a
+provisional owner if known. Refer to related picks by original team, year and round. Use
+`FORFEITED` for an extinguished pick.
 
 ## Prospect and free-agent files
 
-A `prospects/<slug>.sql` file inserts `Player`, `PlayerRating`, a contract with
-`status = 'UNSIGNED'` and no salary, and `DraftProspect` keyed by player ID with
-`draftYear = 2026`. Real class membership and scouting facts come from published sources.
-Keep real-world draft outcomes out of the committee selection fields. Enter a sourced
-pre-draft scouting rank where available. Leave the player's individual draft pick number
-unset until they are drafted in committee.
+A prospect file has `DraftProspect ("draftYear", "scoutingRank", "scoutingNotes")`.
+`scoutingNotes` is optional. Use a real class (2026, 2027 or 2028) and a unique positive
+overall rank within that class. Cite the ranking source, and use a consistent class board
+when combining sources. Leave `Player.draftPickNumber` empty for prospects entering the
+committee draft. Use a sourced `Player.noHistoryReason` when applicable.
 
-A `free-agents/<slug>.sql` file inserts the same bio, stat and rating records as a player
-file, a contract with `status = 'FREE_AGENT'` and no salary, and a `FreeAgent` listing for
-`SimSeason.startYear = 2026` with `status = 'AVAILABLE'`. Add
-`FreeAgentAllowedTeam` rows only if an eligibility list is specified. An empty list lets all
-teams bid. Both pools start unrostered. The API creates actual bids and signings during play.
+A free-agent file has just the bio and any NBA history. Use a real player eligible for the
+opening pool and cite the basis for eligibility. The loader creates an available 2026 listing.
+Both pools start unrostered and without contracts. The office records any team eligibility
+restrictions and bids during play.
 
 ## Reference sources
 

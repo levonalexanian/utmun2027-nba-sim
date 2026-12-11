@@ -11,6 +11,7 @@ OPAM := opam exec --
 PRISMA := cd prisma && npm exec -- prisma
 
 # One SQLite file, shared by Prisma (migrations) and the backend (queries).
+DB_PATH_ORIGIN := $(origin DB_PATH)
 export DB_PATH ?= $(CURDIR)/prisma/dev.db
 export MIGRATIONS_DIR := $(CURDIR)/prisma/migrations
 export DATABASE_URL := file:$(DB_PATH)
@@ -20,7 +21,7 @@ export ADMIN_TOKEN ?= dev
 APP_URL ?= http://localhost:8080
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev dev-frontend dev-backend build check fmt clean db-migrate db-status db-new db-reset db-seed db-fresh seed-check db-studio db-dump tf-init tf-plan tf-apply tf-output
+.PHONY: help install dev dev-frontend dev-backend build check fmt clean db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump tf-init tf-plan tf-apply tf-output
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -48,13 +49,16 @@ build: ## Build the frontend (frontend/dist) and the backend
 	npm --prefix frontend run build
 	cd backend && $(OPAM) dune build
 
-check: ## Run every check: types, build, formatting, Terraform
+check: ## Run type, build, format, Terraform and seed checks
 	npm --prefix frontend run typecheck
 	cd backend && $(OPAM) dune build @all @fmt
 	cd backend && $(OPAM) dune test
 	$(TF) fmt -check -recursive
 	$(TF) validate
 	cd infra/terraform && tflint
+	@scratch=$$(mktemp -d /tmp/nba-seed-check.XXXXXXXX); \
+		trap 'rm -rf -- "$$scratch"' EXIT; \
+		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=partial TEAM=
 
 fmt: ## Format the backend and the Terraform
 	cd backend && $(OPAM) dune fmt || true
@@ -73,16 +77,40 @@ db-status: ## List the migrations that the database has and lacks
 db-new: ## Make a migration from schema.prisma changes: make db-new NAME=add_players
 	$(PRISMA) migrate dev --name $(NAME)
 
-db-reset: ## Drop the local database and apply every migration again
-	$(PRISMA) migrate reset --force
-
 db-seed: ## Apply the SQL seeds to the migrated local database
 	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs apply
 
-db-fresh: db-reset ## Reset the local database, apply migrations and seed it
-	$(MAKE) db-seed
+db-fresh: ## Migrate, seed and check a new scratch DB (replaces an explicit scratch DB_PATH)
+	@path="$$DB_PATH"; \
+		if [[ "$(DB_PATH_ORIGIN)" == undefined ]]; then \
+			scratch=$$(mktemp -d /tmp/nba-seed.XXXXXXXX); \
+			trap 'rm -rf -- "$$scratch"' EXIT; \
+			path="$$scratch/league.db"; \
+		fi; \
+		[[ "$$path" == /* && "$$path" == *.db ]] || { echo 'Use an absolute scratch DB_PATH ending in .db' >&2; exit 1; }; \
+		dir=$$(realpath -- "$$(dirname -- "$$path")"); \
+		sessions=$$(realpath -m -- ../local/conversations); \
+		case "$$dir" in \
+			/tmp|/tmp/*|"$$sessions"/*) ;; \
+			*) echo 'Use a scratch DB_PATH under /tmp or your local/conversations session' >&2; exit 1 ;; \
+		esac; \
+		path="$$dir/$$(basename -- "$$path")"; \
+		[[ "$$path" != "$(CURDIR)/prisma/dev.db" ]] || { echo 'Use a scratch DB_PATH' >&2; exit 1; }; \
+		for suffix in '' -wal -shm -journal; do \
+			file="$$path$$suffix"; \
+			if [[ -L "$$file" || ( -e "$$file" && ! -f "$$file" ) ]]; then \
+				echo "Expected a regular scratch DB file: $$file" >&2; exit 1; \
+			fi; \
+		done; \
+		rm -f -- "$$path" "$$path-wal" "$$path-shm" "$$path-journal"; \
+		$(MAKE) db-migrate DB_PATH="$$path"; \
+		$(MAKE) db-seed DB_PATH="$$path"; \
+		$(MAKE) schema-check seed-check DB_PATH="$$path"
 
-seed-check: ## Validate the seeded database and the opening player assignments
+schema-check: ## Compare the live SQLite constraints with the checked-in snapshot
+	node --disable-warning=ExperimentalWarning prisma/check-constraints.mjs
+
+seed-check: ## Validate present seeds (partial) or all required seeds (full)
 	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs check
 
 db-studio: ## Browse and edit the data in Prisma Studio (:5555)

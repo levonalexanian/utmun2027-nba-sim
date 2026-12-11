@@ -14,7 +14,20 @@ export function overallRating({offense, defense, shooting, playmaking, reboundin
     );
 }
 
-export function nbaRatings(seasons) {
+export function seasonTotals(rows) {
+    return [...Map.groupBy(rows, (row) => row.seasonYear).values()]
+        .map((entries) => entries.find((row) => row.teamCode === "TOT") ?? entries[0])
+        .sort((a, b) => a.seasonYear - b.seasonYear);
+}
+
+export function playerRatings(player, rows, scoutingRank) {
+    if (!rows.length) {
+        return {basis: "PROJECTION", ...projectedRatings(player.position, scoutingRank ?? player.draftPickNumber)};
+    }
+    return {basis: "NBA_STATS", ...nbaRatings(seasonTotals(rows), player.draftYear)};
+}
+
+function nbaRatings(seasons, draftYear) {
     const total = (field) => seasons.reduce(
         (sum, row) => sum + (row.seasonYear - 2020) * row[field] / 5, 0,
     );
@@ -24,9 +37,12 @@ export function nbaRatings(seasons) {
     const trueShooting = (total("points") + 112) / (2 * (attempts + 100));
     const threePct = (total("threesMade") + 35) / (total("threesAttempted") + 100);
     const freeThrowPct = (total("freeThrowsMade") + 37.5) / (total("freeThrowsAttempted") + 50);
+    const firstObserved = seasons[0].seasonYear;
+    const firstEligible = Math.max(2021, Math.min(firstObserved, draftYear ?? firstObserved));
+    const weight = (2026 - firstEligible) * (firstEligible - 2015) / 2;
     const availability = seasons.reduce((sum, row) => (
         sum + (row.seasonYear - 2020) * Math.min(1, row.games / 82)
-    ), 0) / seasons.reduce((sum, row) => sum + row.seasonYear - 2020, 0);
+    ), 0) / weight;
     const ratings = {
         offense: rating(50 + 1.5 * (per36("points", 14) - 12) + 125 * (trueShooting - 0.53)),
         defense: rating(45 + 13 * per36("steals", 1) + 11 * per36("blocks", 0.55) + 1.25 * per36("defensiveRebounds", 4.3)),
@@ -46,8 +62,8 @@ const positionPriors = {
     C: [55, 64, 44, 47, 66],
 };
 
-export function projectedRatings(position, scoutingRank = null) {
-    const bonus = scoutingRank === null ? 0 : Math.max(0, 15 - Math.floor((scoutingRank - 1) / 4));
+function projectedRatings(position, rank) {
+    const bonus = rank == null ? 0 : Math.max(0, 15 - Math.floor((rank - 1) / 4));
     const [offense, defense, shooting, playmaking, rebounding] = positionPriors[position]
         .map((value) => rating(value + bonus));
     const ratings = {offense, defense, shooting, playmaking, rebounding, durability: 70};
