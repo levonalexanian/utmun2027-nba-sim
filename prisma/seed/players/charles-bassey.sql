@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'charles-bassey', 1629646, 'Charles Bassey', 'C', NULL,
-    82, 230, '2000-10-28', 'Nigeria', 'Western Kentucky',
+    82, 230, '2000-10-28', 'Nigeria', 'Western Kentucky', 'Western Kentucky',
     2021, 53, 5, '28', 820486
 );
 

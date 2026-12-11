@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'isaiah-stewart', 1630191, 'Isaiah Stewart', 'C', 'PF',
-    80, 250, '2001-05-22', 'USA', 'Washington', NULL,
+    80, 250, '2001-05-22', 'USA', 'Washington', 'Washington',
     2020, 16, 6, '28', 15000000
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'collin-gillespie', 1631221, 'Collin Gillespie', 'PG', NULL,
-    73, 195, '1999-06-25', 'USA', 'Villanova',
+    73, 195, '1999-06-25', 'USA', 'Villanova', 'Villanova',
     NULL, NULL, 3, '12', 2378870
 );
 

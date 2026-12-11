@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'marvin-bagley-iii', 1628963, 'Marvin Bagley III', 'PF', 'C',
-    82, 235, '1999-03-14', 'USA', 'Duke',
+    82, 235, '1999-03-14', 'USA', 'Duke', 'Duke',
     2018, 2, 8, '35', 3080921
 );
 

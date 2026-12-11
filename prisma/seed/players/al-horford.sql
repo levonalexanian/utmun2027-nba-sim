@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'al-horford', 201143, 'Al Horford', 'C', 'PF',
-    80, 240, '1986-06-03', 'Dominican Republic', 'Florida',
+    80, 240, '1986-06-03', 'Dominican Republic', 'Florida', 'Florida',
     2007, 3, 19, '20', 5685000
 );
 

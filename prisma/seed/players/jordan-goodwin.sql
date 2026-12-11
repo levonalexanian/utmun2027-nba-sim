@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-goodwin', 1630692, 'Jordan Goodwin', 'PG', 'SG',
-    75, 215, '1998-10-23', 'USA', 'St. Louis',
+    75, 215, '1998-10-23', 'USA', 'St. Louis', 'St. Louis',
     NULL, NULL, 5, '23', 2349578
 );
 

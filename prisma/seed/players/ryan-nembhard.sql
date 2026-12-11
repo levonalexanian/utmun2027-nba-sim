@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ryan-nembhard', 1642948, 'Ryan Nembhard', 'PG', NULL,
-    71, 180, '2003-03-10', 'Canada', 'Gonzaga',
+    71, 180, '2003-03-10', 'Canada', 'Gonzaga', 'Gonzaga',
     2025, NULL, 1, '9', 958309
 );
 

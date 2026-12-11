@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jamaree-bouyea', 1631123, 'Jamaree Bouyea', 'PG', 'SG',
-    74, 180, '1999-06-27', 'USA', 'San Francisco',
+    74, 180, '1999-06-27', 'USA', 'San Francisco', 'Sioux Falls Skyforce',
     NULL, NULL, 4, '17', 955875
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'paul-george', 202331, 'Paul George', 'PF', 'SF',
-    80, 230, '1990-05-02', 'USA', 'Fresno State',
+    80, 230, '1990-05-02', 'USA', 'Fresno State', 'Fresno State',
     2010, 10, 16, '8', 51666090
 );
 

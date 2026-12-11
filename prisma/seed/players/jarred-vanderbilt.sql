@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jarred-vanderbilt', 1629020, 'Jarred Vanderbilt', 'PF', 'SF',
-    80, 214, '1999-04-03', 'USA', 'Kentucky',
+    80, 214, '1999-04-03', 'USA', 'Kentucky', 'Kentucky',
     2018, 41, 8, '2', 11571429
 );
 

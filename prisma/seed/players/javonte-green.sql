@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'javonte-green', 1629750, 'Javonte Green', 'SG', 'SF',
-    77, 205, '1993-07-23', 'USA', 'Radford', NULL,
+    77, 205, '1993-07-23', 'USA', 'Radford', 'Ratiopharm Ulm',
     NULL, NULL, 7, '31', 2874436
 );
 

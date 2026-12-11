@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'marcus-smart', 203935, 'Marcus Smart', 'SG', 'PG',
-    75, 220, '1994-03-06', 'USA', 'Oklahoma State',
+    75, 220, '1994-03-06', 'USA', 'Oklahoma State', 'Oklahoma State',
     2014, 6, 12, '36', 19920855
 );
 

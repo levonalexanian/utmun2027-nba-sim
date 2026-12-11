@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'shaedon-sharpe', 1631101, 'Shaedon Sharpe', 'SG', NULL,
-    77, 210, '2003-05-30', 'Canada', 'Kentucky',
+    77, 210, '2003-05-30', 'Canada', 'Kentucky', 'Kentucky',
     2022, 7, 4, '17', 8399983
 );
 

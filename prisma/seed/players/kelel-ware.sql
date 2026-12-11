@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kelel-ware', 1642276, 'Kel''el Ware', 'C', NULL,
-    84, 230, '2004-04-20', 'USA', 'Indiana',
+    84, 230, '2004-04-20', 'USA', 'Indiana', 'Indiana',
     2024, 15, 2, '7', 4293360
 );
 

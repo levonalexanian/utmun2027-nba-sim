@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kobe-sanders', 1642920, 'Kobe Sanders', 'SG', 'SF',
-    80, 207, '2002-05-30', 'USA', 'Nevada',
+    80, 207, '2002-05-30', 'USA', 'Nevada', 'Nevada',
     2025, 50, 1, '4', 829383
 );
 

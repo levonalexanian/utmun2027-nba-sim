@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jett-howard', 1641724, 'Jett Howard', 'SF', NULL,
-    80, 215, '2003-09-14', 'USA', 'Michigan',
+    80, 215, '2003-09-14', 'USA', 'Michigan', 'Michigan',
     2023, 11, 3, '13', 5529720
 );
 

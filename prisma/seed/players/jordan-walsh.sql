@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-walsh', 1641775, 'Jordan Walsh', 'PF', 'SF',
-    78, 205, '2004-03-03', 'USA', 'Arkansas',
+    78, 205, '2004-03-03', 'USA', 'Arkansas', 'Arkansas',
     2023, 38, 3, '27', 2221677
 );
 

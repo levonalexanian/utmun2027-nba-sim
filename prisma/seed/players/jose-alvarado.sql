@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jose-alvarado', 1630631, 'Jose Alvarado', 'PG', NULL,
-    72, 179, '1998-04-12', 'USA', 'Georgia Tech',
+    72, 179, '1998-04-12', 'USA', 'Georgia Tech', 'Georgia Tech',
     NULL, NULL, 5, '5', 4500000
 );
 

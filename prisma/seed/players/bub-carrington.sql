@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bub-carrington', 1642267, 'Bub Carrington', 'PG', 'SG',
-    76, 190, '2005-07-21', 'USA', 'Pittsburgh',
+    76, 190, '2005-07-21', 'USA', 'Pittsburgh', 'Pittsburgh',
     2024, 14, 2, '7', 4287800
 );
 

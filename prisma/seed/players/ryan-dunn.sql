@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ryan-dunn', 1642346, 'Ryan Dunn', 'SF', 'PF',
-    79, 216, '2003-01-07', 'USA', 'Virginia',
+    79, 216, '2003-01-07', 'USA', 'Virginia', 'Virginia',
     2024, 28, 2, '0', 2557760
 );
 

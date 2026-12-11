@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cameron-johnson', 1629661, 'Cameron Johnson', 'SF', 'PF',
-    80, 210, '1996-03-03', 'USA', 'North Carolina',
+    80, 210, '1996-03-03', 'USA', 'North Carolina', 'North Carolina',
     2019, 11, 7, '23', 20543478
 );
 

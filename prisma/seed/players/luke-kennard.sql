@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'luke-kennard', 1628379, 'Luke Kennard', 'SG', NULL,
-    77, 206, '1996-06-24', 'USA', 'Duke',
+    77, 206, '1996-06-24', 'USA', 'Duke', 'Duke',
     2017, 12, 9, '10', 11000000
 );
 

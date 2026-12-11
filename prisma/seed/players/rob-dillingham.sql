@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'rob-dillingham', 1642265, 'Rob Dillingham', 'PG', NULL,
-    74, 175, '2005-01-04', 'USA', 'Kentucky', NULL,
+    74, 175, '2005-01-04', 'USA', 'Kentucky', 'Kentucky',
     2024, 8, 2, '7', 6576120
 );
 

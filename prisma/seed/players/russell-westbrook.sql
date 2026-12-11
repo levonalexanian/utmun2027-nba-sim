@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'russell-westbrook', 201566, 'Russell Westbrook', 'PG', NULL,
-    76, 200, '1988-11-12', 'USA', 'UCLA',
+    76, 200, '1988-11-12', 'USA', 'UCLA', 'UCLA',
     2008, 4, 18, '18', 3634153
 );
 

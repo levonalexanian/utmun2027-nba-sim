@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'miles-mcbride', 1630540, 'Miles McBride', 'SG', 'PG',
-    74, 195, '2000-09-08', 'USA', 'West Virginia',
+    74, 195, '2000-09-08', 'USA', 'West Virginia', 'West Virginia',
     2021, 36, 5, '2', 4333333
 );
 

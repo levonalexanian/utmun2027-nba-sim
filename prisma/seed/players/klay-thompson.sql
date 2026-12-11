@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'klay-thompson', 202691, 'Klay Thompson', 'SF', 'SG',
-    77, 220, '1990-02-08', 'USA', 'Washington State',
-    2011, 11, 15, '31', 16666667
+    77, 220, '1990-02-08', 'USA', 'Washington State', 'Washington State',
+    2011, 11, 13, '31', 16666667
 );
 
 INSERT INTO "HistoricalSeasonStat" (

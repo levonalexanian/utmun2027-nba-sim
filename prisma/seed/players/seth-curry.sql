@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'seth-curry', 203552, 'Seth Curry', 'SG', 'PG',
-    73, 185, '1990-08-23', 'USA', 'Duke',
+    73, 185, '1990-08-23', 'USA', 'Duke', 'Santa Cruz Warriors',
     NULL, NULL, 12, '31', 2777830
 );
 

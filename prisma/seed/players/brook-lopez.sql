@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brook-lopez', 201572, 'Brook Lopez', 'C', NULL,
-    85, 282, '1988-04-01', 'USA', 'Stanford',
+    85, 282, '1988-04-01', 'USA', 'Stanford', 'Stanford',
     2008, 10, 18, '11', 8750000
 );
 

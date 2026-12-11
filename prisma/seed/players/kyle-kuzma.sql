@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'kyle-kuzma', 1628398, 'Kyle Kuzma', 'PF', NULL,
-    80, 221, '1995-07-24', 'USA', 'Utah', NULL,
+    80, 221, '1995-07-24', 'USA', 'Utah', 'Utah',
     2017, 27, 9, '18', 21477272
 );
 

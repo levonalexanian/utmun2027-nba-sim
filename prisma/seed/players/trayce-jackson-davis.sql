@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'trayce-jackson-davis', 1631218, 'Trayce Jackson-Davis', 'C', 'PF',
-    81, 245, '2000-02-22', 'USA', 'Indiana',
+    81, 245, '2000-02-22', 'USA', 'Indiana', 'Indiana',
     2023, 57, 3, '32', 2221677
 );
 

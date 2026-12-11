@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ziaire-williams', 1630533, 'Ziaire Williams', 'SF', NULL,
-    81, 185, '2001-09-12', 'USA', 'Stanford',
+    81, 185, '2001-09-12', 'USA', 'Stanford', 'Stanford',
     2021, 10, 5, '1', 6250000
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jimmy-butler-iii', 202710, 'Jimmy Butler III', 'SF', 'SG',
-    78, 230, '1989-09-14', 'USA', 'Marquette',
+    78, 230, '1989-09-14', 'USA', 'Marquette', 'Marquette',
     2011, 30, 15, '10', 54126450
 );
 

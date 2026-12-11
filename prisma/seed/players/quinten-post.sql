@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'quinten-post', 1642366, 'Quinten Post', 'C', 'PF',
-    84, 238, '2000-03-21', 'Netherlands', 'Boston College',
+    84, 238, '2000-03-21', 'Netherlands', 'Boston College', 'Boston College',
     2024, 52, 2, '21', 1955377
 );
 

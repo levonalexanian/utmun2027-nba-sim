@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'deandre-hunter', 1629631, 'De''Andre Hunter', 'SF', NULL,
-    79, 221, '1997-12-02', 'USA', 'Virginia',
+    79, 221, '1997-12-02', 'USA', 'Virginia', 'Virginia',
     2019, 4, 7, '15', 23303571
 );
 

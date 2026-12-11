@@ -6,12 +6,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jaesean-tate', 1630256, 'Jae’Sean Tate', 'SF', 'PF',
-    76, 230, '1995-10-28', 'USA', 'Sydney Kings',
+    76, 230, '1995-10-28', 'USA', 'Ohio State', 'Sydney Kings',
     2018, NULL, 6, '8', 2667947
 );
 

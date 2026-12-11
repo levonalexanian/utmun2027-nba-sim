@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'anthony-gill', 1630264, 'Anthony Gill', 'PF', NULL,
-    79, 230, '1992-10-17', 'USA', 'Khimki',
+    79, 230, '1992-10-17', 'USA', 'Virginia', 'Khimki',
     2016, NULL, 6, '16', 2667947
 );
 

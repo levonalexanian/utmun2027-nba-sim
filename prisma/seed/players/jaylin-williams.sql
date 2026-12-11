@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jaylin-williams', 1631119, 'Jaylin Williams', 'PF', NULL,
-    81, 240, '2002-06-29', 'USA', 'Arkansas',
+    81, 240, '2002-06-29', 'USA', 'Arkansas', 'Arkansas',
     2022, 34, 4, '6', 8450704
 );
 

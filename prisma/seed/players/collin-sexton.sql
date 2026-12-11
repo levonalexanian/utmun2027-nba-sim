@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'collin-sexton', 1629012, 'Collin Sexton', 'SG', 'PG',
-    75, 190, '1999-01-04', 'USA', 'Alabama', NULL,
+    75, 190, '1999-01-04', 'USA', 'Alabama', 'Alabama',
     2018, 8, 8, '2', 18975000
 );
 

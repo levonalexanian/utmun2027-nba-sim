@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ochai-agbaji', 1630534, 'Ochai Agbaji', 'SG', NULL,
-    77, 215, '2000-04-20', 'USA', 'Kansas',
+    77, 215, '2000-04-20', 'USA', 'Kansas', 'Kansas',
     2022, 14, 4, '30', 6383525
 );
 

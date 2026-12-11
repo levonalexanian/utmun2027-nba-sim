@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'zion-williamson', 1629627, 'Zion Williamson', 'PF', NULL,
-    78, 284, '2000-07-06', 'USA', 'Duke',
-    2019, 1, 7, '1', 39446090
+    78, 284, '2000-07-06', 'USA', 'Duke', 'Duke',
+    2019, 1, 6, '1', 39446090
 );
 
 INSERT INTO "HistoricalSeasonStat" (

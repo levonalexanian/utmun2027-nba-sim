@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'bobby-portis', 1626171, 'Bobby Portis Jr.', 'PF', 'C',
-    81, 250, '1995-02-10', 'USA', 'Arkansas', NULL,
+    81, 250, '1995-02-10', 'USA', 'Arkansas', 'Arkansas',
     2015, 22, 11, '9', 13445754
 );
 

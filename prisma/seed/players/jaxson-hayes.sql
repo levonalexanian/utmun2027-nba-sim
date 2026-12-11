@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jaxson-hayes', 1629637, 'Jaxson Hayes', 'C', 'PF',
-    84, 220, '2000-05-23', 'USA', 'Texas',
+    84, 220, '2000-05-23', 'USA', 'Texas', 'Texas',
     2019, 8, 7, '11', 3449323
 );
 

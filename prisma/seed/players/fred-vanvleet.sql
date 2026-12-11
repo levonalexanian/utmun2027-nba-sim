@@ -5,13 +5,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'fred-vanvleet', 1627832, 'Fred VanVleet', 'PG', NULL,
-    72, 197, '1994-02-25', 'USA', 'Wichita State',
-    2016, NULL, 10, '5', 25000000
+    72, 197, '1994-02-25', 'USA', 'Wichita State', 'Wichita State',
+    2016, NULL, 9, '5', 25000000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

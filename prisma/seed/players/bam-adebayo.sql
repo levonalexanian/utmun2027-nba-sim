@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bam-adebayo', 1628389, 'Bam Adebayo', 'C', 'PF',
-    81, 255, '1997-07-18', 'USA', 'Kentucky',
+    81, 255, '1997-07-18', 'USA', 'Kentucky', 'Kentucky',
     2017, 14, 9, '13', 37096620
 );
 

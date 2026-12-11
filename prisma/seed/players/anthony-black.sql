@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'anthony-black', 1641710, 'Anthony Black', 'PG', 'SG',
-    79, 200, '2004-01-20', 'USA', 'Arkansas',
+    79, 200, '2004-01-20', 'USA', 'Arkansas', 'Arkansas',
     2023, 6, 3, '0', 7970280
 );
 

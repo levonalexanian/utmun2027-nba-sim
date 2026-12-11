@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'keyonte-george', 1641718, 'Keyonte George', 'PG', 'SG',
-    76, 185, '2003-11-08', 'USA', 'Baylor',
+    76, 185, '2003-11-08', 'USA', 'Baylor', 'Baylor',
     2023, 16, 3, '3', 4278960
 );
 

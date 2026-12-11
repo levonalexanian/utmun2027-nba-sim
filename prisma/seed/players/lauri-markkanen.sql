@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'lauri-markkanen', 1628374, 'Lauri Markkanen', 'PF', 'SF',
-    85, 240, '1997-05-22', 'Finland', 'Arizona',
+    85, 240, '1997-05-22', 'Finland', 'Arizona', 'Arizona',
     2017, 7, 9, '23', 46394100
 );
 

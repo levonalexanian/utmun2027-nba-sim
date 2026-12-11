@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'nick-smith-jr', 1641733, 'Nick Smith Jr.', 'SG', 'PG',
-    74, 185, '2004-04-18', 'USA', 'Arkansas',
+    74, 185, '2004-04-18', 'USA', 'Arkansas', 'Arkansas',
     2023, 27, 3, '20', 3360312
 );
 

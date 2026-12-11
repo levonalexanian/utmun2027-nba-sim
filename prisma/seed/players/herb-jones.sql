@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'herb-jones', 1630529, 'Herbert Jones', 'SF', 'PF',
-    79, 206, '1998-10-06', 'USA', 'Alabama',
+    79, 206, '1998-10-06', 'USA', 'Alabama', 'Alabama',
     2021, 35, 5, '2', 13937574
 );
 

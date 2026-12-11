@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'franz-wagner', 1630532, 'Franz Wagner', 'SF', NULL,
-    82, 220, '2001-08-27', 'Germany', 'Michigan',
+    82, 220, '2001-08-27', 'Germany', 'Michigan', 'Michigan',
     2021, 8, 5, '22', 38661750
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'payton-pritchard', 1630202, 'Payton Pritchard', 'PG', NULL,
-    73, 195, '1998-01-28', 'USA', 'Oregon',
+    73, 195, '1998-01-28', 'USA', 'Oregon', 'Oregon',
     2020, 26, 6, '11', 7232143
 );
 

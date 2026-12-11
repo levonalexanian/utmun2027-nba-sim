@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'christian-braun', 1631128, 'Christian Braun', 'SG', NULL,
-    78, 220, '2001-04-17', 'USA', 'Kansas',
+    78, 220, '2001-04-17', 'USA', 'Kansas', 'Kansas',
     2022, 21, 4, '0', 4921797
 );
 

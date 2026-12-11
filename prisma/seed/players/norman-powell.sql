@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'norman-powell', 1626181, 'Norman Powell', 'SG', NULL,
-    75, 215, '1993-05-25', 'USA', 'UCLA',
+    75, 215, '1993-05-25', 'USA', 'UCLA', 'UCLA',
     2015, 46, 11, '24', 20482758
 );
 

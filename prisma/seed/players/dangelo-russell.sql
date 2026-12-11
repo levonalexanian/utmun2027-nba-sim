@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dangelo-russell', 1626156, 'D''Angelo Russell', 'PG', NULL,
-    75, 193, '1996-02-23', 'USA', 'Ohio State',
-    2015, 2, 11, '5', 5685000
+    75, 193, '1996-02-23', 'USA', 'Ohio State', 'Ohio State',
+    2015, 2, 11, NULL, 5685000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

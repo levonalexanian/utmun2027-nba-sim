@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'patrick-williams', 1630172, 'Patrick Williams', 'PF', NULL,
-    78, 235, '2001-08-26', 'USA', 'Florida State', NULL,
+    78, 235, '2001-08-26', 'USA', 'Florida State', 'Florida State',
     2020, 4, 6, '44', 18000000
 );
 

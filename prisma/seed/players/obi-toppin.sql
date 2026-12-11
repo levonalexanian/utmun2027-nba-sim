@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'obi-toppin', 1630167, 'Obi Toppin', 'PF', NULL,
-    81, 220, '1998-03-04', 'USA', 'Dayton', NULL,
+    81, 220, '1998-03-04', 'USA', 'Dayton', 'Dayton',
     2020, 8, 6, '1', 14000000
 );
 

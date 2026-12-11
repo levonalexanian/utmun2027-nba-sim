@@ -10,8 +10,8 @@ INSERT INTO "Player" (
 )
 VALUES (
     'quenton-jackson', 1631245, 'Quenton Jackson', 'PG', NULL,
-    76, 173, '1998-09-15', 'USA', 'Texas A&M', NULL,
-    NULL, NULL, 4, '29', 1022998
+    76, 173, '1998-09-15', 'USA', 'Texas A&M', 'Capital City Go-Go',
+    2022, NULL, 4, '29', 1022998
 );
 
 INSERT INTO "HistoricalSeasonStat" (

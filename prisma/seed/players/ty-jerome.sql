@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ty-jerome', 1629660, 'Ty Jerome', 'SG', NULL,
-    77, 195, '1997-07-08', 'USA', 'Virginia',
+    77, 195, '1997-07-08', 'USA', 'Virginia', 'Virginia',
     2019, 24, 7, '2', 8781000
 );
 

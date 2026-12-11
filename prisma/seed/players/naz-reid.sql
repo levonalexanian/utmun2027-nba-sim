@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'naz-reid', 1629675, 'Naz Reid', 'C', 'PF',
-    81, 264, '1999-08-26', 'USA', 'Louisiana State', NULL,
+    81, 264, '1999-08-26', 'USA', 'Louisiana State', 'Louisiana State',
     NULL, NULL, 7, '11', 21551724
 );
 

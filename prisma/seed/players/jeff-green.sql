@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jeff-green', 201145, 'Jeff Green', 'PF', NULL,
-    80, 235, '1986-08-28', 'USA', 'Georgetown',
-    2007, 5, 19, '32', 3634153
+    80, 235, '1986-08-28', 'USA', 'Georgetown', 'Georgetown',
+    2007, 5, 18, '32', 3634153
 );
 
 INSERT INTO "HistoricalSeasonStat" (

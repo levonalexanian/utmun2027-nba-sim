@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'aaron-wiggins', 1630598, 'Aaron Wiggins', 'SG', NULL,
-    77, 190, '1999-01-02', 'USA', 'Maryland',
+    77, 190, '1999-01-02', 'USA', 'Maryland', 'Maryland',
     2021, 55, 5, '21', 9672897
 );
 

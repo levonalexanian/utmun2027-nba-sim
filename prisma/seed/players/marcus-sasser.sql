@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'marcus-sasser', 1631204, 'Marcus Sasser', 'PG', NULL,
-    73, 195, '2000-09-21', 'USA', 'Houston', NULL,
+    73, 195, '2000-09-21', 'USA', 'Houston', 'Houston',
     2023, 25, 3, '25', 2886720
 );
 

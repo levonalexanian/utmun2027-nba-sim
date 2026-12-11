@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'gary-payton-ii', 1627780, 'Gary Payton II', 'SG', 'PG',
-    74, 195, '1992-12-01', 'USA', 'Oregon State',
+    74, 195, '1992-12-01', 'USA', 'Oregon State', 'Rio Grande Valley Vipers',
     NULL, NULL, 10, '0', 3303774
 );
 

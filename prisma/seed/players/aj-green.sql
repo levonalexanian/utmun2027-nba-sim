@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'aj-green', 1631260, 'AJ Green', 'SG', NULL,
-    76, 190, '1999-09-27', 'USA', 'Northern Iowa', NULL,
+    76, 190, '1999-09-27', 'USA', 'Northern Iowa', 'Northern Iowa',
     NULL, NULL, 4, '20', 2301587
 );
 

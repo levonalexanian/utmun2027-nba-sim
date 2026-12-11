@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'reed-sheppard', 1642263, 'Reed Sheppard', 'SG', 'PG',
-    74, 185, '2004-06-24', 'USA', 'Kentucky',
+    74, 185, '2004-06-24', 'USA', 'Kentucky', 'Kentucky',
     2024, 3, 2, '15', 10603560
 );
 

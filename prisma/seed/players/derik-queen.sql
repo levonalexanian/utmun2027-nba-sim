@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'derik-queen', 1642852, 'Derik Queen', 'C', NULL,
-    81, 250, '2004-12-27', 'USA', 'Maryland',
+    81, 250, '2004-12-27', 'USA', 'Maryland', 'Maryland',
     2025, 13, 1, '22', 5057960
 );
 

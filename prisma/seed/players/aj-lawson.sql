@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'aj-lawson', 1630639, 'A.J. Lawson', 'SG', NULL,
-    78, 179, '2000-07-15', 'Canada', 'College Park Skyhawks',
+    78, 179, '2000-07-15', 'Canada', 'South Carolina', 'College Park Skyhawks',
     NULL, NULL, 4, '0', 27343
 );
 

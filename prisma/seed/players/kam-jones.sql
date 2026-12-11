@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'kam-jones', 1642880, 'Kam Jones', 'SG', NULL,
-    76, 200, '2002-02-25', 'USA', 'Marquette', NULL,
+    76, 200, '2002-02-25', 'USA', 'Marquette', 'Marquette',
     2025, 38, 1, '7', 1272870
 );
 

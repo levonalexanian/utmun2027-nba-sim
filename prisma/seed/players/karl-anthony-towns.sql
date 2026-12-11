@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'karl-anthony-towns', 1626157, 'Karl-Anthony Towns', 'C', 'PF',
-    84, 248, '1995-11-15', 'Dominican Republic', 'Kentucky',
+    84, 248, '1995-11-15', 'Dominican Republic', 'Kentucky', 'Kentucky',
     2015, 1, 11, '32', 53142264
 );
 

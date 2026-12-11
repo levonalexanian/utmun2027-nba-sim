@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tristan-da-silva', 1641783, 'Tristan da Silva', 'SF', 'PF',
-    80, 217, '2001-05-15', 'Germany', 'Colorado',
+    80, 217, '2001-05-15', 'Germany', 'Colorado', 'Colorado',
     2024, 18, 2, '23', 3809520
 );
 

@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'kyle-anderson', 203937, 'Kyle Anderson', 'SF', 'PF',
-    80, 230, '1993-09-20', 'USA', 'UCLA', NULL,
+    80, 230, '1993-09-20', 'USA', 'UCLA', 'UCLA',
     2014, 30, 12, '12', 9198626
 );
 

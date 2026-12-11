@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jalen-smith', 1630188, 'Jalen Smith', 'C', 'PF',
-    80, 244, '2000-03-16', 'USA', 'Maryland', NULL,
+    80, 244, '2000-03-16', 'USA', 'Maryland', 'Maryland',
     2020, 10, 6, '25', 9000000
 );
 

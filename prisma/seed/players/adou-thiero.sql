@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'adou-thiero', 1642876, 'Adou Thiero', 'SF', 'PF',
-    79, 220, '2004-05-08', 'USA', 'Arkansas',
+    79, 220, '2004-05-08', 'USA', 'Arkansas', 'Arkansas',
     2025, 36, 1, '1', 1272870
 );
 

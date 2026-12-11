@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'derrick-jones-jr', 1627884, 'Derrick Jones Jr.', 'SF', 'PF',
-    78, 210, '1997-02-15', 'USA', 'UNLV',
+    78, 210, '1997-02-15', 'USA', 'UNLV', 'UNLV',
     NULL, NULL, 10, '5', 10000000
 );
 

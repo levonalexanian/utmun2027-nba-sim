@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'toumani-camara', 1641739, 'Toumani Camara', 'PF', NULL,
-    79, 230, '2000-05-08', 'Belgium', 'Dayton',
+    79, 230, '2000-05-08', 'Belgium', 'Dayton', 'Dayton',
     2023, 52, 3, '33', 2221677
 );
 

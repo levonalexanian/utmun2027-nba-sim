@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'grayson-allen', 1628960, 'Grayson Allen', 'SG', NULL,
-    75, 198, '1995-10-08', 'USA', 'Duke',
+    75, 198, '1995-10-08', 'USA', 'Duke', 'Duke',
     2018, 21, 8, '8', 16875000
 );
 

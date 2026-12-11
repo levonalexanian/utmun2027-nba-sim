@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'andre-drummond', 203083, 'Andre Drummond', 'C', NULL,
-    83, 279, '1993-08-10', 'USA', 'UConn',
+    83, 279, '1993-08-10', 'USA', 'UConn', 'UConn',
     2012, 9, 14, '1', 5000000
 );
 

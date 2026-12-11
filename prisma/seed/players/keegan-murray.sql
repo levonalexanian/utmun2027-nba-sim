@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'keegan-murray', 1631099, 'Keegan Murray', 'PF', NULL,
-    80, 225, '2000-08-19', 'USA', 'Iowa',
+    80, 225, '2000-08-19', 'USA', 'Iowa', 'Iowa',
     2022, 4, 4, '13', 11144093
 );
 

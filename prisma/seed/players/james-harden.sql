@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'james-harden', 201935, 'James Harden', 'PG', NULL,
-    77, 220, '1989-08-26', 'USA', 'Arizona State', NULL,
+    77, 220, '1989-08-26', 'USA', 'Arizona State', 'Arizona State',
     2009, 3, 17, '1', 39182693
 );
 

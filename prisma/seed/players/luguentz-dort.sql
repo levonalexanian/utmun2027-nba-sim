@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'luguentz-dort', 1629652, 'Luguentz Dort', 'SF', 'PF',
-    76, 220, '1999-04-19', 'Canada', 'Arizona State',
+    76, 220, '1999-04-19', 'Canada', 'Arizona State', 'Arizona State',
     NULL, NULL, 7, '5', 17722222
 );
 

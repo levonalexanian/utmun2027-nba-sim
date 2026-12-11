@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'myles-turner', 1626167, 'Myles Turner', 'C', NULL,
-    83, 250, '1996-03-24', 'USA', 'Texas', NULL,
+    83, 250, '1996-03-24', 'USA', 'Texas', 'Texas',
     2015, 11, 11, '3', 25318251
 );
 

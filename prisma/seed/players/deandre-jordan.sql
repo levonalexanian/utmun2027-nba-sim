@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'deandre-jordan', 201599, 'DeAndre Jordan', 'C', NULL,
-    83, 265, '1988-07-21', 'USA', 'Texas A&M',
+    83, 265, '1988-07-21', 'USA', 'Texas A&M', 'Texas A&M',
     2008, 35, 18, '9', 3592381
 );
 

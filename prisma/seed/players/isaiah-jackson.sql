@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'isaiah-jackson', 1630543, 'Isaiah Jackson', 'C', NULL,
-    80, 205, '2002-01-10', 'USA', 'Kentucky',
+    80, 205, '2002-01-10', 'USA', 'Kentucky', 'Kentucky',
     2021, 22, 5, '23', 7600000
 );
 

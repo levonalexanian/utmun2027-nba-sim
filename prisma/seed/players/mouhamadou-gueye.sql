@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'mouhamadou-gueye', 1631338, 'Mouhamadou Gueye', 'PF', NULL,
-    81, 210, '1998-07-06', 'USA', 'Pittsburgh', NULL,
+    81, 210, '1998-07-06', 'USA', 'Pittsburgh', 'Raptors 905',
     NULL, NULL, 2, '16', 47092
 );
 

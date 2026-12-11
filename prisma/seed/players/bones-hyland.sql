@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'bones-hyland', 1630538, 'Bones Hyland', 'PG', 'SG',
-    74, 169, '2000-09-14', 'USA', 'Virginia Commonwealth', NULL,
+    74, 169, '2000-09-14', 'USA', 'Virginia Commonwealth', 'Virginia Commonwealth',
     2021, 26, 5, '8', 2461463
 );
 

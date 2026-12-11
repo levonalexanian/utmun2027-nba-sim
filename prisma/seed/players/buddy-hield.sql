@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'buddy-hield', 1627741, 'Buddy Hield', 'SG', NULL,
-    76, 220, '1992-12-17', 'Bahamas', 'Oklahoma',
+    76, 220, '1992-12-17', 'Bahamas', 'Oklahoma', 'Oklahoma',
     2016, 6, 10, '8', 9219512
 );
 

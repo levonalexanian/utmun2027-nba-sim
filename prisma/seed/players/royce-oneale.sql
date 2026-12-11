@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'royce-oneale', 1626220, 'Royce O''Neale', 'SF', 'PF',
-    78, 226, '1993-06-05', 'USA', 'Baylor',
+    78, 226, '1993-06-05', 'USA', 'Baylor', 'Baylor',
     NULL, NULL, 9, '00', 10125000
 );
 

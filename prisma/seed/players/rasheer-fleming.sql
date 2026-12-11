@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'rasheer-fleming', 1642853, 'Rasheer Fleming', 'PF', NULL,
-    81, 240, '2004-07-10', 'USA', 'St. Joseph''s (PA)',
+    81, 240, '2004-07-10', 'USA', 'St. Joseph''s (PA)', 'St. Joseph''s (PA)',
     2025, 31, 1, '20', 1272870
 );
 

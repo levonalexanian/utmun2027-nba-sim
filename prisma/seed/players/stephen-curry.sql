@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'stephen-curry', 201939, 'Stephen Curry', 'PG', NULL,
-    74, 185, '1988-03-14', 'USA', 'Davidson',
+    74, 185, '1988-03-14', 'USA', 'Davidson', 'Davidson',
     2009, 7, 17, '30', 59606817
 );
 

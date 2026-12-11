@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kyshawn-george', 1642273, 'Kyshawn George', 'SF', 'SG',
-    80, 200, '2003-12-12', 'Switzerland', 'Miami',
+    80, 200, '2003-12-12', 'Switzerland', 'Miami', 'Miami',
     2024, 24, 2, '18', 2719530
 );
 

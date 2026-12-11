@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jabari-smith-jr', 1631095, 'Jabari Smith Jr.', 'PF', NULL,
-    83, 220, '2003-05-13', 'USA', 'Auburn',
+    83, 220, '2003-05-13', 'USA', 'Auburn', 'Auburn',
     2022, 3, 4, '10', 12350392
 );
 

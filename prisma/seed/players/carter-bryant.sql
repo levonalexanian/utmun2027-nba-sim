@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'carter-bryant', 1642868, 'Carter Bryant', 'PF', NULL,
-    78, 220, '2005-11-26', 'USA', 'Arizona',
+    78, 220, '2005-11-26', 'USA', 'Arizona', 'Arizona',
     2025, 14, 1, '11', 4900320
 );
 

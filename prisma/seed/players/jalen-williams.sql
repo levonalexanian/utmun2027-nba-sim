@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jalen-williams', 1631114, 'Jalen Williams', 'SG', 'SF',
-    77, 211, '2001-04-14', 'USA', 'Santa Clara',
+    77, 211, '2001-04-14', 'USA', 'Santa Clara', 'Santa Clara',
     2022, 12, 4, '8', 6580997
 );
 

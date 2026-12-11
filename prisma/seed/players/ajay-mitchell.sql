@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ajay-mitchell', 1642349, 'Ajay Mitchell', 'SG', 'PG',
-    76, 190, '2002-06-25', 'Belgium', 'California-Santa Barbara',
+    76, 190, '2002-06-25', 'Belgium', 'California-Santa Barbara', 'California-Santa Barbara',
     2024, 38, 2, '25', 3000000
 );
 

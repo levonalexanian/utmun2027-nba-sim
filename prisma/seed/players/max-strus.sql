@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'max-strus', 1629622, 'Max Strus', 'SF', NULL,
-    77, 215, '1996-03-28', 'USA', 'DePaul', NULL,
+    77, 215, '1996-03-28', 'USA', 'DePaul', 'DePaul',
     NULL, NULL, 7, '2', 15936452
 );
 

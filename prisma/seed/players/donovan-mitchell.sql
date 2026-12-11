@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'donovan-mitchell', 1628378, 'Donovan Mitchell', 'SG', NULL,
-    74, 215, '1996-09-07', 'USA', 'Louisville', NULL,
+    74, 215, '1996-09-07', 'USA', 'Louisville', 'Louisville',
     2017, 13, 9, '45', 46394100
 );
 

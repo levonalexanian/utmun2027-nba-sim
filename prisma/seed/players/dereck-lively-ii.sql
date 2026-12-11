@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dereck-lively-ii', 1641726, 'Dereck Lively II', 'C', NULL,
-    85, 230, '2004-02-12', 'USA', 'Duke',
+    85, 230, '2004-02-12', 'USA', 'Duke', 'Duke',
     2023, 12, 3, '2', 5253360
 );
 

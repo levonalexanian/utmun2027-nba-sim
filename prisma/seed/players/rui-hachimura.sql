@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'rui-hachimura', 1629060, 'Rui Hachimura', 'PF', NULL,
-    80, 230, '1998-02-08', 'Japan', 'Gonzaga',
+    80, 230, '1998-02-08', 'Japan', 'Gonzaga', 'Gonzaga',
     2019, 9, 7, '28', 18259259
 );
 

@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jonathan-isaac', 1628371, 'Jonathan Isaac', 'PF', 'SF',
-    82, 230, '1997-10-03', 'USA', 'Florida State',
-    2017, 6, 9, '1', 15000000
+    82, 230, '1997-10-03', 'USA', 'Florida State', 'Florida State',
+    2017, 6, 7, '1', 15000000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

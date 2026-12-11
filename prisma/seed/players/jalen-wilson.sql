@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jalen-wilson', 1630592, 'Jalen Wilson', 'PF', 'SF',
-    78, 220, '2000-11-04', 'USA', 'Kansas',
+    78, 220, '2000-11-04', 'USA', 'Kansas', 'Kansas',
     2023, 51, 3, '22', 2221677
 );
 

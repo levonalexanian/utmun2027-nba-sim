@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'johni-broome', 1641780, 'Johni Broome', 'C', 'PF',
-    81, 244, '2002-07-19', 'USA', 'Auburn',
+    81, 244, '2002-07-19', 'USA', 'Auburn', 'Auburn',
     2025, 35, 1, '22', 1272870
 );
 

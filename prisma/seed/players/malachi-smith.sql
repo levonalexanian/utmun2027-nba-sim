@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'malachi-smith', 1641869, 'Malachi Smith', 'SG', NULL,
-    76, 205, '1999-12-06', 'USA', 'Long Island Nets',
+    76, 205, '1999-12-06', 'USA', 'Gonzaga', 'Long Island Nets',
     NULL, NULL, 1, '18', 254794
 );
 

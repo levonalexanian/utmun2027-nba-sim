@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'taylor-hendricks', 1641707, 'Taylor Hendricks', 'PF', NULL,
-    81, 215, '2003-11-22', 'USA', 'Central Florida',
+    81, 215, '2003-11-22', 'USA', 'Central Florida', 'Central Florida',
     2023, 9, 3, '22', 6127080
 );
 

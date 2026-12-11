@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'chet-holmgren', 1631096, 'Chet Holmgren', 'PF', 'C',
-    85, 208, '2002-05-01', 'USA', 'Gonzaga',
+    85, 208, '2002-05-01', 'USA', 'Gonzaga', 'Gonzaga',
     2022, 2, 3, '7', 13731368
 );
 

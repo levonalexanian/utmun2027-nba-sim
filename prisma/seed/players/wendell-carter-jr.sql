@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'wendell-carter-jr', 1628976, 'Wendell Carter Jr.', 'C', NULL,
-    82, 270, '1999-04-16', 'USA', 'Duke',
+    82, 270, '1999-04-16', 'USA', 'Duke', 'Duke',
     2018, 7, 8, '34', 10850000
 );
 

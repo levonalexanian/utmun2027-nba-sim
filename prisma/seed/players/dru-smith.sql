@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dru-smith', 1630696, 'Dru Smith', 'SG', 'PG',
-    74, 203, '1997-12-30', 'USA', 'Sioux Falls Skyforce',
+    74, 203, '1997-12-30', 'USA', 'Missouri', 'Sioux Falls Skyforce',
     2021, NULL, 4, '12', 2378870
 );
 

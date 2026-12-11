@@ -6,12 +6,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'myron-gardner', 1642066, 'Myron Gardner', 'SF', 'SG',
-    77, 220, '2001-05-21', 'USA', 'Osceola Magic',
+    77, 220, '2001-05-21', 'USA', 'Arkansas-Little Rock', 'Osceola Magic',
     2023, NULL, 1, '15', 784302
 );
 

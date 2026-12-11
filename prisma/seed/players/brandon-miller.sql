@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brandon-miller', 1641706, 'Brandon Miller', 'SF', 'SG',
-    79, 200, '2002-11-22', 'USA', 'Alabama',
+    79, 200, '2002-11-22', 'USA', 'Alabama', 'Alabama',
     2023, 2, 3, '24', 11968800
 );
 

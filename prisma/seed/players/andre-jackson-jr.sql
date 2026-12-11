@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'andre-jackson-jr', 1641748, 'Andre Jackson Jr.', 'SG', NULL,
-    78, 209, '2001-11-13', 'USA', 'Connecticut', NULL,
+    78, 209, '2001-11-13', 'USA', 'Connecticut', 'Connecticut',
     2023, 36, 3, '44', 2221677
 );
 

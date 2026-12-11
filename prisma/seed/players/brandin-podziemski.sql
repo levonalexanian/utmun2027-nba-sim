@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brandin-podziemski', 1641764, 'Brandin Podziemski', 'SG', NULL,
-    76, 205, '2003-02-25', 'USA', 'Santa Clara',
+    76, 205, '2003-02-25', 'USA', 'Santa Clara', 'Santa Clara',
     2023, 19, 3, '2', 3687960
 );
 

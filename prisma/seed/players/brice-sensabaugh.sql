@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brice-sensabaugh', 1641729, 'Brice Sensabaugh', 'SF', NULL,
-    78, 235, '2003-10-30', 'USA', 'Ohio State',
+    78, 235, '2003-10-30', 'USA', 'Ohio State', 'Ohio State',
     2023, 28, 3, '28', 2693760
 );
 

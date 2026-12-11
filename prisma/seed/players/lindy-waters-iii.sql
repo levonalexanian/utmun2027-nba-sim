@@ -6,12 +6,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'lindy-waters-iii', 1630322, 'Lindy Waters III', 'SG', NULL,
-    77, 210, '1997-07-28', 'USA', 'Oklahoma City Blue',
+    77, 210, '1997-07-28', 'USA', 'Oklahoma State', 'Oklahoma City Blue',
     2020, NULL, 5, '43', 2461463
 );
 

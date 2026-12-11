@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-miller', 1641757, 'Jordan Miller', 'SF', NULL,
-    77, 194, '2000-01-23', 'USA', 'Miami',
+    77, 194, '2000-01-23', 'USA', 'Miami', 'Miami',
     2023, 48, 3, '22', 1101910
 );
 

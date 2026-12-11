@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jeremiah-fears', 1642847, 'Jeremiah Fears', 'PG', NULL,
-    75, 190, '2006-10-14', 'USA', 'Oklahoma',
+    75, 190, '2006-10-14', 'USA', 'Oklahoma', 'Oklahoma',
     2025, 7, 1, '0', 7420040
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'matisse-thybulle', 1629680, 'Matisse Thybulle', 'SG', NULL,
-    77, 202, '1997-03-04', 'USA', 'Washington',
+    77, 202, '1997-03-04', 'USA', 'Washington', 'Washington',
     2019, 20, 7, '4', 11550000
 );
 

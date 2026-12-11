@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'anthony-davis', 203076, 'Anthony Davis', 'PF', 'C',
-    82, 253, '1993-03-11', 'USA', 'Kentucky',
+    82, 253, '1993-03-11', 'USA', 'Kentucky', 'Kentucky',
     2012, 1, 14, '23', 54126450
 );
 

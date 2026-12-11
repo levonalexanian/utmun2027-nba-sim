@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'xavier-tillman-sr', 1630214, 'Xavier Tillman Sr.', 'C', 'PF',
-    80, 245, '1999-01-12', 'USA', 'Michigan State',
+    80, 245, '1999-01-12', 'USA', 'Michigan State', 'Michigan State',
     2020, 35, 6, '26', 2546675
 );
 

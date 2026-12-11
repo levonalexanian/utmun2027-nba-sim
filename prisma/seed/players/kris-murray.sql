@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kris-murray', 1631200, 'Kris Murray', 'SF', 'PF',
-    80, 218, '2000-08-19', 'USA', 'Iowa',
+    80, 218, '2000-08-19', 'USA', 'Iowa', 'Iowa',
     2023, 23, 3, '24', 3132000
 );
 

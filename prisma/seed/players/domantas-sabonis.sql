@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'domantas-sabonis', 1627734, 'Domantas Sabonis', 'C', 'PF',
-    82, 240, '1996-05-03', 'Lithuania', 'Gonzaga',
+    82, 240, '1996-05-03', 'Lithuania', 'Gonzaga', 'Gonzaga',
     2016, 11, 10, '11', 42336000
 );
 

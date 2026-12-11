@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tyus-jones', 1626145, 'Tyus Jones', 'PG', NULL,
-    72, 196, '1996-05-10', 'USA', 'Duke',
+    72, 196, '1996-05-10', 'USA', 'Duke', 'Duke',
     2015, 24, 11, '5', 7814552
 );
 

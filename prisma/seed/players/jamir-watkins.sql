@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jamir-watkins', 1642364, 'Jamir Watkins', 'SG', 'SF',
-    78, 210, '2001-07-06', 'USA', 'Florida State',
+    78, 210, '2001-07-06', 'USA', 'Florida State', 'Florida State',
     2025, 43, 1, '5', 1546981
 );
 

@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'luke-kornet', 1628436, 'Luke Kornet', 'C', NULL,
-    85, 250, '1995-07-15', 'USA', 'Vanderbilt',
+    85, 250, '1995-07-15', 'USA', 'Vanderbilt', 'Vanderbilt',
     2017, NULL, 9, '7', 11000000
 );
 

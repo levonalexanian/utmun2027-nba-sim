@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kevin-love', 201567, 'Kevin Love', 'PF', 'C',
-    82, 251, '1988-09-07', 'USA', 'UCLA',
+    82, 251, '1988-09-07', 'USA', 'UCLA', 'UCLA',
     2008, 5, 18, '42', 4150000
 );
 

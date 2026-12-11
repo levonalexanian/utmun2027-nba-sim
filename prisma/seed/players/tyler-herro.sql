@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tyler-herro', 1629639, 'Tyler Herro', 'SG', NULL,
-    77, 195, '2000-01-20', 'USA', 'Kentucky',
+    77, 195, '2000-01-20', 'USA', 'Kentucky', 'Kentucky',
     2019, 13, 7, '14', 31000000
 );
 

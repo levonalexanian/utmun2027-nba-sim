@@ -5,13 +5,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'keaton-wallace', 1630811, 'Keaton Wallace', 'PG', 'SG',
-    75, 185, '1999-02-26', 'USA', 'College Park Skyhawks',
-    2021, NULL, 3, '2', 2296274
+    75, 185, '1999-02-26', 'USA', 'Texas-San Antonio', 'College Park Skyhawks',
+    2021, NULL, 2, '2', 2296274
 );
 
 INSERT INTO "HistoricalSeasonStat" (

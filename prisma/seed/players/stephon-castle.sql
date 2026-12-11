@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'stephon-castle', 1642264, 'Stephon Castle', 'PG', NULL,
-    78, 215, '2004-11-01', 'USA', 'Connecticut',
+    78, 215, '2004-11-01', 'USA', 'Connecticut', 'Connecticut',
     2024, 4, 2, '5', 9560520
 );
 

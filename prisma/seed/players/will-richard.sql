@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'will-richard', 1642954, 'Will Richard', 'SG', 'PG',
-    75, 206, '2002-12-24', 'USA', 'Florida',
+    75, 206, '2002-12-24', 'USA', 'Florida', 'Florida',
     2025, 56, 1, '3', 1272870
 );
 

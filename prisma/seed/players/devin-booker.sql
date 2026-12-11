@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'devin-booker', 1626164, 'Devin Booker', 'SG', NULL,
-    77, 206, '1996-10-30', 'USA', 'Kentucky',
+    77, 206, '1996-10-30', 'USA', 'Kentucky', 'Kentucky',
     2015, 13, 11, '1', 53142264
 );
 

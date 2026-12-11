@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jonathan-kuminga', 1630228, 'Jonathan Kuminga', 'PF', 'SF',
-    79, 225, '2002-10-06', 'DRC', 'NBA G League Ignite',
+    79, 225, '2002-10-06', 'Democratic Republic of the Congo', 'NBA G League Ignite',
     2021, 7, 5, '0', 22500000
 );
 

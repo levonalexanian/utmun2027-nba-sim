@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'zach-lavine', 203897, 'Zach LaVine', 'SG', NULL,
-    77, 200, '1995-03-10', 'USA', 'UCLA',
+    77, 200, '1995-03-10', 'USA', 'UCLA', 'UCLA',
     2014, 13, 12, '8', 45999660
 );
 

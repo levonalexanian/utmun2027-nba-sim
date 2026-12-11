@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ace-bailey', 1642846, 'Ace Bailey', 'SF', NULL,
-    81, 200, '2006-08-13', 'USA', 'Rutgers',
+    81, 200, '2006-08-13', 'USA', 'Rutgers', 'Rutgers',
     2025, 5, 1, '19', 9019840
 );
 

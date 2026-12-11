@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'darius-garland', 1629636, 'Darius Garland', 'PG', NULL,
-    73, 192, '2000-01-26', 'USA', 'Vanderbilt',
+    73, 192, '2000-01-26', 'USA', 'Vanderbilt', 'Vanderbilt',
     2019, 5, 7, '10', 39446090
 );
 

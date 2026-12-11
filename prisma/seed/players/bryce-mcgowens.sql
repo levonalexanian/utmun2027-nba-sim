@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bryce-mcgowens', 1631121, 'Bryce McGowens', 'SG', NULL,
-    78, 190, '2002-11-08', 'USA', 'Nebraska',
+    78, 190, '2002-11-08', 'USA', 'Nebraska', 'Nebraska',
     2022, 40, 4, '11', 1347361
 );
 

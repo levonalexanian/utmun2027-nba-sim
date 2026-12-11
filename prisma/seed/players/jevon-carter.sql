@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jevon-carter', 1628975, 'Jevon Carter', 'PG', NULL,
-    72, 190, '1995-09-14', 'USA', 'West Virginia',
+    72, 190, '1995-09-14', 'USA', 'West Virginia', 'West Virginia',
     2018, 32, 8, '2', 7978149
 );
 

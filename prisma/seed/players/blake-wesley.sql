@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'blake-wesley', 1631104, 'Blake Wesley', 'SG', 'PG',
-    76, 190, '2003-03-16', 'USA', 'Notre Dame',
+    76, 190, '2003-03-16', 'USA', 'Notre Dame', 'Notre Dame',
     2022, 25, 4, '1', 5726328
 );
 

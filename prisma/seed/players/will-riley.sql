@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'will-riley', 1642860, 'Will Riley', 'SF', NULL,
-    81, 180, '2006-02-10', 'Canada', 'Illinois-Urbana-Champaign',
+    81, 180, '2006-02-10', 'Canada', 'Illinois-Urbana-Champaign', 'Illinois-Urbana-Champaign',
     2025, 21, 1, '27', 3462520
 );
 

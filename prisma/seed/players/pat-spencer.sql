@@ -5,13 +5,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'pat-spencer', 1630311, 'Pat Spencer', 'PG', NULL,
-    74, 205, '1996-07-04', 'USA', 'Northwestern',
-    NULL, NULL, 3, '61', 1211689
+    74, 205, '1996-07-04', 'USA', 'Northwestern', 'Santa Cruz Warriors',
+    2020, NULL, 3, '61', 1211689
 );
 
 INSERT INTO "HistoricalSeasonStat" (

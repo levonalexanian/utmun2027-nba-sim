@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'kevin-huerter', 1628989, 'Kevin Huerter', 'SG', 'SF',
-    78, 190, '1998-08-27', 'USA', 'Maryland', NULL,
+    78, 190, '1998-08-27', 'USA', 'Maryland', 'Maryland',
     2018, 19, 8, '27', 17991071
 );
 

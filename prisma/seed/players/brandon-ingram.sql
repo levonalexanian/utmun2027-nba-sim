@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brandon-ingram', 1627742, 'Brandon Ingram', 'SF', 'PF',
-    80, 190, '1997-09-02', 'USA', 'Duke',
+    80, 190, '1997-09-02', 'USA', 'Duke', 'Duke',
     2016, 2, 10, '3', 38095238
 );
 

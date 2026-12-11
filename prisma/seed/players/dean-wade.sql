@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'dean-wade', 1629731, 'Dean Wade', 'PF', NULL,
-    81, 228, '1996-11-20', 'USA', 'Kansas State', NULL,
+    81, 228, '1996-11-20', 'USA', 'Kansas State', 'Kansas State',
     NULL, NULL, 7, '32', 6623456
 );
 

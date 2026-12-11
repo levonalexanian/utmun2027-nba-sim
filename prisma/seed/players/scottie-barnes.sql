@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'scottie-barnes', 1630567, 'Scottie Barnes', 'PF', 'SG',
-    80, 237, '2001-08-01', 'USA', 'Florida State',
+    80, 237, '2001-08-01', 'USA', 'Florida State', 'Florida State',
     2021, 4, 5, '4', 38661750
 );
 

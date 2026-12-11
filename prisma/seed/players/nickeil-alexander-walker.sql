@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'nickeil-alexander-walker', 1629638, 'Nickeil Alexander-Walker', 'SG', NULL,
-    77, 205, '1998-09-02', 'Canada', 'Virginia Tech',
+    77, 205, '1998-09-02', 'Canada', 'Virginia Tech', 'Virginia Tech',
     2019, 17, 7, '7', 15161800
 );
 

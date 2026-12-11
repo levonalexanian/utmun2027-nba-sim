@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bronny-james', 1642355, 'Bronny James', 'SG', 'PG',
-    74, 210, '2004-10-06', 'USA', 'Southern California',
+    74, 210, '2004-10-06', 'USA', 'Southern California', 'Southern California',
     2024, 55, 2, '9', 1955377
 );
 

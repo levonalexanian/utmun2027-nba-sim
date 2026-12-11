@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'nic-claxton', 1629651, 'Nic Claxton', 'C', 'PF',
-    83, 215, '1999-04-17', 'USA', 'Georgia',
+    83, 215, '1999-04-17', 'USA', 'Georgia', 'Georgia',
     2019, 31, 7, '33', 25352272
 );
 

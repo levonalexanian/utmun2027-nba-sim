@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'micah-peavy', 1642877, 'Micah Peavy', 'SG', NULL,
-    79, 215, '2001-07-16', 'USA', 'Georgetown',
+    79, 215, '2001-07-16', 'USA', 'Georgetown', 'Georgetown',
     2025, 40, 1, '14', 1272870
 );
 

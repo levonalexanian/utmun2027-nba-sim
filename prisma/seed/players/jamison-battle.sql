@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jamison-battle', 1642419, 'Jamison Battle', 'SF', NULL,
-    79, 220, '2001-05-10', 'USA', 'Ohio State',
+    79, 220, '2001-05-10', 'USA', 'Ohio State', 'Ohio State',
     NULL, NULL, 2, '77', 1955377
 );
 

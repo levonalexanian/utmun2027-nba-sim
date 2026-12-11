@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-hawkins', 1641722, 'Jordan Hawkins', 'SG', NULL,
-    77, 190, '2002-04-29', 'USA', 'Connecticut',
+    77, 190, '2002-04-29', 'USA', 'Connecticut', 'Connecticut',
     2023, 14, 3, '24', 4741320
 );
 

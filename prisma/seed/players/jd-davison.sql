@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jd-davison', 1631120, 'JD Davison', 'PG', 'SG',
-    73, 195, '2002-10-03', 'USA', 'Alabama',
+    73, 195, '2002-10-03', 'USA', 'Alabama', 'Alabama',
     2022, 53, 4, '4', 718464
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'moe-wagner', 1629021, 'Moritz Wagner', 'C', NULL,
-    83, 245, '1997-04-26', 'Germany', 'Michigan',
+    83, 245, '1997-04-26', 'Germany', 'Michigan', 'Michigan',
     2018, 25, 8, '21', 5000000
 );
 

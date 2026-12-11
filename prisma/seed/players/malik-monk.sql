@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'malik-monk', 1628370, 'Malik Monk', 'SG', NULL,
-    75, 200, '1998-02-04', 'USA', 'Kentucky',
+    75, 200, '1998-02-04', 'USA', 'Kentucky', 'Kentucky',
     2017, 11, 9, '0', 18797619
 );
 

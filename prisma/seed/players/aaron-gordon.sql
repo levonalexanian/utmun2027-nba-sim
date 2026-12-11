@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'aaron-gordon', 203932, 'Aaron Gordon', 'PF', 'SF',
-    80, 235, '1995-09-16', 'USA', 'Arizona',
+    80, 235, '1995-09-16', 'USA', 'Arizona', 'Arizona',
     2014, 4, 12, '32', 22841455
 );
 

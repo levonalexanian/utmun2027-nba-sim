@@ -6,12 +6,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jamal-cain', 1631288, 'Jamal Cain', 'SF', NULL,
-    79, 191, '1999-03-20', 'USA', 'Oakland',
+    79, 191, '1999-03-20', 'USA', 'Oakland', 'Oakland',
     2022, NULL, 4, '8', 813908
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'drew-eubanks', 1629234, 'Drew Eubanks', 'C', 'PF',
-    82, 245, '1997-02-01', 'USA', 'Oregon State',
+    82, 245, '1997-02-01', 'USA', 'Oregon State', 'Oregon State',
     NULL, NULL, 8, '19', 3080921
 );
 

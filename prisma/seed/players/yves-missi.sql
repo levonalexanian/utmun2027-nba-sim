@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'yves-missi', 1642274, 'Yves Missi', 'C', NULL,
-    83, 235, '2004-05-14', 'Cameroon', 'Baylor',
+    83, 235, '2004-05-14', 'Cameroon', 'Baylor', 'Baylor',
     2024, 21, 2, '21', 3153040
 );
 

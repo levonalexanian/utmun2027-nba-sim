@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'pat-connaughton', 1626192, 'Pat Connaughton', 'SG', 'SF',
-    77, 209, '1993-01-06', 'USA', 'Notre Dame',
+    77, 209, '1993-01-06', 'USA', 'Notre Dame', 'Notre Dame',
     2015, 41, 11, '21', 10739683
 );
 

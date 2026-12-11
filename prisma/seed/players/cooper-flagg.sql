@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cooper-flagg', 1642843, 'Cooper Flagg', 'SF', NULL,
-    81, 205, '2006-12-21', 'USA', 'Duke',
+    81, 205, '2006-12-21', 'USA', 'Duke', 'Duke',
     2025, 1, 1, '32', 13825920
 );
 

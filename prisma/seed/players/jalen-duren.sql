@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jalen-duren', 1631105, 'Jalen Duren', 'C', NULL,
-    82, 250, '2003-11-18', 'USA', 'Memphis', NULL,
+    82, 250, '2003-11-18', 'USA', 'Memphis', 'Memphis',
     2022, 13, 4, '0', 6483144
 );
 

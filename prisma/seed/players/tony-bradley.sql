@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tony-bradley', 1628396, 'Tony Bradley', 'C', NULL,
-    82, 248, '1998-01-08', 'USA', 'North Carolina',
+    82, 248, '1998-01-08', 'USA', 'North Carolina', 'North Carolina',
     2017, 28, 8, '13', 1813298
 );
 

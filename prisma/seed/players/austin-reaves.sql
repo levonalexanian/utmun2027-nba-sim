@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'austin-reaves', 1630559, 'Austin Reaves', 'SG', NULL,
-    77, 197, '1998-05-29', 'USA', 'Oklahoma',
+    77, 197, '1998-05-29', 'USA', 'Oklahoma', 'Oklahoma',
     NULL, NULL, 5, '15', 13937574
 );
 

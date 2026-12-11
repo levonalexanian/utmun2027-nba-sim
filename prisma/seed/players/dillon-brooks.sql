@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dillon-brooks', 1628415, 'Dillon Brooks', 'SF', 'SG',
-    79, 225, '1996-01-22', 'Canada', 'Oregon',
+    79, 225, '1996-01-22', 'Canada', 'Oregon', 'Oregon',
     2017, 45, 9, '3', 21124110
 );
 

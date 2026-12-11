@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'zeke-nnaji', 1630192, 'Zeke Nnaji', 'PF', NULL,
-    82, 240, '2001-01-09', 'USA', 'Arizona',
+    82, 240, '2001-01-09', 'USA', 'Arizona', 'Arizona',
     2020, 22, 6, '22', 8177778
 );
 

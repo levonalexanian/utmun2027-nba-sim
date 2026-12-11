@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'asa-newell', 1642854, 'Asa Newell', 'PF', 'C',
-    82, 220, '2005-10-05', 'USA', 'Georgia',
+    82, 220, '2005-10-05', 'USA', 'Georgia', 'Georgia',
     2025, 23, 1, '14', 3087480
 );
 

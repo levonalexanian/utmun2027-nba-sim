@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jakobe-walter', 1642266, 'Ja''Kobe Walter', 'SG', NULL,
-    76, 180, '2004-09-04', 'USA', 'Baylor',
+    76, 180, '2004-09-04', 'USA', 'Baylor', 'Baylor',
     2024, 19, 2, '14', 3538160
 );
 

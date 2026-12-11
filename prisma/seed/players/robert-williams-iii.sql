@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'robert-williams-iii', 1629057, 'Robert Williams III', 'C', NULL,
-    81, 249, '1997-10-17', 'USA', 'Texas A&M',
+    81, 249, '1997-10-17', 'USA', 'Texas A&M', 'Texas A&M',
     2018, 27, 8, '35', 13285713
 );
 

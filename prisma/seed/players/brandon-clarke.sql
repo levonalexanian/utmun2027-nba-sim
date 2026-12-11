@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brandon-clarke', 1629634, 'Brandon Clarke', 'PF', NULL,
-    80, 215, '1996-09-19', 'Canada', 'Gonzaga',
+    80, 215, '1996-09-19', 'Canada', 'Gonzaga', 'Gonzaga',
     2019, 21, 7, '15', 12500000
 );
 

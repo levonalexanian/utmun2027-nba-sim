@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'walter-clayton-jr', 1642383, 'Walter Clayton Jr.', 'PG', NULL,
-    76, 195, '2003-03-06', 'USA', 'Florida',
+    76, 195, '2003-03-06', 'USA', 'Florida', 'Florida',
     2025, 18, 1, '4', 3941320
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bez-mbeng', 1643016, 'Bez Mbeng', 'SG', NULL,
-    76, 185, '2003-05-02', 'USA', 'Sioux Falls Skyforce',
+    76, 185, '2003-05-02', 'USA', 'Yale', 'Sioux Falls Skyforce',
     NULL, NULL, 1, '21', 219459
 );
 

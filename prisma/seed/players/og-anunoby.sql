@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'og-anunoby', 1628384, 'OG Anunoby', 'PF', 'SF',
-    79, 240, '1997-07-17', 'United Kingdom', 'Indiana',
+    79, 240, '1997-07-17', 'United Kingdom', 'Indiana', 'Indiana',
     2017, 23, 9, '8', 39568966
 );
 

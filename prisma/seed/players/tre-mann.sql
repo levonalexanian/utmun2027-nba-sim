@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tre-mann', 1630544, 'Tre Mann', 'PG', NULL,
-    76, 178, '2001-02-03', 'USA', 'Florida',
+    76, 178, '2001-02-03', 'USA', 'Florida', 'Florida',
     2021, 18, 5, '23', 8000000
 );
 

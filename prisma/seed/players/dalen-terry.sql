@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dalen-terry', 1631207, 'Dalen Terry', 'SG', 'PG',
-    78, 210, '2002-07-12', 'USA', 'Arizona',
+    78, 210, '2002-07-12', 'USA', 'Arizona', 'Arizona',
     2022, 18, 4, '14', 5525049
 );
 

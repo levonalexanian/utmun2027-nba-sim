@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'onyeka-okongwu', 1630168, 'Onyeka Okongwu', 'C', 'PF',
-    82, 240, '2000-12-11', 'USA', 'Southern California',
+    82, 240, '2000-12-11', 'USA', 'Southern California', 'Southern California',
     2020, 6, 6, '17', 15000000
 );
 

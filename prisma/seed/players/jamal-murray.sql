@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jamal-murray', 1627750, 'Jamal Murray', 'PG', 'SG',
-    76, 215, '1997-02-23', 'Canada', 'Kentucky',
+    76, 215, '1997-02-23', 'Canada', 'Kentucky', 'Kentucky',
     2016, 7, 9, '27', 46394100
 );
 

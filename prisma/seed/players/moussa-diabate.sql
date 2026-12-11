@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'moussa-diabate', 1631217, 'Moussa Diabaté', 'C', 'PF',
-    82, 210, '2002-01-21', 'France', 'Michigan',
+    82, 210, '2002-01-21', 'France', 'Michigan', 'Michigan',
     2022, 43, 4, '14', 2270735
 );
 

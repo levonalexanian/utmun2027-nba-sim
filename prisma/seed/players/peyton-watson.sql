@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'peyton-watson', 1631212, 'Peyton Watson', 'SF', 'SG',
-    80, 200, '2002-09-11', 'USA', 'UCLA',
+    80, 200, '2002-09-11', 'USA', 'UCLA', 'UCLA',
     2022, 30, 4, '8', 4356476
 );
 

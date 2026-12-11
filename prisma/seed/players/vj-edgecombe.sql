@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'vj-edgecombe', 1642845, 'VJ Edgecombe', 'SG', 'SF',
-    76, 190, '2005-07-30', 'Bahamas', 'Baylor',
+    76, 190, '2005-07-30', 'Bahamas', 'Baylor', 'Baylor',
     2025, 3, 1, '77', 11108880
 );
 

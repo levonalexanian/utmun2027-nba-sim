@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jeremy-sochan', 1631110, 'Jeremy Sochan', 'PF', 'PG',
-    80, 230, '2003-05-20', 'Poland', 'Baylor',
+    80, 230, '2003-05-20', 'Poland', 'Baylor', 'Baylor',
     2022, 9, 4, '20', 7902859
 );
 

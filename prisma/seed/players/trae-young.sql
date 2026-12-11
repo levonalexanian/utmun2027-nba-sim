@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'trae-young', 1629027, 'Trae Young', 'PG', NULL,
-    74, 164, '1998-09-19', 'USA', 'Oklahoma',
+    74, 164, '1998-09-19', 'USA', 'Oklahoma', 'Oklahoma',
     2018, 5, 8, '3', 45999660
 );
 

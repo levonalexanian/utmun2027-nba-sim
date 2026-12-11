@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tim-hardaway-jr', 203501, 'Tim Hardaway Jr.', 'SG', 'SF',
-    77, 205, '1992-03-16', 'USA', 'Michigan',
+    77, 205, '1992-03-16', 'USA', 'Michigan', 'Michigan',
     2013, 24, 13, '10', 3634153
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'tyrese-proctor', 1642878, 'Tyrese Proctor', 'PG', NULL,
-    76, 185, '2004-04-01', 'Australia', 'Duke', NULL,
+    76, 185, '2004-04-01', 'Australia', 'Duke', 'Duke',
     2025, 49, 1, '24', 1272870
 );
 

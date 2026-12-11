@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'grant-williams', 1629684, 'Grant Williams', 'PF', NULL,
-    79, 236, '1998-11-30', 'USA', 'Tennessee',
+    79, 236, '1998-11-30', 'USA', 'Tennessee', 'Tennessee',
     2019, 22, 7, '2', 13645500
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jonathan-mogbo', 1642367, 'Jonathan Mogbo', 'PF', NULL,
-    81, 225, '2001-10-29', 'USA', 'San Francisco',
+    81, 225, '2001-10-29', 'USA', 'San Francisco', 'San Francisco',
     2024, 31, 2, '2', 1955377
 );
 

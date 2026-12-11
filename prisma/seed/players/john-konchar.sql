@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'john-konchar', 1629723, 'John Konchar', 'SG', NULL,
-    77, 210, '1996-03-22', 'USA', 'Indiana-Purdue Fort Wayne',
+    77, 210, '1996-03-22', 'USA', 'Indiana-Purdue Fort Wayne', 'Indiana-Purdue Fort Wayne',
     NULL, NULL, 7, '55', 6165000
 );
 

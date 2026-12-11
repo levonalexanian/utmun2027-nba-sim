@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'shai-gilgeous-alexander', 1628983, 'Shai Gilgeous-Alexander', 'PG', 'SG',
-    78, 195, '1998-07-12', 'Canada', 'Kentucky',
+    78, 195, '1998-07-12', 'Canada', 'Kentucky', 'Kentucky',
     2018, 11, 8, '2', 38333050
 );
 

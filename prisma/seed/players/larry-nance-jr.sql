@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'larry-nance-jr', 1626204, 'Larry Nance Jr.', 'PF', 'C',
-    78, 245, '1993-01-01', 'USA', 'Wyoming', NULL,
+    78, 245, '1993-01-01', 'USA', 'Wyoming', 'Wyoming',
     2015, 27, 11, '22', 3634153
 );
 

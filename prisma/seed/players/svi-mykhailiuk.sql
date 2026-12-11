@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'svi-mykhailiuk', 1629004, 'Svi Mykhailiuk', 'SF', 'SG',
-    79, 205, '1997-06-10', 'Ukraine', 'Kansas',
+    79, 205, '1997-06-10', 'Ukraine', 'Kansas', 'Kansas',
     2018, 47, 8, '10', 3675000
 );
 

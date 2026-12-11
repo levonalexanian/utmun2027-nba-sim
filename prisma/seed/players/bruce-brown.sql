@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bruce-brown', 1628971, 'Bruce Brown', 'SG', NULL,
-    76, 202, '1996-08-15', 'USA', 'Miami',
+    76, 202, '1996-08-15', 'USA', 'Miami', 'Miami',
     2018, 42, 8, '11', 3080921
 );
 

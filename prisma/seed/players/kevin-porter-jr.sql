@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'kevin-porter-jr', 1629645, 'Kevin Porter Jr.', 'PG', 'SG',
-    77, 203, '2000-05-04', 'USA', 'Southern California', NULL,
+    77, 203, '2000-05-04', 'USA', 'Southern California', 'Southern California',
     2019, 30, 6, '7', 5134000
 );
 

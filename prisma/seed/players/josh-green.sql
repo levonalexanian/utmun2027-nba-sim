@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'josh-green', 1630182, 'Josh Green', 'SG', 'SF',
-    78, 200, '2000-11-16', 'Australia', 'Arizona',
+    78, 200, '2000-11-16', 'Australia', 'Arizona', 'Arizona',
     2020, 18, 6, '10', 13666667
 );
 

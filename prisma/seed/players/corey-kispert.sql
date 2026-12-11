@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'corey-kispert', 1630557, 'Corey Kispert', 'SF', NULL,
-    78, 224, '1999-03-03', 'USA', 'Gonzaga',
+    78, 224, '1999-03-03', 'USA', 'Gonzaga', 'Gonzaga',
     2021, 15, 5, '24', 13975000
 );
 

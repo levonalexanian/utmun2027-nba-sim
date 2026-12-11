@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'neemias-queta', 1629674, 'Neemias Queta', 'C', NULL,
-    84, 248, '1999-07-13', 'Portugal', 'Utah State University',
+    84, 248, '1999-07-13', 'Portugal', 'Utah State University', 'Utah State University',
     2021, 39, 5, '88', 2349578
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tre-johnson', 1642848, 'Tre Johnson', 'SG', NULL,
-    77, 190, '2006-03-07', 'USA', 'Texas',
+    77, 190, '2006-03-07', 'USA', 'Texas', 'Texas',
     2025, 6, 1, '12', 8237640
 );
 

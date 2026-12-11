@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-poole', 1629673, 'Jordan Poole', 'PG', 'SG',
-    76, 194, '1999-06-19', 'USA', 'Michigan',
+    76, 194, '1999-06-19', 'USA', 'Michigan', 'Michigan',
     2019, 28, 7, '3', 31848215
 );
 

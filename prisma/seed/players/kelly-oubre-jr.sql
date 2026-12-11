@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kelly-oubre-jr', 1626162, 'Kelly Oubre Jr.', 'SF', NULL,
-    80, 210, '1995-12-09', 'USA', 'Kansas',
+    80, 210, '1995-12-09', 'USA', 'Kansas', 'Kansas',
     2015, 15, 11, '9', 8382150
 );
 

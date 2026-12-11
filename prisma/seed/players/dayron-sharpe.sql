@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dayron-sharpe', 1630549, 'Day''Ron Sharpe', 'C', NULL,
-    82, 265, '2001-11-06', 'USA', 'UNC',
+    82, 265, '2001-11-06', 'USA', 'UNC', 'UNC',
     2021, 29, 5, '20', 6250000
 );
 

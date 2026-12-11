@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'amir-coffey', 1629599, 'Amir Coffey', 'SG', NULL,
-    79, 210, '1997-06-17', 'USA', 'Minnesota',
+    79, 210, '1997-06-17', 'USA', 'Minnesota', 'Minnesota',
     NULL, NULL, 7, '2', 2874436
 );
 

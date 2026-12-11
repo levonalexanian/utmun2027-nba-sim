@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dwight-powell', 203939, 'Dwight Powell', 'C', NULL,
-    82, 240, '1991-07-20', 'Canada', 'Stanford',
+    82, 240, '1991-07-20', 'Canada', 'Stanford', 'Stanford',
     2014, 45, 12, '7', 4000000
 );
 

@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'demar-derozan', 201942, 'DeMar DeRozan', 'SF', 'SG',
-    78, 220, '1989-08-07', 'USA', 'Southern California',
+    78, 220, '1989-08-07', 'USA', 'USC', 'Southern California',
     2009, 9, 17, '10', 24570000
 );
 

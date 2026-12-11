@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'deanthony-melton', 1629001, 'De''Anthony Melton', 'PG', NULL,
-    74, 200, '1998-05-28', 'USA', 'Southern California',
+    74, 200, '1998-05-28', 'USA', 'Southern California', 'Southern California',
     2018, 46, 8, '8', 3080921
 );
 

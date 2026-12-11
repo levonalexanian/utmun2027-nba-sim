@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'keldon-johnson', 1629640, 'Keldon Johnson', 'SF', NULL,
-    78, 220, '1999-10-11', 'USA', 'Kentucky',
+    78, 220, '1999-10-11', 'USA', 'Kentucky', 'Kentucky',
     2019, 29, 7, '3', 17500000
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kawhi-leonard', 202695, 'Kawhi Leonard', 'SF', NULL,
-    78, 225, '1991-06-29', 'USA', 'San Diego State',
+    78, 225, '1991-06-29', 'USA', 'San Diego State', 'San Diego State',
     2011, 15, 14, '2', 50000000
 );
 

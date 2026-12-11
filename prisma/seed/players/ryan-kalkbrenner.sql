@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ryan-kalkbrenner', 1641750, 'Ryan Kalkbrenner', 'C', NULL,
-    85, 256, '2002-01-17', 'USA', 'Creighton',
+    85, 256, '2002-01-17', 'USA', 'Creighton', 'Creighton',
     2025, 34, 1, '11', 2296274
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jay-huff', 1630643, 'Jay Huff', 'C', NULL,
-    85, 240, '1997-08-25', 'USA', 'Virginia', NULL,
+    85, 240, '1997-08-25', 'USA', 'Virginia', 'Virginia',
     NULL, NULL, 5, '32', 2349578
 );
 

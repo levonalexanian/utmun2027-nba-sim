@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'craig-porter-jr', 1641854, 'Craig Porter Jr.', 'PG', NULL,
-    73, 180, '2000-02-26', 'USA', 'Wichita State', NULL,
+    73, 180, '2000-02-26', 'USA', 'Wichita State', 'Wichita State',
     NULL, NULL, 3, '9', 2221677
 );
 

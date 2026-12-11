@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'maxime-raynaud', 1642875, 'Maxime Raynaud', 'C', NULL,
-    85, 250, '2003-04-07', 'France', 'Stanford',
+    85, 250, '2003-04-07', 'France', 'Stanford', 'Stanford',
     2025, 42, 1, '42', 1272870
 );
 

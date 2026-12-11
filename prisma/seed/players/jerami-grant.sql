@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jerami-grant', 203924, 'Jerami Grant', 'PF', 'SF',
-    79, 213, '1994-03-12', 'USA', 'Syracuse',
+    79, 213, '1994-03-12', 'USA', 'Syracuse', 'Syracuse',
     2014, 39, 12, '9', 32000001
 );
 

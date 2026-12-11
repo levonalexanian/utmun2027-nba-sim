@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kris-dunn', 1627739, 'Kris Dunn', 'PG', NULL,
-    75, 205, '1994-03-18', 'USA', 'Providence',
+    75, 205, '1994-03-18', 'USA', 'Providence', 'Providence',
     2016, 5, 10, '8', 5426400
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'santi-aldama', 1630583, 'Santi Aldama', 'PF', NULL,
-    84, 215, '2001-01-10', 'Spain', 'Loyola-Maryland',
+    84, 215, '2001-01-10', 'Spain', 'Loyola-Maryland', 'Loyola-Maryland',
     2021, 30, 5, '7', 18485916
 );
 

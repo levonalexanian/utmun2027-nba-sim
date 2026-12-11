@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'khaman-maluach', 1642863, 'Khaman Maluach', 'C', NULL,
-    85, 250, '2006-09-14', 'South Sudan', 'Duke',
+    85, 250, '2006-09-14', 'South Sudan', 'Duke', 'Duke',
     2025, 10, 1, '10', 6016080
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dylan-harper', 1642844, 'Dylan Harper', 'SG', NULL,
-    77, 215, '2006-03-02', 'USA', 'Rutgers',
+    77, 215, '2006-03-02', 'USA', 'Rutgers', 'Rutgers',
     2025, 2, 1, '2', 12370320
 );
 

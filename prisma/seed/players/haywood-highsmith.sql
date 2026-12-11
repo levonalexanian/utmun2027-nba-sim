@@ -6,12 +6,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'haywood-highsmith', 1629312, 'Haywood Highsmith', 'SF', NULL,
-    77, 220, '1996-12-09', 'USA', 'Wheeling Jesuit',
+    77, 220, '1996-12-09', 'USA', 'Wheeling Jesuit', 'Delaware Blue Coats',
     NULL, NULL, 6, '19', 6443984
 );
 

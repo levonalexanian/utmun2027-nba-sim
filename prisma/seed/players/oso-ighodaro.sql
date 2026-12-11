@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'oso-ighodaro', 1642345, 'Oso Ighodaro', 'PF', NULL,
-    83, 235, '2002-07-14', 'USA', 'Marquette',
+    83, 235, '2002-07-14', 'USA', 'Marquette', 'Marquette',
     2024, 40, 2, '11', 1955377
 );
 

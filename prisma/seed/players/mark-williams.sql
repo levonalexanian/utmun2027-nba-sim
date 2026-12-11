@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'mark-williams', 1631109, 'Mark Williams', 'C', 'PF',
-    85, 240, '2001-12-16', 'USA', 'Duke',
+    85, 240, '2001-12-16', 'USA', 'Duke', 'Duke',
     2022, 15, 4, '15', 6276531
 );
 

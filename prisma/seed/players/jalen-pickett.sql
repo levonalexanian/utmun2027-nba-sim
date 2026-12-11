@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jalen-pickett', 1629618, 'Jalen Pickett', 'SG', 'PG',
-    74, 202, '1999-10-22', 'USA', 'Penn State',
+    74, 202, '1999-10-22', 'USA', 'Penn State', 'Penn State',
     2023, 32, 3, '24', 2221677
 );
 

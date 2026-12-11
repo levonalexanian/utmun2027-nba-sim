@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'terrence-shannon-jr', 1630545, 'Terrence Shannon Jr.', 'SG', NULL,
-    78, 215, '2000-07-30', 'USA', 'Illinois', NULL,
+    78, 215, '2000-07-30', 'USA', 'Illinois', 'Illinois',
     2024, 27, 2, '1', 2674080
 );
 

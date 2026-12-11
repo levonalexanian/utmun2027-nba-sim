@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jrue-holiday', 201950, 'Jrue Holiday', 'PG', 'SG',
-    76, 220, '1990-06-12', 'USA', 'UCLA',
+    76, 220, '1990-06-12', 'USA', 'UCLA', 'UCLA',
     2009, 17, 17, '5', 32400000
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'nique-clifford', 1642363, 'Nique Clifford', 'SG', 'SF',
-    77, 175, '2002-02-09', 'USA', 'Colorado State',
+    77, 175, '2002-02-09', 'USA', 'Colorado State', 'Colorado State',
     2025, 24, 1, '5', 3008120
 );
 

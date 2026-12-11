@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'john-collins', 1628381, 'John Collins', 'PF', NULL,
-    81, 226, '1997-09-23', 'USA', 'Wake Forest',
+    81, 226, '1997-09-23', 'USA', 'Wake Forest', 'Wake Forest',
     2017, 19, 9, '20', 26580000
 );
 

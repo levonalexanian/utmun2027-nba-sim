@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'justin-edwards', 1642348, 'Justin Edwards', 'SF', 'SG',
-    79, 217, '2003-12-16', 'USA', 'Kentucky',
+    79, 217, '2003-12-16', 'USA', 'Kentucky', 'Kentucky',
     NULL, NULL, 2, '11', 2048494
 );
 

@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'deandre-ayton', 1629028, 'Deandre Ayton', 'C', NULL,
-    84, 252, '1998-07-23', 'Bahamas', 'Arizona',
+    84, 252, '1998-07-23', 'Bahamas', 'Arizona', 'Arizona',
     2018, 1, 8, '5', 33654814
 );
 

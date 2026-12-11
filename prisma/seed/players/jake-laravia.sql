@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jake-laravia', 1631222, 'Jake LaRavia', 'PF', 'SF',
-    79, 235, '2001-11-03', 'USA', 'Wake Forest',
+    79, 235, '2001-11-03', 'USA', 'Wake Forest', 'Wake Forest',
     2022, 19, 4, '12', 6000000
 );
 

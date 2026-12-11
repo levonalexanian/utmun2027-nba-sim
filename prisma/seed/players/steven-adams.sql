@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'steven-adams', 203500, 'Steven Adams', 'C', NULL,
-    83, 265, '1993-07-20', 'New Zealand', 'Pittsburgh',
-    2013, 12, 13, '12', 14130434
+    83, 265, '1993-07-20', 'New Zealand', 'Pittsburgh', 'Pittsburgh',
+    2013, 12, 12, '12', 14130434
 );
 
 INSERT INTO "HistoricalSeasonStat" (

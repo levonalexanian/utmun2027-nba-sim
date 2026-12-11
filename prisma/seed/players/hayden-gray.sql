@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'hayden-gray', 1643060, 'Hayden Gray', 'SG', 'PG',
-    76, 190, '2003-05-11', 'USA', 'Maine Celtics',
+    76, 190, '2003-05-11', 'USA', 'UC San Diego', 'Maine Celtics',
     NULL, NULL, 1, '26', 14631
 );
 

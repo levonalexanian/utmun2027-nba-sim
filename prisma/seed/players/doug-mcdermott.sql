@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'doug-mcdermott', 203926, 'Doug McDermott', 'SF', 'PF',
-    79, 225, '1992-01-03', 'USA', 'Creighton',
+    79, 225, '1992-01-03', 'USA', 'Creighton', 'Creighton',
     2014, 11, 12, '7', 3634153
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'noah-clowney', 1641730, 'Noah Clowney', 'PF', 'C',
-    82, 210, '2004-07-14', 'USA', 'Alabama',
+    82, 210, '2004-07-14', 'USA', 'Alabama', 'Alabama',
     2023, 21, 3, '21', 3398640
 );
 

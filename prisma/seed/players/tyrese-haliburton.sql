@@ -9,8 +9,8 @@ INSERT INTO "Player" (
 )
 VALUES (
     'tyrese-haliburton', 1630169, 'Tyrese Haliburton', 'PG', 'SG',
-    77, 185, '2000-02-29', 'USA', 'Iowa State', NULL,
-    2020, 12, 6, '0', 45550512
+    77, 185, '2000-02-29', 'USA', 'Iowa State', 'Iowa State',
+    2020, 12, 5, '0', 45550512
 );
 
 INSERT INTO "HistoricalSeasonStat" (

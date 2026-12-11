@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cj-mccollum', 203468, 'CJ McCollum', 'PG', 'SG',
-    75, 190, '1991-09-19', 'USA', 'Lehigh',
+    75, 190, '1991-09-19', 'USA', 'Lehigh', 'Lehigh',
     2013, 10, 13, '3', 30666666
 );
 

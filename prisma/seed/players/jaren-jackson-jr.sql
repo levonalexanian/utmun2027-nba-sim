@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jaren-jackson-jr', 1628991, 'Jaren Jackson Jr.', 'C', 'PF',
-    82, 242, '1999-09-15', 'USA', 'Michigan State',
+    82, 242, '1999-09-15', 'USA', 'Michigan State', 'Michigan State',
     2018, 4, 8, '20', 35000000
 );
 

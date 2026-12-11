@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'precious-achiuwa', 1630173, 'Precious Achiuwa', 'C', 'PF',
-    80, 243, '1999-09-19', 'Nigeria', 'Memphis',
+    80, 243, '1999-09-19', 'Nigeria', 'Memphis', 'Memphis',
     2020, 20, 6, '9', 2453285
 );
 

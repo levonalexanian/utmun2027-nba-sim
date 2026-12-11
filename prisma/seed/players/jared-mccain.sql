@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jared-mccain', 1642272, 'Jared McCain', 'SG', 'PG',
-    75, 195, '2004-02-20', 'USA', 'Duke',
+    75, 195, '2004-02-20', 'USA', 'Duke', 'Duke',
     2024, 16, 2, '3', 4121360
 );
 

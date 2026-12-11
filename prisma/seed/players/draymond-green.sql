@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'draymond-green', 203110, 'Draymond Green', 'PF', 'SF',
-    78, 230, '1990-03-04', 'USA', 'Michigan State',
+    78, 230, '1990-03-04', 'USA', 'Michigan State', 'Michigan State',
     2012, 35, 14, '23', 25892857
 );
 

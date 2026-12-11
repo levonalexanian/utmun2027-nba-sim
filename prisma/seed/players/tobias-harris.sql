@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'tobias-harris', 202699, 'Tobias Harris', 'PF', 'SF',
-    80, 226, '1992-07-15', 'USA', 'Tennessee', NULL,
+    80, 226, '1992-07-15', 'USA', 'Tennessee', 'Tennessee',
     2011, 19, 15, '12', 26634146
 );
 

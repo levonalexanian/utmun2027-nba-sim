@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kelly-olynyk', 203482, 'Kelly Olynyk', 'C', NULL,
-    84, 240, '1991-04-19', 'Canada', 'Gonzaga',
+    84, 240, '1991-04-19', 'Canada', 'Gonzaga', 'Gonzaga',
     2013, 13, 13, '8', 13445122
 );
 

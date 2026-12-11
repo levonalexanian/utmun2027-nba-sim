@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'anthony-edwards', 1630162, 'Anthony Edwards', 'SG', NULL,
-    76, 225, '2001-08-05', 'USA', 'Georgia', NULL,
+    76, 225, '2001-08-05', 'USA', 'Georgia', 'Georgia',
     2020, 1, 6, '5', 45550512
 );
 

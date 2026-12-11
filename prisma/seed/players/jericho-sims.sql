@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jericho-sims', 1630579, 'Jericho Sims', 'C', 'PF',
-    82, 250, '1998-10-20', 'USA', 'Texas', NULL,
+    82, 250, '1998-10-20', 'USA', 'Texas', 'Texas',
     2021, 58, 5, '00', 2461463
 );
 

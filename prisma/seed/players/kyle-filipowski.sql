@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kyle-filipowski', 1642271, 'Kyle Filipowski', 'C', NULL,
-    83, 250, '2003-11-07', 'USA', 'Duke',
+    83, 250, '2003-11-07', 'USA', 'Duke', 'Duke',
     2024, 32, 2, '22', 3000000
 );
 

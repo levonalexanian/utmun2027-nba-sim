@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'mikal-bridges', 1628969, 'Mikal Bridges', 'SF', 'SG',
-    78, 209, '1996-08-30', 'USA', 'Villanova',
+    78, 209, '1996-08-30', 'USA', 'Villanova', 'Villanova',
     2018, 10, 8, '25', 24900000
 );
 

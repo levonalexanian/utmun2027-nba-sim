@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bennedict-mathurin', 1631097, 'Bennedict Mathurin', 'SG', 'SF',
-    77, 210, '2002-06-19', 'Canada', 'Arizona',
+    77, 210, '2002-06-19', 'Canada', 'Arizona', 'Arizona',
     2022, 6, 4, '9', 9187573
 );
 

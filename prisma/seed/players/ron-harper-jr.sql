@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ron-harper-jr', 1631199, 'Ron Harper Jr.', 'SF', 'SG',
-    77, 233, '2000-04-12', 'USA', 'Rutgers',
+    77, 233, '2000-04-12', 'USA', 'Rutgers', 'Rutgers',
     NULL, NULL, 4, '13', 123045
 );
 

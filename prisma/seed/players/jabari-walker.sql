@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jabari-walker', 1631133, 'Jabari Walker', 'PF', NULL,
-    79, 237, '2002-07-30', 'USA', 'Colorado',
+    79, 237, '2002-07-30', 'USA', 'Colorado', 'Colorado',
     2022, 57, 4, '33', 724598
 );
 

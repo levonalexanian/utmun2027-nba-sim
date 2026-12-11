@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'moses-moody', 1630541, 'Moses Moody', 'SG', NULL,
-    77, 211, '2002-05-31', 'USA', 'Arkansas',
+    77, 211, '2002-05-31', 'USA', 'Arkansas', 'Arkansas',
     2021, 14, 5, '4', 11574075
 );
 

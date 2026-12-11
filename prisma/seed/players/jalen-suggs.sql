@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jalen-suggs', 1630591, 'Jalen Suggs', 'PG', NULL,
-    77, 205, '2001-06-03', 'USA', 'Gonzaga',
+    77, 205, '2001-06-03', 'USA', 'Gonzaga', 'Gonzaga',
     2021, 5, 5, '4', 35000000
 );
 

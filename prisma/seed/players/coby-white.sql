@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'coby-white', 1629632, 'Coby White', 'SG', 'PG',
-    76, 210, '2000-02-16', 'USA', 'North Carolina',
+    76, 210, '2000-02-16', 'USA', 'North Carolina', 'North Carolina',
     2019, 7, 7, '3', 12888889
 );
 

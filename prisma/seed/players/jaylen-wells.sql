@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jaylen-wells', 1642377, 'Jaylen Wells', 'SG', NULL,
-    79, 206, '2003-08-26', 'USA', 'Washington State',
+    79, 206, '2003-08-26', 'USA', 'Washington State', 'Washington State',
     2024, 39, 2, '0', 1955377
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'sam-merrill', 1630241, 'Sam Merrill', 'SG', NULL,
-    76, 205, '1996-05-15', 'USA', 'Utah State', NULL,
+    76, 205, '1996-05-15', 'USA', 'Utah State', 'Utah State',
     2020, 60, 6, '5', 8482144
 );
 

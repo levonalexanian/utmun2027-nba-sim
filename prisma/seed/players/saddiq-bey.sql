@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'saddiq-bey', 1630180, 'Saddiq Bey', 'SF', NULL,
-    80, 215, '1999-04-09', 'USA', 'Villanova',
-    2020, 19, 6, '41', 6118644
+    80, 215, '1999-04-09', 'USA', 'Villanova', 'Villanova',
+    2020, 19, 5, '41', 6118644
 );
 
 INSERT INTO "HistoricalSeasonStat" (

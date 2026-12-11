@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'gabe-vincent', 1629216, 'Gabe Vincent', 'PG', NULL,
-    74, 200, '1996-06-14', 'USA', 'Stockton Kings',
+    74, 200, '1996-06-14', 'USA', 'UC Santa Barbara', 'Stockton Kings',
     2018, NULL, 7, '4', 11500000
 );
 

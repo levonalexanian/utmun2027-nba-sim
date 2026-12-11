@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'isaiah-joe', 1630198, 'Isaiah Joe', 'SG', NULL,
-    76, 165, '1999-07-02', 'USA', 'Arkansas',
+    76, 165, '1999-07-02', 'USA', 'Arkansas', 'Arkansas',
     2020, 49, 6, '11', 12362338
 );
 

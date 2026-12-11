@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'desmond-bane', 1630217, 'Desmond Bane', 'SG', 'SF',
-    78, 215, '1998-06-25', 'USA', 'TCU',
+    78, 215, '1998-06-25', 'USA', 'TCU', 'TCU',
     2020, 30, 6, '3', 36725670
 );
 

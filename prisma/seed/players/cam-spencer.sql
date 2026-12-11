@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cam-spencer', 1642285, 'Cam Spencer', 'SG', NULL,
-    75, 205, '2000-04-06', 'USA', 'Connecticut',
+    75, 205, '2000-04-06', 'USA', 'Connecticut', 'Connecticut',
     2024, 53, 2, '24', 2537989
 );
 
