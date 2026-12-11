@@ -24,36 +24,36 @@ let handle_error f req =
           in
           json ~status:error.status (Json.obj [ ("error", Error.json error) ]))
 
+let ip value =
+  try Some (Unix.inet_addr_of_string value |> Unix.string_of_inet_addr)
+  with Failure _ -> None
+
 let client req =
-  let address = Dream.client req in
+  let client = Dream.client req in
   let address =
-    match String.rindex_opt address ':' with
-    | Some colon
-      when String.contains address '.' || String.starts_with ~prefix:"[" address
-      ->
-        String.sub address 0 colon
-    | _ -> address
+    match String.rindex_opt client ':' with
+    | Some colon ->
+        ip (String.sub client 0 colon) |> Option.value ~default:client
+    | None -> client
   in
   if
     Sys.getenv_opt "TRUST_CLOUDFLARE" = Some "1"
-    && List.mem address [ "127.0.0.1"; "[::1]" ]
-  then Option.value (Dream.header req "CF-Connecting-IP") ~default:address
+    && List.mem address [ "127.0.0.1"; "::1" ]
+  then
+    Dream.header req "CF-Connecting-IP"
+    |> Fun.flip Option.bind ip
+    |> Option.value ~default:address
   else address
 
 type buckets = {
-  salt : int;
-  slots : (int * int) array;
+  counts : (string, int) Hashtbl.t;
+  mutable window : int;
   limit : int;
   seconds : int;
 }
 
 let buckets ~limit ~seconds =
-  {
-    salt = Random.State.(bits (make_self_init ()));
-    slots = Array.make 4096 (0, 0);
-    limit;
-    seconds;
-  }
+  { counts = Hashtbl.create 64; window = 0; limit; seconds }
 
 let rate_limited delay =
   Error.raise
@@ -64,25 +64,37 @@ let rate_limited delay =
 let limit buckets key =
   let now = int_of_float (Unix.gettimeofday ()) in
   let window = now / buckets.seconds in
-  let index =
-    Hashtbl.seeded_hash buckets.salt key mod Array.length buckets.slots
+  if window <> buckets.window then (
+    Hashtbl.clear buckets.counts;
+    buckets.window <- window);
+  let delay = buckets.seconds - (now mod buckets.seconds) in
+  let count =
+    match Hashtbl.find_opt buckets.counts key with
+    | Some count -> count
+    | None when Hashtbl.length buckets.counts >= 8192 -> rate_limited delay
+    | None -> 0
   in
-  let previous, count = buckets.slots.(index) in
-  let count = if window = previous then count else 0 in
-  if count >= buckets.limit then
-    rate_limited (buckets.seconds - (now mod buckets.seconds));
-  buckets.slots.(index) <- (window, count + 1)
+  if count >= buckets.limit then rate_limited delay;
+  Hashtbl.replace buckets.counts key (count + 1)
 
 type cache_entry = { body : string; etag : string; expires : float }
 
 type cache = {
   values : (string, cache_entry) Hashtbl.t;
   pending : (string, cache_entry Lwt.t) Hashtbl.t;
+  pending_by_ip : (string, int) Hashtbl.t;
+  mutable active : int;
   mutable generation : int;
 }
 
 let cache () =
-  { values = Hashtbl.create 256; pending = Hashtbl.create 32; generation = 0 }
+  {
+    values = Hashtbl.create 256;
+    pending = Hashtbl.create 32;
+    pending_by_ip = Hashtbl.create 32;
+    active = 0;
+    generation = 0;
+  }
 
 let invalidate cache =
   cache.generation <- cache.generation + 1;
@@ -101,14 +113,19 @@ let store cache key entry =
       |> Seq.iter (Hashtbl.remove cache.values));
   Hashtbl.replace cache.values key entry
 
-let cached cache key produce =
+let cached cache ip key produce =
   match Hashtbl.find_opt cache.values key with
   | Some entry when entry.expires > Unix.gettimeofday () -> Lwt.return entry
   | _ -> (
       match Hashtbl.find_opt cache.pending key with
       | Some pending -> Lwt.protected pending
       | None ->
-          if Hashtbl.length cache.pending >= 128 then rate_limited 1;
+          let in_flight =
+            Hashtbl.find_opt cache.pending_by_ip ip |> Option.value ~default:0
+          in
+          if cache.active >= 128 || in_flight >= 32 then rate_limited 1;
+          cache.active <- cache.active + 1;
+          Hashtbl.replace cache.pending_by_ip ip (in_flight + 1);
           let generation = cache.generation in
           let pending, wake = Lwt.wait () in
           Hashtbl.add cache.pending key pending;
@@ -123,10 +140,14 @@ let cached cache key produce =
                       {
                         body;
                         etag = "\"" ^ etag ^ "\"";
-                        expires = Unix.gettimeofday () +. 2.;
+                        expires = Unix.gettimeofday () +. 30.;
                       })
                   (fun error -> Lwt.return (Error error))
               in
+              cache.active <- cache.active - 1;
+              (match Hashtbl.find cache.pending_by_ip ip with
+              | 1 -> Hashtbl.remove cache.pending_by_ip ip
+              | count -> Hashtbl.replace cache.pending_by_ip ip (count - 1));
               if cache.generation = generation then (
                 Hashtbl.remove cache.pending key;
                 Result.iter (store cache key) result);
@@ -152,10 +173,11 @@ let key req names =
 let public cache rate names produce req =
   if String.length (Dream.target req) > 2048 then
     Error.invalid "The request URL is too long.";
-  Option.iter (fun buckets -> limit buckets (client req)) rate;
+  let ip = client req in
+  limit rate ip;
   let key = Marshal.to_string (key req names) [] in
   let* entry =
-    cached cache key (fun () ->
+    cached cache ip key (fun () ->
         Dream.sql req (fun db -> transaction db (fun db -> produce db req)))
   in
   let headers = [ ("Cache-Control", public_cache); ("ETag", entry.etag) ] in
@@ -195,25 +217,30 @@ let admin_token () =
         |> String.trim)
   | _ -> Sys.getenv_opt "ADMIN_TOKEN"
 
-let auth_equal a b =
-  if String.length a <> String.length b then false
-  else
-    let diff = ref 0 in
-    for i = 0 to String.length a - 1 do
-      diff := !diff lor (Char.code a.[i] lxor Char.code b.[i])
-    done;
-    !diff = 0
+let digest = Digestif.SHA256.digest_string
 
 type auth = {
-  token : string option;
+  token : Digestif.SHA256.t;
   failures : buckets;
   writes : buckets;
   reads : buckets;
 }
 
 let auth () =
+  let token = admin_token () in
+  let production =
+    Sys.getenv_opt "APP_ENV" = Some "production"
+    || Sys.getenv_opt "CREDENTIALS_DIRECTORY" |> Option.value ~default:"" <> ""
+  in
+  let token =
+    if production then
+      match token with
+      | Some value when String.length (String.trim value) >= 32 -> value
+      | _ -> failwith "Production ADMIN_TOKEN must have at least 32 characters."
+    else Option.value token ~default:"dev"
+  in
   {
-    token = admin_token ();
+    token = digest ("Bearer " ^ token);
     failures = buckets ~limit:10 ~seconds:10;
     writes = buckets ~limit:90 ~seconds:10;
     reads = buckets ~limit:240 ~seconds:10;
@@ -221,16 +248,12 @@ let auth () =
 
 let authorize auth req =
   let ip = client req in
-  match auth.token with
-  | None | Some "" -> Error.not_found "This route is unavailable."
-  | Some token ->
-      let submitted =
-        Dream.header req "Authorization" |> Option.value ~default:""
-      in
-      if not (auth_equal submitted ("Bearer " ^ token)) then (
-        limit auth.failures ip;
-        Error.raise
-          ~headers:[ ("WWW-Authenticate", "Bearer") ]
-          `Unauthorized "UNAUTHORIZED"
-          "A valid League Office token is required.");
-      limit (if Dream.method_ req = `GET then auth.reads else auth.writes) ip
+  let submitted =
+    Dream.header req "Authorization" |> Option.value ~default:""
+  in
+  if not (Digestif.SHA256.equal (digest submitted) auth.token) then (
+    limit auth.failures ip;
+    Error.raise
+      ~headers:[ ("WWW-Authenticate", "Bearer") ]
+      `Unauthorized "UNAUTHORIZED" "A valid League Office token is required.");
+  limit (if Dream.method_ req = `GET then auth.reads else auth.writes) ip

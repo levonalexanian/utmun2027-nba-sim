@@ -49,10 +49,11 @@ let static_routes =
       ]
 
 let () =
+  let routes = League_api.routes ~db_path @ static_routes in
   migrate ();
   Dream.run
     ~interface:(Option.value ~default:"0.0.0.0" (Sys.getenv_opt "BIND_ADDRESS"))
     ~port:(env_int "PORT" ~default:8080)
   @@ (if Sys.getenv_opt "REQUEST_LOG" = Some "0" then Fun.id else Dream.logger)
   @@ Dream.sql_pool ~size:4 db_uri
-  @@ Dream.router (League_api.routes ~db_path @ static_routes)
+  @@ Dream.router routes

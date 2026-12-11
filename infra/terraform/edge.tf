@@ -93,13 +93,13 @@ resource "cloudflare_ruleset" "rate_limit" {
   phase   = "http_ratelimit"
   rules = [{
     ref         = "nba_rate_limit"
-    description = "Limit API and page traffic by source IP"
-    expression  = "(http.request.uri.path wildcard \"/*\")"
+    description = "Limit League Office API requests by source IP"
+    expression  = "(http.request.uri.path wildcard \"/api/admin/*\")"
     action      = "block"
     ratelimit = {
       characteristics     = ["cf.colo.id", "ip.src"]
       period              = 10
-      requests_per_period = 1000
+      requests_per_period = 300
       mitigation_timeout  = 10
     }
   }]
