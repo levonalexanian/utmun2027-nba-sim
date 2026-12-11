@@ -14,6 +14,8 @@ exec 9>/run/lock/nba-sim
 flock 9
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+chmod 0711 "$work"
+install -d -m 0700 -o nba-sim -g nba-sim "$work/copies"
 
 aws_cli() {
     aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"
@@ -43,21 +45,24 @@ mount_data() {
         mount "$store"
     fi
     [[ $(findmnt -n -o UUID -M "$store") == "$(blkid -s UUID -o value "$device")" ]]
-    rpm -q sqlite libev openssl-libs >/dev/null || dnf install -y sqlite libev openssl-libs
+    rpm -q sqlite libev openssl-libs util-linux >/dev/null || dnf install -y sqlite libev openssl-libs util-linux
     install -d -m 0755 "$store/datasets"
 }
 
+sqlite_as_app() {
+    setpriv --reuid=nba-sim --regid=nba-sim --init-groups sqlite3 -batch -bail "$@"
+}
+
 valid_snapshot() {
-    [[ -s $1 && $(sqlite3 -batch -bail -readonly "$1" 'PRAGMA quick_check;') == ok ]]
+    [[ -s $1 && $(sqlite3 -batch -bail -readonly "file:$1?immutable=1" 'PRAGMA quick_check;') == ok ]]
 }
 
 copy_db() {
-    sqlite3 -batch -bail -readonly "$1" ".timeout 5000" ".backup '$2'"
-    valid_snapshot "$2"
+    sqlite_as_app -readonly "$1" ".timeout 5000" ".backup '$2'" && valid_snapshot "$2"
 }
 
 snapshot() {
-    local label=$1 file=$work/checkpoint.db key
+    local label=$1 file=$work/copies/checkpoint.db key
     mountpoint -q "$store"
     [[ -s $live/db/nba.db ]]
     rm -f -- "$file"
@@ -93,14 +98,13 @@ YAML
 }
 
 switch_live() {
-    rm -f -- "$store/.live-next"
-    ln -s -- "$1" "$store/.live-next"
-    mv -Tf -- "$store/.live-next" "$live"
+    rm -f -- "$store/.live-next" &&
+        ln -s -- "$1" "$store/.live-next" &&
+        mv -Tf -- "$store/.live-next" "$live"
 }
 
 install_units() {
-    install -m 0644 "$1"/host/nba-* /etc/systemd/system/
-    systemctl daemon-reload
+    install -m 0644 "$1"/host/nba-* /etc/systemd/system/ && systemctl daemon-reload
 }
 
 read_secret() {
@@ -115,7 +119,7 @@ wait_for_app() {
     for ((attempt = 0; attempt < 20; attempt++)); do
         if curl -fsS --max-time 2 http://127.0.0.1:8080/api/teams >/dev/null 2>&1 &&
             curl -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null 2>&1; then
-            return
+            return 0
         fi
         sleep 1
     done
@@ -137,14 +141,12 @@ rollback() {
         stop_if_installed nba-app.service
         stop_if_installed nba-replica.service
         if [[ -n $previous ]]; then
-            switch_live "$previous"
-            if [[ -x $previous/release/nba-sim ]]; then
-                install_units "$previous/release"
-                if systemctl start nba-replica.service nba-app.service && wait_for_app; then
-                    rm -f -- "$store/deploying"
-                    systemctl start nba-tunnel.service
-                    printf 'Previous dataset and release restarted.\n' >&2
-                fi
+            if switch_live "$previous" && [[ -x $previous/release/nba-sim ]] &&
+                install_units "$previous/release" &&
+                systemctl start nba-replica.service nba-app.service && wait_for_app; then
+                rm -f -- "$store/deploying"
+                systemctl start nba-tunnel.service
+                printf 'Previous dataset and release restarted.\n' >&2
             fi
         else
             rm -f -- "$live"
@@ -202,7 +204,7 @@ deploy() {
     stop_if_installed nba-replica.service
     if [[ -n $previous ]]; then
         switch_live "$previous"
-        if valid_snapshot "$previous/db/nba.db"; then
+        if [[ $(sqlite_as_app -readonly "$previous/db/nba.db" 'PRAGMA quick_check;') == ok ]]; then
             snapshot predeploy
         elif [[ $mode == snapshot || $mode == replica ]]; then
             printf 'Preserving the unreadable previous database on disk at %s.\n' "$previous" >&2
@@ -212,11 +214,9 @@ deploy() {
     fi
     case $mode in
         keep) copy_db "$previous/db/nba.db" "$candidate/db/nba.db" ;;
-        init) sqlite3 -batch -bail "$candidate/db/nba.db" 'PRAGMA user_version=0;' ;;
-        snapshot|replica) install -m 0600 "$work/restore.db" "$candidate/db/nba.db" ;;
+        init) sqlite_as_app "$candidate/db/nba.db" 'PRAGMA user_version=0;' ;;
+        snapshot|replica) install -m 0600 -o nba-sim -g nba-sim "$work/restore.db" "$candidate/db/nba.db" ;;
     esac
-    chown nba-sim:nba-sim "$candidate/db/nba.db"
-    chmod 0600 "$candidate/db/nba.db"
     for name in admin-token tunnel-token; do
         install -m 0600 "$work/$name" "/etc/nba-sim/$name.next"
         mv -Tf -- "/etc/nba-sim/$name.next" "/etc/nba-sim/$name"

@@ -86,7 +86,12 @@ def digest(path):
 
 
 def valid_database(path):
-    with sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+    path = path.resolve()
+    for suffix in ("-wal", "-journal"):
+        sidecar = path.with_name(path.name + suffix)
+        if sidecar.is_file() and sidecar.stat().st_size:
+            raise SystemExit(f"{path} has pending SQLite data in {sidecar.name}. Use a standalone backup.")
+    with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         if db.execute("PRAGMA quick_check;").fetchall() != [("ok",)]:
             raise SystemExit(f"SQLite quick_check failed for {path}.")
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Team';").fetchone():
