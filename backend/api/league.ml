@@ -1,51 +1,8 @@
 open Db
 module Phase = Engine.Phase
 
-let phases =
-  Phase.
-    [
-      Expansion_draft;
-      Draft_lottery;
-      Draft;
-      Free_agency;
-      Offseason;
-      Regular_season;
-      Play_in;
-      Playoffs;
-      Complete;
-    ]
-  |> List.map Phase.to_string
-
-let kinds =
-  [
-    "TRADE_APPROVED";
-    "TRADE_PENDING";
-    "TRADE_REJECTED";
-    "TRADE_REVERTED";
-    "FREE_AGENT_SIGNED";
-    "FREE_AGENT_LISTED";
-    "FREE_AGENT_BID";
-    "FREE_AGENT_CLOSED";
-    "PLAYER_RELEASED";
-    "DRAFT_SELECTION";
-    "DRAFT_PICK_RESOLVED";
-    "DRAFT_PICK_PASSED";
-    "DRAFT_RESET";
-    "EXPANSION_SELECTION";
-    "ROSTER_EDIT";
-    "CONTRACT_EDIT";
-    "TACTICS_EDIT";
-    "STAFF_EDIT";
-    "SETTINGS_EDIT";
-    "PHASE_CHANGE";
-    "POSTSEASON_REVEAL";
-    "SNAPSHOT_CREATED";
-    "SIM_RUN";
-    "INJURY_EDIT";
-    "POPULARITY_EDIT";
-    "DRAFT_LOTTERY";
-    "ROLLBACK";
-  ]
+let phases = List.map Phase.to_string Phase.all
+let kinds = List.map Engine.Audit_kind.to_string Engine.Audit_kind.all
 
 type season = {
   id : int;
@@ -157,27 +114,35 @@ let team_fields =
   ]
 
 let team db abbr =
-  one ~booleans:[ "isExpansion" ] db team_fields
-    "SELECT * FROM Team WHERE abbreviation = ?"
-    [ text abbr ]
+  let+ teams =
+    rows ~booleans:[ "isExpansion" ] db team_fields
+      "SELECT * FROM Team WHERE abbreviation=?"
+      [ text abbr ]
+  in
+  resource ("Unknown team " ^ abbr ^ ".") teams
 
 let team_id db abbr =
-  scalar_int db "SELECT id AS value FROM Team WHERE abbreviation = ?"
-    [ text abbr ]
+  let+ found =
+    maybe db [ "id" ] "SELECT id FROM Team WHERE abbreviation=?" [ text abbr ]
+  in
+  match found with
+  | None -> Error.not_found ("Unknown team " ^ abbr ^ ".")
+  | Some row -> integer "id" row
 
 let player_id db slug =
-  scalar_int db "SELECT id AS value FROM Player WHERE slug = ?" [ text slug ]
+  let+ found =
+    maybe db [ "id" ] "SELECT id FROM Player WHERE slug=?" [ text slug ]
+  in
+  match found with
+  | None -> Error.not_found "That player does not exist."
+  | Some row -> integer "id" row
 
-let take = List.take
+let page_slice limit offset rows =
+  if List.length rows > limit then (List.take limit rows, Some (offset + limit))
+  else (rows, None)
 
 let page fields key limit offset rows =
-  let rec take_page remaining visible = function
-    | rest when remaining = 0 -> (List.rev visible, rest)
-    | [] -> (List.rev visible, [])
-    | row :: rest -> take_page (remaining - 1) (row :: visible) rest
-  in
-  let visible, rest = take_page limit [] rows in
-  let next = if rest = [] then None else Some (offset + limit) in
+  let visible, next = page_slice limit offset rows in
   Json.obj
     (fields
     @ [ (key, Json.list visible); ("nextOffset", Json.option Json.int next) ])
@@ -187,7 +152,10 @@ let payroll_sql =
     SELECT t.id AS teamId, COUNT(r.playerId) AS rosterCount, COALESCE(SUM(c.salaryCost), 0) AS spent
     FROM Team t LEFT JOIN RosterSpot r ON t.id = r.teamId
     LEFT JOIN PlayerContract c ON r.playerId = c.playerId
-      AND c.startSeasonYear <= ? AND (c.endSeasonYear IS NULL OR c.endSeasonYear >= ?)
+      AND
+  |sql}
+  ^ Engine.Contract.effective ~contract:"c" ~year:"?"
+  ^ {sql|
     WHERE t.id = COALESCE(?, t.id) GROUP BY t.id
   |sql}
 
@@ -205,11 +173,12 @@ let caps ?team db season =
 
 let active_salary season = function
   | Some row
-    when integer "startSeasonYear" row <= season.year
-         &&
-         match Json.get "endSeasonYear" row with
-         | `Int year -> year >= season.year
-         | _ -> true ->
+    when Engine.Contract.active ~year:season.year
+           ~start_year:(integer "startSeasonYear" row)
+           ~end_year:
+             (match Json.get "endSeasonYear" row with
+             | `Int year -> Some year
+             | _ -> None) ->
       Some (integer "salaryCost" row)
   | _ -> None
 
@@ -220,24 +189,45 @@ let max_rotation_minutes = regulation_minutes * max_starters
 
 let healthy_roster db season team =
   query db
-    {sql|
+    ({sql|
       SELECT json_quote(r.playerId) FROM RosterSpot r
-      JOIN PlayerContract c ON c.playerId=r.playerId
-        AND c.startSeasonYear<=? AND (c.endSeasonYear IS NULL OR c.endSeasonYear>=?)
+      JOIN PlayerContract c ON c.playerId=r.playerId AND
+    |sql}
+    ^ Engine.Contract.effective ~contract:"c" ~year:"?"
+    ^ {sql|
       WHERE r.teamId=? AND NOT EXISTS (
         SELECT 1 FROM Injury i WHERE i.seasonId=? AND i.playerId=r.playerId AND i.gamesRemaining>0)
     |sql}
+    )
     [ int season.year; int season.year; int team; int season.id ]
   |> Lwt.map (List.map Json.as_int)
 
 let playable season =
   List.mem season.phase [ Phase.Regular_season; Phase.Play_in; Phase.Playoffs ]
 
+let worsens_lineup season ~before ~after =
+  playable season && after < minimum_lineup && after < before
+
+let roster_moves = Phase.[ Offseason; Free_agency; Draft; Regular_season ]
+
+let demand_roster_move season =
+  demand_phase season roster_moves;
+  if season.phase = Phase.Regular_season && season.deadline then
+    Error.conflict "The regular-season roster deadline has passed."
+
+let require_source_minimum ~allow_offseason_departure season count team =
+  if
+    ((not allow_offseason_departure) || playable season)
+    && count <= season.roster_min
+  then Error.conflict (team ^ " would fall below the roster minimum.")
+
 let ensure_lineup_after_departure db season ~team ~abbr ~player =
   if not (playable season) then Lwt.return_unit
   else
     let+ healthy = healthy_roster db season team in
-    if List.mem player healthy && List.length healthy <= minimum_lineup then
+    let before = List.length healthy in
+    let after = before - Bool.to_int (List.mem player healthy) in
+    if worsens_lineup season ~before ~after then
       Error.conflict ~code:"LINEUP_UNAVAILABLE"
         (abbr
        ^ " would have fewer than five healthy players with active contracts.")
@@ -265,6 +255,10 @@ let room season (count, used) ~salary ~abbr =
       ~details:Json.(obj [ ("team", string abbr); ("overBy", int over) ])
       (Printf.sprintf "%s would exceed its salary cap by %d." abbr over)
 
+let ensure_draft_salary season salary =
+  if salary > season.max_salary then
+    Error.conflict "The rookie salary exceeds the individual maximum."
+
 let add_roster db ~team ~player =
   exec db "INSERT INTO RosterSpot(teamId, playerId) VALUES (?, ?)"
     [ int team; int player ]
@@ -289,8 +283,14 @@ let roster_spot db player =
 
 let nullable_int = function `Int value -> int value | _ -> Null
 
-let restore_roster db ~player ~from_team ~to_team spot =
-  let order = nullable_int (Json.get "rotationOrder" spot) in
+let restore_roster db season ~player ~from_team ~to_team spot =
+  let order = Json.get "rotationOrder" spot in
+  (match order with
+  | `Int slot when slot < 1 || slot > season.roster_max ->
+      Error.conflict ~code:"ROTATION_LIMIT"
+        "The original rotation slot is outside the current roster limit."
+  | _ -> ());
+  let order = nullable_int order in
   let* occupied =
     scalar_int db
       "SELECT EXISTS(SELECT 1 FROM RosterSpot WHERE teamId=? AND \

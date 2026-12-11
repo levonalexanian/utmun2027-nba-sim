@@ -75,10 +75,10 @@ let with_statement db operation sql run =
       | Result.Error exn -> raise exn);
       result)
 
-let with_database path run =
+let with_database ?mode path run =
   let operation = "SQLite " ^ path in
   sqlite operation (fun () ->
-      let db = Sqlite3.db_open path in
+      let db = Sqlite3.db_open ?mode path in
       match run db with
       | result ->
           if not (Sqlite3.db_close db) then fail "%s: could not close" operation;
@@ -112,6 +112,7 @@ type history_entry = {
 }
 
 module Names = Set.Make (String)
+module Checksums = Map.Make (String)
 
 let read_history db =
   let operation = "read _prisma_migrations" in
@@ -137,6 +138,12 @@ let read_history db =
       rows [])
 
 let pending_migrations db migrations =
+  let checksums =
+    List.fold_left
+      (fun known (migration : migration) ->
+        Checksums.add migration.name migration.checksum known)
+      Checksums.empty migrations
+  in
   let applied_names =
     List.fold_left
       (fun applied_names entry ->
@@ -150,17 +157,13 @@ let pending_migrations db migrations =
         else if Names.mem name applied_names then
           fail "the migration %s has duplicate successful history entries" name
         else
-          match
-            List.find_opt
-              (fun (migration : migration) -> migration.name = name)
-              migrations
-          with
+          match Checksums.find_opt name checksums with
           | None ->
               fail
                 "the database has the migration %s, which this build does not \
                  have: run a build that has it"
                 name
-          | Some migration when migration.checksum <> entry.checksum ->
+          | Some checksum when checksum <> entry.checksum ->
               fail
                 "the migration %s changed after the database applied it: \
                  restore its file, and write a new migration instead"
@@ -216,19 +219,25 @@ let journal_mode db operation sql =
   | Sqlite3.Rc.BUSY -> raise Wal_busy
   | rc -> bad_rc db operation rc
 
-let enable_wal db path =
+let enable_wal path on_busy =
   let operation = "enable WAL for " ^ path in
+  let random = Random.State.make_self_init () in
   let rec enable attempts delay =
     match
-      let current = journal_mode db operation "PRAGMA journal_mode" in
-      if current = "wal" then current
-      else journal_mode db operation "PRAGMA journal_mode=WAL"
+      with_database path (fun db ->
+          match journal_mode db operation "PRAGMA journal_mode" with
+          | "wal" -> ()
+          | _ -> (
+              match journal_mode db operation "PRAGMA journal_mode=WAL" with
+              | "wal" -> ()
+              | mode ->
+                  fail "%s: SQLite returned journal mode %s" operation mode))
     with
-    | "wal" -> ()
-    | mode -> fail "%s: SQLite returned journal mode %s" operation mode
+    | () -> ()
     | exception Wal_busy ->
-        if attempts = 0 then bad_rc db operation Sqlite3.Rc.BUSY;
-        Unix.sleepf delay;
+        if attempts = 15 then on_busy ();
+        if attempts = 0 then fail "%s: database is locked" operation;
+        Unix.sleepf (delay +. Random.State.float random delay);
         enable (attempts - 1) (min 0.5 (delay *. 2.))
   in
   enable 15 0.01
@@ -336,11 +345,25 @@ let transaction db run =
      with Sqlite3.Error _ | Sqlite3.SqliteError _ -> ());
     Printexc.raise_with_backtrace exn backtrace
 
-let run ~db_path ~migrations_dir =
+let inspect_checkpoint ~db_path ~migrations_dir =
+  let migrations = read_migrations migrations_dir in
+  with_database ~mode:`READONLY db_path (fun db ->
+      let operation = "check checkpoint integrity" in
+      with_statement db operation "PRAGMA quick_check" (fun stmt ->
+          match Sqlite3.step stmt with
+          | Sqlite3.Rc.ROW when Sqlite3.column_text stmt 0 = "ok" -> ()
+          | rc -> bad_rc db operation rc);
+      check_foreign_keys db;
+      let pending = pending_migrations db migrations in
+      if List.length pending = List.length migrations then
+        fail "the checkpoint has no applied migration history";
+      pending <> [])
+
+let run_with_journal_hook ~on_journal_busy ~db_path ~migrations_dir =
   let migrations = read_migrations migrations_dir in
   let head = (List.hd (List.rev migrations)).name in
+  enable_wal db_path on_journal_busy;
   with_database db_path (fun db ->
-      enable_wal db db_path;
       Sqlite3.busy_timeout db 5000;
       (* Prisma rebuilds tables with foreign keys disabled outside the transaction. *)
       exec db "disable foreign key enforcement for table rebuilds"
@@ -360,3 +383,5 @@ let run ~db_path ~migrations_dir =
           in
           if applied_names <> [] then check_foreign_keys db;
           { applied_names; head }))
+
+let run = run_with_journal_hook ~on_journal_busy:(fun () -> ())

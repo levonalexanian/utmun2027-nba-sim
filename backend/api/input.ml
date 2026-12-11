@@ -56,15 +56,22 @@ let query req name parse =
   | _ -> Error.invalid ~field:name (name ^ " must occur once.")
 
 let year req = query req "season" (parse_int ~min:2026 ~max:9999 "season")
+
+let draft_year req =
+  match (Dream.queries req "season", Dream.queries req "year") with
+  | [], _ -> query req "year" (parse_int ~min:2026 ~max:9999 "year")
+  | _, [] -> year req
+  | _ -> Error.invalid ~field:"season" "Supply only one draft season."
+
 let query_team req = query req "team" (team ~name:"team")
 let param_team req = Dream.param req "team" |> team
 let param_slug req = Dream.param req "slug" |> slug
 let param_id req = Dream.param req "id" |> parse_int "id"
-let default v = Option.value ~default:v
 
 let page req =
-  ( query req "limit" (parse_int ~max:100 "limit") |> default 50,
-    query req "offset" (parse_int ~min:0 ~max:100000 "offset") |> default 0 )
+  ( query req "limit" (parse_int ~max:100 "limit") |> Option.value ~default:50,
+    query req "offset" (parse_int ~min:0 ~max:100000 "offset")
+    |> Option.value ~default:0 )
 
 let fail_type name expected =
   Error.invalid ~field:name (name ^ " must be " ^ expected ^ ".")
@@ -80,19 +87,13 @@ let an_object name = function
 let an_array ?(max = 100) decode name = function
   | `List values when List.length values <= max ->
       List.mapi
-        (fun index value ->
-          let path = Printf.sprintf "%s[%d]" name index in
-          try decode path value
-          with Error.Api error when error.status = `Bad_Request ->
-            let field =
-              match Json.get "field" error.details with
-              | `String field when field <> path -> path ^ "." ^ field
-              | _ -> path
-            in
-            Error.invalid ~field error.message)
+        (fun index value -> decode (Printf.sprintf "%s[%d]" name index) value)
         values
   | `List _ -> Error.invalid ~field:name (name ^ " has too many entries.")
   | _ -> fail_type name "an array"
+
+let field_path parent key =
+  if parent = "" || parent = "body" then key else parent ^ "." ^ key
 
 let object_ ?(allow_actor = false) allowed name value =
   let fields = an_object name value in
@@ -103,19 +104,20 @@ let object_ ?(allow_actor = false) allowed name value =
   List.iter
     (fun key ->
       if not (List.mem key allowed) then
-        Error.invalid ~field:key ("Unknown field " ^ key ^ "."))
+        Error.invalid ~field:(field_path name key) ("Unknown field " ^ key ^ "."))
     names;
   value
 
-let require name decode obj =
+let require ?(at = "") name decode obj =
+  let path = field_path at name in
   if not (Json.has name obj) then
-    Error.invalid ~field:name (name ^ " is required.");
-  decode name (Json.get name obj)
+    Error.invalid ~field:path (path ^ " is required.");
+  decode path (Json.get name obj)
 
-let optional name decode obj =
+let optional ?(at = "") name decode obj =
   match Json.get name obj with
   | `Null -> None
-  | value -> Some (decode name value)
+  | value -> Some (decode (field_path at name) value)
 
 type 'a patch = Absent | Null | Value of 'a
 

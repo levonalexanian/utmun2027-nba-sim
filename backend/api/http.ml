@@ -87,6 +87,7 @@ type cache = {
   pending : (cache_key, cache_entry Lwt.t) Hashtbl.t;
   pending_by_ip : (string, int) Hashtbl.t;
   mutable active : int;
+  mutable fills : int;
   mutable generation : int;
 }
 
@@ -96,6 +97,7 @@ let cache () =
     pending = Hashtbl.create 32;
     pending_by_ip = Hashtbl.create 32;
     active = 0;
+    fills = 0;
     generation = 0;
   }
 
@@ -121,47 +123,56 @@ let store cache key entry =
       Option.iter (fun (key, _) -> Hashtbl.remove cache.values key) !earliest);
   Hashtbl.replace cache.values key entry
 
+let fill cache key produce =
+  match Hashtbl.find_opt cache.pending key with
+  | Some pending -> pending
+  | None ->
+      if cache.fills >= 128 then rate_limited 1;
+      cache.fills <- cache.fills + 1;
+      let generation = cache.generation in
+      let pending, wake = Lwt.wait () in
+      Hashtbl.add cache.pending key pending;
+      Lwt.async (fun () ->
+          let* result =
+            Lwt.catch
+              (fun () ->
+                let+ value = produce () in
+                let body = Json.to_string value in
+                let etag = Digestif.SHA256.(digest_string body |> to_hex) in
+                Ok
+                  {
+                    body;
+                    etag = "\"" ^ etag ^ "\"";
+                    expires = Unix.gettimeofday () +. 30.;
+                  })
+              (fun error -> Lwt.return (Error error))
+          in
+          cache.fills <- cache.fills - 1;
+          if cache.generation = generation then (
+            Hashtbl.remove cache.pending key;
+            Result.iter (store cache key) result);
+          Lwt.wakeup_later_result wake result;
+          Lwt.return_unit);
+      pending
+
 let cached cache ip key produce =
   match Hashtbl.find_opt cache.values key with
   | Some entry when entry.expires > Unix.gettimeofday () -> Lwt.return entry
-  | _ -> (
-      match Hashtbl.find_opt cache.pending key with
-      | Some pending -> Lwt.protected pending
-      | None ->
-          let in_flight =
-            Hashtbl.find_opt cache.pending_by_ip ip |> Option.value ~default:0
-          in
-          if cache.active >= 128 || in_flight >= 32 then rate_limited 1;
-          cache.active <- cache.active + 1;
-          Hashtbl.replace cache.pending_by_ip ip (in_flight + 1);
-          let generation = cache.generation in
-          let pending, wake = Lwt.wait () in
-          Hashtbl.add cache.pending key pending;
-          Lwt.async (fun () ->
-              let* result =
-                Lwt.catch
-                  (fun () ->
-                    let+ value = produce () in
-                    let body = Json.to_string value in
-                    let etag = Digestif.SHA256.(digest_string body |> to_hex) in
-                    Ok
-                      {
-                        body;
-                        etag = "\"" ^ etag ^ "\"";
-                        expires = Unix.gettimeofday () +. 30.;
-                      })
-                  (fun error -> Lwt.return (Error error))
-              in
-              cache.active <- cache.active - 1;
-              (match Hashtbl.find cache.pending_by_ip ip with
-              | 1 -> Hashtbl.remove cache.pending_by_ip ip
-              | count -> Hashtbl.replace cache.pending_by_ip ip (count - 1));
-              if cache.generation = generation then (
-                Hashtbl.remove cache.pending key;
-                Result.iter (store cache key) result);
-              Lwt.wakeup_later_result wake result;
-              Lwt.return_unit);
-          Lwt.protected pending)
+  | _ ->
+      let in_flight =
+        Hashtbl.find_opt cache.pending_by_ip ip |> Option.value ~default:0
+      in
+      if cache.active >= 128 || in_flight >= 32 then rate_limited 1;
+      cache.active <- cache.active + 1;
+      Hashtbl.replace cache.pending_by_ip ip (in_flight + 1);
+      Lwt.finalize
+        (fun () -> Lwt.protected (fill cache key produce))
+        (fun () ->
+          cache.active <- cache.active - 1;
+          (match Hashtbl.find cache.pending_by_ip ip with
+          | 1 -> Hashtbl.remove cache.pending_by_ip ip
+          | count -> Hashtbl.replace cache.pending_by_ip ip (count - 1));
+          Lwt.return_unit)
 
 let matches etag header =
   String.split_on_char ',' header
@@ -180,11 +191,8 @@ let validate_queries req names =
         Error.invalid ~field:key ("Unknown query parameter " ^ key ^ "."))
     (Dream.all_queries req)
 
-let public cache rate names produce req =
+let public cache produce req =
   let ip = client req in
-  limit rate ip;
-  check_target req;
-  validate_queries req names;
   let path, _ = Dream.split_target (Dream.target req) in
   let key = (path, List.sort compare (Dream.all_queries req)) in
   let* entry =
@@ -251,7 +259,7 @@ type auth = {
   reads : buckets;
 }
 
-let auth () =
+let auth ~bind_address =
   let token = admin_token () in
   let production =
     Sys.getenv_opt "APP_ENV" = Some "production"
@@ -263,11 +271,8 @@ let auth () =
       | Some value when String.length value >= 32 -> value
       | _ -> failwith "Production ADMIN_TOKEN must have at least 32 characters."
     else
-      let address =
-        Sys.getenv_opt "BIND_ADDRESS" |> Option.value ~default:"127.0.0.1"
-      in
       let loopback =
-        match ip (if address = "localhost" then "127.0.0.1" else address) with
+        match ip bind_address with
         | Some address ->
             address = "::1" || String.starts_with ~prefix:"127." address
         | None -> false
@@ -275,7 +280,10 @@ let auth () =
       match token with
       | Some value when value <> "" && (value <> "dev" || loopback) -> value
       | _ when loopback -> "dev"
-      | _ -> failwith "Set ADMIN_TOKEN when binding outside loopback."
+      | _ ->
+          failwith
+            "A non-loopback listener requires an explicit ADMIN_TOKEN other \
+             than dev."
   in
   {
     token = digest ("Bearer " ^ token);

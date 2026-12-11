@@ -13,7 +13,6 @@ let bid_fields =
     "createdAt";
     "decidedAt";
     "capRoomAfter";
-    "valid";
   ]
 
 let bidding_open season =
@@ -23,40 +22,79 @@ let eligible_sql =
   {sql|(NOT EXISTS (SELECT 1 FROM FreeAgentAllowedTeam allowed WHERE allowed.freeAgentId=fa.id)
     OR EXISTS (SELECT 1 FROM FreeAgentAllowedTeam allowed WHERE allowed.freeAgentId=fa.id AND allowed.teamId=t.id))|sql}
 
-let bids db season where args =
-  rows ~booleans:[ "valid" ] db bid_fields
+type bid_issue =
+  | Phase
+  | Closed
+  | Rostered
+  | Contracted
+  | Restricted
+  | Individual
+  | Full
+  | Cap
+
+let eligibility_fields = [ "rostered"; "contracted"; "allowed" ]
+
+let private_fields =
+  [ "playerId"; "listingStatus"; "rosterCount"; "spent" ] @ eligibility_fields
+
+let bid_issue (season : League.season) row =
+  if not (bidding_open season) then Some Phase
+  else if
+    League.string "listingStatus" row <> "AVAILABLE"
+    || League.string "status" row <> "PENDING"
+  then Some Closed
+  else if League.boolean "rostered" row then Some Rostered
+  else if League.boolean "contracted" row then Some Contracted
+  else if not (League.boolean "allowed" row) then Some Restricted
+  else if League.integer "salaryCost" row > season.max_salary then
+    Some Individual
+  else if League.integer "rosterCount" row >= season.roster_max then Some Full
+  else if League.integer "capRoomAfter" row < 0 then Some Cap
+  else None
+
+let bid_rows ?proposed db season where args =
+  let source, source_args =
+    match proposed with
+    | None -> ("FreeAgentBid", [])
+    | Some (listing, team, salary) ->
+        ( {sql|(SELECT 0 AS id,f.id AS freeAgentId,? AS teamId,? AS salaryCost,0 AS attempt,
+          'PENDING' AS status,NULL AS notes,NULL AS createdAt,NULL AS decidedAt,f.bidRound
+          FROM FreeAgent f WHERE f.id=?)|sql},
+          [ int team; int salary; int listing ] )
+  in
+  rows ~booleans:eligibility_fields db
+    (bid_fields @ private_fields)
     ("WITH payroll AS (" ^ League.payroll_sql ^ ") "
-   ^ {sql|SELECT b.id, b.freeAgentId AS listingId, t.abbreviation AS team, b.attempt, b.salaryCost,
-        b.status, b.notes, |sql}
+   ^ {sql|SELECT b.id,b.freeAgentId AS listingId,t.abbreviation AS team,b.attempt,b.salaryCost,b.status,b.notes,|sql}
    ^ timestamp "b.createdAt" ^ " AS createdAt, " ^ timestamp "b.decidedAt"
-   ^ " AS decidedAt, "
-   ^ {sql|
-        (? - pay.spent - CASE WHEN b.status = 'APPROVED' AND r.teamId = b.teamId THEN 0
-              ELSE b.salaryCost END) AS capRoomAfter,
-        (? AND b.status = 'PENDING' AND fa.status = 'AVAILABLE' AND r.playerId IS NULL
-         AND NOT EXISTS (SELECT 1 FROM PlayerContract c WHERE c.playerId=fa.playerId)
-         AND b.salaryCost <= ? AND pay.rosterCount < ?
-         AND pay.spent + b.salaryCost <= ? AND
-    |sql}
-   ^ eligible_sql
-   ^ {sql|) AS valid
-      FROM FreeAgentBid b JOIN FreeAgent fa ON b.freeAgentId=fa.id
-      JOIN Team t ON b.teamId = t.id JOIN payroll pay ON pay.teamId = t.id
-      LEFT JOIN RosterSpot r ON r.playerId = fa.playerId WHERE fa.seasonId = ? AND b.bidRound = fa.bidRound AND
-    |sql}
+   ^ " AS decidedAt,"
+   ^ {sql|(? - pay.spent - CASE WHEN b.status='APPROVED' AND r.teamId=b.teamId THEN 0
+          ELSE b.salaryCost END) AS capRoomAfter,
+        fa.playerId,fa.status AS listingStatus,pay.rosterCount,pay.spent,
+        r.playerId IS NOT NULL AS rostered,
+        EXISTS(SELECT 1 FROM PlayerContract c WHERE c.playerId=fa.playerId) AS contracted,|sql}
+   ^ eligible_sql ^ " AS allowed FROM " ^ source
+   ^ {sql| b JOIN FreeAgent fa ON b.freeAgentId=fa.id
+        JOIN Team t ON b.teamId=t.id JOIN payroll pay ON pay.teamId=t.id
+        LEFT JOIN RosterSpot r ON r.playerId=fa.playerId
+        WHERE fa.seasonId=? AND b.bidRound=fa.bidRound AND |sql}
    ^ where)
-    ([
-       int season.League.year;
-       int season.year;
-       Null;
-       int season.salary_cap;
-       bool (bidding_open season);
-       int season.max_salary;
-       int season.roster_max;
-       int season.salary_cap;
-       int season.id;
-     ]
+    ([ int season.League.year; int season.year; Null; int season.salary_cap ]
+    @ source_args
+    @ [ int season.id ]
     @ args)
+
+let bids db season where args =
+  let+ rows = bid_rows db season where args in
+  List.map
+    (fun row ->
+      let valid = Option.is_none (bid_issue season row) in
+      Json.obj
+        (("valid", Json.bool valid)
+        :: List.filter
+             (fun (key, _) -> not (List.mem key private_fields))
+             (Json.fields row)))
+    rows
 
 let hide_listing_id bid =
   Json.obj (List.remove_assoc "listingId" (Json.fields bid))
@@ -91,22 +129,11 @@ let read db season =
 
 let listing db season id =
   let+ agents = Catalog.free_agents ~id db season in
-  single agents
+  resource "That free-agent listing does not exist." agents
 
 let demand_free_agency season =
   if not (bidding_open season) then
     Error.conflict ~code:"INVALID_PHASE" "Free-agent negotiations are closed."
-
-let eligible db id team_id =
-  let+ allowed =
-    scalar_int db
-      ("SELECT " ^ eligible_sql
-     ^ " AS value FROM FreeAgent fa CROSS JOIN Team t WHERE fa.id=? AND t.id=?"
-      )
-      [ int id; int team_id ]
-  in
-  if allowed <> 1 then
-    Error.conflict "This team is ineligible to bid on this player."
 
 let player_for_open_listing data =
   if League.string "status" data <> "AVAILABLE" then
@@ -116,18 +143,8 @@ let player_for_open_listing data =
     Error.conflict "The player already has a team.";
   League.integer "id" player
 
-let withdraw_bids db id =
-  exec db
-    ("UPDATE FreeAgentBid SET status='WITHDRAWN', decidedAt=" ^ now
-   ^ " WHERE freeAgentId=? AND status='PENDING'")
-    [ int id ]
-
-let expire_bids db season =
-  exec db
-    ("UPDATE FreeAgentBid SET status='WITHDRAWN',decidedAt=" ^ now
-   ^ " WHERE status='PENDING' AND freeAgentId IN (SELECT id FROM FreeAgent \
-      WHERE seasonId=?)")
-    [ int season.League.id ]
+let withdraw_bids db id = Bids.withdraw db (Bids.Listing id)
+let expire_bids db season = Bids.withdraw db (Bids.Season season.League.id)
 
 let ensure_listing db season ~player_id ~teams ~notes =
   let* old =
@@ -180,7 +197,7 @@ let list_player db season _req body =
   let slug = Input.require "playerSlug" Input.slug_field body in
   let teams =
     Input.optional "allowedTeams" (Input.an_array ~max:32 Input.team_field) body
-    |> Input.default []
+    |> Option.value ~default:[]
     |> Input.unique "allowedTeams"
   in
   let notes = Input.optional "notes" Input.note body in
@@ -234,22 +251,38 @@ let submit_bid db season req body =
       body
   in
   let notes = Input.optional "notes" Input.note body in
-  let* item = listing db season listing_id in
-  let player_id = player_for_open_listing item in
   let* team_id =
     Error.body_reference "team" (fun () -> League.team_id db team)
   in
-  let* () = eligible db listing_id team_id in
-  let* caps = League.caps ~team:team_id db season in
-  League.room season (List.assoc team_id caps) ~salary ~abbr:team;
+  let* proposal =
+    bid_rows ~proposed:(listing_id, team_id, salary) db season "1" []
+  in
+  let row = resource "That free-agent listing does not exist." proposal in
+  (match bid_issue season row with
+  | None -> ()
+  | Some Phase -> demand_free_agency season
+  | Some Closed -> Error.conflict "This listing is closed."
+  | Some Rostered -> Error.conflict "The player already has a team."
+  | Some Contracted ->
+      Error.conflict ~code:"BID_UNAVAILABLE"
+        "The player already has a contract."
+  | Some Restricted ->
+      Error.conflict "This team is ineligible to bid on this player."
+  | Some (Individual | Full | Cap) ->
+      League.room season
+        (League.integer "rosterCount" row, League.integer "spent" row)
+        ~salary ~abbr:team);
+  let player_id = League.integer "playerId" row in
   let* attempt =
     scalar_int db
-      "SELECT MIN(3,COUNT(*)+1) AS value FROM FreeAgentBid WHERE freeAgentId=? \
-       AND teamId=?"
+      "SELECT COALESCE(MAX(attempt),0)+1 AS value FROM FreeAgentBid WHERE \
+       freeAgentId=? AND teamId=?"
       [ int listing_id; int team_id ]
   in
   if attempt > 2 then
-    Error.conflict "This team already used both bids for this player.";
+    Error.conflict ~code:"BID_LIMIT"
+      ~details:Json.(obj [ ("field", string "team") ])
+      "This team already used both bids for this player.";
   let* () =
     exec db
       ("INSERT INTO \
@@ -261,7 +294,7 @@ let submit_bid db season req body =
   in
   let* bid_id = id db in
   let+ rows = bids db season "b.id=?" [ int bid_id ] in
-  let result = single rows |> hide_listing_id in
+  let result = exactly_one "Read submitted bid" rows |> hide_listing_id in
   Office.change ~kind:"FREE_AGENT_BID" ~player:player_id ~teams:[ team_id ]
     ~bid:bid_id ~after:result
     ~summary:(team ^ " submitted a free-agent bid.")
@@ -283,7 +316,7 @@ let award db season req body =
           bids db season "b.id=? AND b.freeAgentId=?"
             [ int bid_id; int listing_id ]
         in
-        single matches)
+        resource "That bid does not exist on this listing." matches)
   in
   if not (League.boolean "valid" bid) then
     Error.conflict ~code:"BID_UNAVAILABLE" "This bid can no longer be awarded.";
@@ -331,9 +364,7 @@ let close db season req body =
     ~summary:"Closed a listing without a signing." result
 
 let release db season req body =
-  League.demand_phase season Team_office.roster_moves;
-  if season.League.phase = Regular_season && season.deadline then
-    Error.conflict "The regular-season roster deadline has passed.";
+  League.demand_roster_move season;
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
   let reason = Input.require "reason" Input.note body in
   let* card = Catalog.player db (Input.param_slug req) in
@@ -346,8 +377,8 @@ let release db season req body =
   let* team_id = League.team_id db team in
   let* caps = League.caps db season in
   let count, _ = List.assoc team_id caps in
-  if season.phase = Regular_season && count <= season.roster_min then
-    Error.conflict (team ^ " would fall below the roster minimum.");
+  League.require_source_minimum ~allow_offseason_departure:true season count
+    team;
   let* () =
     League.ensure_lineup_after_departure db season ~team:team_id ~abbr:team
       ~player:player_id

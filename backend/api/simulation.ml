@@ -37,7 +37,8 @@ let mode_name mode = List.find (fun (_, kind) -> kind = mode) modes |> fst
 
 let parse ~start body =
   let keys =
-    if start then [ "mode"; "seriesId"; "confirmed"; "confirmation" ]
+    if start then
+      [ "mode"; "seriesId"; "confirmed"; "confirmation"; "planVersion" ]
     else [ "mode"; "seriesId" ]
   in
   let body = Input.object_ ~allow_actor:start keys "body" body in
@@ -58,43 +59,20 @@ let parse ~start body =
              "Confirm the simulation before starting it.");
   (mode, series_id)
 
-let regular_plan db season mode command days =
-  League.demand_phase season [ Regular_season ];
-  let after = season.League.day in
-  let through = Option.map (( + ) after) days in
-  let+ row =
-    one db
-      [ "firstGame"; "lastGame"; "gameCount"; "seasonEnd" ]
-      {sql|
-        SELECT MIN(day) FILTER (WHERE pending) AS firstGame,
-               MAX(day) FILTER (WHERE pending) AS lastGame,
-               COUNT(*) FILTER (WHERE pending) AS gameCount,
-               COALESCE(MAX(day),0) AS seasonEnd
-        FROM (
-          SELECT day, status='SCHEDULED' AND day>? AND day<=COALESCE(?,day) AS pending
-          FROM Game WHERE seasonId=? AND stage='REGULAR_SEASON'
-        )
-      |sql}
-      [ int after; option int through; int season.id ]
+let regular_plan db season mode command =
+  let+ work =
+    Engine_backend.preview_regular db ~season_id:season.League.id command
   in
-  let season_end = League.integer "seasonEnd" row in
-  let target = Option.fold ~none:season_end ~some:(min season_end) through in
-  if target <= after then
-    Error.conflict "No regular-season days remain for this action.";
-  let game_count = League.integer "gameCount" row in
-  let from_day, to_day =
-    if game_count = 0 then (after + 1, target)
-    else (League.integer "firstGame" row, League.integer "lastGame" row)
-  in
-  { mode; command; from_day; to_day; game_count; upper_bound = false }
+  {
+    mode;
+    command;
+    from_day = work.first_day;
+    to_day = work.last_day;
+    game_count = work.game_count;
+    upper_bound = false;
+  }
 
-let playoff_rounds =
-  [
-    (Engine.First_round, 8);
-    (Engine.Conference_semifinals, 4);
-    (Engine.Conference_finals, 2);
-    (Engine.Finals, 1);
-  ]
+let playoff_rounds = Engine.Postseason.round_series
 
 let playoff_round_number round =
   List.find_index
@@ -125,9 +103,12 @@ let postseason_plan db season mode series_id =
     | [] -> Error.conflict "No postseason game is scheduled for this action."
   in
   let first_day = League.integer "day" first in
-  let games_left game = 8 - League.integer "seriesGameNumber" game in
+  let games_left game =
+    Engine.Postseason.series_games + 1 - League.integer "seriesGameNumber" game
+  in
   let series_end game =
-    League.integer "day" game + (2 * (games_left game - 1))
+    League.integer "day" game
+    + (Engine.Postseason.series_spacing * (games_left game - 1))
   in
   let* command, last_day, game_count, upper_bound =
     match mode with
@@ -145,7 +126,10 @@ let postseason_plan db season mode series_id =
              stage='PLAY_IN' AND status='FINAL'"
             [ int season.id ]
         in
-        (Finish_round, 3, 6 - played, false)
+        ( Finish_round,
+          Engine.Postseason.play_in_last_day,
+          Engine.Postseason.play_in_games - played,
+          false )
     | Round | Postseason ->
         let round = League.string "round" first in
         let active =
@@ -166,12 +150,15 @@ let postseason_plan db season mode series_id =
           in
           let future_games =
             List.fold_left
-              (fun total (_, series) -> total + (7 * series))
+              (fun total (_, series) ->
+                total + (Engine.Postseason.series_games * series))
               0 future
           in
           Lwt.return
             ( Finish_playoffs,
-              last + (14 * List.length future),
+              last
+              + Engine.Postseason.series_games
+                * Engine.Postseason.series_spacing * List.length future,
               count + future_games,
               true )
     | Day | Week | To_deadline | To_end_of_season ->
@@ -179,9 +166,9 @@ let postseason_plan db season mode series_id =
   in
   let+ offset =
     scalar_int db
-      {sql|SELECT COALESCE(MAX(CASE WHEN stage='REGULAR_SEASON' THEN day END),0)
-           + CASE WHEN ? ='PLAYOFFS' THEN COALESCE(MAX(CASE WHEN stage='PLAY_IN' THEN day END),0) ELSE 0 END AS value
-           FROM Game WHERE seasonId=?|sql}
+      ("SELECT "
+      ^ Games.calendar_offset ~stage:"?" ~season:"s.id"
+      ^ " AS value FROM SimSeason s WHERE id=?")
       [ text stage; int season.id ]
   in
   {
@@ -195,15 +182,32 @@ let postseason_plan db season mode series_id =
 
 let plan db season (mode, series_id) =
   match mode with
-  | Day -> regular_plan db season mode (Days 1) (Some 1)
-  | Week -> regular_plan db season mode (Days 7) (Some 7)
-  | To_deadline -> regular_plan db season mode To_trade_deadline None
-  | To_end_of_season -> regular_plan db season mode To_regular_season_end None
+  | Day -> regular_plan db season mode (Days 1)
+  | Week -> regular_plan db season mode (Days 7)
+  | To_deadline -> regular_plan db season mode To_trade_deadline
+  | To_end_of_season -> regular_plan db season mode To_regular_season_end
   | Next | Series | Round | Postseason ->
       postseason_plan db season mode series_id
 
+let plan_version db season plan =
+  let+ revision =
+    scalar_int db
+      {sql|SELECT COALESCE(MAX(id),0) AS value FROM LeagueTransaction
+        WHERE kind IN ('SIM_RUN','POSTSEASON_REVEAL','PHASE_CHANGE','ROLLBACK')|sql}
+      []
+  in
+  let target = match plan.command with Finish_series id -> id | _ -> 0 in
+  let cursor =
+    Printf.sprintf "%d:%s:%d:%d:%b:%d:%s:%d:%d:%d:%d" season.League.id
+      (Engine.Phase.to_string season.phase)
+      season.day season.public_day season.deadline revision
+      (mode_name plan.mode) target plan.from_day plan.to_day plan.game_count
+  in
+  Digestif.SHA256.(digest_string cursor |> to_hex)
+
 let preview db season _req body =
-  let+ plan = plan db season (parse ~start:false body) in
+  let* plan = plan db season (parse ~start:false body) in
+  let+ version = plan_version db season plan in
   Json.(
     obj
       [
@@ -212,6 +216,7 @@ let preview db season _req body =
         ("toDay", int plan.to_day);
         ("gameCount", int plan.game_count);
         ("upperBound", bool plan.upper_bound);
+        ("planVersion", string version);
       ])
 
 type state = Running | Completed | Cancelled | Failed of Error.t
@@ -234,18 +239,6 @@ let jobs () =
     items = Hashtbl.create 32;
     next = int_of_float (Unix.gettimeofday () *. 1000.);
   }
-
-let completion_json (completion : Engine.Db.completion) =
-  Json.(
-    obj
-      [
-        ("stageCompleted", bool completion.stage_completed);
-        ("completedSeriesIds", ints completion.completed_series_ids);
-        ( "completedRounds",
-          strings (List.map Engine_backend.round completion.completed_rounds) );
-        ("seasonCompleted", bool completion.season_completed);
-        ("championTeamId", option int completion.champion_team_id);
-      ])
 
 let job_json job =
   let state, error =
@@ -279,7 +272,7 @@ let job_json job =
           option (fun run -> string (Engine_backend.stage run.stage)) job.run );
         ("injuries", option (fun run -> int run.injuries) job.run);
         ( "completion",
-          option completion_json
+          option Engine.Db.completion_json
             (Option.bind job.run (fun run -> run.completion)) );
         ("error", error);
       ])
@@ -293,17 +286,49 @@ let lookup jobs req =
          runs."
   | Some job -> job
 
-let get jobs req = job_json (lookup jobs req)
+let job_view req job =
+  match job.run with
+  | None -> Lwt.return (job_json job)
+  | Some run ->
+      Db.read req (fun db ->
+          let+ active =
+            scalar_int db
+              "SELECT EXISTS(SELECT 1 FROM LeagueTransaction WHERE id=? AND \
+               kind='SIM_RUN' AND rolledBackById IS NULL) AS value"
+              [ int run.transaction_id ]
+          in
+          if active <> 0 then job_json job
+          else
+            let error =
+              Error.make `Conflict "SIMULATION_ROLLED_BACK"
+                "This simulation was rolled back."
+            in
+            job_json
+              {
+                job with
+                state = Failed error;
+                run = None;
+                completed_batches = 0;
+              })
+
+let get jobs req = job_view req (lookup jobs req)
 
 let cancel jobs req body =
   let _ = Input.object_ [] "body" body in
   let job = lookup jobs req in
   (match job.state with Running -> job.cancellation <- true | _ -> ());
-  job_json job
+  job_view req job
 
 let launch office jobs req body =
   let mode = parse ~start:true body in
   let actor = Input.actor body in
+  let expected_version =
+    Input.optional "planVersion" (Input.string_field ~max:64) body
+  in
+  let stale () =
+    Error.conflict ~code:"SIMULATION_PLAN_STALE"
+      "The simulation plan changed. Preview it again before confirming."
+  in
   let* () = Office.start_simulation office in
   Lwt.catch
     (fun () ->
@@ -311,7 +336,23 @@ let launch office jobs req body =
         Db.use req (fun db ->
             transaction db (fun db ->
                 let* season = League.current db in
-                let+ plan = plan db season mode in
+                let* plan =
+                  Lwt.catch
+                    (fun () -> plan db season mode)
+                    (function
+                      | Error.Api error
+                        when Option.is_some expected_version
+                             && error.status = `Conflict ->
+                          stale ()
+                      | error -> Lwt.fail error)
+                in
+                let+ () =
+                  match expected_version with
+                  | None -> Lwt.return_unit
+                  | Some expected ->
+                      let+ current = plan_version db season plan in
+                      if current <> expected then stale ()
+                in
                 (season, plan)))
       in
       jobs.next <- jobs.next + 1;
@@ -330,13 +371,8 @@ let launch office jobs req body =
         (fun id item ->
           if id <= jobs.next - job_retention then None else Some item)
         jobs.items;
-      let batch_started = ref false in
-      let cancel_at_boundary () =
-        if !batch_started then
-          job.completed_batches <- job.completed_batches + 1;
-        batch_started := not job.cancellation;
-        job.cancellation
-      in
+      let cancelled () = job.cancellation in
+      let on_batch () = job.completed_batches <- job.completed_batches + 1 in
       Lwt.async (fun () ->
           Lwt.finalize
             (fun () ->
@@ -348,8 +384,17 @@ let launch office jobs req body =
                             transaction ~write:true db (fun db ->
                                 let* run =
                                   Engine_backend.run db ~season_id:season.id
-                                    ~snapshot_file ~actor_note:actor
-                                    ~cancelled:cancel_at_boundary plan.command
+                                    ~snapshot_file ~actor_note:actor ~cancelled
+                                    ~on_batch plan.command
+                                in
+                                let* () =
+                                  if
+                                    run.stage = Engine.Regular_season
+                                    && run.game_ids <> []
+                                  then
+                                    Office.publish_injuries db season
+                                      ~source:run.transaction_id run.game_ids
+                                  else Lwt.return_unit
                                 in
                                 let* latest = League.current db in
                                 let+ () =
@@ -359,11 +404,9 @@ let launch office jobs req body =
                                 in
                                 run)))
                   in
-                  if !batch_started && not run.cancelled then
-                    job.completed_batches <- job.completed_batches + 1;
                   job.run <- Some run;
                   office.invalidate ();
-                  let+ () = Db.use req (Office.prune office) in
+                  let+ () = Office.prune office req in
                   job.state <- (if run.cancelled then Cancelled else Completed))
                 (fun error ->
                   let public =
@@ -433,19 +476,19 @@ let reveal db season _req body =
         exec db
           ("UPDATE PlayoffSeries SET revealedAt=" ^ now
          ^ {sql|
-            WHERE id=? AND winnerTeamId IS NOT NULL AND 4 = (
+            WHERE id=? AND winnerTeamId IS NOT NULL AND ? = (
               SELECT COUNT(*) FROM Game g WHERE g.seriesId=PlayoffSeries.id AND g.revealedAt IS NOT NULL
                 AND (CASE WHEN g.homeScore > g.awayScore THEN g.homeTeamId ELSE g.awayTeamId END)=PlayoffSeries.winnerTeamId)
           |sql}
           )
-          [ int series_id ]
+          [ int series_id; int Engine.Postseason.wins_to_clinch ]
     | _ -> Lwt.return_unit
   in
   let+ () = Lwt_list.iter_s reveal_game games in
   let result =
     Json.obj [ ("revealedGameIds", Json.list (List.map (Json.get "id") games)) ]
   in
-  Office.change ~kind:"POSTSEASON_REVEAL"
+  Office.change ~kind:"POSTSEASON_REVEAL" ~revealed_games:ids
     ~summary:"Revealed postseason results." ~after:result result
 
 let validate_rosters db season =
@@ -458,8 +501,9 @@ let validate_rosters db season =
           SUM(c.playerId IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM Injury i WHERE i.seasonId=? AND i.playerId=r.playerId AND i.gamesRemaining>0)) AS healthy
         FROM RosterSpot r LEFT JOIN PlayerContract c ON c.playerId=r.playerId
-          AND c.startSeasonYear<=? AND (c.endSeasonYear IS NULL OR c.endSeasonYear>=?)
-        GROUP BY r.teamId)
+          AND |sql}
+      ^ Engine.Contract.effective ~contract:"c" ~year:"?"
+      ^ {sql| GROUP BY r.teamId)
       SELECT json_quote(t.abbreviation) FROM Team t JOIN payroll p ON p.teamId=t.id
       LEFT JOIN roster_checks c ON c.teamId=t.id
       WHERE p.rosterCount<? OR p.rosterCount>? OR p.spent>? OR p.rosterCount<>COALESCE(c.contracted,0)
@@ -510,42 +554,58 @@ let activate_next db season =
     | Some row -> League.integer "id" row
     | None -> Error.conflict "The committee has completed its final season."
   in
+  let* carryover =
+    rows db
+      [ "playerId"; "oldListing"; "expired" ]
+      {sql|
+        WITH expired AS (SELECT playerId FROM PlayerContract WHERE endSeasonYear < ?)
+        SELECT playerId,NULL AS oldListing,1 AS expired FROM expired
+        UNION ALL
+        SELECT f.playerId,f.id AS oldListing,0 AS expired FROM FreeAgent f
+        WHERE f.seasonId=? AND f.status<>'SIGNED'
+          AND NOT EXISTS (SELECT 1 FROM RosterSpot r WHERE r.playerId=f.playerId)
+          AND NOT EXISTS (SELECT 1 FROM expired e WHERE e.playerId=f.playerId)
+      |sql}
+      [ int (season.year + 1); int season.id ]
+  in
+  let cohort = text (Json.to_string (Json.list carryover)) in
   let* () =
     exec db
       {sql|
         INSERT INTO FreeAgent(seasonId,playerId,status)
-        SELECT ?, playerId, 'AVAILABLE' FROM (
-          SELECT playerId FROM PlayerContract WHERE endSeasonYear < ?
-          UNION
-          SELECT f.playerId FROM FreeAgent f WHERE f.seasonId = ? AND f.status <> 'SIGNED'
-            AND NOT EXISTS (SELECT 1 FROM RosterSpot r WHERE r.playerId=f.playerId)
-        ) WHERE 1
+        SELECT ?,json_extract(value,'$.playerId'),'AVAILABLE' FROM json_each(?) WHERE true
         ON CONFLICT(seasonId, playerId) DO NOTHING
       |sql}
-      [ int id; int (season.year + 1); int season.id ]
+      [ int id; cohort ]
   in
   let* () =
     exec db
       {sql|INSERT OR IGNORE INTO FreeAgentAllowedTeam(freeAgentId,teamId)
-        SELECT next.id, allowed.teamId FROM FreeAgent old
-        JOIN FreeAgentAllowedTeam allowed ON allowed.freeAgentId=old.id
-        JOIN FreeAgent next ON next.playerId=old.playerId AND next.seasonId=?
-        WHERE old.seasonId=? AND old.status<>'SIGNED'
-          AND NOT EXISTS (SELECT 1 FROM RosterSpot r WHERE r.playerId=old.playerId)
-          AND NOT EXISTS (SELECT 1 FROM PlayerContract c WHERE c.playerId=old.playerId AND c.endSeasonYear<?)|sql}
-      [ int id; int season.id; int (season.year + 1) ]
+        SELECT next.id,allowed.teamId FROM json_each(?) carry
+        JOIN FreeAgentAllowedTeam allowed ON allowed.freeAgentId=json_extract(carry.value,'$.oldListing')
+        JOIN FreeAgent next ON next.playerId=json_extract(carry.value,'$.playerId') AND next.seasonId=?|sql}
+      [ cohort; int id ]
   in
-  let* () = Free_agency.expire_bids db season in
-  let* () = Trades.expire_pending db season in
+  let expired =
+    List.filter_map
+      (fun row ->
+        if League.integer "expired" row = 1 then
+          Some (League.integer "playerId" row)
+        else None)
+      carryover
+    |> Json.ints |> Json.to_string |> text
+  in
   let* () =
     exec db
-      "DELETE FROM RosterSpot WHERE playerId IN (SELECT playerId FROM \
-       PlayerContract WHERE endSeasonYear < ?)"
-      [ int (season.year + 1) ]
+      "DELETE FROM RosterSpot WHERE playerId IN (SELECT value FROM \
+       json_each(?))"
+      [ expired ]
   in
   let* () =
-    exec db "DELETE FROM PlayerContract WHERE endSeasonYear < ?"
-      [ int (season.year + 1) ]
+    exec db
+      "DELETE FROM PlayerContract WHERE playerId IN (SELECT value FROM \
+       json_each(?))"
+      [ expired ]
   in
   let* () =
     exec db
@@ -575,7 +635,7 @@ let next_phase db season =
           "SELECT lotteryRevealedCount AS value FROM SimSeason WHERE id=?"
           [ int season.id ]
       in
-      if revealed <> 16 then
+      if revealed <> Engine.Draft_rules.lottery_slots then
         Error.conflict "Run and reveal the full draft lottery before advancing.";
       (Draft, season.id)
   | Draft ->
@@ -590,19 +650,14 @@ let next_phase db season =
           "SELECT COUNT(*) AS value FROM DraftPick WHERE draftYear=?"
           [ int season.year ]
       in
-      if assets <> 64 || unfinished <> 0 then
+      if assets <> Engine.Draft_rules.picks || unfinished <> 0 then
         Error.conflict "Complete the two-round NBA draft before advancing.";
       if season.year = 2026 then
         let+ phase = open_regular db season in
         (phase, season.id)
       else Lwt.return (Free_agency, season.id)
   | Free_agency ->
-      let* pending =
-        scalar_int db
-          "SELECT COUNT(*) AS value FROM FreeAgentBid b JOIN FreeAgent f ON \
-           f.id=b.freeAgentId WHERE f.seasonId=? AND b.status='PENDING'"
-          [ int season.id ]
-      in
+      let* pending = Bids.count db (Bids.Season season.id) in
       if pending <> 0 then
         Error.conflict
           "Decide or close all pending free-agent bids before advancing.";
@@ -610,7 +665,6 @@ let next_phase db season =
       (phase, season.id)
   | Regular_season ->
       let* () = require_public_games db season "REGULAR_SEASON" in
-      let* () = Free_agency.expire_bids db season in
       let+ () = Engine_backend.play_in db ~season_id:season.id in
       (Play_in, season.id)
   | Play_in ->
@@ -629,8 +683,7 @@ let next_phase db season =
       in
       if finished <> expected then
         Error.conflict "Finish and reveal all playoff series first.";
-      let* () = Trades.expire_pending db season in
-      let+ () = Free_agency.expire_bids db season in
+      let+ () = Trades.expire_pending db season in
       (Complete, season.id)
   | Complete -> activate_next db season
 

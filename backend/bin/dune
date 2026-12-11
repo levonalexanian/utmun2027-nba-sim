@@ -2,4 +2,4 @@
  (name main)
  (public_name nba-sim)
  (package nba_sim)
- (libraries league_api migrate dream lwt lwt.unix uri caqti-driver-sqlite3))
+ (libraries league_api migrate dream lwt lwt.unix caqti-driver-sqlite3))

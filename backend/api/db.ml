@@ -13,20 +13,7 @@ let reader_pool : pool Dream.field =
   Dream.new_field ~name:"league_api_reader" ()
 
 let pool ?(write = true) db_path =
-  let path =
-    if Filename.is_relative db_path then Filename.concat (Sys.getcwd ()) db_path
-    else db_path
-  in
-  let path = Uri.pct_encode ~component:`Path path in
-  let uri =
-    Uri.make ~scheme:"sqlite3" ~path () |> fun uri ->
-    Uri.with_query' uri
-      [
-        ("busy_timeout", "5000");
-        ("create", "false");
-        ("write", string_of_bool write);
-      ]
-  in
+  let uri = Engine.Sqlite_path.uri ~write db_path in
   Pool.create
     ~config:(Caqti.Pool.Config.create ~max_size:1 ())
     ~check:(fun lease report -> report lease.reusable)
@@ -123,22 +110,28 @@ let rows ?json ?booleans db fields sql args =
   let expr = object_expr ?json ?booleans fields in
   query db ("SELECT " ^ expr ^ " FROM (" ^ sql ^ ") v") args
 
-let single = function
+let exactly_one operation = function
   | [ row ] -> row
-  | [] -> Error.not_found "The requested record was not found."
-  | _ -> failwith "Expected a single database row"
+  | rows ->
+      failwith
+        (Printf.sprintf "%s: expected one database row, received %d" operation
+           (List.length rows))
+
+let resource message = function
+  | [] -> Error.not_found message
+  | rows -> exactly_one message rows
 
 let one ?json ?booleans db fields sql args =
   let+ result = rows ?json ?booleans db fields sql args in
-  single result
+  exactly_one sql result
 
 let maybe ?json ?booleans db fields sql args =
   let+ result = rows ?json ?booleans db fields sql args in
-  match result with [] -> None | _ -> Some (single result)
+  match result with [] -> None | _ -> Some (exactly_one sql result)
 
 let scalar db sql args =
   let+ result = query db ("SELECT json_quote(value) FROM (" ^ sql ^ ")") args in
-  single result
+  exactly_one sql result
 
 let scalar_int db sql args =
   let+ result = scalar db sql args in

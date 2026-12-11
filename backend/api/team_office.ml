@@ -2,10 +2,8 @@ open Db
 open Engine.Phase
 module Players = Map.Make (String)
 
-let roster_moves = [ Offseason; Free_agency; Draft; Regular_season ]
-
 let rotation db season req body =
-  League.demand_phase season (roster_moves @ [ Play_in; Playoffs ]);
+  League.demand_phase season (League.roster_moves @ [ Play_in; Playoffs ]);
   let body = Input.object_ ~allow_actor:true [ "players" ] "body" body in
   let team = Input.param_team req in
   let decode name row =
@@ -14,15 +12,15 @@ let rotation db season req body =
         [ "playerSlug"; "rotationOrder"; "isStarter"; "targetMinutes" ]
         name row
     in
-    let slug = Input.require "playerSlug" Input.slug_field row in
+    let slug = Input.require ~at:name "playerSlug" Input.slug_field row in
     let order =
-      Input.optional "rotationOrder"
+      Input.optional ~at:name "rotationOrder"
         (Input.int_field ~max:season.League.roster_max)
         row
     in
-    let starter = Input.require "isStarter" Input.a_bool row in
+    let starter = Input.require ~at:name "isStarter" Input.a_bool row in
     let minutes =
-      Input.optional "targetMinutes"
+      Input.optional ~at:name "targetMinutes"
         (Input.int_field ~min:0 ~max:League.regulation_minutes)
         row
     in
@@ -34,10 +32,18 @@ let rotation db season req body =
   let slugs =
     List.map (fun (slug, _, _, _) -> slug) requested |> Input.unique "players"
   in
-  let _ =
-    List.filter_map (fun (_, order, _, _) -> order) requested
-    |> Input.unique "rotation orders"
-  in
+  let slots = Hashtbl.create (List.length requested) in
+  List.iteri
+    (fun index (_, order, _, _) ->
+      Option.iter
+        (fun slot ->
+          if Hashtbl.mem slots slot then
+            Error.invalid
+              ~field:(Printf.sprintf "players[%d].rotationOrder" index)
+              "A rotation slot can be assigned only once.";
+          Hashtbl.add slots slot ())
+        order)
+    requested;
   if
     List.length (List.filter (fun (_, _, starter, _) -> starter) requested)
     > League.max_starters
@@ -51,11 +57,16 @@ let rotation db season req body =
     Error.invalid
       "The rotation can assign at most 240 total regulation minutes.";
   let* team_id = League.team_id db team in
-  let* before = Catalog.roster db team_id in
+  let* membership =
+    rows db [ "id"; "slug" ]
+      "SELECT p.id,p.slug FROM RosterSpot r JOIN Player p ON p.id=r.playerId \
+       WHERE r.teamId=?"
+      [ int team_id ]
+  in
   let players =
     List.map
       (fun row -> (League.string "slug" row, League.integer "id" row))
-      before
+      membership
     |> List.to_seq |> Players.of_seq
   in
   if List.exists (fun slug -> not (Players.mem slug players)) slugs then
@@ -63,6 +74,7 @@ let rotation db season req body =
       "A submitted player is absent from this roster.";
   if Players.cardinal players <> List.length slugs then
     Error.conflict "Send the complete current roster when editing the rotation.";
+  let* before = Catalog.roster db team_id in
   let* () =
     exec db "UPDATE RosterSpot SET rotationOrder = NULL WHERE teamId = ?"
       [ int team_id ]
@@ -88,7 +100,7 @@ let rotation db season req body =
     ~before:(Json.list before) ~after:result result
 
 let contract db season req body =
-  League.demand_phase season roster_moves;
+  League.demand_phase season League.roster_moves;
   let body =
     Input.object_ ~allow_actor:true
       [ "salaryCost"; "status"; "endSeasonYear"; "reason" ]
@@ -112,10 +124,11 @@ let contract db season req body =
       contract
   in
   let salary =
-    Input.patch_value "salaryCost"
-      (Input.int_field ~max:season.max_salary)
-      body
-      (League.integer "salaryCost" card)
+    Input.patch_value "salaryCost" (Input.int_field ~min:1) body
+      (Option.fold
+         ~none:(League.integer "openingSalaryCost" card)
+         ~some:(League.integer "salaryCost")
+         contract)
   in
   let status =
     Input.patch_value "status"
@@ -311,6 +324,25 @@ let settings db season _req body =
     settings_values season body
   in
   let* () =
+    if season.League.phase = Expansion_draft then
+      Expansion.ensure_feasible db
+        { season with salary_cap = cap; max_salary; roster_max }
+    else Lwt.return_unit
+  in
+  let* () =
+    if roster_max >= season.League.roster_max then Lwt.return_unit
+    else
+      let+ invalid =
+        scalar_int db
+          "SELECT EXISTS(SELECT 1 FROM RosterSpot WHERE rotationOrder>?) AS \
+           value"
+          [ int roster_max ]
+      in
+      if invalid <> 0 then
+        Error.conflict ~code:"ROTATION_LIMIT"
+          "Move existing rotation slots within the new roster maximum first."
+  in
+  let* () =
     exec db
       "UPDATE SimSeason SET salaryCap = ?, maxIndividualSalary = ? WHERE id = ?"
       [ int cap; int max_salary; int season.id ]
@@ -346,15 +378,13 @@ let popularity db season _req body =
   in
   let* id = id db in
   let+ rows = Feed.popularity_log db "p.id = ?" [ int id ] in
-  let result = single rows in
+  let result = exactly_one "Read saved popularity change" rows in
   Office.change ~kind:"POPULARITY_EDIT" ~public:true ~summary:reason
     ~before:(Json.int season.popularity)
     ~after:result result
 
 let move_player db season req body =
-  League.demand_phase season roster_moves;
-  if season.League.phase = Regular_season && season.deadline then
-    Error.conflict "The regular-season roster deadline has passed.";
+  League.demand_roster_move season;
   let body =
     Input.object_ ~allow_actor:true
       [ "playerSlug"; "fromTeam"; "reason" ]
@@ -386,8 +416,8 @@ let move_player db season req body =
   let* destination = League.team_id db to_team in
   let* caps = League.caps db season in
   let count, _ = List.assoc source caps in
-  if count <= season.roster_min then
-    Error.conflict (from_team ^ " would fall below the roster minimum.");
+  League.require_source_minimum ~allow_offseason_departure:false season count
+    from_team;
   League.room season (List.assoc destination caps) ~salary ~abbr:to_team;
   let* () =
     League.ensure_lineup_after_departure db season ~team:source ~abbr:from_team

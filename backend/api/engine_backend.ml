@@ -14,28 +14,27 @@ let schedule db ~season_id =
 let play_in db ~season_id = unwrap (Engine.Db.prepare_play_in db ~season_id)
 let playoffs db ~season_id = unwrap (Engine.Db.prepare_playoffs db ~season_id)
 let lottery_odds db ~year = unwrap (Engine.Db.preview_lottery db ~year)
-
-let lottery db ~season_id =
-  Lwt.map ignore (unwrap (Engine.Db.run_lottery db ~season_id))
+let lottery db ~season_id = unwrap (Engine.Db.run_lottery_plan db ~season_id)
 
 let standings ?conference db ~season_id =
   unwrap (Engine.Db.standings ?conference db ~season_id)
 
+let conference_standings db ~season_id conferences =
+  unwrap (Engine.Db.conference_standings db ~season_id conferences)
+
 let seeds db ~season_id = unwrap (Engine.Db.seeds db ~season_id)
-let bracket db ~season_id = unwrap (Engine.Db.bracket db ~season_id)
-let conference = function Engine.East -> "EAST" | Engine.West -> "WEST"
 
-let stage : Engine.stage -> string = function
-  | Regular_season -> "REGULAR_SEASON"
-  | Play_in -> "PLAY_IN"
-  | Playoffs -> "PLAYOFFS"
+let bracket_series db ~season_id =
+  unwrap (Engine.Db.bracket_series db ~season_id)
 
-let round : Engine.round -> string = function
-  | First_round -> "FIRST_ROUND"
-  | Conference_semifinals -> "CONFERENCE_SEMIFINALS"
-  | Conference_finals -> "CONFERENCE_FINALS"
-  | Finals -> "FINALS"
+let conference = Engine.conference_name
+let stage = Engine.stage_name
+let round = Engine.round_name
 
-let run db ~season_id ~snapshot_file ~actor_note ~cancelled command =
+let preview_regular db ~season_id command =
+  unwrap (Engine.Db.preview_regular db ~season_id command)
+
+let run db ~season_id ~snapshot_file ~actor_note ~cancelled ~on_batch command =
   unwrap
-    (Engine.Db.run db ~season_id ~snapshot_file ?actor_note ~cancelled command)
+    (Engine.Db.run db ~season_id ~snapshot_file ?actor_note ~cancelled ~on_batch
+       command)
