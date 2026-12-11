@@ -13,10 +13,12 @@ export type Standing = {
   losses: number; winPct: number | null; gamesBack: number; homeWins: number; homeLosses: number;
   awayWins: number; awayLosses: number; lastTenWins: number; lastTenLosses: number; streak: string | null;
 };
-export type StandingGroup = { conference: Conference; teams: Standing[] };
+type StandingGroup = { conference: Conference; teams: Standing[] };
 export type Standings = { seasonYear: number; conferences: StandingGroup[]; divisions: (StandingGroup & { division: string })[] };
+export type GameStage = "REGULAR_SEASON" | "PLAY_IN" | "PLAYOFFS";
+export type PlayoffRound = "FIRST_ROUND" | "CONFERENCE_SEMIFINALS" | "CONFERENCE_FINALS" | "FINALS";
 export type Game = {
-  id: number; seasonYear: number; stage: string; day: number; homeTeam: string; awayTeam: string;
+  id: number; seasonYear: number; stage: GameStage; day: number; homeTeam: string; awayTeam: string;
   status: "SCHEDULED" | "FINAL"; homeScore: number | null; awayScore: number | null;
   overtimePeriods: number; revealed: boolean; playInSlot: string | null; seriesId: number | null; seriesGameNumber: number | null;
 };
@@ -29,7 +31,7 @@ export type Totals = {
 };
 export type Line = Totals & { playerSlug: string; playerName: string; isStarter: boolean; plusMinus: number; dnpReason: string | null };
 export type Box = { team: string; lines: Line[]; totals: (Totals & { plusMinus: number }) | null };
-export type Injury = { playerSlug: string; playerName?: string; description: string; gamesOut: number };
+type Injury = { playerSlug: string; playerName: string; description: string; gamesOut: number };
 export type GameDetail = { game: Game; home: Box; away: Box; injuries: Injury[] };
 export type PlayerCard = {
   id: number; slug: string; name: string; position: string; secondaryPosition: string | null;
@@ -41,13 +43,14 @@ export type Bio = {
   college: string | null; previousTeam: string | null; draftYear: number | null; draftPickNumber: number | null;
   yearsPro: number; salary2025Usd: number | null; noHistoryReason: string | null;
 };
-export type Ratings = {
+type Ratings = {
   basis: "NBA_STATS" | "PROJECTION"; overall: number; offense: number; defense: number;
   shooting: number; playmaking: number; rebounding: number; durability: number;
 };
-export type Contract = { status: string; salaryCost: number; startSeasonYear: number; endSeasonYear: number | null };
+type ContractStatus = "ACTIVE" | "EXPIRING";
+export type Contract = { status: ContractStatus; salaryCost: number; startSeasonYear: number; endSeasonYear: number | null };
 export type SeasonStats = Totals & { seasonYear: number; games: number; starts: number };
-export type HistoricalStats = SeasonStats & {
+type HistoricalStats = SeasonStats & {
   teamCode: string; trueShootingPct: number | null; effectiveFieldGoalPct: number | null;
   usagePct: number | null; per: number | null; winShares: number | null; boxPlusMinus: number | null; vorp: number | null;
 };
@@ -64,15 +67,16 @@ export type TeamDetail = {
   tactics: Tactics | null; staff: Staff[]; recentGames: Game[]; transactions: Transaction[];
 };
 export type Series = {
-  id: number; slot: string; round: string; conference: string | null; higherSeedTeam: string; lowerSeedTeam: string;
+  id: number; slot: string; round: PlayoffRound; conference: string | null; higherSeedTeam: string; lowerSeedTeam: string;
   higherSeed: number | null; lowerSeed: number | null; higherSeedWins: number; lowerSeedWins: number;
   winnerTeam: string | null; revealed: boolean; games: Game[];
 };
 export type Playoffs = { seasonYear: number; playIn: Game[]; series: Series[] };
+export type PickStatus = "AVAILABLE" | "UNRESOLVED" | "USED" | "FORFEITED";
 export type Pick = {
   id: number; year: number; round: number; originalTeam: string; ownerTeam: string | null; originalPickNumber: number | null;
-  pickNumber: number | null; status: string; protectionNotes: string | null; resolutionNotes: string | null;
-  playerSlug: string | null; playerName?: string | null; moraleBoost: boolean;
+  pickNumber: number | null; status: PickStatus; protectionNotes: string | null; resolutionNotes: string | null;
+  playerSlug: string | null; playerName: string | null; moraleBoost: boolean;
 };
 export type Draft = {
   year: number; lottery: { ran: boolean; revealedCount: number; total: number;
@@ -83,19 +87,34 @@ export type Prospect = { id: number; scoutingRank: number; scoutingNotes: string
 export type FreeAgent = { id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard; allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null };
 export type Transaction = { id: number; kind: string; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string };
 export type PopularityChange = { id: number; seasonYear: number; previousValue: number; newValue: number; reason: string; createdAt: string };
-export type Popularity = { value: number; history: PopularityChange[] };
-export type LeaderStat = "PTS" | "REB" | "AST" | "STL" | "BLK" | "TOV" | "MIN" | "FG_PCT" | "THREE_PCT" | "FT_PCT";
+export type Popularity = { value: number; history: PopularityChange[]; nextOffset: number | null };
+export const leaderStats = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG_PCT", "THREE_PCT", "FT_PCT"] as const;
+export type LeaderStat = typeof leaderStats[number];
 export type Leaders = { seasonYear: number; stat: LeaderStat; minGames: number; leaders: { rank: number; player: PlayerCard; games: number; value: number }[] };
 
 export type Write<T> = { data: T; auditId: number; undoable: boolean };
 export type Audit = Transaction & { actorNote: string | null; before: unknown; after: unknown; hasSnapshot: boolean; revertsId: number | null; rolledBackById: number | null };
+export type SnapshotPreview = {
+  snapshot: Audit & { recoverable: boolean };
+  affectedEntries: Audit[];
+  reactivatedEntries: Audit[];
+  nextOffset: number | null;
+};
 export type Overview = { status: Status; pendingTrades: number; pendingBids: number; lastSimulation: Audit | null; audit: Audit[] };
 export type SimulationMode = "DAY" | "WEEK" | "TO_DEADLINE" | "TO_END_OF_SEASON" | "NEXT_GAME" | "FINISH_SERIES" | "FINISH_ROUND" | "FINISH_PLAYOFFS";
-export type SimulationPreview = { mode: SimulationMode; fromDay: number | null; toDay: number | null; gameCount: number };
+export type SimulationSelection =
+  | { mode: "FINISH_SERIES"; seriesId?: number }
+  | { mode: Exclude<SimulationMode, "FINISH_SERIES">; seriesId?: never };
+export type SimulationPreview = { mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
 export type ApiProblem = { code: string; message: string; details: unknown };
 export type SimulationJob = SimulationPreview & {
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
   completedGames: number; completedBatches: number; gameIds: number[]; auditId: number | null; error: ApiProblem | null;
+  stage: GameStage | null; injuries: number | null;
+  completion: {
+    stageCompleted: boolean; completedSeriesIds: number[]; completedRounds: PlayoffRound[];
+    seasonCompleted: boolean; championTeamId: number | null;
+  } | null;
 };
 export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number });
 export type TradeRequest = { participants: { team: string; signed: boolean }[]; assets: TradeAsset[]; notes: string | null };
@@ -107,9 +126,9 @@ export type TradeValidation = {
 export type Expansion = {
   seasonYear: number; firstTeam: string | null; onTheClock: string | null; protectionsLockedAt: string | null; completedAt: string | null;
   protections: { team: string; playerSlugs: string[] }[]; available: PlayerCard[];
-  picks: { id: number; pickNumber: number; fromTeam: string; toTeam: string; playerSlug: string; playerName?: string; pickedAt: string }[];
+  picks: { id: number; pickNumber: number; fromTeam: string; toTeam: string; playerSlug: string; playerName: string; pickedAt: string }[];
 };
-export type Bid = { id: number; team: string; attempt: number; salaryCost: number; status: string; notes: string | null; createdAt: string; decidedAt: string | null; capRoomAfter: number | null; valid: boolean };
+export type Bid = { id: number; team: string; attempt: number; salaryCost: number; status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"; notes: string | null; createdAt: string; decidedAt: string | null; capRoomAfter: number | null; valid: boolean };
 export type OfficeFreeAgent = FreeAgent & { bids: Bid[] };
 export type Settings = { seasonYear: number; salaryCap: number; maxIndividualSalary: number; rosterMin: number; rosterMax: number };
 export type Rotation = { playerSlug: string; rotationOrder: number | null; isStarter: boolean; targetMinutes: number | null };

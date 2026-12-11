@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { ApiError } from "./transport";
 
-type Result<T> = { data?: T; error?: Error; stale: boolean; loading: boolean };
+type Result<T> = { data?: T; error?: Error; stale: boolean; loading?: boolean };
 type FetchData<T> = (signal: AbortSignal) => Promise<T>;
 type Listener<T> = { notify: () => void; fetchData: FetchData<T>; interval: number };
 
+const empty = { stale: false };
+const requestTimeout = 15_000;
+const staleDelay = 30_000;
+const retention = 30_000;
+
 function createQuery<T>(expire?: () => void) {
-  let result: Result<T> = { stale: false, loading: true };
+  let result: Result<T> = empty;
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let expiration: ReturnType<typeof setTimeout> | undefined;
-  let settledAt: number | undefined;
+  let settledAt = 0;
   let firstFailure: number | undefined;
   let retryAt = 0;
   let refreshPending = false;
@@ -28,51 +34,70 @@ function createQuery<T>(expire?: () => void) {
 
   function schedule() {
     clearTimeout(timer);
-    if (controller || listeners.size === 0) return;
-    const interval = pollInterval();
-    if (document.hidden && (settledAt !== undefined || Array.from(listeners).every(({ interval }) => interval > 0))) return;
+    if (controller || !listeners.size || (document.hidden && !refreshPending)) return;
     const now = Date.now();
-    const due = refreshPending || settledAt === undefined ? now : settledAt + interval;
+    const due = refreshPending ? now : settledAt + pollInterval();
     const delay = Math.max(0, due - now, retryAt - now);
     if (Number.isFinite(delay)) timer = setTimeout(poll, delay);
   }
 
+  function markStale() {
+    clearTimeout(watchdog);
+    if (firstFailure === undefined || result.stale || result.data === undefined || !Number.isFinite(pollInterval())) return;
+    const delay = firstFailure + staleDelay - Date.now();
+    if (delay <= 0) publish({ ...result, stale: true });
+    else watchdog = setTimeout(markStale, delay);
+  }
+
   async function poll() {
     const listener = listeners.values().next().value;
-    if (!listener) return;
+    if (!listener || (document.hidden && !refreshPending)) return;
     const request = new AbortController();
     controller = request;
     refreshPending = false;
-    if (!result.loading) publish({ ...result, loading: true });
+    if (!expire) publish({ ...result, loading: true });
+    const startedAt = Date.now();
+
+    function settle() {
+      clearTimeout(deadline);
+      controller = undefined;
+      settledAt = Date.now();
+      schedule();
+    }
+
+    function fail(cause: unknown, failedAt: number) {
+      const error = cause instanceof Error ? cause : new Error(String(cause));
+      firstFailure ??= failedAt;
+      retryAt = Date.now() + (error instanceof ApiError ? error.retryAfter ?? 0 : 0);
+      const next = { ...result, error };
+      if (!expire) next.loading = false;
+      publish(next);
+      markStale();
+      settle();
+    }
+
+    deadline = setTimeout(() => {
+      request.abort();
+      fail(new Error("The league server took too long to respond."), startedAt);
+    }, requestTimeout);
+
     try {
       const data = await listener.fetchData(request.signal);
-      if (request.signal.aborted) return;
+      if (controller !== request) return;
       clearTimeout(watchdog);
       firstFailure = undefined;
       retryAt = 0;
-      publish({ data, stale: false, loading: false });
+      publish({ data, stale: false, ...(!expire && { loading: false }) });
+      settle();
     } catch (cause) {
-      if (request.signal.aborted) return;
-      const error = cause instanceof Error ? cause : new Error(String(cause));
-      const now = Date.now();
-      firstFailure ??= now;
-      const polling = Number.isFinite(pollInterval());
-      retryAt = now + (error instanceof ApiError ? error.retryAfter ?? 0 : 0);
-      const staleAt = firstFailure + 30_000;
-      publish({ ...result, error, stale: polling && now >= staleAt, loading: false });
-      clearTimeout(watchdog);
-      if (polling && now < staleAt) watchdog = setTimeout(() => publish({ ...result, stale: true }), staleAt - now);
-    } finally {
-      if (!request.signal.aborted) {
-        controller = undefined;
-        settledAt = Date.now();
-        schedule();
-      }
+      if (controller === request) fail(cause, Date.now());
     }
   }
 
   function onVisibility() {
-    if (!document.hidden && Number.isFinite(pollInterval())) refreshPending = true;
+    if (!document.hidden && Number.isFinite(pollInterval())) {
+      settledAt = 0;
+    }
     schedule();
   }
 
@@ -84,20 +109,27 @@ function createQuery<T>(expire?: () => void) {
     },
     subscribe(listener: Listener<T>) {
       clearTimeout(expiration);
-      if (!listeners.size) document.addEventListener("visibilitychange", onVisibility);
+      if (!listeners.size) {
+        document.addEventListener("visibilitychange", onVisibility);
+        refreshPending = true;
+      }
       listeners.add(listener);
-      refreshPending ||= firstFailure !== undefined;
+      markStale();
       schedule();
       return () => {
         listeners.delete(listener);
-        if (listeners.size) { schedule(); return; }
+        if (listeners.size) {
+          markStale();
+          schedule();
+          return;
+        }
         document.removeEventListener("visibilitychange", onVisibility);
         clearTimeout(timer);
         clearTimeout(watchdog);
+        clearTimeout(deadline);
         controller?.abort();
         controller = undefined;
-        if (result.data !== undefined && result.loading) result = { ...result, loading: false };
-        if (expire) expiration = setTimeout(expire, 30_000);
+        if (expire) expiration = setTimeout(expire, retention);
       };
     },
   };
@@ -107,9 +139,16 @@ const publicQueries = new Map<string, ReturnType<typeof createQuery<unknown>>>()
 
 function queryFor<T>(key: string) {
   if (!key.startsWith("/api/") || key.startsWith("/api/admin/")) return createQuery<T>();
-  const entry = publicQueries.get(key) ?? createQuery(() => publicQueries.delete(key));
-  publicQueries.set(key, entry);
-  return entry as ReturnType<typeof createQuery<T>>;
+  const lookup = () => publicQueries.get(key) as ReturnType<typeof createQuery<T>> | undefined;
+  return {
+    read: (): Result<T> => lookup()?.read() ?? empty,
+    retry: () => lookup()?.retry(),
+    subscribe(listener: Listener<T>) {
+      const entry = lookup() ?? createQuery<T>(() => publicQueries.delete(key));
+      publicQueries.set(key, entry as ReturnType<typeof createQuery<unknown>>);
+      return entry.subscribe(listener);
+    },
+  };
 }
 
 export function useQuery<T>(key: string, fetchData: FetchData<T>, interval = 0) {
@@ -118,6 +157,6 @@ export function useQuery<T>(key: string, fetchData: FetchData<T>, interval = 0) 
   useEffect(() => { load.current = fetchData; }, [fetchData]);
   const subscribe = useMemo(() => (notify: () => void) =>
     query.subscribe({ notify, fetchData: (signal) => load.current(signal), interval }), [query, interval]);
-  const result = useSyncExternalStore(subscribe, query.read, query.read);
+  const result: Result<T> = useSyncExternalStore(subscribe, query.read, query.read);
   return { ...result, retry: query.retry };
 }

@@ -1,0 +1,346 @@
+import { DatabaseSync } from "node:sqlite";
+import { expect } from "@playwright/test";
+import type { ApiProblem, Audit, Bid, Draft, FreeAgent, Schedule, SimulationJob, SimulationPreview, Status, Write } from "../src/api/types";
+import { advance, button, confirm, exact, officeResponse, panel, publicRead } from "./office";
+import { lottery } from "./offseason";
+import { seedSeason, test, unlock } from "./scenario";
+import { finishedJob, simulate, startSimulation } from "./season";
+
+test.describe("lottery disclosure", () => {
+  test.use({
+    seed: { apply: (db) => {
+      seedSeason(db, "OFFSEASON");
+      db.exec(`
+        UPDATE SimSeason SET phase='COMPLETE' WHERE startYear=2026;
+        WITH ranks AS (
+          SELECT id, ROW_NUMBER() OVER (PARTITION BY conference ORDER BY abbreviation) AS seed FROM Team
+        )
+        INSERT INTO SeasonTeam (seasonId, teamId, conferenceSeed, playoffSeed)
+        SELECT s.id, ranks.id, ranks.seed, CASE WHEN ranks.seed <= 8 THEN ranks.seed END
+        FROM ranks JOIN SimSeason s ON s.startYear=2026 WHERE 1
+        ON CONFLICT (seasonId, teamId) DO UPDATE SET conferenceSeed=excluded.conferenceSeed, playoffSeed=excluded.playoffSeed;
+      `);
+    } },
+  });
+
+  test("reveals each slot to an already-open projector", async ({ page: office, browser }) => {
+    await unlock(office);
+    const audience = await browser.newContext();
+    try {
+      await lottery(office, await audience.newPage(), await audience.newPage(), 2027);
+    } finally {
+      await audience.close();
+    }
+  });
+});
+
+test("rolls back a reading while public Chromium readers revalidate", async ({ page: office, browser }) => {
+  await unlock(office, "/office/audit");
+  const audience = await browser.newContext();
+  try {
+    const projector = await audience.newPage();
+    await projector.goto("/screen/popularity");
+    const strip = projector.locator(".status-strip");
+    await expect(strip).toContainText(/POP\s+50/i);
+    const read = () => projector.evaluate(async () => {
+      const response = await fetch("/api/status", { cache: "no-cache" });
+      return { status: response.status, etag: response.headers.get("ETag"), body: await response.json() as Status };
+    });
+    const before = await read();
+    expect(before).toMatchObject({ status: 200, etag: expect.any(String), body: { popularity: 50 } });
+    expect(await read()).toEqual(before);
+    const reason = "Before the new reading";
+    const snapshot = panel(office, "Manual snapshot");
+    await snapshot.getByLabel("Reason").fill(reason);
+    const { auditId } = await officeResponse<Write<Audit>>(office, "/snapshots",
+      () => button(snapshot, "Save snapshot").click(), { status: 201 });
+
+    await office.goto("/office/popularity");
+    await office.getByLabel("New reading").fill("67");
+    await office.getByLabel("Reason", exact).fill("Ticket sales rose");
+    await button(office, "Publish reading").click();
+    await officeResponse(office, "/popularity", () => confirm(office, "Publish reading"));
+    const updated = await read();
+    expect(updated).toMatchObject({ status: 200, body: { popularity: 67 } });
+    expect(updated.etag).not.toBe(before.etag);
+    await expect(strip).toContainText(/POP\s+67/i);
+
+    await office.goto("/office/audit");
+    await button(office.getByRole("row").filter({ hasText: reason }), "Roll back to here").click();
+    await expect(office.getByRole("dialog").getByText(/67|Ticket sales rose/)).toBeVisible();
+    await officeResponse(office, `/snapshots/${auditId}/rollback`, () =>
+      confirm(office, "Roll back", "ROLLBACK", ["Rollback reason", "Restore the previous reading"]));
+    await expect(strip).toContainText(/POP\s+50/i);
+    expect(await read()).toEqual(before);
+  } finally {
+    await audience.close();
+  }
+});
+
+test.describe("draft recovery", () => {
+  test.use({ seed: { apply: (db) => seedSeason(db, "DRAFT") } });
+
+  test("undoes and resets an announced selection in front of the projector", async ({ page: office, browser }) => {
+    await unlock(office, "/office/draft");
+    const audience = await browser.newContext();
+    try {
+      const projector = await audience.newPage();
+      const delegate = await audience.newPage();
+      for (const [label, number] of Object.entries({ "SEA · Round 1": 16, "LVJ · Round 1": 24, "SEA · Round 2": 48, "LVJ · Round 2": 56 })) {
+        await office.getByLabel(label).fill(String(number));
+      }
+      await button(office, "Save pick order").click();
+      const { data: board } = await officeResponse<Write<Draft>>(office, "/draft/order", () => confirm(office, "Save pick order"), { method: "PUT" });
+      const pick = board.picks.find(({ id }) => id === board.onTheClock)!;
+      await projector.goto("/screen/draft");
+      await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
+
+      async function select() {
+        if (pick.status === "UNRESOLVED") {
+          await button(office, /^Edit pick 1,/).click();
+          const editor = panel(office, "Resolve pick 1");
+          await editor.getByLabel("Reason").fill("Dais confirms the opening owner");
+          await button(editor, "Resolve pick").click();
+          await officeResponse(office, `/draft/picks/${pick.id}`, () => confirm(office, "Resolve pick"), { method: "PATCH" });
+        }
+        await button(office, "#1 AJ Dybantsa SF").click();
+        await button(office, "Select AJ Dybantsa").click();
+        const { data } = await officeResponse<Write<Draft>>(office, `/draft/picks/${pick.id}/select`, () => confirm(office, "Confirm pick"));
+        expect(data.picks.find(({ id }) => id === pick.id)?.playerSlug).toBe("aj-dybantsa");
+        await expect(projector.getByText("Pick 2 · Round 1", exact)).toBeVisible();
+        await expect(projector.getByText("AJ Dybantsa", exact)).toBeVisible();
+      }
+
+      await select();
+      await button(office, "Undo last pick").click();
+      const { data: undone } = await officeResponse<Write<Draft>>(office, "/draft/picks/undo", () => confirm(office, "Undo pick"));
+      expect(undone.onTheClock).toBe(pick.id);
+      expect(undone.prospects.some(({ player }) => player.slug === "aj-dybantsa")).toBe(true);
+      await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
+      await expect(projector.getByText("No selections announced.", exact)).toBeVisible();
+
+      await button(office, "#1 AJ Dybantsa SF").click();
+      await button(office, "Select AJ Dybantsa").click();
+      await officeResponse(office, `/draft/picks/${pick.id}/select`, () => confirm(office, "Confirm pick"));
+      await expect(projector.getByText("AJ Dybantsa", exact)).toBeVisible();
+      await button(office, "Reset draft").click();
+      const dialog = office.getByRole("dialog", { name: "Reset the draft?" });
+      await expect(button(dialog, "Reset draft")).toBeDisabled();
+      await officeResponse(office, "/draft/reset", () => confirm(office, "Reset draft", "RESET"));
+
+      const restored = await publicRead<Draft>(delegate, "/draft", "/api/draft");
+      expect(restored.prospects.some(({ player }) => player.slug === "aj-dybantsa")).toBe(true);
+      expect(restored.picks.find(({ id }) => id === pick.id)?.playerSlug).toBeNull();
+      await expect(projector.getByText("No selections announced.", exact)).toBeVisible();
+    } finally {
+      await audience.close();
+    }
+  });
+});
+
+test.describe("free-agent privacy", () => {
+  test.use({
+    seed: { apply: (db) => {
+      seedSeason(db, "FREE_AGENCY");
+      db.exec(`
+        INSERT INTO FreeAgent(seasonId, playerId, status)
+        SELECT s.id, p.id, 'AVAILABLE' FROM Player p JOIN SimSeason s ON s.startYear=2027
+        WHERE p.slug IN ('lonzo-ball', 'ben-simmons');
+        INSERT INTO FreeAgentAllowedTeam (freeAgentId, teamId)
+        SELECT f.id, t.id FROM FreeAgent f JOIN SimSeason s ON s.id=f.seasonId AND s.startYear=2027
+        JOIN Player p ON p.id=f.playerId AND p.slug='ben-simmons' JOIN Team t ON t.abbreviation='SEA';
+        UPDATE SimSeason SET salaryCap=(
+          SELECT SUM(c.salaryCost) FROM PlayerContract c JOIN RosterSpot r ON c.playerId=r.playerId
+          JOIN Team t ON t.id=r.teamId WHERE t.abbreviation='BOS'
+        ) WHERE startYear=2027;
+      `);
+    } },
+  });
+
+  test("keeps bids private and preserves rejected offers without changing prior bids", async ({ page: office, browser }) => {
+    await unlock(office, "/office/free-agency");
+    const audience = await browser.newContext();
+    try {
+      const delegate = await audience.newPage();
+      const readListings = () => publicRead<{ freeAgents: FreeAgent[] }>(delegate, "/free-agents", "/api/free-agents");
+      const { freeAgents } = await readListings();
+      const unrestricted = freeAgents.find(({ player }) => player.slug === "lonzo-ball")!;
+      const restricted = freeAgents.find(({ player }) => player.slug === "ben-simmons")!;
+      expect(unrestricted.allowedTeams).toEqual([]);
+      expect(restricted.allowedTeams).toEqual(["SEA"]);
+
+      async function bid<T>(listing: FreeAgent, team: string, amount: number, status: number) {
+        const card = panel(office, listing.player.name);
+        await card.getByRole("combobox", { name: "Team", ...exact }).selectOption(team);
+        await card.getByLabel("Bid salary").fill(String(amount));
+        await card.getByLabel("Bid note").fill("Scenario offer");
+        return officeResponse<T>(office, `/free-agents/${listing.id}/bids`, () => button(card, "Record bid").click(), { status });
+      }
+      const restrictedTeams = panel(office, restricted.player.name).getByRole("combobox", { name: "Team", ...exact });
+      const options = restrictedTeams.locator("option");
+      await expect(options).toHaveCount(2);
+      await expect(options.nth(0)).toHaveAttribute("value", "");
+      await expect(options.nth(1)).toHaveAttribute("value", "SEA");
+      const ineligible = await office.request.post(`/api/admin/free-agents/${restricted.id}/bids`, {
+        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+        data: { team: "BOS", salaryCost: 1, notes: "Scenario offer" },
+      });
+      expect(ineligible.status()).toBe(409);
+      const invalid = await ineligible.json() as { error: ApiProblem };
+      expect(invalid.error).toMatchObject({ code: "CONFLICT", message: "This team is ineligible to bid on this player." });
+      const cap = await bid<{ error: ApiProblem }>(unrestricted, "BOS", 1, 409);
+      expect(cap.error).toMatchObject({ code: "CAP_EXCEEDED", details: { team: "BOS", overBy: 1 } });
+
+      for (const amount of [1, 2]) {
+        const { data } = await bid<Write<Bid>>(unrestricted, "SEA", amount, 201);
+        expect(data).toMatchObject({ team: "SEA", attempt: amount, salaryCost: amount });
+      }
+      const rejected = await bid<{ error: ApiProblem }>(unrestricted, "SEA", 3, 409);
+      expect(rejected.error).toMatchObject({ code: "BID_LIMIT", message: "This team already used both bids for this player." });
+      const card = panel(office, unrestricted.player.name);
+      await expect(card.getByLabel("Bid salary")).toHaveValue("3");
+      await expect(card.getByLabel("Bid note")).toHaveValue("Scenario offer");
+      await expect(card.getByRole("combobox", { name: "Team", ...exact })).toHaveValue("SEA");
+      await expect(card.getByRole("table").locator("tbody tr")).toHaveCount(2);
+      await expect(card.getByRole("alert")).toContainText(rejected.error.message);
+
+      expect(await readListings()).toEqual({ seasonYear: 2027, freeAgents });
+      await expect(delegate.getByRole("heading", { name: "Free agents" })).toBeVisible();
+      await expect(delegate.getByRole("table", { name: /bid/i })).toHaveCount(0);
+    } finally {
+      await audience.close();
+    }
+  });
+});
+
+const simulationSeed = { apply: (db: DatabaseSync) => {
+  seedSeason(db, "FREE_AGENCY");
+  db.exec(`
+    WITH pool AS (
+      SELECT r.playerId, ROW_NUMBER() OVER (ORDER BY t.abbreviation) AS place
+      FROM OpeningRosterSpot r JOIN Team t ON t.id=r.teamId WHERE r.rotationOrder=9
+    )
+    UPDATE RosterSpot SET
+      teamId=(SELECT t.id FROM Team t WHERE t.abbreviation=CASE (SELECT place FROM pool WHERE playerId=RosterSpot.playerId) % 2
+        WHEN 0 THEN 'SEA' ELSE 'LVJ' END),
+      rotationOrder=NULL, isStarter=0
+    WHERE playerId IN (SELECT playerId FROM pool WHERE place <= 24);
+  `);
+} };
+
+test.describe("season simulation", () => {
+  test.use({ seed: simulationSeed });
+
+  test("cancels a multi-batch run and resumes without replaying committed games", async ({ page: office }) => {
+    await unlock(office);
+    await advance(office, 2027, "Regular season");
+    const job = await startSimulation(office, "To end of season");
+    let progress: SimulationJob | undefined;
+    await expect.poll(async () => {
+      const response = await office.request.get(`/api/admin/simulate/${job.id}`, {
+        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      });
+      expect(response.status()).toBe(200);
+      progress = await response.json() as SimulationJob;
+      return progress.completedBatches;
+    }, { intervals: [15, 20, 30], message: "The first batch should finish before requesting a stop" }).toBeGreaterThan(0);
+    expect(progress?.status).toBe("RUNNING");
+    await officeResponse<SimulationJob>(office, `/simulate/${job.id}/cancel`,
+      () => button(office, "Cancel after this batch").click());
+    const stopped = await finishedJob(office, "To end of season", job.id);
+    expect(stopped.status).toBe("CANCELLED");
+    expect(stopped.completedGames).toBe(stopped.gameIds.length);
+    expect(stopped.completedGames).toBeGreaterThan(0);
+    expect(stopped.completedGames).toBeLessThan(job.gameCount);
+    const status = await office.request.get("/api/status");
+    expect(status.status()).toBe(200);
+    expect(await status.json()).toMatchObject({ simDay: stopped.toDay });
+
+    const resumed = await simulate(office, "To end of season", { games: job.gameCount - stopped.completedGames });
+    expect(resumed.fromDay).toBe(stopped.toDay + 1);
+    expect(resumed.toDay).toBe(job.toDay);
+    expect(new Set([...stopped.gameIds, ...resumed.gameIds]).size).toBe(job.gameCount);
+  });
+});
+
+test.describe("an idle opening day", () => {
+  test.use({ seed: simulationSeed });
+
+  test("advances an idle date and runs the next scheduled day without a confirmation", async ({ page: office, browser, scenario }) => {
+    await unlock(office);
+    await advance(office, 2027, "Regular season");
+    const db = new DatabaseSync(scenario.database);
+    try {
+      db.exec(`
+        UPDATE Game SET day=(SELECT MAX(day) + 1 FROM Game WHERE stage='REGULAR_SEASON')
+        WHERE stage='REGULAR_SEASON' AND day=1;
+      `);
+    } finally {
+      db.close();
+    }
+    await office.goto("/office/simulate");
+    const audience = await browser.newContext();
+    try {
+      const projector = await audience.newPage();
+      await projector.goto("/screen/results");
+      const header = projector.locator(".status-strip");
+      await expect(header).toContainText("Day 0");
+
+      const preview = await officeResponse<SimulationPreview>(office, "/simulate/preview", () => office.reload());
+      expect(preview).toMatchObject({ mode: "DAY", fromDay: 1, toDay: 1, upperBound: false, gameCount: 0 });
+      const response = await office.request.post("/api/admin/simulate", {
+        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN }, data: { mode: "DAY" },
+      });
+      expect(response.status()).toBe(202);
+      const initial = await response.json() as SimulationJob;
+      let settled = initial;
+      await expect.poll(async () => {
+        const response = await office.request.get(`/api/admin/simulate/${initial.id}`, {
+          headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+        });
+        expect(response.status()).toBe(200);
+        settled = await response.json() as SimulationJob;
+        return settled.status;
+      }).not.toBe("RUNNING");
+      expect(settled, settled.error?.message).toMatchObject({
+        status: "COMPLETED", fromDay: 1, toDay: 1, completedGames: 0, gameIds: [],
+      });
+      await expect(header).toContainText("Day 1");
+
+      const day = await office.request.get("/api/schedule?day=2");
+      expect(day.status()).toBe(200);
+      const { games } = await day.json() as Schedule;
+      expect(games.length).toBeGreaterThan(0);
+      const next = await simulate(office, "Day", { games: games.length });
+      expect(next).toMatchObject({ fromDay: 2, toDay: 2 });
+      await expect(header).toContainText("Day 2");
+    } finally {
+      await audience.close();
+    }
+  });
+});
+
+test("scrolls standings inside the active conference table on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 744 });
+  await page.goto("/standings");
+  const east = page.getByRole("tab", { name: "Eastern" });
+  const west = page.getByRole("tab", { name: "Western" });
+  await expect(east).toBeVisible();
+  const eastTable = page.getByRole("tabpanel", { name: "Eastern" }).getByRole("table");
+  const westTable = page.getByRole("tabpanel", { name: "Western" }).getByRole("table");
+  await expect(eastTable).toBeVisible();
+  await expect(westTable).toBeHidden();
+  await east.press("ArrowRight");
+  await expect(west).toBeFocused();
+  await expect(westTable).toBeVisible();
+  await expect(eastTable).toBeHidden();
+
+  const scrolling = await westTable.evaluate((table) => {
+    let area = table.parentElement;
+    while (area && area.scrollWidth <= area.clientWidth) area = area.parentElement;
+    if (area) area.scrollLeft = 40;
+    return { tableOffset: area?.scrollLeft ?? 0, viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth };
+  });
+  expect(scrolling.tableOffset).toBeGreaterThan(0);
+  expect(scrolling.page).toBe(scrolling.viewport);
+});

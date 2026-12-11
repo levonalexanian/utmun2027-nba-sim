@@ -5,21 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { ApiError, type RequestOptions, type Transport } from "../api/transport";
 import type { Audit, Draft, Pick, SimulationJob, Status, TeamDetail, Trade, TradeRequest, TradeValidation } from "../api/types";
+import recording from "../api/fixtures/regular.json";
+import { createFixtureTransport } from "../api/mock";
 
 const { admin, publicRead } = vi.hoisted(() => ({
   admin: vi.fn<(path: string, options?: RequestOptions) => unknown>(),
   publicRead: vi.fn<(path: string, options?: RequestOptions) => unknown>(),
 }));
 
-vi.mock("../api/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../api/client")>();
+vi.mock("../api/client", async () => {
+  const { createClient } = await import("../api/create-client");
   const transport: Transport = async <T,>(path: string, options?: RequestOptions) =>
     (path.startsWith("/admin/") ? admin(path, options) : publicRead(path, options)) as T;
-  return { ...actual, fixtureMode: false, api: actual.createClient(transport) };
+  return { fixtureMode: false, api: createClient(transport) };
 });
 
-import recording from "../api/fixtures/regular.json";
-
+const readRegular = createFixtureTransport("regular");
 const status: Status = { seasonYear: 2026, phase: "REGULAR_SEASON", simDay: 7, popularity: 50, tradeDeadlinePassed: false };
 const overview = { status, pendingTrades: 0, pendingBids: 0, lastSimulation: null, audit: [] };
 const settings = { seasonYear: 2026, salaryCap: 45, maxIndividualSalary: 3, rosterMin: 12, rosterMax: 15 };
@@ -52,11 +53,7 @@ function unexpected(path: string, options?: RequestOptions): never {
 beforeEach(() => {
   sessionStorage.setItem("league-office-access", "rehearsal");
   admin.mockImplementation((path, options) => path === "/admin/overview" ? overview : unexpected(path, options));
-  publicRead.mockImplementation((path, options) => {
-    if (path === "/status") return status;
-    const value = (recording as Record<string, unknown>)[path];
-    return path === "/teams" && Array.isArray(value) ? { teams: value } : value ?? unexpected(path, options);
-  });
+  publicRead.mockImplementation((path, options) => path === "/status" ? status : readRegular(path, options));
 });
 
 afterEach(() => {
@@ -72,7 +69,7 @@ const assets = [
 ];
 const signed = [{ team: "BOS", signed: true }, { team: "LAL", signed: true }];
 
-function setupTrade({ override = false, pending = false } = {}) {
+function setupTrade({ override = false, pending = false, rejectApproval = false } = {}) {
   const base: Trade = {
     assets, participants: signed.map(({ team }) => ({ team, signed: false })), notes: null,
     id: 42, status: "PENDING", seasonYear: 2026, createdAt: "2026-12-11T00:00:00Z", decidedAt: null, revertedAt: null, decisionNotes: null,
@@ -95,9 +92,13 @@ function setupTrade({ override = false, pending = false } = {}) {
         };
       }
       case "POST /admin/trades/approve": {
+        if (rejectApproval) throw new ApiError("The trade exceeded the available salary cap.", 409, "TRADE_INVALID");
         const body = options?.body as TradeRequest;
-        saved = { ...base, ...body, assets, status: "APPROVED", decidedAt: "2026-12-11T01:00:00Z" };
-        return { data: { ...saved, checklist: assets }, auditId: 11, undoable: true };
+        const moved = body.assets.map((asset) => asset.playerSlug
+          ? { ...asset, playerName: assets.find(({ playerSlug }) => playerSlug === asset.playerSlug)?.playerName }
+          : asset);
+        saved = { ...base, ...body, assets: moved, status: "APPROVED", decidedAt: "2026-12-11T01:00:00Z" };
+        return { data: { ...saved, checklist: moved }, auditId: 11, undoable: true };
       }
       case "POST /admin/trades/42/approve":
         saved = { ...base, participants: signed, status: "APPROVED", decidedAt: "2026-12-11T01:00:00Z" };
@@ -110,17 +111,26 @@ function setupTrade({ override = false, pending = false } = {}) {
   });
 }
 
-async function signTrade(user: ReturnType<typeof userEvent.setup>) {
-  for (const { team } of signed) await user.click(screen.getByRole("checkbox", { name: `JPD signature recorded for ${team}` }));
+async function signTrade(user: ReturnType<typeof userEvent.setup>, teams = ["BOS", "LAL"]) {
+  for (const team of teams) await user.click(screen.getByRole("checkbox", { name: `JPD signature recorded for ${team}` }));
 }
 
-async function enterTrade(user: ReturnType<typeof userEvent.setup>) {
+async function enterTrade(user: ReturnType<typeof userEvent.setup>, third = false) {
   const team1 = await screen.findByRole("combobox", { name: "Team 1" });
+  await within(team1).findByRole("option", { name: /Boston Celtics/ });
   await user.selectOptions(team1, "BOS");
   await user.selectOptions(screen.getByRole("combobox", { name: "Team 2" }), "LAL");
+  if (third) await user.selectOptions(screen.getByRole("combobox", { name: "Team 3" }), "TOR");
   await user.click(await screen.findByRole("checkbox", { name: "Jayson Tatum 4 cost" }));
   await user.click(await screen.findByRole("checkbox", { name: /Luka Dončić/ }));
-  await signTrade(user);
+  if (third) {
+    await user.selectOptions(screen.getByRole("combobox", { name: "Send Jayson Tatum to" }), "TOR");
+    const boston = panel("BOS");
+    await user.click(boston.getByText(/^Draft picks ·/));
+    await user.click(boston.getByRole("checkbox", { name: /2027 · Round 1 via BOS/ }));
+    await user.selectOptions(boston.getByRole("combobox", { name: /Send 2027 · Round 1 via BOS to/ }), "LAL");
+  }
+  await signTrade(user, third ? ["BOS", "LAL", "TOR"] : undefined);
 }
 
 describe("Trade recovery", () => {
@@ -131,7 +141,8 @@ describe("Trade recovery", () => {
     expect(await screen.findByRole("combobox", { name: "Team 3" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add third team" })).toBeNull();
     await user.click(get("Remove team"));
-    await enterTrade(user);
+    await user.click(get("Add third team"));
+    await enterTrade(user, true);
     await screen.findByText("✓ League checks passed");
     await user.click(get("Approve trade"));
     const confirm = await dialog("Approve this trade?");
@@ -139,13 +150,17 @@ describe("Trade recovery", () => {
     expect(confirm.getAttribute("aria-describedby")).toBe("confirm-detail");
     await user.click(within(confirm).getByRole("button", { name: "Approve trade" }));
     await screen.findByRole("heading", { name: "Cards to swap" });
-    expect(panel("Cards to swap").getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Jayson Tatum · BOS → LAL", "Luka Dončić · LAL → BOS",
+    expect(panel("Cards to swap").getAllByRole("listitem").map((item) => item.textContent).sort()).toEqual([
+      "2027 · Round 1 via BOS · BOS → LAL", "Jayson Tatum · BOS → TOR", "Luka Dončić · LAL → BOS",
     ]);
     expect(calls("/admin/trades", "POST")).toHaveLength(0);
     expect(calls("/admin/trades/approve", "POST").map((call) => JSON.parse(JSON.stringify(call?.body)))).toEqual([{
-      participants: signed,
-      assets: assets.map(({ fromTeam, toTeam, playerSlug }) => ({ fromTeam, toTeam, playerSlug })),
+      participants: [...signed, { team: "TOR", signed: true }],
+      assets: [
+        { fromTeam: "LAL", toTeam: "BOS", playerSlug: "luka-doncic" },
+        { fromTeam: "BOS", toTeam: "TOR", playerSlug: "jayson-tatum" },
+        { fromTeam: "BOS", toTeam: "LAL", pickId: 27 },
+      ],
     }]);
     await user.click(await screen.findByRole("button", { name: /#42 .*Approved/ }));
     const outgoing = screen.getByRole("list", { name: "LAL outgoing assets" });
@@ -156,6 +171,20 @@ describe("Trade recovery", () => {
     await screen.findByRole("heading", { name: "Trade builder" });
     expect(screen.queryByRole("button", { name: /#42/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Revert trade" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Cards to swap" })).toBeNull();
+  });
+
+  it("shows the rejected write reason and preserves the selected assets and signatures", async () => {
+    setupTrade({ rejectApproval: true });
+    const user = open("/office/trades");
+    await enterTrade(user);
+    await screen.findByText("✓ League checks passed");
+    await user.click(get("Approve trade"));
+    await confirm(user, "Approve this trade?", "Approve trade");
+    await screen.findByText("The trade exceeded the available salary cap.");
+    expect(screen.getByRole("checkbox", { name: /Jayson Tatum/, checked: true })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: /Luka Dončić/, checked: true })).toBeTruthy();
+    expect(screen.getAllByRole("checkbox", { name: /JPD signature recorded/, checked: true })).toHaveLength(2);
   });
 
   it("requires an explanation when staff override a roster limit", async () => {
@@ -199,8 +228,15 @@ const running = {
 } satisfies SimulationJob & { upperBound: boolean; stage: null; injuries: null; completion: null };
 
 describe("Simulation recovery", () => {
-  it("requires the finish phrase, shows live batches, and reports the actual committed games on cancel", async () => {
-    let cancelled = false;
+  it.each(["COMPLETED", "CANCELLED"] as const)("requires the finish phrase and links the %s run's committed games", async (terminal) => {
+    const cancelled = terminal === "CANCELLED";
+    let finish!: (job: SimulationJob) => void;
+    const completion = new Promise<SimulationJob>((resolve) => { finish = resolve; });
+    const committed: SimulationJob = {
+      ...running, status: terminal, completedGames: cancelled ? 2 : 3, completedBatches: cancelled ? 1 : 2,
+      toDay: cancelled ? 8 : 9, gameIds: cancelled ? [2629, 2630] : [2629, 2630, 2631], auditId: 50,
+    };
+    let polls = 0;
     admin.mockImplementation((path, options) => {
       switch (`${options?.method ?? "GET"} ${path}`) {
         case "GET /admin/overview": return overview;
@@ -210,11 +246,9 @@ describe("Simulation recovery", () => {
             { mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
         case "POST /admin/simulate": return running;
         case "POST /admin/simulate/4/cancel":
-          cancelled = true;
+          finish(committed);
           return running;
-        case "GET /admin/simulate/4": return cancelled ?
-          { ...running, status: "CANCELLED", completedGames: 2, completedBatches: 1, toDay: 8, gameIds: [2629, 2630], auditId: 50 } :
-          { ...running, completedBatches: 1 };
+        case "GET /admin/simulate/4": return polls++ ? completion : { ...running, completedBatches: 1 };
         default: return unexpected(path, options);
       }
     });
@@ -236,12 +270,14 @@ describe("Simulation recovery", () => {
     await user.click(submit);
     await screen.findByText("Running · 1 batch processed");
     expect(screen.getByRole("progressbar").hasAttribute("value")).toBe(false);
-    await user.click(get("Cancel after this batch"));
-    await screen.findByText("Cancelled · 2 games committed");
+    if (cancelled) await user.click(get("Cancel after this batch"));
+    else finish(committed);
+    await screen.findByText(cancelled ? "Cancelled · 2 games committed" : "Completed · 3 games committed");
     expect(screen.queryByRole("progressbar")).toBeNull();
-    expect(screen.getByText("Game #2629").getAttribute("href")).toBe("/games/2629");
-    expect(screen.getByText("Game #2630").getAttribute("href")).toBe("/games/2630");
-    expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(1);
+    await user.click(screen.getByText(`Committed box scores · ${committed.gameIds.length}`));
+    const links = panel("Simulation result").getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
+    expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
     expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH" }));
   });
 
@@ -269,6 +305,27 @@ describe("Simulation recovery", () => {
 });
 
 describe("Office sessions", () => {
+  it("keeps the Office locked after a bad token and unlocks with a valid token", async () => {
+    sessionStorage.removeItem("league-office-access");
+    admin.mockImplementation((path, options) => {
+      if (path !== "/admin/overview") return unexpected(path, options);
+      if (options?.token !== "rehearsal") throw rejected();
+      return overview;
+    });
+    const user = open("/office");
+    const login = await screen.findByLabelText("Access token");
+    await user.type(login, "incorrect");
+    await user.click(get("Unlock League Office"));
+    await screen.findByText("A valid League Office token is required.");
+    expect(sessionStorage.getItem("league-office-access")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Advance phase" })).toBeNull();
+    await user.clear(login);
+    await user.type(login, "rehearsal");
+    await user.click(get("Unlock League Office"));
+    await screen.findByRole("button", { name: "Advance phase" });
+    expect(sessionStorage.getItem("league-office-access")).toBe("rehearsal");
+  });
+
   it("checks a restored token, unlocks with a valid token, relocks, and removes private data after a 401", async () => {
     sessionStorage.setItem("league-office-access", "expired");
     let authorized = true;
@@ -314,7 +371,7 @@ describe("Office sessions", () => {
 function pick(status: Pick["status"]): Pick {
   return {
     id: 88, year: 2026, round: 1, originalTeam: "BOS", ownerTeam: status === "UNRESOLVED" ? null : "BOS",
-    originalPickNumber: 1, pickNumber: 1, status, protectionNotes: null, resolutionNotes: null, moraleBoost: false, playerSlug: null,
+    originalPickNumber: 1, pickNumber: 1, status, protectionNotes: null, resolutionNotes: null, moraleBoost: false, playerSlug: null, playerName: null,
   };
 }
 
@@ -364,13 +421,20 @@ function auditEntry(): Audit {
 describe("Rollback previews", () => {
   it.each([
     { recoverable: false, nextOffset: null, message: "This checkpoint is unavailable." },
-    { recoverable: true, nextOffset: 50, message: "The complete rollback impact is unavailable." },
+    { recoverable: true, nextOffset: 50, message: "The rollback impact changed. Open the preview again to review the changes." },
   ])("refuses an unsafe rollback preview ($message)", async ({ recoverable, nextOffset, message }) => {
     const entry = auditEntry();
+    let auditReads = 0;
     admin.mockImplementation((path, options) => {
       if (path === "/admin/overview") return overview;
+      if (path === "/admin/audit" && options?.query?.limit === 1) {
+        return { entries: [{ ...entry, id: entry.id + auditReads++ }], nextOffset: null };
+      }
       if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
-      if (path === "/admin/snapshots/52") return { snapshot: { ...entry, recoverable }, affectedEntries: [], reactivatedEntries: [], nextOffset };
+      if (path === "/admin/snapshots/52") return {
+        snapshot: { ...entry, recoverable }, affectedEntries: [], reactivatedEntries: [],
+        nextOffset: options?.query ? null : nextOffset,
+      };
       return unexpected(path, options);
     });
     const user = open("/office/audit?offset=3.5&kind=legacy");
@@ -380,12 +444,34 @@ describe("Rollback previews", () => {
     expect(calls("/admin/snapshots/52/rollback", "POST")).toHaveLength(0);
     expect(calls("/admin/audit").find((call) => call?.query?.limit === 30)?.query).toEqual({ team: "", kind: "", offset: 0, limit: 30 });
   });
+
+  it("shows changes from later pages before allowing rollback confirmation", async () => {
+    const entry = auditEntry();
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
+      if (path !== "/admin/snapshots/52") return unexpected(path, options);
+      const snapshot = { ...entry, recoverable: true };
+      if (options?.query?.offset === 100) return {
+        snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: 53, summary: "Previous setting restored" }], nextOffset: null,
+      };
+      return {
+        snapshot, affectedEntries: [{ ...entry, id: 54, summary: "Later setting discarded" }], reactivatedEntries: [], nextOffset: 100,
+      };
+    });
+    const user = open("/office/audit");
+    await user.click(await screen.findByRole("button", { name: "Roll back to here" }));
+    const preview = within(await dialog("Roll back to this snapshot?"));
+    expect(preview.getByText("Later setting discarded")).toBeTruthy();
+    expect(preview.getByText("Previous setting restored")).toBeTruthy();
+    expect(disabled(preview.getByRole("button", { name: "Roll back" }))).toBe(true);
+  });
 });
 
 describe("Roster corrections", () => {
   it("sends only the changed contract term and keeps the form on rejection", async () => {
-    const team = recording["/teams/BOS"] as TeamDetail;
-    const tatum = recording["/players/jayson-tatum"];
+    const team = recording.teamProfiles.BOS;
+    const tatum = recording.playerProfiles["jayson-tatum"];
     let contract = { status: "ACTIVE", salaryCost: 4, startSeasonYear: 2026, endSeasonYear: 2028 };
     let accepted = false;
     admin.mockImplementation((path, options) => {
@@ -498,7 +584,7 @@ describe("Office write coordination", () => {
 
 describe("Office refreshes", () => {
   it("keeps a sibling tactics draft when saving a staff assignment refreshes the team", async () => {
-    const baseline = recording["/teams/BOS"] as TeamDetail;
+    const baseline = recording.teamProfiles.BOS;
     const coach = { role: "HEAD_COACH", name: "Rehearsal coach", quality: 5, plan: null };
     let team = { ...baseline, tactics: null, staff: [] } as TeamDetail;
     const fallback = publicRead.getMockImplementation()!;

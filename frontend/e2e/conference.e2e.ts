@@ -3,18 +3,40 @@ import { advance, button, phase, shot } from "./office";
 import { draft, expansion, freeAgency, lottery } from "./offseason";
 import { postseason, regularSeason, setRosterLimit } from "./season";
 
-test("the League Office runs all three conference days with paced public releases", async ({ page: office, browser, baseURL }) => {
-  const audience = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
+test("the League Office runs all three conference days with paced public releases", async ({ page: office, browser }) => {
+  const audience = await browser.newContext();
   const delegate = await audience.newPage();
   const projector = await audience.newPage();
   try {
     await test.step("Unlock the production League Office", async () => {
       await office.goto("/office");
       await expect(office.getByRole("heading", { name: "Staff access" })).toBeVisible();
-      await office.getByLabel("Access token").fill(process.env.E2E_ADMIN_TOKEN!);
-      await button(office, "Unlock League Office").click();
-      await expect(office.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+      const unlock = async (token: string) => {
+        await office.getByLabel("Access token").fill(token);
+        await button(office, "Unlock League Office").click();
+      };
+      await unlock("invalid-rehearsal-token");
+      await expect(office.getByRole("alert")).toContainText("A valid League Office token is required.");
+      await expect(button(office, "Advance phase")).toHaveCount(0);
+      await unlock(process.env.E2E_ADMIN_TOKEN!);
+      await expect(button(office, "Advance phase")).toBeVisible();
+      await button(office, "Lock").click();
+      await expect(office.getByRole("heading", { name: "Staff access" })).toBeVisible();
+      await expect(button(office, "Advance phase")).toHaveCount(0);
+      await unlock(process.env.E2E_ADMIN_TOKEN!);
+      await expect(button(office, "Advance phase")).toBeVisible();
+      await delegate.goto("/office/trades");
+      await expect(delegate.getByRole("heading", { name: "Staff access" })).toBeVisible();
+      await expect(delegate.getByRole("heading", { name: "Trades" })).toHaveCount(0);
       await phase(office, 2026, "Expansion draft");
+      const advance = button(office, "Advance phase");
+      await advance.click();
+      const dialog = office.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(button(dialog, "Cancel")).toBeFocused();
+      await office.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(advance).toBeFocused();
       await shot(office, "00-opening-dashboard");
     });
 
