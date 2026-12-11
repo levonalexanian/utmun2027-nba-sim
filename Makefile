@@ -29,13 +29,13 @@ TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 .DEFAULT_GOAL := help
 .PHONY: help install install-frontend install-prisma install-backend install-terraform
 .PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api check-terraform fmt clean
-.PHONY: engine-db-smoke engine-calibration
+.PHONY: engine-db-smoke engine-calibration e2e
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
 .PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
 help:
-	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
 ##@ Setup
 install: install-frontend install-prisma install-backend install-terraform ## Install every project dependency
@@ -84,6 +84,15 @@ check-api: build-backend ## Verify migrations, startup and the HTTP API on a scr
 		$(MAKE) db-status DB_PATH="$$scratch/league.db"; \
 		$(MAKE) db-status DB_PATH="$$scratch/backend.db"; \
 		node --disable-warning=ExperimentalWarning backend/api/test/integration.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe
+
+e2e: ## Exercise the full conference in Chromium against a seeded production build
+	VITE_API_MODE=http npm --prefix frontend run build
+	cd backend && $(OPAM) dune build --profile release bin/main.exe
+	@scratch=$$(mktemp -d /tmp/nba-e2e.XXXXXXXX); \
+		trap 'if [[ $$? == 0 ]]; then rm -rf -- "$$scratch"; else echo "E2E artifacts: $$scratch" >&2; fi' EXIT; \
+		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=full TEAM=; \
+		E2E_RUN_DIR="$$scratch" E2E_ADMIN_TOKEN=nba-playwright-scratch-database-only \
+			npm --prefix frontend run e2e
 
 check-frontend:
 	npm --prefix frontend run build
