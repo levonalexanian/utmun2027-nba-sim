@@ -26,6 +26,8 @@ jobs:
       backend: ${{ steps.paths.outputs.backend }}
       terraform: ${{ steps.paths.outputs.terraform }}
       database: ${{ steps.paths.outputs.database }}
+      ops: ${{ steps.paths.outputs.ops }}
+      release: ${{ steps.paths.outputs.release }}
     steps:
       - name: Checkout the pull request
         if: github.event_name == 'pull_request'
@@ -39,26 +41,33 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          frontend=false backend=false terraform=false database=false
+          frontend=false backend=false terraform=false database=false ops=false release=false
           if [[ $EVENT == push ]]; then
-            frontend=true backend=true terraform=true database=true
+            frontend=true backend=true terraform=true database=true ops=true release=true
           else
             changed="$RUNNER_TEMP/changed"
             git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed"
             while IFS= read -r -d '' path; do
               case "$path" in
                 Makefile|mise.toml|mise.lock|.gitattributes|.github/workflows/ci.yml|.github/actions/*)
-                  frontend=true backend=true terraform=true database=true ;;
+                  frontend=true backend=true terraform=true database=true ops=true release=true ;;
                 frontend/*) frontend=true ;;
                 backend/*) backend=true ;;
-                infra/terraform/*|infra/state/*) terraform=true ;;
-                prisma/migrations/*) backend=true database=true ;;
+                infra/terraform/*|infra/state/*|infra/.tflint.hcl) terraform=true ops=true ;;
+                prisma/migrations/*|prisma/seed/*) backend=true database=true ;;
                 prisma/*) database=true ;;
+              esac
+              case "$path" in
+                .cursor/*|.dockerignore|infra/*) ops=true ;;
+              esac
+              case "$path" in
+                .dockerignore|infra/Dockerfile|infra/host/*|infra/scripts/release.sh|infra/scripts/check-opam-lock.sh|frontend/*|backend/*|prisma/migrations/*)
+                  release=true ;;
               esac
             done < "$changed"
           fi
-          printf 'frontend=%s\nbackend=%s\nterraform=%s\ndatabase=%s\n' \
-            "$frontend" "$backend" "$terraform" "$database" >> "$GITHUB_OUTPUT"
+          printf 'frontend=%s\nbackend=%s\nterraform=%s\ndatabase=%s\nops=%s\nrelease=%s\n' \
+            "$frontend" "$backend" "$terraform" "$database" "$ops" "$release" >> "$GITHUB_OUTPUT"
 
   frontend:
     name: Frontend
@@ -95,10 +104,14 @@ jobs:
         with:
           area: backend
 
-      - name: Build, check formatting, and test
+      - uses: ./.github/actions/mise-env
+        with:
+          area: prisma
+
+      - name: Check the lock, build, and exercise the API
         run: |
-          mise install node
-          mise exec node opam -- make check-backend
+          mise exec opam -- infra/scripts/check-opam-lock.sh
+          mise exec node opam -- make check-backend check-api SEED_CHECK_MODE=full
 
   terraform:
     name: Terraform
@@ -120,11 +133,11 @@ jobs:
         run: mise exec terraform tflint -- make check-terraform
 
   database:
-    name: Database and HTTP API
+    name: Database
     needs: changes
-    if: needs.changes.outputs.database == 'true' || needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -133,17 +146,66 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
+          area: prisma
+
+      - name: Apply migrations and check full seeds
+        env:
+          DB_PATH: ${{ runner.temp }}/ci.db
+        run: |
+          mise exec node -- make db-fresh SEED_CHECK_MODE=full
+          mise exec node -- make db-status
+
+      - name: Test Prisma migrations and seed loading
+        run: mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
+
+  ops:
+    name: Operations
+    needs: changes
+    if: needs.changes.outputs.ops == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: terraform
+
+      - name: Validate host configuration and operations
+        run: mise exec terraform -- infra/tests/validate.sh
+
+      - uses: ./.github/actions/mise-env
+        with:
           area: backend
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: frontend
 
       - uses: ./.github/actions/mise-env
         with:
           area: prisma
 
-      - name: Check migrations, full seeds, and HTTP workflows
-        run: mise exec node opam -- make check-api SEED_CHECK_MODE=full
+      - name: Exercise rollouts with the built application
+        run: mise exec node opam aws-cli -- infra/tests/rollout.sh
 
-      - name: Test Prisma migrations and seed loading
-        run: mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
+  release:
+    name: ARM64 release
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and start the release
+        run: infra/tests/release.sh
 
   whitespace:
     name: Whitespace
@@ -153,7 +215,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
       - name: Check changed files
@@ -173,7 +235,7 @@ jobs:
           else
             git ls-files -z > "$changed"
           fi
-          xargs -0 -r -- .github/scripts/check-whitespace.sh < "$changed"
+          xargs -0 -r -- python3 .github/scripts/check-whitespace.py < "$changed"
 
   workflow-lint:
     name: Workflow lint
@@ -194,7 +256,7 @@ jobs:
 
   ci-passed:
     name: ci passed
-    needs: [changes, frontend, backend, terraform, database, whitespace, workflow-lint]
+    needs: [changes, frontend, backend, terraform, database, ops, release, whitespace, workflow-lint]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

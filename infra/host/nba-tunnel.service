@@ -2,6 +2,7 @@
 Description=Cloudflare connector for the NBA origin
 RequiresMountsFor=/var/lib/nba-sim
 AssertPathExists=!/var/lib/nba-sim/deploying
+AssertPathExists=!/var/lib/nba-sim/live/isolated
 Wants=network-online.target
 After=network-online.target nba-app.service
 
@@ -9,7 +10,8 @@ After=network-online.target nba-app.service
 Type=notify
 TimeoutStartSec=45
 User=cloudflared
-LoadCredential=tunnel-token:/etc/nba-sim/tunnel-token
+LoadCredential=tunnel-token:/var/lib/nba-sim/live/credentials/tunnel-token
+ExecCondition=+/usr/bin/bash -c 'test ! -e /var/lib/nba-sim/rollout || { test -f /run/nba-sim-tunnel-permit && ! /usr/bin/flock -n /run/lock/nba-sim true; }'
 ExecStart=/var/lib/nba-sim/live/release/cloudflared tunnel --no-autoupdate --edge-ip-version 6 --metrics 127.0.0.1:20241 run --token-file %d/tunnel-token
 Restart=always
 RestartSec=3
@@ -17,6 +19,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+IPAddressDeny=169.254.169.254/32 fd00:ec2::254/128
 
 [Install]
 WantedBy=multi-user.target

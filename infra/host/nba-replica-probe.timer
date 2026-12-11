@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodically verify the active NBA replica
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

@@ -29,3 +29,21 @@ updates:
     groups:
       prisma:
         patterns: ["*"]
+  - package-ecosystem: terraform
+    directory: /infra/state
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: terraform
+    directory: /infra/terraform
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: docker
+    directory: /infra
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

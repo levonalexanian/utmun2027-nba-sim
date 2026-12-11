@@ -11,6 +11,10 @@ variable "aws_region" {
   description = "AWS region of the stack."
   type        = string
   default     = "us-west-2"
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z0-9]+)+-[0-9]+$", var.aws_region))
+    error_message = "aws_region must be an AWS region name."
+  }
 }
 
 variable "project_name" {
@@ -24,9 +28,13 @@ variable "project_name" {
 }
 
 variable "environment" {
-  description = "Environment tag."
+  description = "Environment tag and Parameter Store path segment."
   type        = string
   default     = "prod"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,31}$", var.environment))
+    error_message = "environment must start with a letter and use up to 32 lowercase letters, digits, or dashes."
+  }
 }
 
 variable "instance_type" {
@@ -58,9 +66,13 @@ variable "availability_zone" {
 }
 
 variable "backup_retention_days" {
-  description = "Days before S3 deletes a snapshot."
+  description = "Days before S3 expires current nightly snapshot objects."
   type        = number
   default     = 90
+  validation {
+    condition     = var.backup_retention_days > 0 && floor(var.backup_retention_days) == var.backup_retention_days
+    error_message = "backup_retention_days must be a positive integer."
+  }
 }
 
 variable "cloudflare_account_id" {
@@ -77,13 +89,19 @@ variable "hostname" {
   description = "Fully qualified public hostname in the Cloudflare zone without a final dot."
   type        = string
   validation {
-    condition     = can(regex("^[a-z0-9-]+([.][a-z0-9-]+)+$", var.hostname))
+    condition     = length(var.hostname) <= 253 && can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", var.hostname))
     error_message = "hostname must be a lowercase fully qualified domain name."
   }
 }
 
 variable "alert_email" {
-  description = "Optional notification email for nightly backup failures and low CPU credits."
+  description = "Optional notification email for backup and replication failures and low CPU credits."
   type        = string
   default     = null
+}
+
+variable "bot_fight_mode" {
+  description = "Enable zone-wide Bot Fight Mode. Use the SSM loopback path for operator dumps when enabled."
+  type        = bool
+  default     = false
 }

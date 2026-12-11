@@ -9,12 +9,14 @@ User=nba-sim
 Group=nba-sim
 Environment=BIND_ADDRESS=127.0.0.1
 Environment=PORT=8080
+Environment=APP_ENV=production
+Environment=SNAPSHOT_DIR=/var/lib/nba-sim/live/undo
 Environment=DB_PATH=/var/lib/nba-sim/live/db/nba.db
 Environment=STATIC_DIR=/var/lib/nba-sim/live/release/static
 Environment=MIGRATIONS_DIR=/var/lib/nba-sim/live/release/migrations
 Environment=TRUST_CLOUDFLARE=1
 Environment=REQUEST_LOG=0
-LoadCredential=admin-token:/etc/nba-sim/admin-token
+LoadCredential=admin-token:/var/lib/nba-sim/live/credentials/admin-token
 ExecStartPre=/usr/bin/test -s /var/lib/nba-sim/live/db/nba.db
 ExecStart=/var/lib/nba-sim/live/release/nba-sim
 Restart=on-failure
@@ -24,7 +26,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/nba-sim/live/db
+ReadWritePaths=/var/lib/nba-sim/live/db /var/lib/nba-sim/live/undo
 IPAddressDeny=any
 IPAddressAllow=localhost
 MemoryHigh=400M

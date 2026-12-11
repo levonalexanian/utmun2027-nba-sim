@@ -7,22 +7,24 @@ INFRA_ENV ?= $(abspath ../local/secrets/nba-infra.env)
 TF_ENV := source "$(INFRA_ENV)" &&
 TF_BOOTSTRAP_VARS := -var="bucket=$$TF_STATE_BUCKET" -var="region=$$TF_STATE_REGION" -var="aws_account_id=$$TF_VAR_aws_account_id"
 ARTIFACT_DIR ?= $(abspath ../local/$(if $(CODEX_THREAD_ID),conversations/$(CODEX_THREAD_ID),releases))
-BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-arm64.tar.gz
+BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-$(if $(PLATFORM),$(notdir $(PLATFORM)),arm64).tar.gz
 BACKUP ?= latest
 OUT ?= $(ARTIFACT_DIR)/nba-restore.db
 export DUMP_DIR ?= $(abspath ../local/secrets/dumps)
-export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM
+export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM DEPLOY_ID EXPECTED_EPOCH
 OPAM := opam exec --
 PRISMA := cd prisma && npm exec -- prisma
 
 DB_PATH_ORIGIN := $(origin DB_PATH)
 export DB_PATH ?= $(CURDIR)/prisma/dev.db
 export MIGRATIONS_DIR := $(CURDIR)/prisma/migrations
-export DATABASE_URL := file:$(DB_PATH)
+override export DATABASE_URL := file:$(DB_PATH)
 export ADMIN_TOKEN ?= dev
 export APP_URL ?= http://127.0.0.1:8080
 export SEED_CHECK_MODE ?= partial
-export NAME
+override export NAME := $(value NAME)
+export DEV_HOST ?= 127.0.0.1
+TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 
 .DEFAULT_GOAL := help
 .PHONY: help install install-frontend install-prisma install-backend install-terraform
@@ -30,7 +32,7 @@ export NAME
 .PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
-.PHONY: release configure-secrets deploy backup restore
+.PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -50,18 +52,18 @@ install-backend:
 install-terraform:
 	$(TF) init -backend=false -lockfile=readonly
 	$(TF_STATE) init -backend=false -lockfile=readonly
-	cd infra/terraform && tflint --init
-	cd infra/state && tflint --init
+	cd infra/terraform && tflint --config "$(TFLINT_CONFIG)" --init
+	cd infra/state && tflint --config "$(TFLINT_CONFIG)" --init
 
 ##@ Run
 dev: ## Run the backend and the frontend, until Ctrl-C
-	$(MAKE) -j2 dev-backend dev-frontend
+	infra/scripts/dev.sh
 
 dev-frontend: ## Run the Vite dev server on :5173 (proxies /api to :8080)
-	npm --prefix frontend run dev -- --host 127.0.0.1
+	infra/scripts/dev.sh frontend
 
 dev-backend: ## Run the backend on :8080 (applies the migrations at start), rebuilding on change
-	cd backend && $(OPAM) dune exec --watch ./bin/main.exe
+	infra/scripts/dev.sh backend
 
 ##@ Build and check
 build: build-backend ## Build the frontend (frontend/dist) and the backend
@@ -130,17 +132,15 @@ db-seed: ## Apply the SQL seeds to the migrated local database
 	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs apply
 
 db-fresh: ## Migrate, seed and check a new scratch DB (replaces an explicit scratch DB_PATH)
-	@source backend/bin/scratch-db.sh; \
+	+@source backend/bin/scratch-db.sh; \
 		path="$$DB_PATH"; \
 		if [[ "$(DB_PATH_ORIGIN)" == undefined ]]; then \
 			scratch=$$(scratch_directory nba-seed); \
 			trap 'rm -rf -- "$$scratch"' EXIT; \
 			path="$$scratch/league.db"; \
 		fi; \
-		path=$$(replace_scratch_db "$$path"); \
-		$(MAKE) db-migrate DB_PATH="$$path"; \
-		$(MAKE) db-seed DB_PATH="$$path"; \
-		$(MAKE) schema-check seed-check DB_PATH="$$path"
+		path=$$(validate_scratch_db "$$path"); \
+		infra/scripts/scratch-db.py "$$path"
 
 schema-check: ## Compare the live SQLite schema with Prisma and the constraint snapshot
 	node --disable-warning=ExperimentalWarning prisma/check-constraints.mjs
@@ -153,7 +153,7 @@ db-studio: ## Browse and edit the data in Prisma Studio (:5555)
 	$(PRISMA) studio --port 5555 --browser none
 
 db-dump: ## Download an API snapshot into the private dump directory (override with DUMP_DIR)
-	@umask 077; python3 backend/bin/db-dump.py
+	python3 infra/scripts/dump.py "$(DUMP_DIR)"
 
 ##@ Infrastructure
 
@@ -161,8 +161,8 @@ tf-validate: ## Check Terraform without cloud credentials (run install-terraform
 	terraform -chdir=infra fmt -check -recursive
 	$(TF) validate
 	$(TF_STATE) validate
-	cd infra/terraform && tflint
-	cd infra/state && tflint
+	cd infra/terraform && tflint --config "$(TFLINT_CONFIG)"
+	cd infra/state && tflint --config "$(TFLINT_CONFIG)"
 
 tf-state-init: ## Initialize the separate state bucket bootstrap stack
 	$(TF_ENV) $(TF_STATE) init -reconfigure -backend-config="path=$(abspath ../local/secrets/nba-state-bootstrap.tfstate)"
@@ -178,6 +178,7 @@ tf-init: ## Point Terraform at the S3 state
 	  -backend-config="bucket=$$TF_STATE_BUCKET" \
 	  -backend-config="key=$$TF_STATE_KEY" \
 	  -backend-config="region=$$TF_STATE_REGION" \
+	  -backend-config="allowed_account_ids=[\"$$TF_VAR_aws_account_id\"]" \
 	  -backend-config="encrypt=true" \
 	  -backend-config="use_lockfile=true"
 
@@ -204,3 +205,9 @@ backup: ## Trigger an immediate verified S3 snapshot through SSM
 
 restore: ## Download and verify BACKUP (latest or an S3 key) into OUT
 	$(TF_ENV) python3 infra/scripts/manage.py restore "$(BACKUP)" "$(OUT)"
+
+configure-host: ## Apply Terraform host settings to the running instance through SSM
+	$(TF_ENV) python3 infra/scripts/manage.py configure-host
+
+resize-data: ## Grow the mounted ext4 filesystem after the EBS volume was enlarged
+	$(TF_ENV) python3 infra/scripts/manage.py resize

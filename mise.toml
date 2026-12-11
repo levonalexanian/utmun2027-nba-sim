@@ -52,6 +52,6 @@ description = "Run actionlint, ShellCheck, and zizmor on the GitHub automation"
 tools = { "aqua:rhysd/actionlint" = "1.7.12", "aqua:koalaman/shellcheck" = "0.12.0", "aqua:zizmorcore/zizmor" = "1.33.1" }
 run = [
   "actionlint",
-  "shellcheck .github/scripts/check-whitespace.sh",
+  "python3 .github/scripts/test-whitespace.py",
   "zizmor --offline --pedantic .github",
 ]

@@ -4,38 +4,75 @@ umask 077
 export AWS_PAGER=
 export AWS_RETRY_MODE=standard
 export AWS_MAX_ATTEMPTS=4
+store=/var/lib/nba-sim
+live=$store/live
+gate=$store/deploying
+journal=$store/rollout
+permit=/run/nba-sim-tunnel-permit
+uuid_pattern='^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+checkpoint=$(dirname -- "${BASH_SOURCE[0]}")/checkpoint.py
+if [[ ${NBA_ROLLOUT_LOCK_HELD:-} != 1 ]]; then
+    exec 9>/run/lock/nba-sim
+    if [[ ${1:-} == probe ]]; then flock -n 9 || exit 0; else flock 9; fi
+fi
 set -a
+# shellcheck source=/dev/null
 source /etc/nba-sim/host.env
 set +a
 
-store=/var/lib/nba-sim
-live=$store/live
-exec 9>/run/lock/nba-sim
-flock 9
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 chmod 0711 "$work"
 install -d -m 0700 -o nba-sim -g nba-sim "$work/copies"
 
+fail() {
+    printf '%s\n' "$*" >&2
+    return 1
+}
+
 aws_cli() {
     aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"
 }
 
+data_device() {
+    lsblk -dnro PATH,SERIAL | awk -v serial="${DATA_VOLUME//-/}" '$2 == serial { print $1 }'
+}
+
+volume_uuid() {
+    local device=$1 uuid
+    [[ $(blkid -s TYPE -o value "$device") == ext4 ]] || fail "Expected ext4 on $device." || return
+    uuid=$(blkid -s UUID -o value "$device") && [[ -n $uuid ]] || fail "Missing filesystem UUID on $device." || return
+    printf '%s\n' "$uuid"
+}
+
+verify_mount() {
+    local device=$1 uuid mounted number
+    uuid=$(volume_uuid "$device") || return
+    number=$(lsblk -dnro MAJ:MIN "$device") || return
+    mounted=$(findmnt -nr -o UUID,MAJ:MIN -M "$store") || return
+    [[ -n $number && $mounted == "$uuid $number" ]] || fail "The mounted filesystem does not match $DATA_VOLUME."
+}
+
 mount_data() {
-    local device uuid attempt fstab
+    local device attempt uuid signatures fstab
     install -d -m 0755 "$store"
     for ((attempt = 0; attempt < 45; attempt++)); do
-        device=$(lsblk -dnro PATH,SERIAL | awk -v serial="${DATA_VOLUME//-/}" '$2 == serial {print $1}')
+        device=$(data_device)
         [[ -b $device ]] && break
         sleep 2
     done
-    [[ -b $device ]]
+    [[ -b $device ]] || fail "Cannot find block device for $DATA_VOLUME."
     if ! mountpoint -q "$store"; then
-        if [[ -z $(wipefs --noheadings -o TYPE "$device") ]]; then
+        signatures=$(wipefs --noheadings -o TYPE "$device") || fail "Signature probe failed for $device."
+        if [[ -z $signatures ]]; then
+            if blkid -p "$device" >/dev/null 2>&1; then
+                fail "Unexpected filesystem signature on $device."
+            else
+                [[ $? == 2 ]] || fail "Filesystem probe failed for $device."
+            fi
             mkfs.ext4 -q "$device"
         fi
-        [[ $(blkid -s TYPE -o value "$device") == ext4 ]]
-        uuid=$(blkid -s UUID -o value "$device")
+        uuid=$(volume_uuid "$device")
         fstab=$(mktemp /etc/fstab.nba-XXXXXXXX)
         awk -v target="$store" '$2 != target' /etc/fstab >"$fstab"
         printf 'UUID=%s %s ext4 defaults,nofail 0 2\n' "$uuid" "$store" >>"$fstab"
@@ -44,9 +81,10 @@ mount_data() {
         systemctl daemon-reload
         mount "$store"
     fi
-    [[ $(findmnt -n -o UUID -M "$store") == "$(blkid -s UUID -o value "$device")" ]]
+    verify_mount "$device"
     rpm -q sqlite libev openssl-libs util-linux >/dev/null || dnf install -y sqlite libev openssl-libs util-linux
     install -d -m 0755 "$store/datasets"
+    install -d -m 0700 "$store/completed"
 }
 
 sqlite_as_app() {
@@ -54,25 +92,33 @@ sqlite_as_app() {
 }
 
 valid_snapshot() {
-    [[ -s $1 && $(sqlite3 -batch -bail -readonly "file:$1?immutable=1" 'PRAGMA quick_check;') == ok ]]
+    [[ -s $1 ]] && python3 "$checkpoint" verify "$1"
 }
 
 copy_db() {
     sqlite_as_app -readonly "$1" ".timeout 5000" ".backup '$2'" && valid_snapshot "$2"
 }
 
+metric() {
+    aws_cli cloudwatch put-metric-data --namespace "$METRIC_NAMESPACE" --metric-name "$1" --value 1
+}
+
 snapshot() {
-    local label=$1 file=$work/copies/checkpoint.db key
-    mountpoint -q "$store"
-    [[ -s $live/db/nba.db ]]
-    rm -f -- "$file"
-    copy_db "$live/db/nba.db" "$file"
+    local label=$1 dataset=$2 file=$work/copies/checkpoint.db archive=$work/checkpoint.undo.tar.gz key
+    verify_mount "$(data_device)" &&
+        rm -f -- "$file" "$archive" &&
+        copy_db "$dataset/db/nba.db" "$file" &&
+        python3 "$checkpoint" pack "$file" "$archive" "$dataset/undo" "$dataset/db/.nba-snapshots" || return
     key="snapshots/$(date -u +%Y%m%dT%H%M%S%NZ)-$(cat /proc/sys/kernel/random/uuid)-$label.db"
-    aws_cli s3 cp --only-show-errors "$file" "s3://$BACKUP_BUCKET/$key"
-    printf 'Uploaded %s\n' "$key"
-    if [[ $label == nightly ]]; then
-        aws_cli cloudwatch put-metric-data --namespace "$METRIC_NAMESPACE" --metric-name SnapshotUploaded --value 1
+    if [[ -s $archive ]]; then
+        aws_cli s3 cp --only-show-errors "$archive" "s3://$BACKUP_BUCKET/$key.undo.tar.gz" || return
     fi
+    aws_cli s3 cp --only-show-errors "$file" "s3://$BACKUP_BUCKET/$key" || return
+    printf 'Uploaded %s\n' "$key"
+    case $label in
+        predeploy|failed) persist "$dataset/recovery" "$key" || return ;;
+        nightly) metric SnapshotUploaded || echo 'Snapshot uploaded. The nightly CloudWatch heartbeat failed.' >&2 ;;
+    esac
 }
 
 replica_config() {
@@ -97,10 +143,22 @@ dbs:
 YAML
 }
 
-switch_live() {
-    rm -f -- "$store/.live-next" &&
-        ln -s -- "$1" "$store/.live-next" &&
-        mv -Tf -- "$store/.live-next" "$live"
+persist() {
+    local path=$1
+    shift
+    printf '%s\n' "$@" >"$path.next" && mv -Tf -- "$path.next" "$path" && sync -f -- "$path"
+}
+
+remove_record() {
+    rm -f -- "$@" && sync -f -- "$store"
+}
+
+switch_link() {
+    local target=$1 link=$2
+    rm -f -- "$link.next" &&
+        ln -s -- "$target" "$link.next" &&
+        mv -Tf -- "$link.next" "$link" &&
+        sync -f -- "$store"
 }
 
 install_units() {
@@ -108,23 +166,78 @@ install_units() {
 }
 
 read_secret() {
-    local name=$1
-    aws_cli ssm get-parameter --name "$SECRET_PREFIX/$name" --with-decryption \
-        --query Parameter.Value --output text >"$work/$name"
-    [[ -s $work/$name ]]
+    local name=$1 value
+    value=$(aws_cli ssm get-parameter --name "$SECRET_PREFIX/$name" --with-decryption \
+        --query Parameter.Value --output json) || return
+    python3 -c '
+import json, re, sys
+name = sys.argv[1]
+value = json.load(sys.stdin)
+if not isinstance(value, str) or not value or not value.isascii() or any(c.isspace() or ord(c) < 33 or ord(c) == 127 for c in value):
+    sys.exit(f"Invalid {name} in Parameter Store.")
+if name == "admin-token" and not re.fullmatch(r"[A-Za-z0-9._~-]{32,}", value):
+    sys.exit("Invalid admin-token in Parameter Store.")
+sys.stdout.write(value)
+' "$name" <<<"$value" >"$work/$name"
 }
 
 wait_for_app() {
-    local attempt
+    local readiness=$1 attempt asset response origin=http://127.0.0.1:8080
     for ((attempt = 0; attempt < 20; attempt++)); do
-        if curl -fsS --max-time 2 http://127.0.0.1:8080/api/teams >/dev/null 2>&1 &&
-            curl -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null 2>&1; then
-            return 0
+        if curl -fsS --max-time 2 "$origin/api/teams" >"$work/teams" 2>/dev/null &&
+            curl -fsS --max-time 2 "$origin/" >"$work/index" 2>/dev/null; then
+            if [[ $readiness == isolated ]] ||
+                { python3 -c 'import json, sys; assert len(json.load(sys.stdin)["teams"]) == 32' <"$work/teams" 2>/dev/null &&
+                  curl -fsS --max-time 2 "$origin/api/status" | python3 -c 'import json, sys; assert isinstance(json.load(sys.stdin)["seasonYear"], int)' ; }; then
+                asset=$(sed -nE 's@.*src="(/assets/[A-Za-z0-9_.-]+\.js)".*@\1@p' "$work/index" | head -n 1)
+                if [[ -n $asset ]] &&
+                    response=$(curl -fsS --max-time 2 -o /dev/null -w '%{http_code} %{content_type}' "$origin$asset") &&
+                    [[ $response =~ ^200\ (text|application)/(x-)?javascript ]]; then
+                    return 0
+                fi
+            fi
         fi
         sleep 1
     done
     journalctl -u nba-app.service -n 20 --no-pager >&2
+    fail 'Origin readiness failed (league or bundled assets).'
+}
+
+wait_for_replica() {
+    local dataset=$1 timeout_seconds=$2 deadline=$((SECONDS + $2)) left
+    while (( SECONDS < deadline )); do
+        left=$((deadline - SECONDS))
+        if systemctl is-active --quiet nba-replica.service &&
+            timeout --kill-after=2 "$left" "$dataset/release/litestream" sync -wait -socket /run/nba-replica/control.sock "$dataset/db/nba.db" >"$work/sync.log" 2>&1; then
+            return 0
+        fi
+        sleep 1
+    done
+    printf 'Replica flush did not succeed within %s seconds.\n' "$timeout_seconds" >&2
+    if [[ -f $work/sync.log ]]; then cat "$work/sync.log" >&2; fi
+    journalctl -u nba-replica.service -n 20 --no-pager >&2
     return 1
+}
+
+wait_for_tunnel() {
+    local attempt
+    for ((attempt = 0; attempt < 15; attempt++)); do
+        if systemctl is-active --quiet nba-tunnel.service &&
+            [[ $(curl -fsS --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:20241/ready) == 200 ]]; then
+            return 0
+        fi
+        sleep 1
+    done
+    journalctl -u nba-tunnel.service -n 20 --no-pager >&2
+    return 1
+}
+
+start_tunnel() {
+    if [[ -f $live/isolated ]]; then return 0; fi
+    touch "$permit" &&
+        remove_record "$gate" &&
+        systemctl start nba-tunnel.service &&
+        wait_for_tunnel
 }
 
 stop_if_installed() {
@@ -132,113 +245,293 @@ stop_if_installed() {
     if [[ -f /etc/systemd/system/$unit ]]; then systemctl stop "$unit"; fi
 }
 
+mounted_live() {
+    verify_mount "$(data_device)" && readlink "$live"
+}
+
+dataset_path() {
+    [[ $1 == "$store/datasets/"* && ${1##*/} =~ $uuid_pattern && ${1%/*} == "$store/datasets" ]]
+}
+
+start_origin() {
+    local dataset=$1 readiness=production
+    if [[ -f $dataset/isolated ]]; then readiness=isolated; fi
+    install_units "$dataset/release" &&
+        systemctl start nba-replica.service nba-app.service &&
+        wait_for_app "$readiness"
+}
+
+publish_admin_token() {
+    local credentials=$1/credentials
+    if [[ -f $credentials/admin-token.pending ]]; then
+        mv -Tf -- "$credentials/admin-token.pending" "$credentials/admin-token" &&
+            sync -f -- "$credentials"
+    fi
+}
+
+keep_maintenance() {
+    local marker=$1
+    persist "$gate" "$marker" &&
+        rm -f -- "$permit" &&
+        stop_if_installed nba-tunnel.service
+}
+
+recover() {
+    local previous candidate id request mode gate_value=maintenance
+    local -a record
+    if [[ -f $journal ]]; then
+        mapfile -t record <"$journal" || return
+        (( ${#record[@]} == 5 )) || fail 'Invalid rollout record.' || return
+        previous=${record[0]} candidate=${record[1]} id=${record[2]} request=${record[3]} mode=${record[4]}
+        dataset_path "$candidate" && [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]] || return
+        if [[ -f $store/completed/$id ]]; then
+            [[ $(readlink "$live") == "$candidate" ]] || fail 'Completed rollout has an unexpected live dataset.' || return
+            keep_maintenance maintenance && stop_if_installed nba-app.service || return
+            if ! publish_admin_token "$candidate" || ! start_origin "$candidate" || ! start_tunnel; then
+                keep_maintenance maintenance || return
+                printf 'Could not restart the completed rollout. Maintenance remains enabled.\n' >&2
+                return 3
+            fi
+            remove_record "$gate" "$journal" && rm -f -- "$permit"
+            return
+        fi
+    elif [[ -f $gate ]]; then
+        read -r previous <"$gate" || return
+        candidate=
+        mode=initial
+        gate_value=$previous
+    else
+        return 0
+    fi
+
+    [[ -z $previous ]] || dataset_path "$previous" || fail 'Invalid rollback dataset.' || return
+    if ! { keep_maintenance "$gate_value" &&
+        stop_if_installed nba-app.service &&
+        stop_if_installed nba-replica.service; }; then
+        fail 'Rollback could not stop the active services. Maintenance remains enabled.'
+        return 1
+    fi
+    if [[ -n $candidate && -s $candidate/db/nba.db ]]; then
+        snapshot failed "$candidate" || echo 'Could not verify an off-instance copy of the failed candidate. Retaining the local dataset.' >&2
+    elif [[ -n $candidate ]]; then
+        rm -rf -- "$candidate" || return
+    fi
+    if [[ -n $previous ]]; then
+        switch_link "$previous" "$live" || return
+        if ! start_origin "$previous"; then
+            printf 'Rollback could not start the previous origin. Maintenance remains enabled.\n' >&2
+            return 3
+        fi
+        if ! start_tunnel; then
+            keep_maintenance "$gate_value" || return
+            printf 'Rollback could not start the previous connector. Maintenance remains enabled.\n' >&2
+            return 3
+        fi
+        printf 'Previous dataset and release restarted.\n' >&2
+    else
+        remove_record "$live" || return
+        printf 'Interrupted first %s deploy. Retry with the original INIT_DB, RESTORE_DB or RESTORE_REPLICA option.\n' "$mode" >&2
+    fi
+    remove_record "$gate" "$journal" && rm -f -- "$permit"
+}
+
 rollback() {
     local result=$?
     trap - EXIT
-    set +e
-    if (( result != 0 )); then
-        stop_if_installed nba-tunnel.service
-        stop_if_installed nba-app.service
-        stop_if_installed nba-replica.service
-        if [[ -n $previous ]]; then
-            if switch_live "$previous" && [[ -x $previous/release/nba-sim ]] &&
-                install_units "$previous/release" &&
-                systemctl start nba-replica.service nba-app.service && wait_for_app; then
-                rm -f -- "$store/deploying"
-                systemctl start nba-tunnel.service
-                printf 'Previous dataset and release restarted.\n' >&2
-            fi
-        else
-            rm -f -- "$live"
-        fi
-    fi
+    if (( result != 0 )); then recover || echo 'Rollback needs operator attention. The rollout record was retained.' >&2; fi
     rm -rf -- "$work"
     exit "$result"
 }
 
+verify_dump() {
+    local token_file=$1 code
+    code=$( { printf 'Authorization: Bearer '; cat "$token_file"; printf '\n'; } |
+        curl -fsS --max-time 45 -H @- -o "$work/http-dump.db" -w '%{http_code}' http://127.0.0.1:8080/api/admin/dump)
+    [[ $code == 200 ]] && valid_snapshot "$work/http-dump.db"
+}
+
+prune_generations() {
+    local active=$1 previous=$2 dataset release referenced retained
+    [[ ! -e $journal && ! -e $gate ]] || return 0
+    for dataset in "$store"/datasets/*; do
+        dataset_path "$dataset" || continue
+        [[ $dataset != "$active" && $dataset != "$previous" && -s $dataset/recovery ]] || continue
+        rm -rf -- "$dataset" || return
+    done
+    for release in /opt/nba-sim/releases/*; do
+        [[ $release =~ ^/opt/nba-sim/releases/[a-f0-9]{64}$ ]] || continue
+        referenced=false
+        for retained in "$store"/datasets/*; do
+            if [[ $(readlink "$retained/release" 2>/dev/null || true) == "$release" ]]; then referenced=true; fi
+        done
+        if [[ $referenced == false ]]; then rm -rf -- "$release" || return; fi
+    done
+}
+
 deploy() {
-    local release=$1 mode=$2 source=${3:-} epoch candidate name
+    local release=$1 mode=$2 source=$3 undo_key=$4 id=$5 request=$6 expected=$7
+    local previous epoch candidate origin_fingerprint replica_fingerprint recovery_status readiness=production
+    [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]]
+    bash "$release/host/validate-release.sh" "$release" linux/arm64
     mount_data
-    read_secret admin-token
-    read_secret tunnel-token
-    previous=$(readlink "$live" || true)
-    if [[ -f $store/deploying ]]; then
-        read -r previous <"$store/deploying"
+    recovery_status=0
+    recover || recovery_status=$?
+    if (( recovery_status != 0 )); then
+        if (( recovery_status != 3 )) || [[ $mode != snapshot && $mode != replica ]] ||
+            [[ -f $store/completed/$id ]]; then
+            return "$recovery_status"
+        fi
+        printf 'Previous service readiness failed. Checking the explicit restore before replacing the rollout record.\n' >&2
     fi
-    [[ -z $previous || $previous == "$store/datasets/"* ]]
-    if [[ -n $previous && ! -s $previous/db/nba.db ]]; then
-        case $mode in
-            snapshot|replica) previous= ;;
-            *) echo 'The recorded database is missing. Restore a backup.' >&2; return 1 ;;
-        esac
+    if [[ -f $store/completed/$id ]]; then
+        mapfile -t receipt <"$store/completed/$id"
+        [[ ${receipt[0]} == "$request" ]] || fail 'DEPLOY_ID already belongs to a different deployment.'
+        printf 'Deploy %s already completed. Active replica epoch at completion %s\n' "$id" "${receipt[1]}"
+        return
+    fi
+    previous=$(readlink "$live" || true)
+    [[ -z $previous ]] || dataset_path "$previous"
+    epoch=${previous##*/}
+    if [[ $mode == snapshot || $mode == replica ]]; then
+        [[ ${epoch:-none} == "$expected" ]] ||
+            fail "Restore was refused because the live epoch is ${epoch:-none}, expected $expected."
     fi
     case $mode in
-        keep) [[ -n $previous ]] || { echo 'No previous database. Use INIT_DB=1 or restore a backup.' >&2; return 1; } ;;
-        init) [[ -z $previous ]] || { echo 'A database already exists.' >&2; return 1; } ;;
+        keep)
+            [[ -n $previous ]] || fail 'No previous database. Retry with the original INIT_DB, RESTORE_DB or RESTORE_REPLICA option.'
+            [[ -s $previous/db/nba.db ]] || fail 'The live database is missing. Restore a verified backup.'
+            if [[ -f $previous/isolated ]]; then readiness=isolated; fi
+            ;;
+        init)
+            [[ -z $previous ]] || fail 'A database already exists.'
+            readiness=isolated
+            ;;
         snapshot)
-            [[ $source =~ ^releases/restore-[a-f0-9]{64}\.db$ ]]
+            [[ $source =~ ^releases/restore-([a-f0-9]{64})\.db$ ]]
+            local digest=${BASH_REMATCH[1]}
             aws_cli s3 cp --only-show-errors "s3://$BACKUP_BUCKET/$source" "$work/restore.db"
+            printf '%s  %s\n' "$digest" "$work/restore.db" | sha256sum -c
             valid_snapshot "$work/restore.db"
+            if [[ -n $undo_key ]]; then
+                [[ $undo_key =~ ^releases/undo-([a-f0-9]{64})\.tar\.gz$ ]]
+                digest=${BASH_REMATCH[1]}
+                aws_cli s3 cp --only-show-errors "s3://$BACKUP_BUCKET/$undo_key" "$work/restore.undo.tar.gz"
+                printf '%s  %s\n' "$digest" "$work/restore.undo.tar.gz" | sha256sum -c
+            fi
             ;;
         replica)
-            [[ $source =~ ^[a-f0-9-]{36}$ && $previous != "$store/datasets/$source" ]]
+            [[ $source =~ $uuid_pattern && $epoch != "$source" ]]
             replica_config "$work/missing.db" "$source" >"$work/restore.yml"
             "$release/litestream" restore -config "$work/restore.yml" -o "$work/restore.db" "$work/missing.db"
             valid_snapshot "$work/restore.db"
             ;;
         *) return 2 ;;
     esac
+    read_secret admin-token
+    read_secret tunnel-token
     epoch=$(cat /proc/sys/kernel/random/uuid)
     candidate=$store/datasets/$epoch
+    trap 'if [[ ! -f $journal ]] || ! grep -Fxq -- "$candidate" "$journal"; then rm -rf -- "$candidate"; fi; rm -rf -- "$work"' EXIT
     install -d -m 0755 "$candidate"
-    install -d -m 0700 -o nba-sim -g nba-sim "$candidate/db"
+    install -d -m 0700 -o nba-sim -g nba-sim "$candidate/db" "$candidate/undo"
+    install -d -m 0700 "$candidate/credentials"
+    install -m 0600 "$work/admin-token" "$candidate/credentials/admin-token.pending"
+    install -m 0600 "$work/tunnel-token" "$candidate/credentials/tunnel-token"
+    od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$candidate/credentials/admin-token"
     ln -s -- "$release" "$candidate/release"
     replica_config "$candidate/db/nba.db" "$epoch" >"$candidate/litestream.yml"
     chmod 0644 "$candidate/litestream.yml"
+    if [[ $readiness == isolated ]]; then touch "$candidate/isolated"; fi
 
-    printf '%s\n' "$previous" >"$store/.deploying-next"
-    mv -Tf -- "$store/.deploying-next" "$store/deploying"
+    if [[ $mode == snapshot || $mode == replica ]]; then
+        install -m 0600 "$work/restore.db" "$candidate/db/nba.db"
+        python3 "$checkpoint" install "$candidate/db/nba.db" "$candidate/undo" "$work/restore.undo.tar.gz"
+    fi
+    if [[ -n $previous ]]; then
+        install -d -m 0700 -o nba-sim -g nba-sim "$previous/undo"
+        install -d -m 0700 "$previous/credentials"
+    fi
+
+    persist "$journal" "$previous" "$candidate" "$id" "$request" "$mode"
     trap rollback EXIT
+    persist "$gate" maintenance
     stop_if_installed nba-tunnel.service
     stop_if_installed nba-app.service
+    if [[ -n $previous ]]; then
+        if ! wait_for_replica "$previous" 15; then
+            echo 'Prior replica flush could not be confirmed. A verified predeploy checkpoint is required for a readable database.' >&2
+        fi
+    fi
     stop_if_installed nba-replica.service
     if [[ -n $previous ]]; then
-        switch_live "$previous"
-        if [[ $(sqlite_as_app -readonly "$previous/db/nba.db" 'PRAGMA quick_check;') == ok ]]; then
-            snapshot predeploy
+        if [[ -s $previous/db/nba.db && $(sqlite_as_app -readonly "$previous/db/nba.db" 'PRAGMA quick_check;') == ok ]]; then
+            snapshot predeploy "$previous"
         elif [[ $mode == snapshot || $mode == replica ]]; then
             printf 'Preserving the unreadable previous database on disk at %s.\n' "$previous" >&2
         else
-            return 1
+            fail 'The previous database is unreadable.'
         fi
     fi
     case $mode in
-        keep) copy_db "$previous/db/nba.db" "$candidate/db/nba.db" ;;
+        keep)
+            copy_db "$previous/db/nba.db" "$candidate/db/nba.db"
+            python3 "$checkpoint" install "$candidate/db/nba.db" "$candidate/undo" "$work/unavailable.tar.gz" \
+                "$previous/undo" "$previous/db/.nba-snapshots"
+            ;;
         init) sqlite_as_app "$candidate/db/nba.db" 'PRAGMA user_version=0;' ;;
-        snapshot|replica) install -m 0600 -o nba-sim -g nba-sim "$work/restore.db" "$candidate/db/nba.db" ;;
     esac
-    for name in admin-token tunnel-token; do
-        install -m 0600 "$work/$name" "/etc/nba-sim/$name.next"
-        mv -Tf -- "/etc/nba-sim/$name.next" "/etc/nba-sim/$name"
-    done
+    chown -R nba-sim:nba-sim "$candidate/db" "$candidate/undo"
     install_units "$release"
-    switch_live "$candidate"
+    switch_link "$candidate" "$live"
     systemctl start nba-replica.service nba-app.service
-    wait_for_app
-    "$release/litestream" sync -wait -socket /run/nba-replica/control.sock "$candidate/db/nba.db"
+    wait_for_app "$readiness"
+    wait_for_replica "$candidate" 50
     "$release/litestream" restore -config "$candidate/litestream.yml" -o "$work/replica.db" "$candidate/db/nba.db"
     valid_snapshot "$work/replica.db"
-    snapshot rollout
-    systemctl enable nba-replica.service nba-app.service nba-tunnel.service nba-backup.timer
-    systemctl start nba-backup.timer
-    rm -f -- "$store/deploying"
+    copy_db "$candidate/db/nba.db" "$work/copies/live.db"
+    origin_fingerprint=$(python3 "$checkpoint" fingerprint "$work/copies/live.db")
+    replica_fingerprint=$(python3 "$checkpoint" fingerprint "$work/replica.db")
+    [[ $origin_fingerprint == "$replica_fingerprint" ]] ||
+        fail 'Restored replica does not match the candidate league.'
+    verify_dump "$candidate/credentials/admin-token"
+    snapshot rollout "$candidate"
+    systemctl enable nba-replica.service nba-app.service nba-tunnel.service nba-backup.timer nba-replica-probe.timer
+    systemctl start nba-backup.timer nba-replica-probe.timer
+    start_tunnel
+    persist "$store/completed/$id" "$request" "$epoch"
+    publish_admin_token "$candidate"
+    systemctl restart nba-app.service
+    wait_for_app "$readiness"
+    remove_record "$gate" "$journal"
+    rm -f -- "$permit"
     trap 'rm -rf -- "$work"' EXIT
+    if [[ -n $previous ]]; then
+        if ! switch_link "$previous" "$store/previous" || ! prune_generations "$candidate" "$previous"; then
+            echo 'Deployment succeeded. Local generation retention needs attention.' >&2
+        fi
+    fi
     printf 'Active replica epoch %s\n' "$epoch"
-    systemctl start nba-tunnel.service
 }
 
 case ${1:-} in
-    deploy) deploy "$2" "$3" "${4:-}" ;;
-    backup) snapshot nightly ;;
+    deploy) shift; deploy "$@" ;;
+    backup|nightly)
+        [[ ! -f $journal && ! -f $gate ]] || fail 'A rollout needs recovery before taking a backup.'
+        dataset=$(mounted_live)
+        snapshot "${1/backup/manual}" "$dataset"
+        ;;
+    probe)
+        [[ ! -f $journal && ! -f $gate ]] || exit 0
+        dataset=$(mounted_live)
+        wait_for_replica "$dataset" 35
+        metric ReplicaSyncSucceeded
+        ;;
+    resize)
+        device=$(data_device)
+        verify_mount "$device"
+        resize2fs "$device"
+        verify_mount "$device"
+        df -hT "$store"
+        ;;
     *) exit 2 ;;
 esac

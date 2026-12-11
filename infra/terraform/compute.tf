@@ -1,4 +1,3 @@
-# Latest Amazon Linux 2023 for arm64.
 data "aws_ssm_parameter" "al2023_arm64" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
 }
@@ -56,11 +55,8 @@ resource "aws_instance" "app" {
     aws_iam_role_policy.backups,
   ]
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    backup_bucket    = aws_s3_bucket.backups.bucket
-    data_volume      = aws_ebs_volume.sqlite.id
-    secret_prefix    = local.secret_prefix
-    metric_namespace = local.backup_metrics
-    aws_region       = var.aws_region
+    host_env   = local.host_env
+    aws_region = var.aws_region
   })
 
   metadata_options {
