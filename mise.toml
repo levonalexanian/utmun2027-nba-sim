@@ -12,12 +12,37 @@ OPAMSWITCH = "{{config_root}}"
 _.path = ["{{config_root}}/_opam/bin"]
 
 [tasks.setup]
-description = "Create the OCaml switch, then install every dependency"
+description = "Install dependencies for one area or the whole project"
 shell = "bash -c"
+usage = '''
+arg "[area]" default="all" {
+  choices "all" "frontend" "backend" "prisma" "terraform"
+}
+'''
 run = """
 set -euo pipefail
-opam init --bare --disable-sandboxing --no-setup -y >/dev/null
-[ -d _opam ] || opam switch create . 5.3.0 --no-install -y
-opam install -y dune ocaml-lsp-server ocamlformat.0.30.0 utop
-make install
+area=${usage_area:-all}
+if [[ $area == all || $area == backend ]]; then
+  opam init --bare --disable-sandboxing --no-setup -y >/dev/null
+  [ -d _opam ] || opam switch create . 5.3.0 --no-install -y
+  packages=(dune ocamlformat.0.30.0)
+  if [[ $area == all ]]; then
+    packages+=(ocaml-lsp-server utop)
+  fi
+  opam install -y "${packages[@]}"
+fi
+if [[ $area == all ]]; then
+  make install
+else
+  make "install-$area"
+fi
 """
+
+[tasks.lint-workflows]
+description = "Run actionlint, ShellCheck, and zizmor on the GitHub automation"
+tools = { "aqua:rhysd/actionlint" = "1.7.12", "aqua:koalaman/shellcheck" = "0.12.0", "aqua:zizmorcore/zizmor" = "1.33.1" }
+run = [
+  "actionlint",
+  "shellcheck .github/scripts/check-whitespace.sh",
+  "zizmor --offline --pedantic .github",
+]

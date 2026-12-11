@@ -21,16 +21,24 @@ export ADMIN_TOKEN ?= dev
 APP_URL ?= http://localhost:8080
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev dev-frontend dev-backend build check fmt clean db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump tf-init tf-plan tf-apply tf-output
+.PHONY: help install install-frontend install-prisma install-backend install-terraform dev dev-frontend dev-backend build check check-frontend check-backend check-terraform fmt clean db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump tf-init tf-plan tf-apply tf-output
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
 ##@ Setup
-install: ## Install the frontend and backend dependencies
+install: install-frontend install-prisma install-backend install-terraform ## Install every project dependency
+
+install-frontend:
 	npm --prefix frontend ci
+
+install-prisma:
 	npm --prefix prisma ci
+
+install-backend:
 	$(OPAM) opam install ./backend --deps-only -y
+
+install-terraform:
 	$(TF) init -backend=false -lockfile=readonly
 	cd infra/terraform && tflint --init
 
@@ -49,16 +57,22 @@ build: ## Build the frontend (frontend/dist) and the backend
 	npm --prefix frontend run build
 	cd backend && $(OPAM) dune build
 
-check: ## Run type, build, format, Terraform and seed checks
-	npm --prefix frontend run typecheck
-	cd backend && $(OPAM) dune build @all @fmt
-	cd backend && $(OPAM) dune test
-	$(TF) fmt -check -recursive
-	$(TF) validate
-	cd infra/terraform && tflint
+check: check-frontend check-backend check-terraform ## Run type, build, format, Terraform and seed checks
 	@scratch=$$(mktemp -d /tmp/nba-seed-check.XXXXXXXX); \
 		trap 'rm -rf -- "$$scratch"' EXIT; \
 		$(MAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=partial TEAM=
+
+check-frontend:
+	npm --prefix frontend run typecheck
+
+check-backend:
+	cd backend && $(OPAM) dune build @all @fmt
+	cd backend && $(OPAM) dune test
+
+check-terraform:
+	$(TF) fmt -check -recursive
+	$(TF) validate
+	cd infra/terraform && tflint
 
 fmt: ## Format the backend and the Terraform
 	cd backend && $(OPAM) dune fmt || true
