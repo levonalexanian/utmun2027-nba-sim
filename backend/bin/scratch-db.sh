@@ -1,3 +1,5 @@
+nba_scratch_project=$(realpath -e -- "$(dirname -- "${BASH_SOURCE[0]}")/../..") || return
+
 scratch_directory() {
 	local root
 	root=$(realpath -e -- "${RUNNER_TEMP:-${TMPDIR:-/tmp}}") || return
@@ -11,7 +13,7 @@ validate_scratch_db() {
 		return 1
 	fi
 	dir=$(realpath -e -- "$(dirname -- "$path")") || return
-	sessions=$(realpath -m -- ../local/conversations) || return
+	sessions=$(realpath -m -- "$nba_scratch_project/../local/conversations") || return
 	case "$dir" in
 		/tmp|/tmp/*|"$sessions"/*) ;;
 		*)
@@ -23,7 +25,7 @@ validate_scratch_db() {
 			;;
 	esac
 	path="$dir/$(basename -- "$path")"
-	if [[ ! -d $dir || $path == "$(realpath -m -- prisma/dev.db)" ]]; then
+	if [[ ! -d $dir || $path == "$(realpath -m -- "$nba_scratch_project/prisma/dev.db")" ]]; then
 		echo 'Use a scratch DB_PATH with an existing parent directory' >&2
 		return 1
 	fi

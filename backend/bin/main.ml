@@ -87,23 +87,40 @@ let static_file ~head cache dir path _ =
           0
       in
       let input = Lwt_io.of_fd ~mode:Lwt_io.Input fd in
-      Lwt.finalize
+      Lwt.catch
         (fun () ->
           let* stat = Lwt_unix.LargeFile.fstat fd in
-          if stat.st_kind <> Unix.S_REG then Dream.empty `Not_Found
+          if stat.st_kind <> Unix.S_REG then
+            let* () = Lwt_io.close input in
+            Dream.empty `Not_Found
           else
-            let headers = ("Cache-Control", cache) :: Dream.mime_lookup path in
+            let headers =
+              ("Content-Length", Int64.to_string stat.st_size)
+              :: ("Cache-Control", cache) :: Dream.mime_lookup path
+            in
             if head then
-              Dream.empty `OK
-                ~headers:
-                  (("Content-Length", Int64.to_string stat.st_size) :: headers)
+              let* () = Lwt_io.close input in
+              Dream.empty `OK ~headers
             else
-              let* body = Lwt_io.read input in
-              Dream.respond body
-                ~headers:
-                  (("Content-Length", string_of_int (String.length body))
-                  :: headers))
-        (fun () -> Lwt_io.close input))
+              Dream.stream ~headers (fun stream ->
+                  let rec send remaining =
+                    if remaining = 0L then Lwt.return_unit
+                    else
+                      let count = Int64.min remaining 65536L |> Int64.to_int in
+                      let* chunk = Lwt_io.read ~count input in
+                      if chunk = "" then Lwt.return_unit
+                      else
+                        let* () = Dream.write stream chunk in
+                        send
+                          (Int64.sub remaining
+                             (Int64.of_int (String.length chunk)))
+                  in
+                  Lwt.finalize
+                    (fun () -> send stat.st_size)
+                    (fun () -> Lwt_io.close input)))
+        (fun error ->
+          let* () = Lwt_io.close input in
+          Lwt.fail error))
     (function
       | Unix.Unix_error _ -> Dream.empty `Not_Found | exn -> Lwt.fail exn)
 
