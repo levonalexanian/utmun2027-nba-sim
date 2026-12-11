@@ -449,6 +449,23 @@ async function draftAndTrades(fixture) {
   assert.deepEqual(assetState(), moved);
   database((db) => db.prepare("UPDATE RosterSpot SET rotationOrder=? WHERE playerId=?")
     .run(blocker.rotationOrder, blocker.playerId));
+  const { roster: afterTrade } = await get("/teams/BOS");
+  const rotation = afterTrade.map((player) => ({
+    playerSlug: player.slug, rotationOrder: player.rotationOrder, isStarter: player.isStarter,
+    targetMinutes: player.targetMinutes,
+  }));
+  const bench = rotation.findIndex((spot) => !spot.isStarter && spot.playerSlug !== nyk.slug);
+  const extraStarter = rotation.map((spot, index) => index === bench ? { ...spot, isStarter: true } : spot);
+  assert.equal(extraStarter.filter((spot) => spot.isStarter).length, 5);
+  await write("/teams/BOS/rotation", { players: extraStarter }, 200, "PUT");
+  assert.equal((await write(`/trades/${trade.id}/revert`, { reason: "Sixth starter" }, 409)).error.code, "ROTATION_LIMIT");
+  assert.deepEqual(assetState(), moved);
+  const allMinutes = rotation.map((spot, index) => ({ ...spot, targetMinutes: index < 5 ? 48 : null }));
+  const hasRestoredMinutes = bosSpot.targetMinutes > 0;
+  assert.equal(hasRestoredMinutes, true);
+  await write("/teams/BOS/rotation", { players: allMinutes }, 200, "PUT");
+  assert.equal((await write(`/trades/${trade.id}/revert`, { reason: "Too many minutes" }, 409)).error.code, "ROTATION_LIMIT");
+  await write("/teams/BOS/rotation", { players: rotation }, 200, "PUT");
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "LAL");
   assert.equal((await get(`/players/${lal.slug}`)).player.team, "NYK");
   assert.equal((await get(`/players/${nyk.slug}`)).player.team, "BOS");

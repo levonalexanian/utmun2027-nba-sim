@@ -22,7 +22,9 @@ let rotation db season req body =
     in
     let starter = Input.require "isStarter" Input.a_bool row in
     let minutes =
-      Input.optional "targetMinutes" (Input.int_field ~min:0 ~max:48) row
+      Input.optional "targetMinutes"
+        (Input.int_field ~min:0 ~max:League.regulation_minutes)
+        row
     in
     (slug, order, starter, minutes)
   in
@@ -36,14 +38,16 @@ let rotation db season req body =
     List.filter_map (fun (_, order, _, _) -> order) requested
     |> Input.unique "rotation orders"
   in
-  if List.length (List.filter (fun (_, _, starter, _) -> starter) requested) > 5
+  if
+    List.length (List.filter (fun (_, _, starter, _) -> starter) requested)
+    > League.max_starters
   then Error.invalid "The rotation can have at most five starters.";
   let target =
     List.fold_left
       (fun total (_, _, _, minutes) -> total + Option.value ~default:0 minutes)
       0 requested
   in
-  if target > 240 then
+  if target > League.max_rotation_minutes then
     Error.invalid
       "The rotation can assign at most 240 total regulation minutes.";
   let* team_id = League.team_id db team in

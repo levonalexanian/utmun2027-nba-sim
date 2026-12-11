@@ -691,7 +691,9 @@ let revert db season req body =
   let* () =
     Lwt_list.iter_s
       (fun (player, _) ->
-        exec db "UPDATE RosterSpot SET rotationOrder=NULL WHERE playerId=?"
+        exec db
+          "UPDATE RosterSpot SET \
+           rotationOrder=NULL,isStarter=0,targetMinutes=NULL WHERE playerId=?"
           [ int player ])
       spots
   in

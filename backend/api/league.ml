@@ -211,6 +211,9 @@ let active_salary season = function
   | _ -> None
 
 let minimum_lineup = 5
+let max_starters = 5
+let regulation_minutes = 48
+let max_rotation_minutes = regulation_minutes * max_starters
 
 let healthy_roster db season team =
   query db
@@ -294,6 +297,22 @@ let restore_roster db ~player ~from_team ~to_team spot =
   if occupied <> 0 then
     Error.conflict ~code:"ROTATION_SLOT_OCCUPIED"
       "The original rotation slot is occupied.";
+  let starter = Json.get "isStarter" spot = Json.bool true in
+  let minutes = Json.get "targetMinutes" spot in
+  let* rotation =
+    one db [ "starters"; "minutes" ]
+      {sql|SELECT COALESCE(SUM(isStarter),0) AS starters,
+        COALESCE(SUM(targetMinutes),0) AS minutes FROM RosterSpot WHERE teamId=? AND playerId<>?|sql}
+      [ int to_team; int player ]
+  in
+  let assigned = match minutes with `Int value -> value | _ -> 0 in
+  if
+    integer "starters" rotation + Bool.to_int starter > max_starters
+    || integer "minutes" rotation + assigned > max_rotation_minutes
+  then
+    Error.conflict ~code:"ROTATION_LIMIT"
+      "The original rotation would exceed five starters or 240 assigned \
+       minutes.";
   let+ moved =
     returning_int db
       "UPDATE RosterSpot SET \
@@ -302,8 +321,8 @@ let restore_roster db ~player ~from_team ~to_team spot =
       [
         int to_team;
         order;
-        nullable_int (Json.get "targetMinutes" spot);
-        bool (Json.get "isStarter" spot = Json.bool true);
+        nullable_int minutes;
+        bool starter;
         int player;
         int from_team;
       ]
