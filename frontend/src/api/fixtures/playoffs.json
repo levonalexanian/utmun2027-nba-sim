@@ -1,0 +1,44 @@
+{
+  "/status": {"seasonYear": 2026, "phase": "PLAYOFFS", "simDay": 176, "popularity": 50, "tradeDeadlinePassed": true},
+  "/playoffs": {
+    "seasonYear": 2026,
+    "playIn": [
+      {"id": 1313, "seasonYear": 2026, "stage": "PLAY_IN", "day": 165, "homeTeam": "ATL", "awayTeam": "TOR", "status": "FINAL", "homeScore": 84, "awayScore": 92, "overtimePeriods": 0, "revealed": true, "playInSlot": "E-7-8", "seriesId": null, "seriesGameNumber": null},
+      {"id": 1314, "seasonYear": 2026, "stage": "PLAY_IN", "day": 165, "homeTeam": "NYK", "awayTeam": "IND", "status": "FINAL", "homeScore": 130, "awayScore": 122, "overtimePeriods": 0, "revealed": true, "playInSlot": "E-9-10", "seriesId": null, "seriesGameNumber": null},
+      {"id": 1315, "seasonYear": 2026, "stage": "PLAY_IN", "day": 165, "homeTeam": "NOP", "awayTeam": "SAS", "status": "FINAL", "homeScore": 124, "awayScore": 134, "overtimePeriods": 0, "revealed": true, "playInSlot": "W-7-8", "seriesId": null, "seriesGameNumber": null},
+      {"id": 1316, "seasonYear": 2026, "stage": "PLAY_IN", "day": 165, "homeTeam": "MEM", "awayTeam": "POR", "status": "FINAL", "homeScore": 129, "awayScore": 114, "overtimePeriods": 0, "revealed": true, "playInSlot": "W-9-10", "seriesId": null, "seriesGameNumber": null},
+      {"id": 1317, "seasonYear": 2026, "stage": "PLAY_IN", "day": 167, "homeTeam": "ATL", "awayTeam": "NYK", "status": "FINAL", "homeScore": 127, "awayScore": 119, "overtimePeriods": 0, "revealed": true, "playInSlot": "E-8-SEED", "seriesId": null, "seriesGameNumber": null},
+      {"id": 1318, "seasonYear": 2026, "stage": "PLAY_IN", "day": 167, "homeTeam": "NOP", "awayTeam": "MEM", "status": "FINAL", "homeScore": 92, "awayScore": 103, "overtimePeriods": 0, "revealed": true, "playInSlot": "W-8-SEED", "seriesId": null, "seriesGameNumber": null}
+    ],
+    "series": [
+      {
+        "id": 1,
+        "slot": "E-1-8",
+        "round": "FIRST_ROUND",
+        "conference": "EAST",
+        "higherSeedTeam": "CLE",
+        "lowerSeedTeam": "ATL",
+        "higherSeed": 1,
+        "lowerSeed": 8,
+        "winnerTeam": "CLE",
+        "revealed": true,
+        "higherSeedWins": 4,
+        "lowerSeedWins": 1,
+        "games": [
+          {"id": 1319, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "CLE", "awayTeam": "ATL", "status": "FINAL", "homeScore": 147, "awayScore": 141, "overtimePeriods": 1, "revealed": true, "playInSlot": null, "seriesId": 1, "seriesGameNumber": 1},
+          {"id": 1327, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 170, "homeTeam": "CLE", "awayTeam": "ATL", "status": "FINAL", "homeScore": 123, "awayScore": 111, "overtimePeriods": 0, "revealed": true, "playInSlot": null, "seriesId": 1, "seriesGameNumber": 2},
+          {"id": 1328, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 172, "homeTeam": "ATL", "awayTeam": "CLE", "status": "FINAL", "homeScore": 116, "awayScore": 108, "overtimePeriods": 0, "revealed": true, "playInSlot": null, "seriesId": 1, "seriesGameNumber": 3},
+          {"id": 1329, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 174, "homeTeam": "ATL", "awayTeam": "CLE", "status": "FINAL", "homeScore": 111, "awayScore": 128, "overtimePeriods": 0, "revealed": true, "playInSlot": null, "seriesId": 1, "seriesGameNumber": 4},
+          {"id": 1330, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 176, "homeTeam": "CLE", "awayTeam": "ATL", "status": "FINAL", "homeScore": 114, "awayScore": 106, "overtimePeriods": 0, "revealed": true, "playInSlot": null, "seriesId": 1, "seriesGameNumber": 5}
+        ]
+      },
+      {"id": 2, "slot": "E-4-5", "round": "FIRST_ROUND", "conference": "EAST", "higherSeedTeam": "PHI", "lowerSeedTeam": "DET", "higherSeed": 4, "lowerSeed": 5, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1320, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "PHI", "awayTeam": "DET", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 2, "seriesGameNumber": 1}]},
+      {"id": 3, "slot": "E-2-7", "round": "FIRST_ROUND", "conference": "EAST", "higherSeedTeam": "MIN", "lowerSeedTeam": "TOR", "higherSeed": 2, "lowerSeed": 7, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1321, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "MIN", "awayTeam": "TOR", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 3, "seriesGameNumber": 1}]},
+      {"id": 4, "slot": "E-3-6", "round": "FIRST_ROUND", "conference": "EAST", "higherSeedTeam": "BOS", "lowerSeedTeam": "MIL", "higherSeed": 3, "lowerSeed": 6, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1322, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "BOS", "awayTeam": "MIL", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 4, "seriesGameNumber": 1}]},
+      {"id": 5, "slot": "W-1-8", "round": "FIRST_ROUND", "conference": "WEST", "higherSeedTeam": "OKC", "lowerSeedTeam": "MEM", "higherSeed": 1, "lowerSeed": 8, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1323, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "OKC", "awayTeam": "MEM", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 5, "seriesGameNumber": 1}]},
+      {"id": 6, "slot": "W-4-5", "round": "FIRST_ROUND", "conference": "WEST", "higherSeedTeam": "DEN", "lowerSeedTeam": "HOU", "higherSeed": 4, "lowerSeed": 5, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1324, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "DEN", "awayTeam": "HOU", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 6, "seriesGameNumber": 1}]},
+      {"id": 7, "slot": "W-2-7", "round": "FIRST_ROUND", "conference": "WEST", "higherSeedTeam": "LAL", "lowerSeedTeam": "SAS", "higherSeed": 2, "lowerSeed": 7, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1325, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "LAL", "awayTeam": "SAS", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 7, "seriesGameNumber": 1}]},
+      {"id": 8, "slot": "W-3-6", "round": "FIRST_ROUND", "conference": "WEST", "higherSeedTeam": "GSW", "lowerSeedTeam": "LAC", "higherSeed": 3, "lowerSeed": 6, "winnerTeam": null, "revealed": false, "higherSeedWins": 0, "lowerSeedWins": 0, "games": [{"id": 1326, "seasonYear": 2026, "stage": "PLAYOFFS", "day": 168, "homeTeam": "GSW", "awayTeam": "LAC", "status": "SCHEDULED", "homeScore": null, "awayScore": null, "overtimePeriods": 0, "revealed": false, "playInSlot": null, "seriesId": 8, "seriesGameNumber": 1}]}
+    ]
+  }
+}
