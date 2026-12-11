@@ -5,8 +5,15 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
 TF := terraform -chdir=infra/terraform
-# The tf-* targets read the deploy settings from infra/terraform/.env.local.
-TF_ENV := source infra/terraform/.env.local &&
+TF_STATE := terraform -chdir=infra/state
+INFRA_ENV ?= $(abspath ../local/secrets/nba-infra.env)
+TF_ENV := source "$(INFRA_ENV)" &&
+TF_BOOTSTRAP_VARS := -var="bucket=$$TF_STATE_BUCKET" -var="region=$$TF_STATE_REGION" -var="aws_account_id=$$TF_VAR_aws_account_id"
+ARTIFACT_DIR ?= $(abspath ../local/$(if $(CODEX_THREAD_ID),conversations/$(CODEX_THREAD_ID),releases))
+BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-arm64.tar.gz
+BACKUP ?= latest
+OUT ?= $(ARTIFACT_DIR)/nba-restore.db
+export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM
 OPAM := opam exec --
 PRISMA := cd prisma && npm exec -- prisma
 
@@ -21,7 +28,11 @@ export ADMIN_TOKEN ?= dev
 APP_URL ?= http://localhost:8080
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-frontend install-prisma install-backend install-terraform dev dev-frontend dev-backend build check check-frontend check-backend check-terraform fmt clean db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump tf-init tf-plan tf-apply tf-output
+.PHONY: help install install-frontend install-prisma install-backend install-terraform
+.PHONY: dev dev-frontend dev-backend build check check-frontend check-backend check-terraform fmt clean
+.PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
+.PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
+.PHONY: release configure-secrets deploy backup restore
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -40,7 +51,9 @@ install-backend:
 
 install-terraform:
 	$(TF) init -backend=false -lockfile=readonly
+	$(TF_STATE) init -backend=false -lockfile=readonly
 	cd infra/terraform && tflint --init
+	cd infra/state && tflint --init
 
 ##@ Run
 dev: ## Run the backend and the frontend, until Ctrl-C
@@ -69,14 +82,11 @@ check-backend:
 	cd backend && $(OPAM) dune build @all @fmt
 	cd backend && $(OPAM) dune test
 
-check-terraform:
-	$(TF) fmt -check -recursive
-	$(TF) validate
-	cd infra/terraform && tflint
+check-terraform: tf-validate
 
 fmt: ## Format the backend and the Terraform
 	cd backend && $(OPAM) dune fmt || true
-	$(TF) fmt -recursive
+	terraform -chdir=infra fmt -recursive
 
 clean: ## Remove build outputs
 	rm -rf frontend/dist backend/_build
@@ -132,12 +142,28 @@ seed-check: ## Validate present seeds (partial) or all required seeds (full)
 db-studio: ## Browse and edit the data in Prisma Studio (:5555)
 	$(PRISMA) studio --port 5555 --browser none
 
-db-dump: ## Download a snapshot from APP_URL into local/dumps/ (set APP_URL, ADMIN_TOKEN)
-	mkdir -p local/dumps
-	cd local/dumps && curl -fsS -OJ -H "Authorization: Bearer $$ADMIN_TOKEN" "$(APP_URL)/api/admin/dump"
-	@ls -lt local/dumps | head -2
+db-dump: ## Download an API snapshot from APP_URL using ADMIN_TOKEN
+	mkdir -p "$(ARTIFACT_DIR)"
+	cd "$(ARTIFACT_DIR)" && curl -fsS -OJ -H "Authorization: Bearer $$ADMIN_TOKEN" "$(APP_URL)/api/admin/dump"
 
-##@ Infra (needs infra/terraform/.env.local, see .env.example)
+##@ Infrastructure
+
+tf-validate: ## Check Terraform formatting, validation and lint without credentials
+	terraform -chdir=infra fmt -check -recursive
+	$(TF) validate
+	$(TF_STATE) validate
+	cd infra/terraform && tflint
+	cd infra/state && tflint
+
+tf-state-init: ## Initialize the separate state bucket bootstrap stack
+	$(TF_ENV) $(TF_STATE) init -reconfigure -backend-config="path=$(abspath ../local/secrets/nba-state-bootstrap.tfstate)"
+
+tf-state-plan: ## Plan the state bucket bootstrap
+	$(TF_ENV) $(TF_STATE) plan $(TF_BOOTSTRAP_VARS) -out="$(abspath ../local/secrets/nba-state-bootstrap.tfplan)"
+
+tf-state-apply: ## Apply the reviewed state bucket bootstrap plan
+	$(TF_ENV) $(TF_STATE) apply "$(abspath ../local/secrets/nba-state-bootstrap.tfplan)"
+
 tf-init: ## Point Terraform at the S3 state
 	$(TF_ENV) $(TF) init -reconfigure \
 	  -backend-config="bucket=$$TF_STATE_BUCKET" \
@@ -146,11 +172,26 @@ tf-init: ## Point Terraform at the S3 state
 	  -backend-config="encrypt=true" \
 	  -backend-config="use_lockfile=true"
 
-tf-plan: ## Plan into infra/terraform/release.tfplan
-	$(TF_ENV) $(TF) plan -out=release.tfplan
+tf-plan: ## Plan the app stack into project-level local/secrets
+	$(TF_ENV) $(TF) plan -out="$(abspath ../local/secrets/nba-infra.tfplan)"
 
-tf-apply: ## Apply infra/terraform/release.tfplan (read the plan first)
-	$(TF_ENV) $(TF) apply release.tfplan
+tf-apply: ## Apply the reviewed app stack plan
+	$(TF_ENV) $(TF) apply "$(abspath ../local/secrets/nba-infra.tfplan)"
 
-tf-output: ## Print the stack outputs (instance id, public IP)
+tf-output: ## Print the stack outputs
 	$(TF_ENV) $(TF) output
+
+release: ## Build the ARM64 bundle locally using Docker Buildx (set BUNDLE to override)
+	infra/scripts/release.sh "$(BUNDLE)"
+
+configure-secrets: ## Write the admin and Cloudflare connector tokens to Parameter Store
+	$(TF_ENV) python3 infra/scripts/manage.py secrets
+
+deploy: ## Deploy BUNDLE through SSM (use make release first)
+	$(TF_ENV) python3 infra/scripts/manage.py deploy "$(BUNDLE)"
+
+backup: ## Trigger an immediate verified S3 snapshot through SSM
+	$(TF_ENV) python3 infra/scripts/manage.py backup
+
+restore: ## Download and verify BACKUP (latest or an S3 key) into OUT
+	$(TF_ENV) python3 infra/scripts/manage.py restore "$(BACKUP)" "$(OUT)"

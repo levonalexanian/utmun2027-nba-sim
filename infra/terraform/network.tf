@@ -1,35 +1,72 @@
-# The default VPC keeps the stack small: one public instance, no NAT, no load balancer.
-data "aws_vpc" "default" {
-  default = true
+resource "aws_vpc" "app" {
+  cidr_block                       = "10.64.0.0/24"
+  assign_generated_ipv6_cidr_block = true
+  enable_dns_support               = true
+  enable_dns_hostnames             = true
 }
 
-resource "aws_security_group" "app" {
-  name        = "${var.project_name}-app"
-  description = "Public HTTP and HTTPS to the app instance. No SSH: use SSM Session Manager."
-  vpc_id      = data.aws_vpc.default.id
+data "aws_availability_zones" "available" {
+  state = "available"
+  filter {
+    name   = "opt-in-status"
+    values = ["opt-in-not-required"]
+  }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "http" {
-  security_group_id = aws_security_group.app.id
-  description       = "HTTP"
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
+resource "aws_subnet" "app" {
+  vpc_id                          = aws_vpc.app.id
+  cidr_block                      = aws_vpc.app.cidr_block
+  ipv6_cidr_block                 = cidrsubnet(aws_vpc.app.ipv6_cidr_block, 8, 0)
+  availability_zone               = coalesce(var.availability_zone, data.aws_availability_zones.available.names[0])
+  assign_ipv6_address_on_creation = true
 }
 
-resource "aws_vpc_security_group_ingress_rule" "https" {
-  security_group_id = aws_security_group.app.id
-  description       = "HTTPS"
-  cidr_ipv4         = "0.0.0.0/0"
+resource "aws_egress_only_internet_gateway" "app" {
+  vpc_id = aws_vpc.app.id
+}
+
+resource "aws_route_table" "app" {
+  vpc_id = aws_vpc.app.id
+}
+
+resource "aws_route" "ipv6" {
+  route_table_id              = aws_route_table.app.id
+  destination_ipv6_cidr_block = "::/0"
+  egress_only_gateway_id      = aws_egress_only_internet_gateway.app.id
+}
+
+resource "aws_route_table_association" "app" {
+  subnet_id      = aws_subnet.app.id
+  route_table_id = aws_route_table.app.id
+}
+
+resource "aws_security_group" "origin" {
+  name        = "${var.project_name}-origin"
+  description = "Outbound-only origin for Cloudflare Tunnel and Systems Manager"
+  vpc_id      = aws_vpc.app.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "https" {
+  security_group_id = aws_security_group.origin.id
+  cidr_ipv6         = "::/0"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
 }
 
-resource "aws_vpc_security_group_egress_rule" "all" {
-  security_group_id = aws_security_group.app.id
-  description       = "All outbound"
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
+resource "aws_vpc_security_group_egress_rule" "tunnel" {
+  for_each          = toset(["tcp", "udp"])
+  security_group_id = aws_security_group.origin.id
+  cidr_ipv6         = "::/0"
+  ip_protocol       = each.key
+  from_port         = 7844
+  to_port           = 7844
+}
+
+resource "aws_vpc_security_group_egress_rule" "icmpv6" {
+  security_group_id = aws_security_group.origin.id
+  cidr_ipv6         = "::/0"
+  ip_protocol       = "icmpv6"
+  from_port         = -1
+  to_port           = -1
 }
