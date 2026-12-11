@@ -267,10 +267,28 @@ let lottery ~seed (teams : lottery_team list) =
   let eligible =
     List.filter (fun team -> Option.is_none team.playoff_seed) teams
   in
+  let twice_each count values =
+    List.sort Int.compare values
+    = List.concat_map (fun rank -> [ rank; rank ]) (List.init count (( + ) 1))
+  in
+  let valid_seed (team : lottery_team) =
+    match team.playoff_seed with
+    | Some seed when seed <= 6 -> seed = team.conference_seed
+    | Some 7 -> team.conference_seed = 7 || team.conference_seed = 8
+    | Some 8 -> team.conference_seed >= 7 && team.conference_seed <= 10
+    | None -> team.conference_seed >= 7
+    | _ -> false
+  in
   if
-    List.length eligible <> 16
-    || not (unique (List.map (fun (team : lottery_team) -> team.team_id) teams))
-  then Error "The lottery requires sixteen distinct non-playoff teams"
+    (not (unique (List.map (fun (team : lottery_team) -> team.team_id) teams)))
+    || (not (twice_each 16 (List.map (fun team -> team.conference_seed) teams)))
+    || (not
+          (twice_each 8 (List.filter_map (fun team -> team.playoff_seed) teams)))
+    || not (List.for_all valid_seed teams)
+  then
+    Error
+      "The lottery requires all 32 distinct teams with final conference and \
+       playoff seeds"
   else
     let non_play_in =
       List.filter (fun team -> team.conference_seed > 10) eligible
@@ -298,15 +316,19 @@ let lottery ~seed (teams : lottery_team list) =
           if index < weight then (id, weight) else select (index - weight) rest
     in
     let rec draw remaining = function
-      | 0 -> remaining
+      | 0 -> ([], remaining)
       | count ->
           let total =
             List.fold_left (fun sum (_, weight) -> sum + weight) 0 remaining
           in
           let id, weight = select (Random_stream.below rng total) remaining in
-          (id, weight) :: draw (List.remove_assoc id remaining) (count - 1)
+          let drawn, remaining =
+            draw (List.remove_assoc id remaining) (count - 1)
+          in
+          ((id, weight) :: drawn, remaining)
     in
+    let drawn, remaining = draw tickets 4 in
     Ok
       (List.mapi
          (fun index (team_id, weight) -> { team_id; slot = index + 1; weight })
-         (draw tickets 4))
+         (drawn @ remaining))

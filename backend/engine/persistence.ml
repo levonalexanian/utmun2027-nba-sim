@@ -10,10 +10,63 @@ type error = Store.error =
 
 let error_message = Store.error_message
 
+module Seed = struct
+  type t = {
+    team_id : int;
+    conference_seed : int option;
+    playoff_seed : int option;
+  }
+end
+
+module Bracket = struct
+  type entry = {
+    id : int;
+    matchup : series;
+    winner_team_id : int option;
+    revealed : bool;
+  }
+
+  type game = {
+    id : int;
+    day : int;
+    home_id : int;
+    away_id : int;
+    play_in_slot : string option;
+    series_id : int option;
+    series_game_number : int option;
+    score : (int * int) option;
+    revealed : bool;
+  }
+
+  type t = { series : entry list; games : game list }
+end
+
+let phase db ~season_id =
+  protect (fun () ->
+      let* season = season db season_id in
+      ok season.phase)
+
+let standings ?conference db ~season_id =
+  transaction db (fun () ->
+      let* season = season db season_id in
+      let* teams = teams db in
+      let* scores = regular_finals db ~revealed_only:true season in
+      ok (Postseason.standings ?conference teams scores))
+
+let seeds db ~season_id =
+  protect (fun () ->
+      let* _ = season db season_id in
+      let* rows = collect db Q.seeds season_id in
+      ok
+        (List.map
+           (fun (team_id, conference_seed, playoff_seed) ->
+             ({ team_id; conference_seed; playoff_seed } : Seed.t))
+           rows))
+
 let game_seed (season : season) key =
   Random_stream.derive ~start_year:season.year ~season_seed:season.seed key
 
-let prepare_regular_season db ~season_id =
+let prepare_regular_season_in_transaction db ~season_id =
   let* season = season db season_id in
   let* count, last_day, _ = stage_bounds db season Regular_season in
   if count = 1312 then ok last_day
@@ -38,6 +91,9 @@ let prepare_regular_season db ~season_id =
          (fun last (game : scheduled_game) -> max last game.day)
          0 schedule)
 
+let prepare_regular_season db ~season_id =
+  transaction db (fun () -> prepare_regular_season_in_transaction db ~season_id)
+
 let require_regular_complete db (season : season) =
   let* count, last_day, _ = stage_bounds db season Regular_season in
   let* pending = find db Q.regular_pending season.id in
@@ -49,7 +105,7 @@ let insert_play_in db season ~day (game : postseason_game) =
   insert_game db season Play_in ~day ~home:game.home_id ~away:game.away_id ~seed
     ~slot:game.slot ()
 
-let prepare_play_in db ~season_id =
+let prepare_play_in_in_transaction db ~season_id =
   let* season = season db season_id in
   let* () = require_regular_complete db season in
   let* existing, _, _ = stage_bounds db season Play_in in
@@ -76,6 +132,9 @@ let prepare_play_in db ~season_id =
     in
     let* () = opening East in
     opening West
+
+let prepare_play_in db ~season_id =
+  transaction db (fun () -> prepare_play_in_in_transaction db ~season_id)
 
 let play_in_matches games =
   List.filter_map
@@ -126,7 +185,7 @@ let playoff_seeds conference teams seeds =
     teams
   |> List.sort compare |> List.map snd
 
-let bracket db season ~winners =
+let next_bracket db season ~winners =
   let* teams = teams db in
   let* scores = regular_finals db season in
   let* seeds = collect db Q.seeds (season : season).id in
@@ -136,6 +195,46 @@ let bracket db season ~winners =
     Postseason.standings teams scores |> List.map (fun row -> row.team.id)
   in
   pure (Postseason.bracket ~east ~west ~league_order ~winners)
+
+let bracket db ~season_id =
+  transaction db (fun () ->
+      let* season = season db season_id in
+      let* series = list_series db season in
+      let* play_in = games db season Play_in in
+      let* playoffs = games db season Playoffs in
+      let series =
+        List.map
+          (fun row ->
+            ({
+               id = row.row_id;
+               matchup = row.series;
+               winner_team_id = row.winner;
+               revealed = row.revealed;
+             }
+              : Bracket.entry))
+          series
+      in
+      let games =
+        List.map
+          (fun (game : game) ->
+            ({
+               id = game.id;
+               day = game.day;
+               home_id = game.home;
+               away_id = game.away;
+               play_in_slot = game.slot;
+               series_id = game.series_id;
+               series_game_number = game.number;
+               score =
+                 (match (game.home_score, game.away_score) with
+                 | Some home, Some away -> Some (home, away)
+                 | _ -> None);
+               revealed = game.revealed;
+             }
+              : Bracket.game))
+          (play_in @ playoffs)
+      in
+      ok ({ series; games } : Bracket.t))
 
 let schedule_series_game db season ~day ~series_id ~number (series : series) =
   let home, away =
@@ -159,10 +258,12 @@ let open_series db (season : season) ~day (series : series) =
   in
   schedule_series_game db season ~day ~series_id ~number:1 series
 
-let prepare_playoffs db ~season_id =
+let prepare_playoffs_in_transaction db ~season_id =
   let* season = season db season_id in
   let* existing = list_series db season in
-  if existing <> [] then ok ()
+  if List.length existing >= 8 then ok ()
+  else if existing <> [] then
+    conflict "The existing playoff bracket is incomplete"
   else
     let* teams = teams db in
     let* seeds = collect db Q.seeds season_id in
@@ -204,8 +305,11 @@ let prepare_playoffs db ~season_id =
     else
       let* () = seed_conference East in
       let* () = seed_conference West in
-      let* matchups = bracket db season ~winners:[] in
+      let* matchups = next_bracket db season ~winners:[] in
       iter (open_series db season ~day:1) matchups
+
+let prepare_playoffs db ~season_id =
+  transaction db (fun () -> prepare_playoffs_in_transaction db ~season_id)
 
 let advance_playoffs db (season : season) (game : game) =
   let* series = list_series db season in
@@ -258,7 +362,7 @@ let advance_playoffs db (season : season) (game : game) =
                 Option.map (fun id -> (row.series.slot, id)) row.winner)
               series
           in
-          let* matchups = bracket db season ~winners in
+          let* matchups = next_bracket db season ~winners in
           let next =
             List.filter
               (fun (matchup : series) ->
@@ -276,7 +380,7 @@ let advance_playoffs db (season : season) (game : game) =
           iter (open_series db season ~day:(last_day + 2)) next
   | _ -> conflict "Playoff game is missing its series or game number"
 
-let run_lottery db ~season_id =
+let run_lottery_in_transaction db ~season_id =
   let* season = season db season_id in
   if season.year <= 2026 then
     conflict
@@ -284,7 +388,7 @@ let run_lottery db ~season_id =
        opening draft"
   else
     let* stored = collect db Q.lottery season_id in
-    if List.length stored = 16 then
+    if List.length stored = 16 && Option.is_some season.lottery_seed then
       ok
         (List.map
            (fun (team_id, slot, weight) ->
@@ -295,8 +399,12 @@ let run_lottery db ~season_id =
     else
       let* previous = find_opt db Q.previous_season (season.year - 1) in
       match previous with
-      | Some (previous_id, "COMPLETE") ->
+      | Some previous_id ->
           let* prior = Store.season db previous_id in
+          let* () =
+            if prior.phase = Phase.Complete then ok ()
+            else conflict "The prior season must be complete before the lottery"
+          in
           let* teams = teams db in
           let* scores = regular_finals db prior in
           let* seeds = collect db Q.seeds previous_id in
@@ -329,7 +437,10 @@ let run_lottery db ~season_id =
             in
             let* () = exec db Q.mark_lottery (seed, season_id) in
             ok picks
-      | _ -> conflict "The prior season must be complete before the lottery"
+      | None -> conflict "The prior season must be complete before the lottery"
+
+let run_lottery db ~season_id =
+  transaction db (fun () -> run_lottery_in_transaction db ~season_id)
 
 type command =
   | Days of int
@@ -342,8 +453,18 @@ type command =
   | Finish_round
   | Finish_playoffs
 
+type completion = {
+  stage_completed : bool;
+  completed_series_ids : int list;
+  completed_rounds : round list;
+  season_completed : bool;
+  champion_team_id : int option;
+}
+
 type run = {
   transaction_id : int;
+  stage : stage;
+  completion : completion option;
   game_ids : int list;
   injuries : int;
   from_day : int;
@@ -391,7 +512,7 @@ let regular_target (season : season) last_day = function
   | To_trade_deadline | To_regular_season_end -> Ok last_day
   | _ -> Error "Choose a valid regular-season simulation command"
 
-let regular db (season : season) ~length ~cancelled command =
+let regular db (season : season) ~calibration ~length ~cancelled command =
   let* target = pure (regular_target season length command) in
   let rec play_day progress day =
     if day > target then ok progress
@@ -402,8 +523,8 @@ let regular db (season : season) ~length ~cancelled command =
         let* games = pending_regular_day db season day in
         let play progress game =
           let* result =
-            simulate db season Regular_season ~regular_length:length
-              ~play_in_length:0 game
+            simulate db season Regular_season ~calibration
+              ~regular_length:length ~play_in_length:0 game
           in
           ok (add_result ~day progress game result)
         in
@@ -448,8 +569,8 @@ let filter_pending stage series command pending =
            pending)
   | _ -> Error "Choose a valid postseason simulation command"
 
-let postseason db season stage ~regular_length ~play_in_length ~from_day
-    ~cancelled command =
+let postseason db season stage ~calibration ~regular_length ~play_in_length
+    ~from_day ~cancelled command =
   let offset =
     regular_length + if stage = Playoffs then play_in_length else 0
   in
@@ -477,7 +598,8 @@ let postseason db season stage ~regular_length ~play_in_length ~from_day
           else
             let play progress (game : game) =
               let* result =
-                simulate db season stage ~regular_length ~play_in_length game
+                simulate db season stage ~calibration ~regular_length
+                  ~play_in_length game
               in
               let* () =
                 if stage = Play_in then advance_play_in db season game
@@ -508,14 +630,50 @@ let command_name = function
   | Finish_round -> "finish-round"
   | Finish_playoffs -> "finish-playoffs"
 
-let remember db (season : season) ~snapshot_file ~actor_note ~command ~from_day
-    progress =
+let completion_json completion =
+  `Assoc
+    [
+      ("stageCompleted", `Bool completion.stage_completed);
+      ( "completedSeriesIds",
+        `List (List.map (fun id -> `Int id) completion.completed_series_ids) );
+      ( "completedRounds",
+        `List
+          (List.map
+             (fun round -> `String (round_sql round))
+             completion.completed_rounds) );
+      ("seasonCompleted", `Bool completion.season_completed);
+      ( "championTeamId",
+        Option.fold ~none:`Null
+          ~some:(fun id -> `Int id)
+          completion.champion_team_id );
+    ]
+
+let completion_of_json json =
+  let open Yojson.Safe.Util in
+  match json with
+  | `Null -> None
+  | record ->
+      Some
+        {
+          stage_completed = member "stageCompleted" record |> to_bool;
+          completed_series_ids =
+            member "completedSeriesIds" record |> to_list |> List.map to_int;
+          completed_rounds =
+            member "completedRounds" record
+            |> to_list
+            |> List.map (fun value -> round_of_sql (to_string value));
+          season_completed = member "seasonCompleted" record |> to_bool;
+          champion_team_id = member "championTeamId" record |> to_option to_int;
+        }
+
+let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
+    ~completion ~from_day progress =
   let* ending = Store.season db season.id in
   let game_ids = List.rev progress.games in
   let before =
     `Assoc
       [
-        ("phase", `String season.phase);
+        ("phase", `String (Phase.to_string season.phase));
         ("day", `Int from_day);
         ("command", `String (command_name command));
         ("tradeDeadlinePassed", `Bool season.deadline);
@@ -524,12 +682,13 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~from_day
   let after =
     `Assoc
       [
-        ("phase", `String ending.phase);
+        ("phase", `String (Phase.to_string ending.phase));
         ("day", `Int progress.day);
         ("tradeDeadlinePassed", `Bool ending.deadline);
         ("games", `List (List.map (fun id -> `Int id) game_ids));
         ("injuries", `Int progress.injuries);
         ("cancelled", `Bool progress.cancelled);
+        ("completion", completion_json completion);
       ]
   in
   let notes =
@@ -554,6 +713,8 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~from_day
   ok
     {
       transaction_id;
+      stage;
+      completion = Some completion;
       game_ids;
       injuries = progress.injuries;
       from_day;
@@ -573,49 +734,113 @@ let replay transaction_id command before after =
             "The snapshot key was already used for a different simulation \
              command"
         else
-          ok
-            {
-              transaction_id;
-              game_ids = member "games" after |> to_list |> List.map to_int;
-              injuries = member "injuries" after |> to_int;
-              from_day = member "day" before |> to_int;
-              through_day = member "day" after |> to_int;
-              cancelled = member "cancelled" after |> to_bool;
-            }
-      with Yojson.Json_error _ | Type_error _ ->
+          let phase = member "phase" before |> to_string |> Phase.of_string in
+          match Option.bind phase Phase.stage with
+          | None -> conflict "The stored simulation audit has an invalid phase"
+          | Some stage ->
+              ok
+                {
+                  transaction_id;
+                  stage;
+                  completion = member "completion" after |> completion_of_json;
+                  game_ids = member "games" after |> to_list |> List.map to_int;
+                  injuries = member "injuries" after |> to_int;
+                  from_day = member "day" before |> to_int;
+                  through_day = member "day" after |> to_int;
+                  cancelled = member "cancelled" after |> to_bool;
+                }
+      with Yojson.Json_error _ | Type_error _ | Invalid_argument _ ->
         conflict "The stored simulation audit is unreadable")
   | _ -> conflict "The stored simulation audit is incomplete"
+
+let playoff_completion before after =
+  let finished rows = List.filter (fun row -> Option.is_some row.winner) rows in
+  let earlier = List.map (fun row -> row.row_id) (finished before) in
+  let completed =
+    List.filter (fun row -> not (List.mem row.row_id earlier)) (finished after)
+  in
+  let completed_rounds =
+    List.map (fun row -> row.series.round) completed
+    |> List.sort_uniq compare
+    |> List.filter (fun round ->
+        List.for_all
+          (fun row -> row.series.round <> round || Option.is_some row.winner)
+          after)
+  in
+  let champion_team_id =
+    List.find_map
+      (fun row -> if row.series.round = Finals then row.winner else None)
+      after
+  in
+  let season_completed = Option.is_some champion_team_id in
+  {
+    stage_completed = season_completed;
+    completed_series_ids = List.map (fun row -> row.row_id) completed;
+    completed_rounds;
+    season_completed;
+    champion_team_id;
+  }
+
+let stage_completion stage_completed =
+  {
+    stage_completed;
+    completed_series_ids = [];
+    completed_rounds = [];
+    season_completed = false;
+    champion_team_id = None;
+  }
 
 let execute db (season : season) ~cancelled command =
   let* regular_count, regular_length, _ =
     stage_bounds db season Regular_season
   in
-  match season.phase with
-  | "REGULAR_SEASON" ->
+  let* calibration = calibration db in
+  match Phase.stage season.phase with
+  | Some Regular_season ->
       if regular_count <> 1312 then
         conflict "Open the regular-season schedule before simulating games"
       else
         let* progress =
-          regular db season ~length:regular_length ~cancelled command
+          regular db season ~calibration ~length:regular_length ~cancelled
+            command
         in
-        ok (season.regular_day, progress)
-  | "PLAY_IN" | "PLAYOFFS" ->
+        let* pending = find db Q.regular_pending season.id in
+        let completion =
+          stage_completion (pending = 0 && progress.day >= regular_length)
+        in
+        ok (Regular_season, season.regular_day, progress, completion)
+  | Some ((Play_in | Playoffs) as stage) ->
       let* play_in_count, play_in_length, play_in_day =
         stage_bounds db season Play_in
       in
       let* playoffs_count, _, playoffs_day = stage_bounds db season Playoffs in
-      let stage = if season.phase = "PLAY_IN" then Play_in else Playoffs in
       if play_in_count < 4 || (stage = Playoffs && playoffs_count < 8) then
         conflict
           "Open the appropriate postseason bracket before simulating games"
       else
         let day = regular_length + play_in_day + playoffs_day in
-        let* progress =
-          postseason db season stage ~regular_length ~play_in_length
-            ~from_day:day ~cancelled command
+        let* before =
+          if stage = Playoffs then list_series db season else ok []
         in
-        ok (day, progress)
-  | _ ->
+        let* progress =
+          postseason db season stage ~calibration ~regular_length
+            ~play_in_length ~from_day:day ~cancelled command
+        in
+        let* completion =
+          if stage = Playoffs then
+            let* after = list_series db season in
+            ok (playoff_completion before after)
+          else
+            let* play_in = games db season stage in
+            ok
+              (stage_completion
+                 (List.length play_in = 6
+                 && List.for_all
+                      (fun game -> Option.is_some (winner game))
+                      play_in))
+        in
+        ok (stage, day, progress, completion)
+  | None ->
       conflict
         "Simulation is available during the regular season and postseason"
 
@@ -640,6 +865,14 @@ let run db ~season_id ~snapshot_file ?actor_note ?(cancelled = fun () -> false)
                action"
         | None ->
             let* season = season db season_id in
-            let* from_day, progress = execute db season ~cancelled command in
-            remember db season ~snapshot_file ~actor_note ~command ~from_day
-              progress)
+            let* stage, from_day, progress, completion =
+              execute db season ~cancelled command
+            in
+            if progress.games = [] then
+              conflict
+                (if progress.cancelled then
+                   "Simulation cancelled before any games"
+                 else "No pending games match this simulation command")
+            else
+              remember db season ~snapshot_file ~actor_note ~command ~stage
+                ~completion ~from_day progress)

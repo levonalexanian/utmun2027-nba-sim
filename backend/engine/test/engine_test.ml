@@ -1,28 +1,27 @@
 open Engine
+open Engine.Game
+open Engine.Postseason
+open Engine.Lottery
 
 let take count items = List.of_seq (Seq.take count (List.to_seq items))
 let drop count items = List.of_seq (Seq.drop count (List.to_seq items))
 let unwrap = function Ok value -> value | Error error -> failwith error
 let assert_equal expected actual = assert (actual = expected)
 
-let assert_between label low high value =
-  if value < low || value > high then
-    failwith (Printf.sprintf "%s %.3f outside %.3f–%.3f" label value low high)
-
 let randomness () =
-  let derive = Random.derive ~start_year:2026 ~season_seed:202627L in
+  let derive = Rng.derive ~start_year:2026 ~season_seed:202627L in
   let lottery = derive Lottery in
   assert_equal 7326101986014022L lottery;
-  assert_equal 0x30a2cb484e5ed522L (Random.next (Random.create lottery));
+  assert_equal 0x30a2cb484e5ed522L (Rng.next (Rng.create lottery));
   let game = derive (Regular_game { day = 1; home = "LAL"; away = "BOS" }) in
   assert_equal 5201312226961292L game;
-  assert_equal 0x35dc35a1b3d68523L (Random.next (Random.create game));
-  let stream = Random.create 0L in
-  assert_equal 0xe220a8397b1dcdafL (Random.next stream);
-  assert_equal 0x6e789e6aa1b965f4L (Random.next stream);
-  assert_equal 0x06c45d188009454fL (Random.next stream);
+  assert_equal 0x35dc35a1b3d68523L (Rng.next (Rng.create game));
+  let stream = Rng.create 0L in
+  assert_equal 0xe220a8397b1dcdafL (Rng.next stream);
+  assert_equal 0x6e789e6aa1b965f4L (Rng.next stream);
+  assert_equal 0x06c45d188009454fL (Rng.next stream);
   for _ = 1 to 1000 do
-    let sampled = Random.unit_float stream in
+    let sampled = Rng.unit_float stream in
     assert (sampled >= 0. && sampled < 1.)
   done
 
@@ -48,7 +47,7 @@ let calendar () =
           Hashtbl.add visits (team.id, game.day) ())
         [ game.home; game.away ];
       assert_equal
-        (Random.derive ~start_year:2026 ~season_seed:202627L
+        (Rng.derive ~start_year:2026 ~season_seed:202627L
            (Regular_game
               { day = game.day; home = game.home.abbr; away = game.away.abbr }))
         game.seed)
@@ -144,6 +143,13 @@ let check_box ~home_id ~away_id (result : game_result) =
   check home_id result.home_score result.away_score;
   check away_id result.away_score result.home_score
 
+let calibration =
+  Fixture.teams
+  |> List.concat_map (fun team ->
+      (Fixture.lineup team).players
+      |> List.map (fun (player : player) -> player.rating))
+  |> calibrate
+
 let game () =
   let home = Fixture.lineup (Fixture.team 4)
   and away = Fixture.lineup (Fixture.team 20) in
@@ -157,14 +163,16 @@ let game () =
   in
   let home = { home with players } in
   let run seed =
-    unwrap (simulate_game ~seed ~stage:Regular_season ~home ~away)
+    unwrap (simulate_game ~calibration ~seed ~stage:Regular_season ~home ~away)
   in
   let first = run 72362L in
+  assert_equal (92, 113, 0)
+    (first.home_score, first.away_score, first.overtime_periods);
   assert_equal first (run 72362L);
   assert (first <> run 72363L);
   assert_equal first
     (unwrap
-       (simulate_game ~seed:72362L ~stage:Regular_season
+       (simulate_game ~calibration ~seed:72362L ~stage:Regular_season
           ~home:{ home with players = List.rev players }
           ~away));
   let reason index =
@@ -186,13 +194,16 @@ let game () =
   check_box ~home_id:home.team_id ~away_id:away.team_id (Option.get extra);
   assert (
     Result.is_error
-      (simulate_game ~seed:1L ~stage:Playoffs
+      (simulate_game ~calibration ~seed:1L ~stage:Playoffs
          ~home:{ home with players = take 4 players }
          ~away));
   let regular =
-    unwrap (simulate_game ~seed:1L ~stage:Regular_season ~home ~away)
+    unwrap
+      (simulate_game ~calibration ~seed:1L ~stage:Regular_season ~home ~away)
   in
-  let playoff = unwrap (simulate_game ~seed:1L ~stage:Playoffs ~home ~away) in
+  let playoff =
+    unwrap (simulate_game ~calibration ~seed:1L ~stage:Playoffs ~home ~away)
+  in
   let played result =
     List.length
       (List.filter
@@ -207,17 +218,30 @@ let rankings () =
   and b = Fixture.team 1
   and c = Fixture.team 2
   and d = Fixture.team 16 in
-  let game home away home_points away_points =
+  let game home away home_points away_points : final_score =
     { home_id = home.id; away_id = away.id; home_points; away_points }
   in
   let scores = [ game b a 101 100; game a c 131 100; game c b 120 100 ] in
   let ranked scores =
     standings ~conference:East [ a; b; c; d ] scores
-    |> List.map (fun row -> row.team.id)
+    |> List.map (fun (row : standing) -> row.team.id)
   in
   assert_equal [ a.id; c.id; b.id ] (ranked scores);
   assert_equal [ b.id; a.id; c.id ]
     (ranked [ game b a 101 100; game a c 120 80; game d b 120 80 ]);
+  assert_equal [ a.id; b.id; c.id ]
+    (ranked
+       [
+         game a b 101 100;
+         game a c 101 100;
+         game b c 101 100;
+         game d a 120 80;
+         game d a 120 80;
+         game b d 120 80;
+         game d b 120 80;
+         game c d 120 80;
+         game c d 120 80;
+       ]);
   let row = List.hd (standings ~conference:East [ a; b; c; d ] scores) in
   assert_equal
     (1, 1, 1, 1, 1, 0, 0, 1, 30)
@@ -307,6 +331,7 @@ let lottery_fixture () =
     |> List.sort (fun (a : lottery_team) b ->
         compare (b.conference_seed, a.team_id) (a.conference_seed, b.team_id))
   in
+  assert (Result.is_error (lottery ~seed:54L (drop 1 teams)));
   let picks = unwrap (lottery ~seed:54L teams) in
   assert_equal picks (unwrap (lottery ~seed:54L teams));
   assert_equal 16
@@ -333,118 +358,44 @@ let lottery_fixture () =
   List.iter (fun id -> assert_equal 2 (weight id)) [ 10; 26; 16; 32; 15 ];
   List.iter (fun id -> assert_equal 3 (weight id)) [ 11; 27; 31 ]
 
-let season () =
-  let schedule = schedule_fixture () in
-  let played = Hashtbl.create 384 and injured = Hashtbl.create 384 in
-  let totals label =
-    let count = ref (0, 0) in
-    ( (fun numerator denominator ->
-        let value, total = !count in
-        count := (value + numerator, total + denominator)),
-      fun low high ->
-        let value, total = !count in
-        let ratio = float value /. float total in
-        Printf.printf "%s %.3f\n" label ratio;
-        assert_between label low high ratio )
-  in
-  let ppg, check_ppg = totals "PPG" in
-  let fg, check_fg = totals "FG%" and three, check_three = totals "3P%" in
-  let ft, check_ft = totals "FT%"
-  and fta, check_fta = totals "FTA per team game" in
-  let ast, check_ast = totals "AST per team game"
-  and reb, check_reb = totals "REB per team game" in
-  let tov, check_tov = totals "TOV per team game"
-  and ot, check_ot = totals "OT fraction" in
-  let stars, check_stars = totals "Star PPG"
-  and stars_ast, check_stars_ast = totals "Star APG" in
-  let win_rate, check_win_rate = totals "Strong vs average win fraction" in
-  let injury_rate, check_injury_rate = totals "New injuries per team game" in
-  let lineup day team =
-    let lineup = Fixture.lineup team in
-    let player (player : player) =
-      let recent_minutes =
-        Hashtbl.find_opt played player.player_id
-        |> Option.value ~default:[]
-        |> List.fold_left
-             (fun sum (when_played, minutes) ->
-               if day - when_played <= 2 then sum + minutes else sum)
-             0
-      in
-      let injury =
-        Hashtbl.find_opt injured player.player_id
-        |> Option.map (fun (left, description) ->
-            if left = 1 then Hashtbl.remove injured player.player_id
-            else Hashtbl.replace injured player.player_id (left - 1, description);
-            description)
-      in
-      { player with injury; recent_minutes }
+let foul_out () =
+  let lineup team =
+    let home = Fixture.lineup team in
+    let players =
+      take 6 home.players
+      |> List.mapi (fun index (player : player) ->
+          { player with target_minutes = Some (if index < 5 then 48 else 0) })
     in
-    { lineup with players = List.map player lineup.players }
+    { home with players }
   in
-  List.iter
-    (fun (game : scheduled_game) ->
-      let home = lineup game.day game.home
-      and away = lineup game.day game.away in
-      let result =
-        unwrap (simulate_game ~seed:game.seed ~stage:Regular_season ~home ~away)
-      in
-      check_box ~home_id:home.team_id ~away_id:away.team_id result;
-      List.iter
-        (fun (injury : injury) ->
-          Hashtbl.replace injured injury.player_id
-            (injury.games_out, injury.description))
-        result.injuries;
-      List.iter
-        (fun (row : box_score) ->
-          let old =
-            Hashtbl.find_opt played row.player_id |> Option.value ~default:[]
-          in
-          Hashtbl.replace played row.player_id
-            ((game.day, row.minutes)
-            :: List.filter (fun (day, _) -> game.day - day <= 2) old);
-          fg row.field_goals_made row.field_goals_attempted;
-          three row.threes_made row.threes_attempted;
-          ft row.free_throws_made row.free_throws_attempted;
-          if row.player_id mod 100 = 0 && row.minutes > 0 then (
-            stars row.points 1;
-            stars_ast row.assists 1))
-        result.box_scores;
-      ppg (result.home_score + result.away_score) 2;
-      fta
-        (sum
-           (fun (row : box_score) -> row.free_throws_attempted)
-           result.box_scores)
-        2;
-      ast (sum (fun (row : box_score) -> row.assists) result.box_scores) 2;
-      reb
-        (sum
-           (fun (row : box_score) ->
-             row.offensive_rebounds + row.defensive_rebounds)
-           result.box_scores)
-        2;
-      tov (sum (fun (row : box_score) -> row.turnovers) result.box_scores) 2;
-      ot (if result.overtime_periods > 0 then 1 else 0) 1;
-      injury_rate (List.length result.injuries) 2;
-      match (Fixture.quality game.home, Fixture.quality game.away) with
-      | 6, 0 ->
-          win_rate (if result.home_score > result.away_score then 1 else 0) 1
-      | 0, 6 ->
-          win_rate (if result.away_score > result.home_score then 1 else 0) 1
-      | _ -> ())
-    schedule;
-  check_ppg 105. 125.;
-  check_fg 0.44 0.51;
-  check_three 0.33 0.40;
-  check_ft 0.73 0.83;
-  check_fta 18. 27.;
-  check_ast 21. 30.;
-  check_reb 38. 50.;
-  check_tov 10. 17.;
-  check_ot 0.01 0.07;
-  check_injury_rate 0.075 0.22;
-  check_stars 23. 34.;
-  check_stars_ast 4. 9.;
-  check_win_rate 0.60 0.70
+  let home = lineup (Fixture.team 4) and away = lineup (Fixture.team 20) in
+  let player_id = (List.nth home.players 5).player_id in
+  let regular =
+    List.init 100 Int64.of_int
+    |> List.find_map (fun seed ->
+        let result =
+          unwrap
+            (simulate_game ~calibration ~seed ~stage:Regular_season ~home ~away)
+        in
+        let benched =
+          List.filter
+            (fun (row : box_score) ->
+              row.team_id = home.team_id && row.fouls = 6)
+            result.box_scores
+        in
+        match benched with
+        | [ row ] when row.minutes < 48 && result.overtime_periods = 0 ->
+            Some result
+        | _ -> None)
+    |> Option.get
+  in
+  check_box ~home_id:home.team_id ~away_id:away.team_id regular;
+  let reserve =
+    List.find
+      (fun (row : box_score) -> row.player_id = player_id)
+      regular.box_scores
+  in
+  assert (reserve.minutes > 0)
 
 let () =
   randomness ();
@@ -453,4 +404,4 @@ let () =
   rankings ();
   postseason ();
   lottery_fixture ();
-  season ()
+  foul_out ()

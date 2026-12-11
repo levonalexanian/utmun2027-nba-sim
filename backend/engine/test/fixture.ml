@@ -1,4 +1,5 @@
 open Engine
+open Engine.Game
 
 let team index =
   let conference = if index < 16 then East else West in
@@ -18,7 +19,7 @@ let quality (team : team) =
   else if (team.id - 1) mod 16 >= 12 then -6
   else 0
 
-let player (team : team) index =
+let player (team : team) index : player =
   let position = [| PG; SG; SF; PF; C |].(index mod 5) in
   let adjustment = quality team in
   let skill values = max 1 (min 99 (values.(index) + adjustment)) in
@@ -47,7 +48,7 @@ let player (team : team) index =
     recent_minutes = 0;
   }
 
-let lineup team =
+let lineup team : lineup =
   {
     team_id = team.id;
     players = List.init 12 (player team);
