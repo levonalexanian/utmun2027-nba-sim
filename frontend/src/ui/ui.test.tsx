@@ -1,15 +1,14 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { teams } from "../teams";
 import { DataTable, TeamChip } from "./ui";
-
-afterEach(cleanup);
 
 describe("Scorebug primitives", () => {
   it("labels the team chip and keeps every palette pair above 4.5:1", () => {
     render(<TeamChip abbr="SEA" />);
     expect(screen.getByText("SEA").style.getPropertyValue("--team-primary")).toBe(teams.SEA.primary);
+    expect(screen.getByText("SEA").style.getPropertyValue("--team-on")).toBe(teams.SEA.onPrimary);
     render(<TeamChip abbr="constructor" />);
     expect(screen.getByText("constructor").style.getPropertyValue("--team-primary")).toBe("");
     function luminance(hex: string) {
@@ -39,6 +38,7 @@ describe("Scorebug primitives", () => {
     expect(within(table).getByRole("columnheader", { name: "Wins" }).getAttribute("aria-sort")).toBe("descending");
     expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["New York", "Boston", "Toronto"]);
     await user.click(button);
+    expect(within(table).getByRole("columnheader", { name: "Wins" }).getAttribute("aria-sort")).toBe("ascending");
     expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["Boston", "New York", "Toronto"]);
   });
 });
