@@ -51,7 +51,7 @@ jobs:
                   frontend=true backend=true terraform=true database=true ;;
                 frontend/*) frontend=true ;;
                 backend/*) backend=true ;;
-                infra/terraform/*) terraform=true ;;
+                infra/terraform/*|infra/state/*) terraform=true ;;
                 prisma/migrations/*) backend=true database=true ;;
                 prisma/*) database=true ;;
               esac

@@ -1,0 +1,34 @@
+[Unit]
+Description=NBA simulation origin
+RequiresMountsFor=/var/lib/nba-sim
+AssertPathIsMountPoint=/var/lib/nba-sim
+After=network.target
+
+[Service]
+User=nba-sim
+Group=nba-sim
+Environment=BIND_ADDRESS=127.0.0.1
+Environment=PORT=8080
+Environment=DB_PATH=/var/lib/nba-sim/live/db/nba.db
+Environment=STATIC_DIR=/var/lib/nba-sim/live/release/static
+Environment=MIGRATIONS_DIR=/var/lib/nba-sim/live/release/migrations
+Environment=TRUST_CLOUDFLARE=1
+Environment=REQUEST_LOG=0
+LoadCredential=admin-token:/etc/nba-sim/admin-token
+ExecStartPre=/usr/bin/test -s /var/lib/nba-sim/live/db/nba.db
+ExecStart=/var/lib/nba-sim/live/release/nba-sim
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nba-sim/live/db
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryHigh=400M
+MemoryMax=550M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+[Unit]
+Description=Continuous SQLite replication to S3
+RequiresMountsFor=/var/lib/nba-sim
+AssertPathIsMountPoint=/var/lib/nba-sim
+Wants=network-online.target
+After=network-online.target
+Before=nba-app.service
+
+[Service]
+User=nba-sim
+Group=nba-sim
+RuntimeDirectory=nba-replica
+RuntimeDirectoryMode=0700
+EnvironmentFile=/etc/nba-sim/host.env
+ExecStart=/var/lib/nba-sim/live/release/litestream replicate -config /var/lib/nba-sim/live/litestream.yml
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nba-sim/live/db
+
+[Install]
+WantedBy=multi-user.target
