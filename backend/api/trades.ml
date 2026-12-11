@@ -490,7 +490,7 @@ let approve_trade db trade_id validation reason before =
       [ option text reason; int trade_id ]
   in
   let+ trade = get db trade_id in
-  let result = Json.add trade [ ("checklist", Json.get "assets" trade) ] in
+  let result = Json.extend trade [ ("checklist", Json.get "assets" trade) ] in
   let teams = List.map fst validation.team_ids |> String.concat ", " in
   let summary =
     match reason with
@@ -589,7 +589,7 @@ let revert db season req body =
       [ text reason; int trade_id ]
   in
   let* original =
-    count db
+    scalar_int db
       "SELECT id AS value FROM LeagueTransaction WHERE tradeId=? AND \
        kind='TRADE_APPROVED' AND isPublic=1 ORDER BY id DESC LIMIT 1"
       [ int trade_id ]

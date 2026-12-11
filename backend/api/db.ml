@@ -1,8 +1,7 @@
 let ( let* ) = Lwt.bind
 let ( let+ ) f g = Lwt.map g f
 
-type t = (module Caqti_lwt.CONNECTION)
-type parameter = Int of int | Int64 of int64 | Text of string | Null
+type parameter = Int of int | Text of string | Null
 type params = Params : 'a Caqti_type.t * 'a -> params
 
 let rec pack = function
@@ -12,12 +11,10 @@ let rec pack = function
       let open Caqti_type in
       match parameter with
       | Int v -> Params (t2 int rest_type, (v, rest))
-      | Int64 v -> Params (t2 int64 rest_type, (v, rest))
       | Text v -> Params (t2 string rest_type, (v, rest))
       | Null -> Params (t2 (option string) rest_type, (None, rest)))
 
 let int v = Int v
-let int64 v = Int64 v
 let text v = Text v
 let bool v = Int (Bool.to_int v)
 let option encode = function Some v -> encode v | None -> Null
@@ -73,11 +70,11 @@ let scalar db sql args =
   let+ result = query db ("SELECT json_quote(value) FROM (" ^ sql ^ ")") args in
   single result
 
-let count db sql args =
+let scalar_int db sql args =
   let+ result = scalar db sql args in
   Json.as_int result
 
-let id db = count db "SELECT last_insert_rowid() AS value" []
+let id db = scalar_int db "SELECT last_insert_rowid() AS value" []
 
 let timestamp column =
   "CASE WHEN typeof(" ^ column ^ ") IN ('integer', 'real') THEN "

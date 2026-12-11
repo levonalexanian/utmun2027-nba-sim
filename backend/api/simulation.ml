@@ -96,7 +96,7 @@ let postseason_plan db season mode series_id =
     | "FINISH_SERIES" ->
         let id = League.integer "seriesId" first in
         let+ played =
-          count db
+          scalar_int db
             "SELECT COUNT(*) AS value FROM Game WHERE seriesId=? AND \
              status='FINAL'"
             [ int id ]
@@ -104,7 +104,7 @@ let postseason_plan db season mode series_id =
         (Finish_series id, 2 * (6 - played), 7 - played)
     | "FINISH_ROUND" when stage = "PLAY_IN" ->
         let+ played =
-          count db
+          scalar_int db
             "SELECT COUNT(*) AS value FROM Game WHERE seasonId=? AND \
              stage='PLAY_IN' AND status='FINAL'"
             [ int season.id ]
@@ -113,7 +113,7 @@ let postseason_plan db season mode series_id =
     | "FINISH_ROUND" ->
         let id = League.integer "seriesId" first in
         let+ count =
-          count db
+          scalar_int db
             {sql|SELECT 7 * COUNT(DISTINCT s.id) - COUNT(g.id) AS value FROM PlayoffSeries s
                  LEFT JOIN Game g ON g.seriesId=s.id AND g.status='FINAL'
                  WHERE s.seasonId=? AND s.winnerTeamId IS NULL
@@ -123,7 +123,7 @@ let postseason_plan db season mode series_id =
         (Finish_round, 12, count)
     | _ ->
         let+ played =
-          count db
+          scalar_int db
             "SELECT COUNT(*) AS value FROM Game WHERE seasonId=? AND \
              stage='PLAYOFFS' AND status='FINAL'"
             [ int season.id ]
@@ -131,7 +131,7 @@ let postseason_plan db season mode series_id =
         (Finish_playoffs, 52, 105 - played)
   in
   let+ offset =
-    count db
+    scalar_int db
       {sql|SELECT COALESCE(MAX(CASE WHEN stage='REGULAR_SEASON' THEN day END),0)
            + CASE WHEN ? ='PLAYOFFS' THEN COALESCE(MAX(CASE WHEN stage='PLAY_IN' THEN day END),0) ELSE 0 END AS value
            FROM Game WHERE seasonId=?|sql}
@@ -357,7 +357,7 @@ let reveal db season _req body =
   let reveal_game game =
     let game_id = League.integer "id" game in
     let* visible =
-      count db
+      scalar_int db
         ("SELECT COUNT(*) AS value FROM Game g WHERE g.id=? AND "
        ^ Games.visible)
         [ int game_id ]
@@ -421,7 +421,7 @@ let open_regular db season =
 
 let confirmed_finals db season stage total =
   let+ finals =
-    count db
+    scalar_int db
       "SELECT COUNT(*) AS value FROM Game WHERE seasonId=? AND stage=? AND \
        status='FINAL' AND revealedAt IS NOT NULL"
       [ int season.League.id; text stage ]
@@ -477,7 +477,7 @@ let next_phase db season =
   match season.League.phase with
   | Expansion_draft ->
       let+ complete =
-        count db
+        scalar_int db
           "SELECT COUNT(*) AS value FROM ExpansionDraft WHERE seasonId=? AND \
            completedAt IS NOT NULL"
           [ int season.id ]
@@ -487,7 +487,7 @@ let next_phase db season =
   | Offseason -> Lwt.return (Draft_lottery, season.id)
   | Draft_lottery ->
       let+ revealed =
-        count db
+        scalar_int db
           "SELECT lotteryRevealedCount AS value FROM SimSeason WHERE id=?"
           [ int season.id ]
       in
@@ -496,13 +496,13 @@ let next_phase db season =
       (Draft, season.id)
   | Draft ->
       let* unfinished =
-        count db
+        scalar_int db
           "SELECT COUNT(*) AS value FROM DraftPick WHERE draftYear=? AND \
            status IN ('AVAILABLE','UNRESOLVED')"
           [ int season.year ]
       in
       let* assets =
-        count db "SELECT COUNT(*) AS value FROM DraftPick WHERE draftYear=?"
+        scalar_int db "SELECT COUNT(*) AS value FROM DraftPick WHERE draftYear=?"
           [ int season.year ]
       in
       if assets <> 64 || unfinished <> 0 then
@@ -513,7 +513,7 @@ let next_phase db season =
       else Lwt.return (Free_agency, season.id)
   | Free_agency ->
       let* pending =
-        count db
+        scalar_int db
           "SELECT COUNT(*) AS value FROM FreeAgentBid b JOIN FreeAgent f ON \
            f.id=b.freeAgentId WHERE f.seasonId=? AND b.status='PENDING'"
           [ int season.id ]
@@ -533,7 +533,7 @@ let next_phase db season =
       (Playoffs, season.id)
   | Playoffs ->
       let+ finished =
-        count db
+        scalar_int db
           "SELECT COUNT(*) AS value FROM PlayoffSeries WHERE seasonId=? AND \
            revealedAt IS NOT NULL"
           [ int season.id ]

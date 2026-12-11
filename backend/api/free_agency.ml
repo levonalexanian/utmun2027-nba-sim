@@ -76,7 +76,7 @@ let read db season =
           Hashtbl.find_opt by_listing (League.integer "id" agent)
           |> Option.value ~default:[]
         in
-        Json.add agent [ ("bids", Json.list (List.rev bids)) ])
+        Json.extend agent [ ("bids", Json.list (List.rev bids)) ])
       agents
   in
   Json.obj
@@ -96,7 +96,7 @@ let demand_free_agency season =
 
 let eligible db id team_id =
   let+ allowed =
-    count db
+    scalar_int db
       {sql|SELECT NOT EXISTS (SELECT 1 FROM FreeAgentAllowedTeam WHERE freeAgentId = ?)
             OR EXISTS (SELECT 1 FROM FreeAgentAllowedTeam WHERE freeAgentId = ? AND teamId = ?) AS value|sql}
       [ int id; int id; int team_id ]
@@ -180,7 +180,7 @@ let list_player db season _req body =
     Error.conflict
       "Only an unrostered player outside the prospect pool can be listed.";
   let* already =
-    count db
+    scalar_int db
       "SELECT COUNT(*) AS value FROM FreeAgent WHERE seasonId=? AND playerId=? \
        AND status='AVAILABLE'"
       [ int season.id; int player_id ]
@@ -225,7 +225,7 @@ let submit_bid db season req body =
   let* caps = League.caps db season in
   League.room season (List.assoc team_id caps) ~salary ~abbr:team;
   let* attempt =
-    count db
+    scalar_int db
       {sql|SELECT COALESCE(MAX(b.attempt),0)+1 AS value FROM FreeAgentBid b
        JOIN FreeAgent fa ON fa.id=b.freeAgentId AND fa.bidRound=b.bidRound
        WHERE b.freeAgentId=? AND b.teamId=?|sql}
@@ -291,7 +291,7 @@ let award db season req body =
   in
   let+ result = listing db season listing_id in
   let player_name = League.string "name" (Json.get "player" result) in
-  let after = Json.add result [ ("reason", Json.option Json.string reason) ] in
+  let after = Json.extend result [ ("reason", Json.option Json.string reason) ] in
   Office.change ~kind:"FREE_AGENT_SIGNED" ~player:player_id ~teams:[ team_id ]
     ~bid:bid_id ~public:true ~before ~after
     ~summary:(team ^ " signed " ^ player_name ^ ".")
@@ -314,7 +314,7 @@ let close db season req body =
       [ int id ]
   in
   let+ result = listing db season id in
-  let after = Json.add result [ ("reason", Json.option Json.string notes) ] in
+  let after = Json.extend result [ ("reason", Json.option Json.string notes) ] in
   Office.change ~kind:"FREE_AGENT_CLOSED" ~player ~before ~after
     ~summary:"Closed a listing without a signing." result
 
@@ -344,7 +344,7 @@ let release db season req body =
   in
   let* listing_id = ensure_listing db season ~player_id ~teams:[] ~notes:None in
   let+ result = listing db season listing_id in
-  let after = Json.add result [ ("reason", Json.string reason) ] in
+  let after = Json.extend result [ ("reason", Json.string reason) ] in
   Office.change ~kind:"PLAYER_RELEASED" ~player:player_id ~teams:[ team_id ]
     ~public:true ~before:card ~after
     ~summary:(team ^ " released " ^ League.string "name" card ^ ".")

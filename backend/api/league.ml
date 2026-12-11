@@ -163,7 +163,7 @@ let team_id db abbr =
   integer "id" result
 
 let player_id db slug =
-  count db "SELECT id AS value FROM Player WHERE slug = ?" [ text slug ]
+  scalar_int db "SELECT id AS value FROM Player WHERE slug = ?" [ text slug ]
 
 let take count xs = List.filteri (fun index _ -> index < count) xs
 

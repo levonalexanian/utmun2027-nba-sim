@@ -292,13 +292,13 @@ let change_request ?(status = `OK) office handler req body =
 let overview db =
   let* season = League.current db in
   let* pending_trades =
-    count db
+    scalar_int db
       "SELECT COUNT(*) AS value FROM Trade WHERE seasonId = ? AND status = \
        'PENDING'"
       [ int season.id ]
   in
   let* pending_bids =
-    count db
+    scalar_int db
       {sql|SELECT COUNT(*) AS value FROM FreeAgentBid b JOIN FreeAgent f ON f.id = b.freeAgentId
         WHERE f.seasonId = ? AND b.status = 'PENDING'|sql}
       [ int season.id ]
@@ -478,7 +478,7 @@ let rollback office req ~undo =
              let* () =
                if undo then (
                  let+ latest =
-                   count db
+                   scalar_int db
                      {sql|SELECT COALESCE(MAX(id),0) AS value FROM LeagueTransaction
                        WHERE rolledBackById IS NULL AND kind <> 'SNAPSHOT_CREATED'|sql}
                      []

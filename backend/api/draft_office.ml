@@ -45,7 +45,7 @@ let initial_order db season _req body =
   if List.length picks <> 64 then
     Error.conflict "The 2026 draft is missing seeded pick assets.";
   let* passed =
-    count db
+    scalar_int db
       {sql|SELECT COUNT(*) AS value FROM DraftPick d WHERE d.draftYear=? AND d.status='FORFEITED'
         AND EXISTS (SELECT 1 FROM LeagueTransaction a WHERE a.draftPickId=d.id AND a.kind='DRAFT_PICK_PASSED'
           AND a.rolledBackById IS NULL AND a.revertsId IS NULL

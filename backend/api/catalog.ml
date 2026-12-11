@@ -304,7 +304,7 @@ let leaders db req =
   in
   let* season = League.find_season db (Input.year req) in
   let* min_games =
-    count db
+    scalar_int db
       {sql|
         WITH teams AS (
           SELECT MAX(1, COUNT(*)) AS teamCount FROM SeasonTeam WHERE seasonId = ?
@@ -334,7 +334,7 @@ let leaders db req =
       [ int season.id; int min_games; int limit ]
   in
   let ranked =
-    List.mapi (fun i row -> Json.add row [ ("rank", Json.int (i + 1)) ]) ranked
+    List.mapi (fun i row -> Json.extend row [ ("rank", Json.int (i + 1)) ]) ranked
   in
   Json.obj
     [
@@ -391,7 +391,7 @@ let draft ?(admin = false) db year =
         season.year
   in
   let* _ =
-    count db "SELECT draftYear AS value FROM DraftClass WHERE draftYear = ?"
+    scalar_int db "SELECT draftYear AS value FROM DraftClass WHERE draftYear = ?"
       [ int year ]
   in
   let* lottery =
@@ -458,7 +458,7 @@ let draft ?(admin = false) db year =
       [
         ("year", int year);
         ( "lottery",
-          add lottery
+          extend lottery
             [
               ("total", int (if year = 2026 then 0 else 16));
               ("teams", list teams);

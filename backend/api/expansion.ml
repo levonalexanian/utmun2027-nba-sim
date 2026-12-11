@@ -70,7 +70,7 @@ let read db season =
     match Json.get "firstTeam" header with `String t -> Some t | _ -> None
   in
   let on_clock = team_on_clock first (List.length picks) in
-  Json.add header
+  Json.extend header
     [
       ("seasonYear", Json.int season.year);
       ("onTheClock", Json.option Json.string on_clock);

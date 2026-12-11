@@ -7,7 +7,6 @@ let bool v : t = `Bool v
 let float v : t = `Float v
 let list v : t = `List v
 let null : t = `Null
-let empty = obj []
 let strings values = list (List.map string values)
 let ints values = list (List.map int values)
 let option encode = function Some v -> encode v | None -> null
@@ -41,10 +40,14 @@ let as_list = function
   | `List values -> values
   | _ -> invalid_arg "Expected JSON list"
 
-let add value additions = obj (fields value @ additions)
-
-let replace key new_value value =
-  obj
-    (List.map
-       (fun (k, v) -> (k, if k = key then new_value else v))
-       (fields value))
+let extend value additions =
+  let fields = fields value in
+  let fields =
+    List.fold_left
+      (fun fields (key, value) ->
+        if List.mem_assoc key fields then
+          invalid_arg ("Duplicate JSON key " ^ key);
+        (key, value) :: fields)
+      (List.rev fields) additions
+  in
+  obj (List.rev fields)
