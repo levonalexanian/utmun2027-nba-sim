@@ -1,4 +1,4 @@
-CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing" ON "FreeAgentBid"("freeAgentId", "bidRound") WHERE "status" = 'APPROVED';
+CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing_round" ON "FreeAgentBid"("freeAgentId", "bidRound") WHERE "status" = 'APPROVED';
 
 CREATE INDEX "Injury_active_by_player_season" ON "Injury"("playerId", "seasonId", "gamesRemaining" DESC, "id" DESC) WHERE "gamesRemaining" > 0;
 
@@ -31,7 +31,8 @@ CREATE TABLE "BoxScoreLine" (
     CONSTRAINT "BoxScoreLine_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "BoxScoreLine_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK ("isStarter" IN (0, 1)),
-    CHECK (typeof("minutes") IN ('integer', 'real') AND "minutes" >= 0),
+    CHECK (typeof("minutes") IN ('integer', 'real') AND "minutes" >= 0 AND "minutes" < 1e999),
+    CHECK (typeof("plusMinus") = 'integer'),
     CHECK (("minutes" > 0 AND "dnpReason" IS NULL)
         OR ("minutes" = 0 AND "dnpReason" IS NOT NULL AND length(trim("dnpReason")) > 0
             AND "isStarter" = 0 AND "plusMinus" = 0 AND "points" = 0 AND "rebounds" = 0
@@ -148,10 +149,12 @@ CREATE TABLE "FreeAgent" (
     "seasonId" INTEGER NOT NULL,
     "playerId" INTEGER NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'AVAILABLE',
-    "notes" TEXT, "bidRound" INTEGER NOT NULL DEFAULT 1,
+    "notes" TEXT,
+    "bidRound" INTEGER NOT NULL DEFAULT 1,
     CONSTRAINT "FreeAgent_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "FreeAgent_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CHECK ("status" IN ('AVAILABLE', 'SIGNED', 'WITHDRAWN'))
+    CHECK ("status" IN ('AVAILABLE', 'SIGNED', 'WITHDRAWN')),
+    CHECK (typeof("bidRound") = 'integer' AND "bidRound" >= 1)
 );
 
 CREATE TABLE "FreeAgentBid" (
@@ -169,7 +172,8 @@ CREATE TABLE "FreeAgentBid" (
     CONSTRAINT "FreeAgentBid_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK (typeof("attempt") = 'integer' AND "attempt" BETWEEN 1 AND 2),
     CHECK (typeof("salaryCost") = 'integer' AND "salaryCost" >= 1),
-    CHECK ("status" IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'))
+    CHECK ("status" IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN')),
+    CHECK (typeof("bidRound") = 'integer' AND "bidRound" >= 1)
 );
 
 CREATE TABLE "Game" (
@@ -271,8 +275,16 @@ CREATE TABLE "HistoricalSeasonStat" (
     CHECK ("threesMade" <= "threesAttempted" AND "threesMade" <= "fieldGoalsMade"
         AND "fieldGoalsMade" - "threesMade" <= "fieldGoalsAttempted" - "threesAttempted"
         AND "freeThrowsMade" <= "freeThrowsAttempted"),
+    CHECK ("usagePct" IS NULL OR (typeof("usagePct") IN ('integer', 'real') AND abs("usagePct") < 1e999)),
+    CHECK ("trueShootingPct" IS NULL OR (typeof("trueShootingPct") IN ('integer', 'real') AND abs("trueShootingPct") < 1e999)),
+    CHECK ("effectiveFieldGoalPct" IS NULL OR (typeof("effectiveFieldGoalPct") IN ('integer', 'real') AND abs("effectiveFieldGoalPct") < 1e999)),
+    CHECK ("per" IS NULL OR (typeof("per") IN ('integer', 'real') AND abs("per") < 1e999)),
+    CHECK ("winShares" IS NULL OR (typeof("winShares") IN ('integer', 'real') AND abs("winShares") < 1e999)),
+    CHECK ("boxPlusMinus" IS NULL OR (typeof("boxPlusMinus") IN ('integer', 'real') AND abs("boxPlusMinus") < 1e999)),
+    CHECK ("vorp" IS NULL OR (typeof("vorp") IN ('integer', 'real') AND abs("vorp") < 1e999)),
     CHECK ("usagePct" BETWEEN 0 AND 1),
-    CHECK ("trueShootingPct" >= 0 AND "effectiveFieldGoalPct" BETWEEN 0 AND 1.5)
+    CHECK ("trueShootingPct" >= 0),
+    CHECK ("effectiveFieldGoalPct" BETWEEN 0 AND 1.5)
 );
 
 CREATE TABLE "Injury" (
@@ -405,6 +417,7 @@ CREATE TABLE "PlayerContract" (
     "endSeasonYear" INTEGER,
     CONSTRAINT "PlayerContract_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CHECK ("status" IN ('ACTIVE', 'EXPIRING')),
+    CONSTRAINT "PlayerContract_expiring_end_year" CHECK ("status" <> 'EXPIRING' OR "endSeasonYear" IS NOT NULL),
     CHECK (typeof("salaryCost") = 'integer' AND "salaryCost" >= 1),
     CHECK (typeof("startSeasonYear") = 'integer' AND "startSeasonYear" >= 2026),
     CHECK ("endSeasonYear" IS NULL OR (typeof("endSeasonYear") = 'integer' AND "endSeasonYear" >= 2026 AND "endSeasonYear" >= "startSeasonYear"))
@@ -606,6 +619,15 @@ CREATE TABLE "TradeParticipant" (
     CHECK (typeof("slot") = 'integer' AND "slot" BETWEEN 1 AND 3)
 );
 
+CREATE TRIGGER "Game_injury_season_update"
+BEFORE UPDATE OF "seasonId" ON "Game"
+WHEN NEW."seasonId" <> OLD."seasonId"
+    AND EXISTS (SELECT 1 FROM "SimSeason" WHERE "id" = OLD."seasonId")
+    AND EXISTS (SELECT 1 FROM "Injury" WHERE "gameId" = OLD."id" AND "seasonId" <> NEW."seasonId")
+BEGIN
+    SELECT RAISE(ABORT, 'game season must match its injuries');
+END;
+
 CREATE TRIGGER "Game_no_double_booking_insert"
 BEFORE INSERT ON "Game"
 WHEN EXISTS (
@@ -629,4 +651,25 @@ WHEN EXISTS (
 )
 BEGIN
     SELECT RAISE(ABORT, 'team already has a game on this season, stage and day');
+END;
+
+CREATE TRIGGER "Injury_game_season_insert"
+BEFORE INSERT ON "Injury"
+WHEN NEW."gameId" IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM "Game" WHERE "id" = NEW."gameId" AND "seasonId" = NEW."seasonId"
+)
+BEGIN
+    SELECT RAISE(ABORT, 'injury game must belong to the same season');
+END;
+
+CREATE TRIGGER "Injury_game_season_update"
+BEFORE UPDATE OF "gameId", "seasonId" ON "Injury"
+WHEN NEW."gameId" IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM "Game" WHERE "id" = NEW."gameId" AND "seasonId" = NEW."seasonId"
+) AND NOT (
+    NEW."gameId" IS OLD."gameId" AND NEW."seasonId" <> OLD."seasonId"
+    AND NOT EXISTS (SELECT 1 FROM "SimSeason" WHERE "id" = OLD."seasonId")
+)
+BEGIN
+    SELECT RAISE(ABORT, 'injury game must belong to the same season');
 END;
