@@ -1,0 +1,62 @@
+@layer components {
+  .projection-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--color-bg); cursor: none; }
+  .projection-viewport :is(button,a) { cursor: none; }
+  .projection-canvas { position: absolute; top: 50%; left: 50%; width: 1920px; height: 1080px; overflow: hidden; transform-origin: center; }
+  .projection-canvas .status-strip { min-height: 34px; font-size: 17px; }
+  .projection-main { display: grid; align-content: start; gap: 20px; padding: 28px 52px; font-size: 28px; }
+  .screen-title { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 0 0 16px; border-bottom: 1px solid var(--color-rule); }
+  .screen-title h1 { font-size: 78px; line-height: .92; }
+  .screen-title-detail { color: var(--color-muted); font-family: var(--font-display); text-transform: uppercase; letter-spacing: .07em; font-size: 32px; }
+  .screen-standings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .screen-standings h2 { font-size: 36px; padding: 12px 20px; border-bottom: 1px solid var(--color-line); }
+  .screen-table { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap; }
+  .screen-table thead th { height: 35px; color: var(--color-muted); font-size: 19px; }
+  .screen-table td, .screen-table th { padding-inline: 12px; border-bottom: 1px solid var(--color-line); }
+  .screen-table tbody tr { height: 40px; }
+  .screen-table :is(td,th):last-child { padding-right: 20px; }
+  .screen-table thead th:nth-child(2), .screen-table tbody th { text-align: left; }
+  .screen-table tbody th { font: inherit; text-transform: none; letter-spacing: 0; }
+  .screen-table tbody th > span { vertical-align: middle; margin-right: 8px; }
+  .screen-table .screen-cut > * { border-bottom: 2px solid var(--color-rule); }
+  .screen-table .screen-cut-dashed > * { border-bottom: 2px dashed var(--color-rule); }
+  .screen-table-key { display: flex; gap: 24px; padding: 9px 20px; color: var(--color-muted); font-size: 19px; }
+  .screen-table-key span { display: flex; align-items: center; gap: 8px; }
+  .screen-table-key i { width: 22px; border-top: 2px solid var(--color-rule); }
+  .screen-table-key span + span i { border-top-style: dashed; }
+  .screen-playin { display: flex; gap: 12px; align-items: center; }
+  .screen-playin > div { display: flex; gap: 8px; align-items: center; justify-content: center; flex: 1; padding: 12px; }
+  .bracket-projection .bracket-side h3 { font-size: 36px; }
+  .bracket-projection .bracket-round > div { min-height: 480px; }
+  .bracket-projection .eyebrow { font-size: 21px; }
+  .bracket-projection .series-team { min-height: 40px; }
+  .bracket-projection .series-team .team-chip { --chip-size: 28px !important; }
+  .bracket-projection .series-team .score { font-size: 36px; }
+}
+
+@layer components {
+  .projection-main .eyebrow { font-size: 20px; }
+  .screen-draft { display: grid; grid-template-columns: 1.4fr 1fr; align-items: stretch; gap: 24px; min-height: 710px; }
+  .screen-clock { display: grid; place-content: center; justify-items: center; gap: 24px; text-align: center; padding: 32px; }
+  .screen-clock .eyebrow { font-size: 28px; }
+  .screen-draft-side { display: grid; gap: 16px; align-content: start; }
+  .screen-draft-side h2 { font-size: 36px; margin-bottom: 16px; }
+  .screen-draft-side li { min-height: 64px; border-bottom: 1px solid var(--color-line); }
+  .screen-reveal { display: grid; justify-items: center; gap: 24px; }
+  .screen-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .screen-results article { padding: 18px 20px; }
+  .screen-results article > p { border-bottom: 1px solid var(--color-line); padding-bottom: 6px; }
+  .screen-results .score-row { gap: 20px; }
+  .screen-results .score-row > .text-xs { font-size: 25px; }
+  .screen-results .score { font-size: 96px; }
+  .screen-results .team-chip { --chip-size: 58px !important; }
+  .screen-popularity { display: grid; grid-template-columns: 1fr 1.15fr; gap: 24px; align-items: start; }
+  .screen-popularity .panel-pad { padding: 32px; }
+  .screen-popularity .popularity-value .display { font-size: 240px; line-height: .85; }
+  .screen-popularity .popularity-value > span:not(:first-child), .screen-popularity .popularity-meter p { font-size: 28px; }
+  .screen-popularity .popularity-track { height: 26px; margin-block: 20px; }
+  .screen-popularity .popularity-chart { max-height: 470px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .screen-reveal { animation: reveal 450ms ease-out both; }
+    @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+  }
+}
