@@ -17,6 +17,7 @@ let pool ?(write = true) db_path =
     if Filename.is_relative db_path then Filename.concat (Sys.getcwd ()) db_path
     else db_path
   in
+  let path = Uri.pct_encode ~component:`Path path in
   let uri =
     Uri.make ~scheme:"sqlite3" ~path () |> fun uri ->
     Uri.with_query' uri
