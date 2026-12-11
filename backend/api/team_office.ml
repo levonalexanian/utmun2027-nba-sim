@@ -3,7 +3,7 @@ open Db
 let roster_moves = [ "OFFSEASON"; "FREE_AGENCY"; "DRAFT"; "REGULAR_SEASON" ]
 
 let rotation db season req body =
-  League.demand_phase season roster_moves;
+  League.demand_phase season (roster_moves @ [ "PLAY_IN"; "PLAYOFFS" ]);
   let body = Input.object_ ~allow_actor:true [ "players" ] "body" body in
   let team = Input.param_team req in
   let decode name row =
@@ -51,6 +51,9 @@ let rotation db season req body =
       (fun row -> (League.string "slug" row, League.integer "id" row))
       before
   in
+  if List.exists (fun slug -> not (List.mem_assoc slug players)) slugs then
+    Error.invalid ~field:"players"
+      "A submitted player is absent from this roster.";
   if List.sort compare (List.map fst players) <> List.sort compare slugs then
     Error.conflict "Send the complete current roster when editing the rotation.";
   let* () =
@@ -321,9 +324,16 @@ let move_player db season req body =
     Error.invalid "Choose a different destination team.";
   let slug = Input.require "playerSlug" Input.slug_field body in
   let reason = Input.require "reason" Input.note body in
-  let* before = Catalog.player db slug in
+  let* source =
+    Error.body_reference "fromTeam" (fun () -> League.team_id db from_team)
+  in
+  let* before =
+    Error.body_reference "playerSlug" (fun () -> Catalog.player db slug)
+  in
   if Json.get "team" before <> Json.string from_team then
-    Error.conflict "The player is no longer on the specified source roster.";
+    Error.conflict
+      ~details:Json.(obj [ ("field", string "fromTeam") ])
+      "The player is no longer on the specified source roster.";
   let player = League.integer "id" before in
   let* contract = Catalog.contract db player in
   let salary =
@@ -337,7 +347,6 @@ let move_player db season req body =
         League.integer "salaryCost" contract
     | _ -> Error.conflict "A roster correction requires an active contract."
   in
-  let* source = League.team_id db from_team in
   let* destination = League.team_id db to_team in
   let* caps = League.caps db season in
   let count, _ = List.assoc source caps in

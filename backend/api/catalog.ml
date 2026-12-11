@@ -484,7 +484,7 @@ let free_agents ?id db season =
      |sql}
    ^ player_joins
    ^ {sql|
-       LEFT JOIN FreeAgentBid b ON b.freeAgentId = fa.id AND b.status = 'APPROVED'
+       LEFT JOIN FreeAgentBid b ON b.freeAgentId = fa.id AND b.bidRound = fa.bidRound AND b.status = 'APPROVED'
        LEFT JOIN Team winner ON winner.id = b.teamId
        WHERE fa.seasonId = ? AND (? IS NULL OR fa.id = ?) ORDER BY p.name, fa.id) v
      |sql}

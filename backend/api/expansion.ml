@@ -92,7 +92,10 @@ let replace_protections db season req body =
   let player_id slug =
     match List.find_opt (fun row -> League.string "slug" row = slug) roster with
     | Some row -> League.integer "id" row
-    | None -> Error.conflict (slug ^ " is not on the " ^ team ^ " roster.")
+    | None ->
+        Error.conflict
+          ~details:Json.(obj [ ("field", string "playerSlugs") ])
+          (slug ^ " is not on the " ^ team ^ " roster.")
   in
   let players = List.map player_id slugs in
   let* before = read db season in
@@ -184,7 +187,9 @@ let select db season _req body =
   if Json.get "protectionsLockedAt" before = Json.null then
     Error.conflict "Lock expansion protections first.";
   if Json.get "onTheClock" before <> Json.string team then
-    Error.conflict "That expansion team is not on the clock.";
+    Error.conflict
+      ~details:Json.(obj [ ("field", string "team") ])
+      "That expansion team is not on the clock.";
   let* choice =
     match
       List.find_opt
@@ -192,7 +197,9 @@ let select db season _req body =
         (Json.get "available" before |> Json.as_list)
     with
     | None ->
-        Error.conflict "That player is not eligible for the expansion draft."
+        Error.conflict
+          ~details:Json.(obj [ ("field", string "playerSlug") ])
+          "That player is not eligible for the expansion draft."
     | Some card -> Lwt.return card
   in
   let from_team = League.string "team" choice in

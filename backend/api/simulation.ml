@@ -231,10 +231,7 @@ let launch office jobs req body =
   let actor = Input.actor body in
   if not Engine_backend.available then
     Error.unavailable "The simulation engine is not included in this build.";
-  if Lwt_mutex.is_locked office.Office.lock then
-    Error.conflict ~code:"SIMULATION_BUSY"
-      "A League Office write is already in progress.";
-  let* () = Lwt_mutex.lock office.lock in
+  let* () = Office.start_simulation office in
   Lwt.catch
     (fun () ->
       let* season, plan =
@@ -271,7 +268,7 @@ let launch office jobs req body =
             (fun () ->
               Lwt.catch
                 (fun () ->
-                  let+ run =
+                  let* run =
                     Office.without_lost_snapshot office (fun snapshot_file ->
                         Dream.sql req (fun db ->
                             Engine_backend.run db ~season_id:season.id
@@ -281,8 +278,9 @@ let launch office jobs req body =
                   if !batch_started && not run.cancelled then
                     job.completed_batches <- job.completed_batches + 1;
                   job.run <- Some run;
-                  job.state <- (if run.cancelled then Cancelled else Completed);
-                  office.invalidate ())
+                  office.invalidate ();
+                  let+ () = Dream.sql req (Office.prune office) in
+                  job.state <- (if run.cancelled then Cancelled else Completed))
                 (fun error ->
                   let public =
                     match error with
@@ -296,11 +294,11 @@ let launch office jobs req body =
                   job.state <- Failed public;
                   Lwt.return_unit))
             (fun () ->
-              Lwt_mutex.unlock office.lock;
+              Office.stop_simulation office;
               Lwt.return_unit));
       Http.json ~status:`Accepted (job_json job))
     (fun exn ->
-      Lwt_mutex.unlock office.lock;
+      Office.stop_simulation office;
       Lwt.fail exn)
 
 let private_playoffs db season =
@@ -375,8 +373,8 @@ let reveal db season _req body =
   let result =
     Json.obj [ ("revealedGameIds", Json.list (List.map (Json.get "id") games)) ]
   in
-  Office.change ~kind:"PHASE_CHANGE" ~summary:"Revealed postseason results."
-    ~after:result result
+  Office.change ~kind:"POSTSEASON_REVEAL"
+    ~summary:"Revealed postseason results." ~after:result result
 
 let validate_rosters db season =
   let* caps = League.caps db season in
@@ -432,10 +430,15 @@ let activate_next db season =
     exec db
       {sql|
         INSERT INTO FreeAgent(seasonId,playerId,status)
-        SELECT ?,playerId,'AVAILABLE' FROM PlayerContract WHERE endSeasonYear < ?
+        SELECT ?, playerId, 'AVAILABLE' FROM (
+          SELECT playerId FROM PlayerContract WHERE endSeasonYear < ?
+          UNION
+          SELECT f.playerId FROM FreeAgent f WHERE f.seasonId = ? AND f.status <> 'SIGNED'
+            AND NOT EXISTS (SELECT 1 FROM RosterSpot r WHERE r.playerId=f.playerId)
+        ) WHERE 1
         ON CONFLICT(seasonId, playerId) DO NOTHING
       |sql}
-      [ int id; int (season.year + 1) ]
+      [ int id; int (season.year + 1); int season.id ]
   in
   let* () =
     exec db

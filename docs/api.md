@@ -4,7 +4,7 @@ Call the API on the site's origin under `/api`. JSON keys use camel case. Team i
 
 ## Auth, errors, and polling
 
-Send `Authorization: Bearer <ADMIN_TOKEN>` on every `/api/admin/*` request. The server also accepts the `admin-token` file in systemd’s `CREDENTIALS_DIRECTORY`. Send `Content-Type: application/json` on writes and pass `{}` for an empty JSON body. All admin JSON responses and downloads use `Cache-Control: private, no-store`. Public GETs need no token and serve the same public representation to everyone. The health probe and API error responses are uncached.
+Send `Authorization: Bearer <ADMIN_TOKEN>` on every `/api/admin/*` request. The server also accepts the `admin-token` file in systemd’s `CREDENTIALS_DIRECTORY`. With `APP_ENV=production` or a configured systemd credentials directory, the server requires a token of at least 32 characters at startup. Use a randomly generated token in production. Development defaults to `dev` when `ADMIN_TOKEN` is unset. Send `Content-Type: application/json` on writes and pass `{}` for an empty JSON body. All admin JSON responses and downloads use `Cache-Control: private, no-store`. Public GETs need no token and serve the same public representation to everyone. The health probe and API error responses are uncached.
 
 Successful reads return 200. Admin writes return 200 unless listed otherwise. The error envelope is stable. Use the message in an inline form error and preserve the entered values.
 
@@ -16,16 +16,16 @@ Successful reads return 200. Admin writes return 200 unless listed otherwise. Th
 | --- | --- |
 | 400 | `INVALID_REQUEST` for invalid JSON, fields, query parameters, or typed confirmation |
 | 401 | `UNAUTHORIZED` for missing or invalid admin credentials |
-| 404 | `NOT_FOUND` for an unknown resource, or admin routes when the server has no token |
+| 404 | `NOT_FOUND` for an unknown URL resource or an unavailable recovery point |
 | 409 | `CONFLICT`, `INVALID_PHASE`, `TRADE_INVALID`, `CAP_EXCEEDED`, or `SIMULATION_BUSY` when current league state prevents a write |
 | 413 | `PAYLOAD_TOO_LARGE` for JSON over 64 KiB |
 | 429 | `RATE_LIMITED` with `Retry-After` in seconds |
 | 500 | `INTERNAL_ERROR` for an unexpected failure |
 | 503 | `UNAVAILABLE` when seeded league state or a simulation service is unavailable |
 
-`details` is an object or `null`. Missing route resources and inconsistent state are distinct. Trade preview returns a validation result even when an otherwise well-formed trade fails league rules.
+`details` is an object or `null`. An unknown resource referenced in a write body identifies its input in `details.field`. Trade preview returns a validation result even when an otherwise well-formed trade fails league rules.
 
-Public data GETs include an `ETag` and `Cache-Control: public, max-age=0, s-maxage=5, must-revalidate`. Revalidate with `If-None-Match`, and reuse the prior body on an empty 304. The origin caches successful reads briefly and invalidates them after committed writes. The shared edge initially caches only anonymous, query-free `/api/teams`; other reads still benefit from origin caching and browser revalidation. Poll the projector's visible view and status every five seconds, with staggered requests. Public pages can poll the status strip every 15 seconds and refresh visible data at the same interval while a session is active. Pause polling in background tabs. Honor `Retry-After` when throttled.
+Public data GETs include an `ETag` and `Cache-Control: public, max-age=0, s-maxage=5, must-revalidate`. Revalidate with `If-None-Match`, and reuse the prior body on an empty 304. The origin caches successful reads for 30 seconds and invalidates them after committed writes. The shared edge initially caches only anonymous, query-free `/api/teams`; other reads still benefit from origin caching and browser revalidation. Poll the projector's visible view and status every five seconds, with staggered requests. Public pages can poll the status strip every 15 seconds and refresh visible data at the same interval while a session is active. Pause polling in background tabs. Honor `Retry-After` when throttled. Public reads share an origin limit of 600 per 10 seconds per IP. The origin limits failed admin authentication to 10 per 10 seconds per IP and gives valid credentials separate read and write budgets. Cloudflare limits `/api/admin/*` to 300 requests per 10 seconds per IP per edge location.
 
 ## Public reads
 
@@ -38,13 +38,13 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 | `/api/standings` | `season?` | `{seasonYear, conferences: {conference, teams: Standing[]}[], divisions: {conference, division, teams: Standing[]}[]}` |
 | `/api/schedule` | `season?, day?, team?, stage?, limit?, offset?` | `{seasonYear, day: number \| null, games: Game[], nextOffset}` |
 | `/api/games/:id` | | `{game: Game, home: Box, away: Box, injuries: Injury[]}` |
-| `/api/teams` | | Array of `Team & {wins: number}`, retaining the existing array and its `id`, `name`, and `wins` keys |
+| `/api/teams` | | `{teams: (Team & {wins: number})[]}` |
 | `/api/teams/:team` | | `{team: Team, standing: Standing, cap: Cap, roster: RosterPlayer[], picks: Pick[], tactics: Tactics \| null, staff: Staff[], recentGames: Game[], transactions: Transaction[]}` |
 | `/api/players` | `q?, team?, position?, pool?, limit?, offset?` | `{players: PlayerCard[], nextOffset}` |
 | `/api/players/:slug` | `season?` for the game log and current-season row | `{player: PlayerCard, bio: Bio, ratings: Ratings \| null, contract: Contract \| null, historicalStats: HistoricalStats[], currentSeasonStats: SeasonStats \| null, seasonStats: SeasonStats[], gameLog: {game: Game, line: Line}[]}` |
 | `/api/leaders` | `season?, stat?, limit?` | `{seasonYear, stat, minGames, leaders: {rank, player: PlayerCard, games, value: number}[]}` |
 | `/api/playoffs` | `season?` | `{seasonYear, playIn: Game[], series: Series[]}` |
-| `/api/draft` | `year?` | `Draft` |
+| `/api/draft` | `season?` | `Draft` |
 | `/api/free-agents` | `season?` | `{seasonYear, freeAgents: FreeAgent[]}` |
 | `/api/transactions` | `season?, team?, kind?, limit?, offset?` | `{seasonYear, transactions: Transaction[], nextOffset}` |
 | `/api/popularity` | `season?` | `{value, history: PopularityChange[]}` |
@@ -52,6 +52,7 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 - Schedule stages are `REGULAR_SEASON`, `PLAY_IN`, and `PLAYOFFS`. Game day numbers are positive and continue across stages within the same season. With neither a day nor a team, the response uses the most recent publicly revealed game day (or the first scheduled day). With only a team, the response lists that team's games in chronological order. A team page includes up to five recent finals and ten transactions for that team.
 - Player positions are `PG`, `SG`, `SF`, `PF`, and `C`. The position filter matches primary and secondary positions. `pool` accepts `ROSTER`, `FREE_AGENT`, or `PROSPECT`. `q` matches a name or slug. Player logs return up to 25 games, newest first.
 - Leader stats are `PTS`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `MIN`, `FG_PCT`, `THREE_PCT`, and `FT_PCT`. The default is `PTS`. Counting stats are per game, percentages are fractions, and only revealed regular-season appearances count. Qualification requires at least one game and at least 50% of the average number of revealed games per team, rounded up. Percentages require at least one attempt. The default limit is 20, with a maximum of 100. Other paginated reads default to 50 and accept up to 100.
+- The draft board also accepts `year` as a legacy alias for `season`. Supply one query parameter.
 - Pending game results and box scores stay hidden until revealed. A hidden final has the same public shape as a scheduled game. Only visible postseason matchups are listed. Lottery slots appear from the highest number down to one as the office reveals them. Draft position fields that would disclose a hidden slot are `null`, including on team pages. Free-agent bid amounts and identities are visible only in the office until a signing.
 - Standings rank by win percentage and use a deterministic team-abbreviation tiebreak until seeds have been set. `seed` is always the conference rank, including in the division view. `gamesBack` is relative to the top of the displayed group.
 
@@ -149,7 +150,7 @@ type PopularityChange = {id: number; seasonYear: number; previousValue: number;
 
 ## League Office
 
-Prefix the paths in this section with `/api/admin`. Mutation response shapes of the form `Write<T>` are `{"data":T,"auditId":41,"undoable":true}`. Mutations accept an optional `actorNote` for the audit log. Audit entries include the public transaction fields plus `actorNote`, `before`, `after`, `hasSnapshot`, `revertsId`, and `rolledBackById`. `before` and `after` are nullable JSON values. Current phase and eligibility are checked on the server at the time of a write.
+Prefix the paths in this section with `/api/admin`. Mutation response shapes of the form `Write<T>` are `{"data":T,"auditId":41,"undoable":true}`. Mutations accept an optional `actorNote` for the audit log. Audit entries include the public transaction fields plus `actorNote`, `before`, `after`, `hasSnapshot`, `revertsId`, and `rolledBackById`. `before` and `after` are nullable JSON values. The server checks the phase and eligibility when each queued write runs. Writes submitted during a simulation receive `SIMULATION_BUSY`.
 
 ### Dashboard, simulation, and phases
 
@@ -174,7 +175,7 @@ type SimulationJob = {
 };
 ```
 
-Phase advance checks that required picks, games, and reveals have finished. The opening run goes from expansion to the 2026 NBA draft and then the regular season. Later years open with offseason, lottery, draft, and free agency before scheduling the regular season. Advancing out of a completed season lists players on expired contracts for the next season.
+Phase advance checks that required picks, games, and reveals have finished. The opening run goes from expansion to the 2026 NBA draft and then the regular season. Later years open with offseason, lottery, draft, and free agency before scheduling the regular season. Advancing out of a completed season brings forward unsigned free agents and opens listings for players on expired contracts.
 
 ### Trades
 
@@ -188,11 +189,11 @@ Phase advance checks that required picks, games, and reveals have finished. The 
 | GET `/trades/:id` | | `Trade` |
 | POST `/trades/validate` | Trade request above | `TradeValidation` |
 | POST `/trades` | Trade request above | 201 `Write<Trade>` |
-| POST `/trades/:id/approve` | `{"signatures":["LAL","TOR"]}`, signatures optional if already recorded | `Write<Trade & {checklist: TradeAsset[]}>` |
+| POST `/trades/:id/approve` | `{"signatures":["LAL","TOR"],"overrideReason":"League Office ruling"}`, both fields optional | `Write<Trade & {checklist: TradeAsset[]}>` |
 | POST `/trades/:id/reject` | `{"reason":"JPD withdrawn"}`, reason optional | `Write<Trade>` |
 | POST `/trades/:id/revert` | `{"reason":"Incorrect pick recorded"}` | `Write<Trade>` |
 
-`Trade` contains the request fields plus `id`, `seasonYear`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `REVERTED`), `decisionNotes`, `createdAt`, `decidedAt`, and `revertedAt`. Each `TradeAsset` has exactly one of `playerSlug` and `pickId`. A trade requires two or three distinct participating teams with assets moving between them. Validation shows cap, individual salary, roster, asset ownership, deadline and signature issues. Approval revalidates all rules against the current league state. The mechanics guide’s deadline is enforced; a trade cannot be approved after it has passed. Revert checks that the trade is approved and the original assets can still be moved back.
+`Trade` contains the request fields plus `id`, `seasonYear`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `REVERTED`), `decisionNotes`, `createdAt`, `decidedAt`, and `revertedAt`. Each `TradeAsset` has exactly one of `playerSlug` and `pickId`. A trade requires two or three distinct participating teams with assets moving between them. Validation shows cap, individual salary, roster, asset ownership, deadline and signature issues. Approval revalidates all rules against the current league state. An existing cap or roster violation only blocks a trade if that trade makes it worse. Approval accepts a non-empty `overrideReason` when every reported issue is a cap, roster, or deadline violation. All required signatures, asset checks, and the individual salary limit still apply. The audit entry and public transaction record the override reason. Revert checks that the trade is approved and the original assets can still be moved back.
 
 ```json
 {"valid":false,"issues":[{"code":"MISSING_SIGNATURE","message":"TOR has not signed.","team":"TOR","overridable":false}],"teams":[{"team":"TOR","capBefore":38,"capAfter":42,"salaryCap":45,"rosterBefore":14,"rosterAfter":15,"rosterMin":12,"rosterMax":15}]}
@@ -219,7 +220,7 @@ Phase advance checks that required picks, games, and reveals have finished. The 
 
 `Expansion` contains `seasonYear`, nullable `firstTeam`, `onTheClock`, `protectionsLockedAt`, and `completedAt`; `protections` entries `{team,playerSlugs:string[]}`; `available` player cards; and `picks` entries `{id,pickNumber,fromTeam,toTeam,playerSlug,pickedAt}`. Pick submissions require the current team on the clock. Thirty existing teams protect eight players each and lose at most one player. The 24 selections alternate between the two expansion teams. Locking requires at least one eligible unprotected player per existing team.
 
-The engine derives the lottery seed from the stored season seed. Reveals advance from the bottom of the lottery to the top. In 2026, the manual order slots SEA and LVJ around the existing teams' published order. A pick resolution can set `AVAILABLE` with a known owner, or `FORFEITED` with `ownerTeam:null`. Selections require the pick on the clock, an available prospect from the correct class, and available cap and roster space. Undo targets the most recent pick in the active draft.
+The engine derives the lottery seed from the stored season seed. Reveals advance from the bottom of the lottery to the top. In 2026, the manual order slots SEA and LVJ around the existing teams' published order. Adjudicate an unresolved pick by setting `AVAILABLE` with a known owner or `FORFEITED` without an owner. Pass an available pick on the clock by sending `{"status":"FORFEITED","reason":"The team passed"}` to the same endpoint. A passed pick retains its owner on the board. Selections require the pick on the clock and a prospect from the correct class. The office resolves roster and cap violations before opening the regular season. Undo targets the last selection or pass in the active draft.
 
 ### Free agency, teams, and league settings
 
@@ -240,9 +241,9 @@ The engine derives the lottery seed from the stored season seed. Reveals advance
 | PATCH `/settings` | `{"salaryCap":47,"maxIndividualSalary":5,"confirmation":"CAPS","reason":"League vote"}` | `Write<Settings>` |
 | POST `/popularity` | `{"value":56,"reason":"Delegates approved the playoff event"}` | `Write<PopularityChange>` |
 
-`Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can record two bids per listing. Award revalidates availability, team eligibility, current salary limits, cap space and roster room, then signs at that bid's salary and closes all other bids. Release removes the player from their current roster and opens a listing.
+`Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can record two bids per listing round. Re-listing starts a new round and the bid table shows its current offers. Earlier bids remain in the audit log. Award revalidates availability, team eligibility, current salary limits, cap space and roster room, then signs at that bid's salary and closes all other bids. Release removes the player from their current roster and opens a listing.
 
-Roster corrections move a rostered player with their existing contract and require the expected source team, a reason, and room on both rosters. Rotation writes include the complete current roster, with unique non-null orders, at most five starters, and nullable minutes between 0 and 48 with at most 240 total assigned minutes. Contract amendments require a reason. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits; cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
+Roster corrections move a rostered player with their existing contract and require the expected source team, a reason, and room on both rosters. Rotation writes stay available in the play-in and playoffs. Send the complete current roster, with unique non-null orders, at most five starters, and nullable minutes between 0 and 48 with at most 240 total assigned minutes. Contract amendments require a reason. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits; cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
 
 ### Audit, snapshots, and recovery
 
@@ -256,6 +257,8 @@ Roster corrections move a rostered player with their existing contract and requi
 | POST `/audit/:id/undo` | `{}` | `Write<Status>`, for the latest recoverable change |
 | GET `/dump` | | SQLite download, `Content-Type: application/vnd.sqlite3` and an attachment filename |
 
-An audit ID identifies a recovery point. Manual snapshots capture the state at creation. Automatic snapshots capture the state before the audited action. The office retains the latest ordinary undo point and keeps manual, simulation, and rollback snapshots for older recovery. Rollback preserves the audit log and marks superseded entries. Only the League Office can inspect recovery metadata. The binary dump remains available for offline archival and uses stricter throttling than normal reads.
+Manual snapshots capture the state at creation. Simulations, phase changes, cap and roster limit edits, draft resets, and rollbacks save the state before the action. Generic Undo applies to the latest snapshot-backed change, and the draft, expansion, and trade controls can reverse their own actions. Ordinary writes return `undoable:false` and still produce audit entries. Rollback preserves the audit log and marks superseded entries. The transaction feed hides entries that an active reversal supersedes. The binary dump remains available for offline archival and uses stricter throttling than normal reads.
 
-Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available. A build without the separate engine library returns `UNAVAILABLE` for engine-dependent actions.
+Audit filters distinguish pending, approved, rejected, and reverted trades. Bids use `FREE_AGENT_BID`, closed listings use `FREE_AGENT_CLOSED`, postseason reveals use `POSTSEASON_REVEAL`, and manual snapshots use `SNAPSHOT_CREATED`.
+
+Recovery files live in `SNAPSHOT_DIR`, which defaults to `.nba-snapshots` next to `DB_PATH`. The server keeps the 16 newest recovery files by default. Set `SNAPSHOT_LIMIT` to a positive integer to change that count. Pruning removes the snapshot reference and file while retaining the audit entry. Preserve the directory alongside the database across deployments and file restores if the prior recovery points must stay available. A build without the separate engine library returns `UNAVAILABLE` for engine-dependent actions.

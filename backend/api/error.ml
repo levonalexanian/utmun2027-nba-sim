@@ -14,7 +14,17 @@ let make ?(details = Json.null) ?(headers = []) status code message =
 let raise ?details ?headers status code message =
   Stdlib.raise (Api (make ?details ?headers status code message))
 
-let invalid message = raise `Bad_Request "INVALID_REQUEST" message
+let invalid ?field message =
+  let details =
+    Option.map (fun name -> Json.obj [ ("field", Json.string name) ]) field
+  in
+  raise ?details `Bad_Request "INVALID_REQUEST" message
+
+let body_reference field lookup =
+  Lwt.catch lookup (function
+    | Api error when error.status = `Not_Found -> invalid ~field error.message
+    | exn -> Lwt.fail exn)
+
 let not_found message = raise `Not_Found "NOT_FOUND" message
 
 let conflict ?(code = "CONFLICT") ?details message =

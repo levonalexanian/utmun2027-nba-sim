@@ -1,17 +1,16 @@
 open Db
 
 let public_routes cache =
-  let expensive = Http.buckets ~limit:500 ~seconds:10 in
-  let get ?(costly = false) path query handler =
+  let rate = Http.buckets ~limit:600 ~seconds:10 in
+  let get path query handler =
     Dream.get ("/api" ^ path)
-      (Http.handle_error
-         (Http.public cache
-            (if costly then Some expensive else None)
-            query handler))
+      (Http.handle_error (Http.public cache rate query handler))
   in
   [
-    Dream.get "/api/health" (fun _ ->
-        Http.json (Json.obj [ ("status", Json.string "ok") ]));
+    Dream.get "/api/health"
+      (Http.handle_error (fun req ->
+           Http.limit rate (Http.client req);
+           Http.json (Json.obj [ ("status", Json.string "ok") ])));
     get "/status" [] (fun db _ ->
         let+ season = League.current db in
         League.status season);
@@ -19,21 +18,25 @@ let public_routes cache =
     get "/schedule"
       [ "season"; "day"; "team"; "stage"; "limit"; "offset" ]
       Games.schedule;
-    get ~costly:true "/games/:id" [] (fun db req ->
-        Games.box db (Input.param_id req));
+    get "/games/:id" [] (fun db req -> Games.box db (Input.param_id req));
     get "/teams" [] (fun db _ ->
         let+ teams = Standings.teams db in
-        Json.list teams);
-    get ~costly:true "/teams/:team" [] Feed.team_page;
-    get ~costly:true "/players"
+        Json.obj [ ("teams", Json.list teams) ]);
+    get "/teams/:team" [] Feed.team_page;
+    get "/players"
       [ "q"; "team"; "position"; "pool"; "limit"; "offset" ]
       Catalog.players;
-    get ~costly:true "/players/:slug" [ "season" ] Catalog.profile;
-    get ~costly:true "/leaders" [ "season"; "stat"; "limit" ] Catalog.leaders;
+    get "/players/:slug" [ "season" ] Catalog.profile;
+    get "/leaders" [ "season"; "stat"; "limit" ] Catalog.leaders;
     get "/playoffs" [ "season" ] Games.playoffs;
-    get "/draft" [ "year" ] (fun db req ->
-        Catalog.draft db
-          (Input.query req "year" (Input.parse_int ~min:2026 ~max:9999 "year")));
+    get "/draft" [ "season"; "year" ] (fun db req ->
+        let season = Input.year req in
+        let year =
+          Input.query req "year" (Input.parse_int ~min:2026 ~max:9999 "year")
+        in
+        if Option.is_some season && Option.is_some year then
+          Error.invalid "Supply only one draft season.";
+        Catalog.draft db (Option.fold ~none:year ~some:Option.some season));
     get "/free-agents" [ "season" ] (fun db req ->
         let* season = League.find_season db (Input.year req) in
         let+ agents = Catalog.free_agents db season in
@@ -86,15 +89,16 @@ let admin_routes office =
         in
         Http.json result)
   in
-  let change route ?status path handler =
+  let change route ?status ?snapshot path handler =
     route ("/api/admin" ^ path)
       (protect (fun req ->
            ignore (Http.key req []);
            let* body = Http.body req in
-           Office.change_request ?status office handler req body))
+           Office.change_request ?status ?snapshot office handler req body))
   in
   let create = change Dream.post ~status:`Created in
   let mutate = change Dream.post in
+  let checkpoint = change Dream.post ~snapshot:true in
   let put = change Dream.put in
   let patch = change Dream.patch in
   [
@@ -108,7 +112,7 @@ let admin_routes office =
     get "/playoffs" []
       (with_season (fun db season _ -> Simulation.private_playoffs db season));
     mutate "/playoffs/reveal" Simulation.reveal;
-    mutate "/phase/advance" Simulation.advance;
+    checkpoint "/phase/advance" Simulation.advance;
     get "/trades" [ "status"; "limit"; "offset" ] Trades.read;
     get "/trades/:id" [] (fun db req -> Trades.get db (Input.param_id req));
     preview "/trades/validate" Trades.validate_request;
@@ -132,7 +136,7 @@ let admin_routes office =
     patch "/draft/picks/:id" Draft_office.resolve;
     mutate "/draft/picks/:id/select" Draft_office.select;
     mutate "/draft/picks/undo" Draft_office.undo;
-    mutate "/draft/reset" Draft_office.reset;
+    checkpoint "/draft/reset" Draft_office.reset;
     get "/free-agents" []
       (with_season (fun db season _ -> Free_agency.read db season));
     create "/free-agents" Free_agency.list_player;
@@ -147,7 +151,7 @@ let admin_routes office =
     put "/teams/:team/staff/:role" Team_office.staff;
     get "/settings" []
       (with_season (fun _ season _ -> Lwt.return (League.settings season)));
-    patch "/settings" Team_office.settings;
+    change Dream.patch ~snapshot:true "/settings" Team_office.settings;
     mutate "/popularity" Team_office.popularity;
     get "/audit" [ "kind"; "team"; "limit"; "offset" ] Feed.audit;
     get "/snapshots" [ "limit"; "offset" ] Office.snapshots;

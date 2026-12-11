@@ -76,9 +76,16 @@ let parse body =
   { participants; assets; notes = Input.optional "notes" Input.note body }
 
 type resolved = { asset : asset; entity_id : int; salary : int }
-type issue = { code : string; message : string; team : string option }
 
-let issue ?team code message = { code; message; team }
+type issue = {
+  code : string;
+  message : string;
+  team : string option;
+  overridable : bool;
+}
+
+let issue ?team ?(overridable = false) code message =
+  { code; message; team; overridable }
 
 let issue_json issue =
   Json.obj
@@ -86,7 +93,7 @@ let issue_json issue =
       ("code", Json.string issue.code);
       ("message", Json.string issue.message);
       ("team", Json.option Json.string issue.team);
-      ("overridable", Json.bool false);
+      ("overridable", Json.bool issue.overridable);
     ]
 
 let approved_phase season =
@@ -154,7 +161,10 @@ let resolve db season proposal =
                   entity_id = League.integer "id" row;
                   salary = League.integer "salary" row;
                 }
-          | _ -> reject slug)
+          | Some _ -> reject slug
+          | None ->
+              Error.invalid ~field:"playerSlug" ("Unknown player " ^ slug ^ ".")
+          )
       | Pick pick_id -> (
           match
             List.find_opt (fun row -> League.integer "id" row = pick_id) picks
@@ -164,7 +174,10 @@ let resolve db season proposal =
                  && League.string "status" row = "AVAILABLE"
                  && League.integer "year" row >= season.year ->
               Either.Left { asset; entity_id = pick_id; salary = 0 }
-          | _ -> reject (Printf.sprintf "Pick %d" pick_id)))
+          | Some _ -> reject (Printf.sprintf "Pick %d" pick_id)
+          | None ->
+              Error.invalid ~field:"pickId"
+                (Printf.sprintf "Unknown pick %d." pick_id)))
     proposal.assets
 
 let teams db =
@@ -198,16 +211,18 @@ let team_projection season caps teams assets participant =
   let issues =
     List.filter_map Fun.id
       [
-        (if cap_after > season.League.salary_cap then
+        (if cap_after > season.League.salary_cap && cap_after > cap_before then
            Some
-             (issue ~team:abbr "CAP_EXCEEDED"
+             (issue ~team:abbr ~overridable:true "CAP_EXCEEDED"
                 (Printf.sprintf "%s would exceed its salary cap by %d." abbr
                    (cap_after - season.salary_cap)))
          else None);
-        (if roster_after < season.roster_min || roster_after > season.roster_max
+        (if
+           (roster_after < season.roster_min && roster_after < roster_before)
+           || (roster_after > season.roster_max && roster_after > roster_before)
          then
            Some
-             (issue ~team:abbr "ROSTER_LIMIT"
+             (issue ~team:abbr ~overridable:true "ROSTER_LIMIT"
                 (Printf.sprintf
                    "%s would have %d players, outside the %d–%d range." abbr
                    roster_after season.roster_min season.roster_max))
@@ -255,7 +270,8 @@ let validate ?(reversal = false) db season proposal =
       (fun p ->
         match List.assoc_opt p.abbr team_ids with
         | Some id -> (p.abbr, id)
-        | None -> Error.not_found ("Unknown trade team " ^ p.abbr ^ "."))
+        | None ->
+            Error.invalid ~field:"team" ("Unknown trade team " ^ p.abbr ^ "."))
       proposal.participants
   in
   let* caps = League.caps db season in
@@ -269,7 +285,10 @@ let validate ?(reversal = false) db season proposal =
   let phase_issues =
     if reversal then []
     else if season.League.deadline then
-      [ issue "TRADE_DEADLINE" "The trade deadline has passed." ]
+      [
+        issue ~overridable:true "TRADE_DEADLINE"
+          "The trade deadline has passed.";
+      ]
     else if not (approved_phase season) then
       [ issue "INVALID_PHASE" "Trades cannot be approved in this phase." ]
     else []
@@ -406,7 +425,7 @@ let submit db season _req body =
       validation.resolved
   in
   let+ result = get db trade_id in
-  Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
+  Office.change ~kind:"TRADE_PENDING" ~trade:trade_id
     ~teams:(List.map snd validation.team_ids)
     ~summary:"Saved a pending trade." ~after:result result
 
@@ -430,7 +449,11 @@ let move db validation =
     validation.resolved
 
 let approve db season req body =
-  let body = Input.object_ ~allow_actor:true [ "signatures" ] "body" body in
+  let body =
+    Input.object_ ~allow_actor:true
+      [ "signatures"; "overrideReason" ]
+      "body" body
+  in
   let trade_id = Input.param_id req in
   let* before = ensure db season trade_id "PENDING" in
   let proposal = proposal_of_row before in
@@ -446,7 +469,7 @@ let approve db season req body =
           (fun abbr ->
             if not (List.exists (fun p -> p.abbr = abbr) proposal.participants)
             then
-              Error.invalid
+              Error.invalid ~field:"signatures"
                 "Every signature must belong to a trade participant.")
           signed;
         {
@@ -457,8 +480,14 @@ let approve db season req body =
               proposal.participants;
         }
   in
+  let reason = Input.optional "overrideReason" Input.note body in
   let* validation = validate db season proposal in
-  if validation.issues <> [] then reject validation;
+  let override =
+    validation.issues <> [] && Option.is_some reason
+    && List.for_all (fun issue -> issue.overridable) validation.issues
+  in
+  if validation.issues <> [] && not override then reject validation;
+  let reason = if override then reason else None in
   let* () =
     exec db
       ("UPDATE TradeParticipant SET signedAt=COALESCE(signedAt," ^ now
@@ -468,17 +497,22 @@ let approve db season req body =
   let* () = move db validation in
   let* () =
     exec db
-      ("UPDATE Trade SET status='APPROVED',decidedAt=" ^ now ^ " WHERE id=?")
-      [ int trade_id ]
+      ("UPDATE Trade SET status='APPROVED',decidedAt=" ^ now
+     ^ ",decisionNotes=? WHERE id=?")
+      [ option text reason; int trade_id ]
   in
   let+ trade = get db trade_id in
   let result = Json.add trade [ ("checklist", Json.get "assets" trade) ] in
   let teams = List.map fst validation.team_ids |> String.concat ", " in
+  let summary =
+    match reason with
+    | None -> "Approved a trade involving " ^ teams ^ "."
+    | Some reason ->
+        "Approved a trade involving " ^ teams ^ " by override. " ^ reason
+  in
   Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
     ~teams:(List.map snd validation.team_ids)
-    ~public:true
-    ~summary:("Approved a trade involving " ^ teams ^ ".")
-    ~before ~after:trade result
+    ~public:true ~summary ~before ~after:trade result
 
 let reject_trade db season req body =
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
@@ -496,7 +530,7 @@ let reject_trade db season req body =
       [ int trade_id ]
   in
   let+ result = get db trade_id in
-  Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
+  Office.change ~kind:"TRADE_REJECTED" ~trade:trade_id
     ~teams:(List.map Json.as_int teams)
     ~summary:"Rejected a trade." ~before ~after:result result
 

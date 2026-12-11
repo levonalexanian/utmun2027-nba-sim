@@ -43,8 +43,18 @@ let initial_order db season _req body =
   let picks = Json.get "picks" before |> Json.as_list in
   if List.length picks <> 64 then
     Error.conflict "The 2026 draft is missing seeded pick assets.";
-  if List.exists (fun pick -> League.string "status" pick = "USED") picks then
-    Error.conflict "The order cannot be edited after a pick has been used.";
+  let* passed =
+    count db
+      {sql|SELECT COUNT(*) AS value FROM DraftPick d WHERE d.draftYear=? AND d.status='FORFEITED'
+        AND EXISTS (SELECT 1 FROM LeagueTransaction a WHERE a.draftPickId=d.id AND a.kind='DRAFT_PICK_PASSED'
+          AND a.rolledBackById IS NULL AND a.revertsId IS NULL
+          AND NOT EXISTS (SELECT 1 FROM LeagueTransaction r WHERE r.revertsId=a.id AND r.rolledBackById IS NULL))|sql}
+      [ int season.year ]
+  in
+  if
+    passed > 0
+    || List.exists (fun pick -> League.string "status" pick = "USED") picks
+  then Error.conflict "The order cannot be edited after a pick has been used.";
   let round_order round =
     let picks =
       List.filter (fun pick -> League.integer "round" pick = round) picks
@@ -180,28 +190,43 @@ let resolve db season req body =
   let reason = Input.require "reason" Input.note body in
   let pick_id = Input.param_id req in
   let* before = pick db season pick_id in
-  if League.string "status" before <> "UNRESOLVED" then
-    Error.conflict "Only unresolved picks can be adjudicated.";
+  let status = League.string "status" before in
+  let pass = status = "AVAILABLE" && new_status = "FORFEITED" in
+  let* () =
+    if pass then (
+      let+ board = admin db season in
+      if Json.get "onTheClock" board <> Json.int pick_id then
+        Error.conflict "This pick is not on the clock.")
+    else if status = "UNRESOLVED" then Lwt.return_unit
+    else Error.conflict "Only unresolved picks can be adjudicated."
+  in
   if new_status = "AVAILABLE" <> Option.is_some owner then
     Error.invalid
       "An available pick requires an owner. A forfeited pick requires a null \
        owner.";
   let* team =
     match owner with
+    | None when pass ->
+        let+ id = League.team_id db (League.string "ownerTeam" before) in
+        Some id
     | None -> Lwt.return_none
-    | Some team -> Lwt.map Option.some (League.team_id db team)
+    | Some team ->
+        let+ id =
+          Error.body_reference "ownerTeam" (fun () -> League.team_id db team)
+        in
+        Some id
   in
   let* () =
     exec db
       ("UPDATE DraftPick SET \
-        status=?,ownerTeamId=?,resolutionNotes=?,resolvedAt=" ^ now
-     ^ " WHERE id=?")
-      [ text new_status; option int team; text reason; int pick_id ]
+        status=?,ownerTeamId=?,resolutionNotes=?,resolvedAt=CASE WHEN ? THEN \
+        resolvedAt ELSE " ^ now ^ " END WHERE id=?")
+      [ text new_status; option int team; text reason; bool pass; int pick_id ]
   in
   let+ result = pick db season pick_id in
-  Office.change ~kind:"DRAFT_PICK_RESOLVED" ~pick:pick_id
-    ~teams:(Option.to_list team) ~summary:reason ~public:true ~before
-    ~after:result result
+  let kind = if pass then "DRAFT_PICK_PASSED" else "DRAFT_PICK_RESOLVED" in
+  Office.change ~kind ~pick:pick_id ~teams:(Option.to_list team) ~summary:reason
+    ~public:true ~before ~after:result result
 
 let select db season req body =
   ensure_draft season;
@@ -222,20 +247,19 @@ let select db season req body =
   let abbr = League.string "ownerTeam" before in
   let* team = League.team_id db abbr in
   let* player =
-    one db
-      [ "id"; "name"; "openingSalaryCost" ]
-      {sql|
+    Error.body_reference "prospectId" (fun () ->
+        one db
+          [ "id"; "name"; "openingSalaryCost" ]
+          {sql|
         SELECT p.* FROM DraftProspect pr JOIN Player p ON p.id=pr.playerId
         WHERE pr.id=? AND pr.draftYear=?
           AND NOT EXISTS (SELECT 1 FROM DraftPick d WHERE d.selectedProspectId=pr.id)
           AND NOT EXISTS (SELECT 1 FROM RosterSpot r WHERE r.playerId=p.id)
       |sql}
-      [ int prospect; int season.year ]
+          [ int prospect; int season.year ])
   in
   let salary = League.integer "openingSalaryCost" player in
   let player_id = League.integer "id" player in
-  let* caps = League.caps db season in
-  League.room season (List.assoc team caps) ~salary ~abbr;
   let* () =
     exec db
       "UPDATE DraftPick SET status='USED',selectedProspectId=?,moraleBoost=? \
@@ -251,19 +275,34 @@ let select db season req body =
     ~summary:(abbr ^ " drafted " ^ League.string "name" player ^ ".")
     ~before ~after:selected result
 
-let used db season tail =
-  rows db
-    [ "id"; "playerId"; "ownerTeamId"; "rosterTeam"; "startSeasonYear" ]
-    ({sql|
-        SELECT d.id,p.playerId,d.ownerTeamId,r.teamId AS rosterTeam,c.startSeasonYear
-        FROM DraftPick d JOIN DraftProspect p ON p.id=d.selectedProspectId
-        LEFT JOIN RosterSpot r ON r.playerId=p.playerId LEFT JOIN PlayerContract c ON c.playerId=p.playerId
-        WHERE d.draftYear=? AND d.status='USED' ORDER BY d.pickNumber DESC
+let completed_picks db season =
+  rows ~json:[ "before" ] db
+    [
+      "id";
+      "playerId";
+      "ownerTeamId";
+      "rosterTeam";
+      "startSeasonYear";
+      "auditId";
+      "before";
+    ]
+    {sql|
+      SELECT d.id,p.playerId,d.ownerTeamId,r.teamId AS rosterTeam,c.startSeasonYear,
+        a.id AS auditId, a."before"
+      FROM DraftPick d LEFT JOIN DraftProspect p ON p.id=d.selectedProspectId
+      LEFT JOIN RosterSpot r ON r.playerId=p.playerId
+      LEFT JOIN PlayerContract c ON c.playerId=p.playerId
+      JOIN LeagueTransaction a ON a.id=(
+        SELECT candidate.id FROM LeagueTransaction candidate WHERE candidate.draftPickId=d.id
+          AND candidate.kind=CASE d.status WHEN 'USED' THEN 'DRAFT_SELECTION' ELSE 'DRAFT_PICK_PASSED' END
+          AND candidate.isPublic=1 AND candidate.rolledBackById IS NULL AND candidate.revertsId IS NULL
+          AND NOT EXISTS (SELECT 1 FROM LeagueTransaction undo WHERE undo.revertsId=candidate.id AND undo.rolledBackById IS NULL)
+        ORDER BY candidate.id DESC LIMIT 1)
+      WHERE d.draftYear=? AND d.status IN ('USED','FORFEITED') ORDER BY d.pickNumber DESC
     |sql}
-   ^ tail)
     [ int season.League.year ]
 
-let undo_pick db season row =
+let undo_selection db season row =
   if
     Json.get "rosterTeam" row <> Json.get "ownerTeamId" row
     || Json.get "startSeasonYear" row <> Json.int season.League.year
@@ -281,41 +320,54 @@ let undo_pick db season row =
      status='AVAILABLE',selectedProspectId=NULL,moraleBoost=0 WHERE id=?"
     [ int pick_id ]
 
+let undo_pick db season row =
+  match Json.get "playerId" row with
+  | `Int _ -> undo_selection db season row
+  | _ ->
+      let before = Json.get "before" row in
+      let notes = Json.get "resolutionNotes" before in
+      exec db
+        "UPDATE DraftPick SET status='AVAILABLE',resolutionNotes=? WHERE id=?"
+        [
+          (match notes with `String value -> text value | _ -> Null);
+          int (League.integer "id" row);
+        ]
+
 let undo db season _req body =
   ensure_draft season;
   let _ = Input.object_ ~allow_actor:true [] "body" body in
-  let* selections = used db season " LIMIT 1" in
+  let* actions = completed_picks db season in
   let selection =
-    match selections with
+    match actions with
     | [] -> Error.conflict "No NBA draft pick can be undone."
-    | _ -> single selections
+    | latest :: _ -> latest
   in
   let pick_id = League.integer "id" selection in
   let* before = pick db season pick_id in
-  let* original =
-    count db
-      "SELECT id AS value FROM LeagueTransaction WHERE draftPickId=? AND \
-       kind='DRAFT_SELECTION' AND isPublic=1 ORDER BY id DESC LIMIT 1"
-      [ int pick_id ]
-  in
   let* () = undo_pick db season selection in
   let* after = pick db season pick_id in
   let+ result = admin db season in
-  Office.change ~kind:"DRAFT_SELECTION" ~pick:pick_id
-    ~player:(League.integer "playerId" selection)
+  let player =
+    match Json.get "playerId" selection with `Int id -> Some id | _ -> None
+  in
+  let kind =
+    if Option.is_some player then "DRAFT_SELECTION" else "DRAFT_PICK_PASSED"
+  in
+  Office.change ~kind ~pick:pick_id ?player
     ~teams:[ League.integer "ownerTeamId" selection ]
-    ~reverts:original ~public:true ~summary:"Undid the last NBA draft pick."
-    ~before ~after result
+    ~reverts:(League.integer "auditId" selection)
+    ~public:true ~summary:"Undid the last NBA draft pick." ~before ~after result
 
 let reset db season _req body =
   ensure_draft season;
   let body = Input.object_ ~allow_actor:true [ "confirmation" ] "body" body in
   Input.confirmation "RESET" body;
-  let* selections = used db season "" in
-  if selections = [] then Error.conflict "There are no selections to reset.";
+  let* selections = completed_picks db season in
+  if selections = [] then Error.conflict "There are no picks to reset.";
   let* () = Lwt_list.iter_s (undo_pick db season) selections in
   let+ result = admin db season in
-  Office.change ~kind:"DRAFT_SELECTION" ~public:true
-    ~summary:"Reset the NBA draft selections."
+  Office.change ~kind:"DRAFT_RESET" ~public:true
+    ~supersedes:(List.map (League.integer "auditId") selections)
+    ~summary:"Reset the NBA draft selections and passes."
     ~before:(Json.list (List.map (Json.get "id") selections))
     ~after:(Json.list []) result

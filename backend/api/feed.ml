@@ -38,7 +38,11 @@ let entries ?(admin = false) db where args =
    ^ extra_fields
    ^ {sql| FROM LeagueTransaction x JOIN SimSeason s ON x.seasonId = s.id
           LEFT JOIN Player p ON x.playerId = p.id WHERE |sql}
-    ^ (if admin then "" else "x.isPublic = 1 AND x.rolledBackById IS NULL AND ")
+    ^ (if admin then ""
+       else
+         {sql|x.isPublic = 1 AND x.rolledBackById IS NULL
+         AND NOT EXISTS (SELECT 1 FROM LeagueTransaction later
+           WHERE later.revertsId = x.id AND later.rolledBackById IS NULL) AND |sql})
     ^ where)
     args
 
