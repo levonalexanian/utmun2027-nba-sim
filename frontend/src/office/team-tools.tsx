@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { Contract, Rotation, Staff, Status, Tactics, TeamDetail, Write } from "../api/types";
 import { CapMeter } from "../public/components";
 import { words } from "../ui/format";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { OfficeTeamSelect } from "./fields";
@@ -16,7 +16,7 @@ function TeamTool({ title, empty, children }: { title: string; empty: string; ch
   const query = useOfficeQuery(`office-team:${team}`, (signal) => team ? api.team(team, signal) : Promise.resolve(null), 0, "teams");
   return <>
     <PageTitle title={title} actions={<fieldset disabled={busy}><OfficeTeamSelect value={team} onChange={setTeam} all="Choose a team" /></fieldset>} />
-    <QueryView query={query}>{(data) => data ? children(data) : <Panel><Empty>{empty}</Empty></Panel>}</QueryView>
+    <OfficeQueryView query={query}>{(data) => data ? children(data) : <Panel><Empty>{empty}</Empty></Panel>}</OfficeQueryView>
   </>;
 }
 
@@ -112,7 +112,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
     const latest = await api.player(player.slug);
     if (latest.player.team !== fromTeam) throw new Error(`${player.name} has moved. Reopen the player from the current roster.`);
   }
-  return <QueryView query={current}>{({ contract }) => {
+  return <OfficeQueryView query={current}>{({ contract }) => {
     const initialSalary = contract?.salaryCost ?? player.salaryCost;
     const initialStatus = contract?.status ?? "ACTIVE";
     const initialEnd = contract?.endSeasonYear ?? null;
@@ -175,15 +175,15 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
         </div> : <p className="text-muted">{canAmend ? "The trade deadline has closed roster moves." : "Roster moves are closed in this phase."}</p>}
       </fieldset>
     </form>;
-  }}</QueryView>;
+  }}</OfficeQueryView>;
 }
 
 export function RostersPage() {
   const { api } = useOffice();
   const overview = useOfficeQuery("roster-overview", api.overview, 15_000);
   return <TeamTool title="Rosters" empty="Select a team to edit its roster.">{(data) =>
-    <QueryView query={overview}>{({ status }) =>
-      <RosterEditor key={`${data.team.abbreviation}:${status.seasonYear}`} {...data} status={status} />}</QueryView>}
+    <OfficeQueryView query={overview}>{({ status }) =>
+      <RosterEditor key={`${data.team.abbreviation}:${status.seasonYear}`} {...data} status={status} />}</OfficeQueryView>}
   </TeamTool>;
 }
 

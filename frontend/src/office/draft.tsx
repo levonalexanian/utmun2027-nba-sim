@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Draft, Phase, Pick, Write } from "../api/types";
 import { DraftBoard, LotterySlots, pickOnClock } from "../public/draft";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { OfficeTeamSelect, searchText, sentence } from "./fields";
@@ -13,24 +13,22 @@ function Lottery({ draft, active }: { draft: Draft; active: boolean }) {
   const remaining = lottery.total - lottery.revealedCount;
   const reveal = () => action.run(action.api.revealLottery, "Lottery slot revealed.");
 
-  const region = useRef<HTMLDivElement>(null);
   const revealNext = useEffectEvent(() => { if (!action.busy) void reveal(); });
   useEffect(() => {
-    const element = region.current;
-    if (!element || !active || !lottery.ran || remaining <= 0) return;
+    if (!active || !lottery.ran || remaining <= 0) return;
     function onKey(event: KeyboardEvent) {
       if (event.code !== "Space" || event.repeat || event.defaultPrevented || event.isComposing || event.altKey ||
-          event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog[open]") ||
           (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role]"))) return;
       event.preventDefault();
       revealNext();
     }
-    element.addEventListener("keydown", onKey);
-    return () => element.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [active, lottery.ran, remaining]);
 
   return <Panel title="Draft lottery" actions={<span className="eyebrow">{lottery.revealedCount}/{lottery.total} slots revealed</span>}>
-    <div className="panel-pad stack" ref={region} tabIndex={active && lottery.ran && remaining > 0 ? 0 : undefined} aria-label="Lottery reveal controls">
+    <div className="panel-pad stack">
       {action.error && <ErrorPanel error={action.error} />}
       <div className="office-form-grid">
         <div className="panel">
@@ -184,7 +182,7 @@ function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
   </Panel>;
 }
 
-function DraftWorkspace({ draft, phase }: { draft: Draft; phase: Phase }) {
+function DraftWorkspace({ draft, phase }: { draft: Draft; phase?: Phase }) {
   const [editId, setEdit] = useState<number>();
   const trigger = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -231,10 +229,10 @@ function DraftWorkspace({ draft, phase }: { draft: Draft; phase: Phase }) {
 export function OfficeDraftPage() {
   const { api } = useOffice();
   const query = useOfficeQuery("office-draft", api.draft, 5000, "draft");
-  const overview = useOfficeQuery("office-draft-overview", api.overview, 15_000, "overview");
+  const overview = useOfficeQuery("office-draft-overview", api.overview, 15_000);
   return <>
     <PageTitle title="Draft" detail="Run the draw, reveal lottery slots, and enter selections." />
-    <QueryView query={overview}>{({ status }) => <QueryView query={query}>{(draft) =>
-      <DraftWorkspace key={draft.year} draft={draft} phase={status.phase} />}</QueryView>}</QueryView>
+    <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>
+      <DraftWorkspace key={draft.year} draft={draft} phase={query.error || overview.error ? undefined : status.phase} />}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }

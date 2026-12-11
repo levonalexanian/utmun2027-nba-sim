@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { ApiError } from "../api/transport";
 import type { Game, SimulationJob, SimulationMode, SimulationPreview, Status } from "../api/types";
 import { words } from "../ui/format";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { TeamLink } from "../public/components";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
@@ -57,8 +57,8 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
           {[...series].map(([id, label]) => <option value={id} key={id}>{label}</option>)}
         </select>
       </label>}
-      <QueryView query={preview} rows={2}>{(data) => <div><p>{describePreview(data)}</p>
-        <p className="text-muted">A recovery snapshot is created before each run.</p></div>}</QueryView>
+      <OfficeQueryView query={preview} rows={2}>{(data) => <div><p>{describePreview(data)}</p>
+        <p className="text-muted">A recovery snapshot is created before each run.</p></div>}</OfficeQueryView>
       {action.error && <ErrorPanel error={action.error} />}
       <button className="action primary justify-self-start" type="button" disabled={!ready} onClick={() => {
         if (ready && preview.data) void start(describePreview(preview.data));
@@ -186,12 +186,12 @@ export function SimulatePage() {
       <Link className="action justify-self-start" to="/office/audit">View audit log</Link>
     </div>}
     {needGames && playoffs.error && <ErrorPanel error={playoffs.error} retry={playoffs.retry} />}
-    <QueryView query={overview}>{({ status }) => post || status.phase === "REGULAR_SEASON" ?
+    <OfficeQueryView query={overview}>{({ status }) => post || status.phase === "REGULAR_SEASON" ?
       <SimulationControls key={`${status.seasonYear}:${status.phase}`} status={status} games={games} gamesReady={!post || Boolean(playoffs.data && !playoffs.error)} onStart={(job) => {
         setMissing(false);
         setResult(undefined);
         office.track(job);
-      }} /> : <Panel title="Simulation controls"><Empty>Simulation controls open when the league reaches the regular season or playoffs.</Empty></Panel>}</QueryView>
+      }} /> : <Panel title="Simulation controls"><Empty>Simulation controls open when the league reaches the regular season or playoffs.</Empty></Panel>}</OfficeQueryView>
     {post && playoffs.data && <ReleaseResults games={games.filter((game) => game.stage === status?.phase)} ready={!playoffs.error} />}
     {office.receipt && <JobProgress key={office.receipt.id} id={office.receipt.id} initial={office.receipt.job} finish={(job) => {
       office.track(null);

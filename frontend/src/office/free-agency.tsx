@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { api } from "../api/client";
 import type { Bid, OfficeFreeAgent } from "../api/types";
 import { TeamLink } from "../public/components";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { words, missing } from "../ui/format";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
@@ -103,11 +103,11 @@ function AnnouncePlayer() {
           setSearch(event.target.value);
           setSlug("");
         }} /></label>
-        {term.length >= 2 && <QueryView query={candidates}>{(players) => players.length ?
+        {term.length >= 2 && <OfficeQueryView query={candidates}>{(players) => players.length ?
           <label className="form-label">Player<select className="field" value={slug} onChange={(event) => setSlug(event.target.value)} required>
             <option value="">Choose a player</option>
             {players.map((player) => <option value={player.slug} key={player.slug}>{player.name}</option>)}
-          </select></label> : <p className="text-muted">No eligible players matched. Try a more specific name.</p>}</QueryView>}
+          </select></label> : <p className="text-muted">No eligible players matched. Try a more specific name.</p>}</OfficeQueryView>}
         <label className="form-label">Listing note<input className="field" value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
         <OfficeTeamSelect filter={(team) => !allowed.includes(team)} value="" label="Add an eligible team"
           onChange={(team) => { if (team) setAllowed([...allowed, team]); }} all="Unrestricted unless teams are added" />
@@ -130,7 +130,7 @@ export function FreeAgencyPage() {
     <PageTitle title="Free agency" detail="Record up to two bids per team and award signings." />
     {overview.error && <ErrorPanel error={overview.error} retry={overview.retry} />}
     <label className="form-label">Find a free agent<input type="search" className="field" data-office-search value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-    <QueryView query={query}>{({ freeAgents, seasonYear }) => {
+    <OfficeQueryView query={query}>{({ freeAgents, seasonYear }) => {
       const open = !overview.error && !query.error && status?.seasonYear === seasonYear &&
         status.phase === "FREE_AGENCY" && !status.tradeDeadlinePassed;
       const filtered = freeAgents.filter(({ player }) => searchText(player.name).includes(searchText(search)));
@@ -141,6 +141,6 @@ export function FreeAgencyPage() {
           maxSalary={settings.data?.seasonYear === seasonYear ? settings.data.maxIndividualSalary : undefined} />) :
           <Panel><Empty>{search.trim() ? "No free agents match this search." : "Players appear after the League Office opens a listing."}</Empty></Panel>}
       </>;
-    }}</QueryView>
+    }}</OfficeQueryView>
   </>;
 }

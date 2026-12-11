@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import type { OfficeApi } from "../api/client";
 import type { Audit } from "../api/types";
 import { missing, words } from "../ui/format";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { OfficeTeamSelect } from "./fields";
 import { useOfficeAction, useOfficeQuery } from "./context";
@@ -191,8 +191,8 @@ export function AuditPage() {
     {action.error && <ErrorPanel error={action.error} />}
     {latest.error && <ErrorPanel error={latest.error} retry={latest.retry} />}
     <Panel title="Changes">
-      <QueryView query={query}>{({ entries, nextOffset }) => <>
-        <AuditRows entries={entries} actions={(entry) => entry.rolledBackById === null && entry.hasSnapshot && entry.id === latestId ?
+      <OfficeQueryView query={query}>{({ entries, nextOffset }) => <>
+        <AuditRows entries={entries} actions={(entry) => query.error ? missing : entry.rolledBackById === null && entry.hasSnapshot && entry.id === latestId ?
           <button className="action" type="button" disabled={action.busy} onClick={() => void action.undo(entry.id, {
             title: "Undo the latest change?", detail: entry.summary, label: "Undo",
           })}>Undo</button> : entry.hasSnapshot && entry.rolledBackById === null ?
@@ -202,7 +202,7 @@ export function AuditPage() {
           <button className="action" type="button" disabled={!offset} onClick={() => change("offset", Math.max(0, offset - 30))}>Previous entries</button>
           <button className="action" type="button" disabled={nextOffset === null} onClick={() => change("offset", nextOffset ?? 0)}>Next entries</button>
         </div>}
-      </>}</QueryView>
+      </>}</OfficeQueryView>
     </Panel>
     <Panel title="Manual snapshot"><form className="panel-pad flex flex-wrap items-end gap-3" onSubmit={async (event) => {
       event.preventDefault();
@@ -213,4 +213,3 @@ export function AuditPage() {
     </form></Panel>
   </>;
 }
-

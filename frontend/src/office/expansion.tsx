@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { Expansion, PlayerCard } from "../api/types";
 import { useTeams } from "../public/competition";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { TeamOptions, searchText, sentence } from "./fields";
@@ -13,7 +13,7 @@ function ProtectionForm({ team, saved }: { team: string; saved: string[] }) {
   const roster = useOfficeQuery(`protect:${team}`, (signal) => api.team(team, signal), 0, "teams");
   const [edited, setEdited] = useState<string[]>();
   const selected = edited ?? saved;
-  return <QueryView query={roster} rows={5}>{({ roster }) => <>
+  return <OfficeQueryView query={roster} rows={5}>{({ roster }) => <>
     <p className="eyebrow">Protected players · {selected.length}/8</p>
     <ul className="office-scroll-list divide-y divide-line">
       {roster.map((player) => <li key={player.slug}><label className="flex min-h-11 items-center gap-2">
@@ -27,7 +27,7 @@ function ProtectionForm({ team, saved }: { team: string; saved: string[] }) {
     <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || !edited} onClick={async () => {
       if (await action.run(() => action.api.protections(team, selected), `${team} protections saved.`)) setEdited(undefined);
     }}>Save protected eight</button>
-  </>}</QueryView>;
+  </>}</OfficeQueryView>;
 }
 
 function LockedProtections({ team, slugs }: { team: string; slugs: string[] }) {
@@ -39,14 +39,14 @@ function LockedProtections({ team, slugs }: { team: string; slugs: string[] }) {
       throw cause;
     }
   })));
-  return <QueryView query={query}>{(names) => <>
+  return <OfficeQueryView query={query}>{(names) => <>
     <p className="eyebrow">Protected players · {names.length}/8</p>
     <ul className="office-scroll-list divide-y divide-line">
       {names.map((name, index) => <li key={slugs[index]}><label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" className="accent-accent" checked disabled /><span>{name}</span>
       </label></li>)}
     </ul>
-  </>}</QueryView>;
+  </>}</OfficeQueryView>;
 }
 
 function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, setSearch }: {
@@ -130,12 +130,12 @@ export function ExpansionPage() {
   const { api } = useOffice();
   const [selectedTeam, setSelectedTeam] = useState("");
   const [search, setSearch] = useState("");
-  const query = useOfficeQuery("expansion", api.expansion, 0, "expansion");
-  const overview = useOfficeQuery("expansion-overview", api.overview, 15_000, "overview");
+  const query = useOfficeQuery("expansion", api.expansion, 5000, "expansion");
+  const overview = useOfficeQuery("expansion-overview", api.overview, 15_000);
   return <>
     <PageTitle title="Expansion draft" detail="Protected rosters and the 24 alternating Seattle and Las Vegas selections." />
-    <QueryView query={overview}>{({ status }) => <QueryView query={query}>{(draft) =>
-      <ExpansionBoard draft={draft} active={status.phase === "EXPANSION_DRAFT" && status.seasonYear === draft.seasonYear}
-        selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} search={search} setSearch={setSearch} />}</QueryView>}</QueryView>
+    <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>
+      <ExpansionBoard draft={draft} active={!query.error && !overview.error && status.phase === "EXPANSION_DRAFT" && status.seasonYear === draft.seasonYear}
+        selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} search={search} setSearch={setSearch} />}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }

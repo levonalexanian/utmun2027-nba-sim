@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { Pick, Trade, TradeAsset, TradeRequest, TradeValidation } from "../api/types";
 import { PickDescription } from "../public/components";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { useLeagueStatus } from "../ui/status";
 import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { words } from "../ui/format";
@@ -30,7 +30,8 @@ function Signature({ team, signed, disabled, onChange }: {
 }) {
   return <label className="flex min-h-11 items-center gap-2">
     <input type="checkbox" className="accent-accent" checked={signed} disabled={disabled || !team}
-      onChange={(event) => onChange(event.target.checked)} /> JPD signature recorded<span className="sr-only">{team ? ` for ${team}` : ""}</span>
+      aria-label={team ? `JPD signature recorded for ${team}` : "JPD signature recorded"}
+      onChange={(event) => onChange(event.target.checked)} /> JPD signature recorded
   </label>;
 }
 
@@ -61,7 +62,7 @@ function TradeColumn({ item, position, participants, assets, disabled, onTeam, o
       <OfficeTeamSelect filter={(team) => team === item.team || !participants.some((item) => item.team === team)}
         value={item.team} onChange={onTeam} label={`Team ${position + 1}`} all="Choose a team" />
       <Signature team={item.team} signed={item.signed} disabled={disabled} onChange={onSign} />
-      {!!item.team && <QueryView query={query} rows={4}>{(data) => {
+      {!!item.team && <OfficeQueryView query={query} rows={4}>{(data) => {
         if (!data) return null;
         const picks = data.picks.filter((pick) => pick.status === "AVAILABLE" && pick.ownerTeam === item.team);
         return <>
@@ -76,7 +77,7 @@ function TradeColumn({ item, position, participants, assets, disabled, onTeam, o
             }, <PickDescription pick={pick} />))}</ul>
           </details>
         </>;
-      }}</QueryView>}
+      }}</OfficeQueryView>}
     </fieldset>
   </Panel>;
 }
@@ -215,9 +216,7 @@ function TradeEditor({ selected, ready, onSaved }: {
     </div></Panel>
     <div className="panel panel-pad trade-verdict grid gap-3">
       {action.error && <ErrorPanel error={action.error} />}
-      {open && (complete ? <QueryView query={query} rows={2}>{(data) => data && <>
-        {query.error ? <ErrorPanel error={query.error} retry={query.retry} /> : <Validation result={data} />}
-      </>}</QueryView> : <p className="text-muted">Choose the participating teams and move at least one asset to or from each team.</p>)}
+      {open && (complete ? <OfficeQueryView query={query} rows={2}>{(data) => data && !query.error && <Validation result={data} />}</OfficeQueryView> : <p className="text-muted">Choose the participating teams and move at least one asset to or from each team.</p>)}
       <div className="cluster">
         {open && <button className="action primary" type="button" disabled={!approve || action.busy} onClick={() => void approveTrade()}>{allowOverride ? "Override with reason" : "Approve trade"}</button>}
         {!selected && <button className="action" type="button" disabled={!canSave || action.busy} onClick={() => void save()}>Save as pending</button>}
@@ -258,7 +257,7 @@ function TradesWorkspace() {
     <PageTitle title="Trades" detail="Review signed Joint Private Directives and the movement of player cards." actions={
       <button className="action" onClick={clear} type="button" disabled={busy}>New trade</button>} />
     <Panel title="Saved trades">
-      <QueryView query={list} rows={2}>{({ trades, nextOffset }) => <>
+      <OfficeQueryView query={list} rows={2}>{({ trades, nextOffset }) => <>
         {trades.length ? <div className="panel-pad cluster">{trades.map((trade) =>
           <button type="button" className="action" aria-pressed={selectedId === trade.id} key={trade.id} disabled={busy}
             onClick={() => saved(trade)}>#{trade.id} · {trade.participants.map(({ team }) => team).join(" / ")} · {words(trade.status)}</button>)}</div> :
@@ -267,11 +266,11 @@ function TradesWorkspace() {
           {offset > 0 && <button type="button" className="action" onClick={() => setOffset(Math.max(0, offset - 20))}>Previous trades</button>}
           {nextOffset !== null && <button type="button" className="action" onClick={() => setOffset(nextOffset)}>Next trades</button>}
         </div>}
-      </>}</QueryView>
+      </>}</OfficeQueryView>
     </Panel>
-    {selectedId === undefined ? <TradeEditor key={reset} ready onSaved={saved} /> : <QueryView query={selected} rows={3}>{(trade) => trade &&
+    {selectedId === undefined ? <TradeEditor key={reset} ready onSaved={saved} /> : <OfficeQueryView query={selected} rows={3}>{(trade) => trade &&
       (checklist && trade.status === "APPROVED" && !selected.error ? <ApprovedChecklist trade={trade} picks={checklist} reset={clear} /> :
-        <TradeEditor key={JSON.stringify(trade)} selected={trade} ready={!selected.error} onSaved={saved} />)}</QueryView>}
+        <TradeEditor key={JSON.stringify(trade)} selected={trade} ready={!selected.error} onSaved={saved} />)}</OfficeQueryView>}
   </>;
 }
 
