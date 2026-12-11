@@ -4,20 +4,27 @@ let ( let+ ) f g = Lwt.map g f
 module Pool = Caqti_lwt_unix.System.Pool
 
 type lease = { connection : Caqti_lwt.connection; mutable reusable : bool }
+type pool = (lease, Caqti.Error.t) Pool.t
 
 let active_lease = Lwt.new_key ()
+let request_pool : pool Dream.field = Dream.new_field ~name:"league_api_pool" ()
 
-let request_pool : (lease, Caqti.Error.t) Pool.t Dream.field =
-  Dream.new_field ~name:"league_api_pool" ()
+let reader_pool : pool Dream.field =
+  Dream.new_field ~name:"league_api_reader" ()
 
-let pool db_path =
+let pool ?(write = true) db_path =
   let path =
     if Filename.is_relative db_path then Filename.concat (Sys.getcwd ()) db_path
     else db_path
   in
   let uri =
     Uri.make ~scheme:"sqlite3" ~path () |> fun uri ->
-    Uri.with_query' uri [ ("busy_timeout", "5000"); ("create", "false") ]
+    Uri.with_query' uri
+      [
+        ("busy_timeout", "5000");
+        ("create", "false");
+        ("write", string_of_bool write);
+      ]
   in
   Pool.create
     ~config:(Caqti.Pool.Config.create ~max_size:1 ())
@@ -31,8 +38,8 @@ let pool db_path =
       let module Connection = (val lease.connection) in
       if lease.reusable then Connection.disconnect () else Lwt.return_unit)
 
-let use req work =
-  let pool = Option.get (Dream.field req request_pool) in
+let borrow field req work =
+  let pool = Option.get (Dream.field req field) in
   let* result =
     Pool.use
       (fun lease ->
@@ -42,6 +49,9 @@ let use req work =
       pool
   in
   Caqti_lwt.or_fail result
+
+let use req work = borrow request_pool req work
+let read req work = borrow reader_pool req work
 
 let discard (module Connection : Caqti_lwt.CONNECTION) operation error =
   Dream.error (fun log ->

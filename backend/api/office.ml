@@ -387,7 +387,7 @@ let snapshot_info office req =
   let id = Input.param_id req in
   let limit, offset = Input.page req in
   write_lock office (fun () ->
-      Db.use req (fun db ->
+      Db.read req (fun db ->
           let* entry, path = get_recovery_point office db id in
           let+ entries =
             match path with

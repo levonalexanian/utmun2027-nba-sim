@@ -189,7 +189,7 @@ let public cache rate names produce req =
   let key = (path, List.sort compare (Dream.all_queries req)) in
   let* entry =
     cached cache ip key (fun () ->
-        Db.use req (fun db -> transaction db (fun db -> produce db req)))
+        Db.read req (fun db -> transaction db (fun db -> produce db req)))
   in
   let headers = [ ("Cache-Control", public_cache); ("ETag", entry.etag) ] in
   if List.exists (matches entry.etag) (Dream.headers req "If-None-Match") then

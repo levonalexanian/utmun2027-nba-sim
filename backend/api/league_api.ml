@@ -71,7 +71,7 @@ let admin_routes office auth =
   in
   let read req handler =
     let* value =
-      Db.use req (fun db -> transaction db (fun db -> handler db req))
+      Db.read req (fun db -> transaction db (fun db -> handler db req))
     in
     Http.json value
   in
@@ -170,6 +170,7 @@ let routes ~db_path =
     Office.create ~db_path ~invalidate:(fun () -> Http.invalidate cache)
   in
   let pool = Db.pool db_path in
+  let reader = Db.pool ~write:false db_path in
   let definitions = public_routes cache rate @ admin_routes office auth in
   let handlers_by_path = Hashtbl.create (List.length definitions) in
   List.iter
@@ -212,6 +213,7 @@ let routes ~db_path =
             match List.assoc_opt (Dream.method_ req) handlers with
             | Some handler ->
                 Dream.set_field req Db.request_pool pool;
+                Dream.set_field req Db.reader_pool reader;
                 handler req
             | None -> unsupported req))
   in

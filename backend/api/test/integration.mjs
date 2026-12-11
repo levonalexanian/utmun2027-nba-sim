@@ -636,6 +636,9 @@ async function engineFlow(proposal, expiredSlug) {
     },
     whileRunning: async (job) => {
       assert.equal((await admin(`/simulate/${job.id}`)).status, "RUNNING");
+      const schedule = await get(`/schedule?stage=REGULAR_SEASON&day=${afterDay.value.simDay + 1}&limit=1`);
+      assert.equal(schedule.games.length, 1);
+      assert.equal(schedule.games[0].status, "SCHEDULED");
       const busy = await write("/popularity", { value: 71, reason: "A write during simulation" }, 409);
       assert.equal(busy.error.code, "SIMULATION_BUSY");
     },
