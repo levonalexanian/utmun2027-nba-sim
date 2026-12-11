@@ -20,7 +20,7 @@ export ADMIN_TOKEN ?= dev
 APP_URL ?= http://localhost:8080
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev dev-frontend dev-backend build check fmt clean db-migrate db-status db-new db-reset db-studio db-dump tf-init tf-plan tf-apply tf-output
+.PHONY: help install dev dev-frontend dev-backend build check fmt clean db-migrate db-status db-new db-reset db-seed db-fresh seed-check db-studio db-dump tf-init tf-plan tf-apply tf-output
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -75,6 +75,15 @@ db-new: ## Make a migration from schema.prisma changes: make db-new NAME=add_pla
 
 db-reset: ## Drop the local database and apply every migration again
 	$(PRISMA) migrate reset --force
+
+db-seed: ## Apply the SQL seeds to the migrated local database
+	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs apply
+
+db-fresh: db-reset ## Reset the local database, apply migrations and seed it
+	$(MAKE) db-seed
+
+seed-check: ## Validate the seeded database and the opening player assignments
+	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs check
 
 db-studio: ## Browse and edit the data in Prisma Studio (:5555)
 	$(PRISMA) studio --port 5555 --browser none
