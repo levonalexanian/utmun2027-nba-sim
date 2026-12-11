@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { ApiProblem, Audit, Game, GameDetail, Playoffs, Schedule, Settings, SimulationJob, Standings, TeamDetail, Trade, TradeAsset, Write } from "../src/api/types";
+import { publicPoll } from "../src/ui/polling";
 import { advance, button, confirm, exact, officeResponse, panel, publicRead, shot } from "./office";
 
 export async function setRosterLimit(office: Page, limit: number, reason: string) {
@@ -195,7 +196,7 @@ async function verifyGame(delegate: Page, id: number, revealed: boolean) {
     expect(game).toMatchObject({ status: "FINAL", revealed: true });
     expect(home.totals?.points).toBe(game.homeScore);
     expect(away.totals?.points).toBe(game.awayScore);
-    await expect(delegate.getByRole("heading", { name: / box score$/ })).toHaveCount(2);
+    await expect(delegate.getByRole("heading", { name: / box score$/ })).toHaveCount(2, { timeout: publicPoll + 10_000 });
     for (const box of [home, away]) {
       expect(box.lines.length).toBeGreaterThanOrEqual(5);
       const starter = box.lines.find(({ isStarter }) => isStarter)!;
