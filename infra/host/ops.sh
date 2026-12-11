@@ -261,6 +261,13 @@ start_origin() {
         wait_for_app "$readiness"
 }
 
+keep_maintenance() {
+    local marker=$1
+    persist "$gate" "$marker" &&
+        rm -f -- "$permit" &&
+        stop_if_installed nba-tunnel.service
+}
+
 recover() {
     local previous candidate id request mode gate_value=maintenance
     local -a record
@@ -271,13 +278,11 @@ recover() {
         dataset_path "$candidate" && [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]] || return
         if [[ -f $store/completed/$id ]]; then
             [[ $(readlink "$live") == "$candidate" ]] || fail 'Completed rollout has an unexpected live dataset.' || return
-            if ! { persist "$gate" maintenance &&
-                stop_if_installed nba-tunnel.service &&
-                start_origin "$candidate" &&
-                start_tunnel; }; then
-                persist "$gate" maintenance && rm -f -- "$permit"
-                fail 'Could not restart the completed rollout. Maintenance remains enabled.'
-                return 1
+            keep_maintenance maintenance || return
+            if ! start_origin "$candidate" || ! start_tunnel; then
+                keep_maintenance maintenance || return
+                printf 'Could not restart the completed rollout. Maintenance remains enabled.\n' >&2
+                return 3
             fi
             remove_record "$gate" "$journal" && rm -f -- "$permit"
             return
@@ -292,9 +297,7 @@ recover() {
     fi
 
     [[ -z $previous ]] || dataset_path "$previous" || fail 'Invalid rollback dataset.' || return
-    if ! { persist "$gate" "$gate_value" &&
-        rm -f -- "$permit" &&
-        stop_if_installed nba-tunnel.service &&
+    if ! { keep_maintenance "$gate_value" &&
         stop_if_installed nba-app.service &&
         stop_if_installed nba-replica.service; }; then
         fail 'Rollback could not stop the active services. Maintenance remains enabled.'
@@ -306,14 +309,15 @@ recover() {
         rm -rf -- "$candidate" || return
     fi
     if [[ -n $previous ]]; then
-        if ! switch_link "$previous" "$live" || ! start_origin "$previous"; then
-            fail 'Rollback could not start the previous origin. Maintenance remains enabled.'
-            return 1
+        switch_link "$previous" "$live" || return
+        if ! start_origin "$previous"; then
+            printf 'Rollback could not start the previous origin. Maintenance remains enabled.\n' >&2
+            return 3
         fi
         if ! start_tunnel; then
-            persist "$gate" "$gate_value" && rm -f -- "$permit"
-            fail 'Rollback could not start the previous connector. Maintenance remains enabled.'
-            return 1
+            keep_maintenance "$gate_value" || return
+            printf 'Rollback could not start the previous connector. Maintenance remains enabled.\n' >&2
+            return 3
         fi
         printf 'Previous dataset and release restarted.\n' >&2
     else
@@ -358,11 +362,19 @@ prune_generations() {
 
 deploy() {
     local release=$1 mode=$2 source=$3 undo_key=$4 id=$5 request=$6 expected=$7
-    local previous epoch candidate origin_fingerprint replica_fingerprint readiness=production
+    local previous epoch candidate origin_fingerprint replica_fingerprint recovery_status readiness=production
     [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]]
     bash "$release/host/validate-release.sh" "$release" linux/arm64
     mount_data
-    recover
+    recovery_status=0
+    recover || recovery_status=$?
+    if (( recovery_status != 0 )); then
+        if (( recovery_status != 3 )) || [[ $mode != snapshot && $mode != replica ]] ||
+            [[ -f $store/completed/$id ]]; then
+            return "$recovery_status"
+        fi
+        printf 'Previous service readiness failed. Checking the explicit restore before replacing the rollout record.\n' >&2
+    fi
     if [[ -f $store/completed/$id ]]; then
         mapfile -t receipt <"$store/completed/$id"
         [[ ${receipt[0]} == "$request" ]] || fail 'DEPLOY_ID already belongs to a different deployment.'
@@ -411,7 +423,7 @@ deploy() {
     read_secret tunnel-token
     epoch=$(cat /proc/sys/kernel/random/uuid)
     candidate=$store/datasets/$epoch
-    trap 'if [[ ! -e $journal ]]; then rm -rf -- "$candidate"; fi; rm -rf -- "$work"' EXIT
+    trap 'if [[ ! -f $journal ]] || ! grep -Fxq -- "$candidate" "$journal"; then rm -rf -- "$candidate"; fi; rm -rf -- "$work"' EXIT
     install -d -m 0755 "$candidate"
     install -d -m 0700 -o nba-sim -g nba-sim "$candidate/db" "$candidate/undo"
     install -d -m 0700 "$candidate/credentials"

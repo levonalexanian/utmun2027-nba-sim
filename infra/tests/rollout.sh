@@ -238,4 +238,18 @@ with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile IS NOT NULL").fetchone() == (0,)
 PY
 [[ $(find "$scratch/data/datasets" -mindepth 1 -maxdepth 1 -type d | wc -l) == 2 ]]
+
+before=$(epoch)
+rescuer=$scratch/releases/$(printf '%064d' 4)
+cp -R "$good" "$rescuer"
+touch "$good/fail-tunnel"
+systemctl stop nba-tunnel.service
+printf '%s\n' "$(readlink "$live")" "$scratch/data/datasets/$(deploy_id)" "$(deploy_id)" \
+    "$(request_digest interrupted)" keep >"$scratch/data/rollout"
+touch "$scratch/data/deploying"
+assert_failure rollout "$rescuer" keep
+[[ -f $scratch/data/rollout && -f $scratch/data/deploying ]]
+rollout "$rescuer" snapshot "$source_key" "$archive" "$before"
+[[ $(epoch) != "$before" && -f $scratch/run/tunnel && ! -e $scratch/data/rollout ]]
+popularity 60
 printf 'Rollout, connector rollback, verified S3 restore, and League Office recovery passed.\n'
