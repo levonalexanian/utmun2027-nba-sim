@@ -1,0 +1,41 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { teams } from "../teams";
+import { DataTable, TeamChip } from "./ui";
+
+afterEach(cleanup);
+
+describe("Scorebug primitives", () => {
+  it("labels the team chip and keeps every palette pair above 4.5:1", () => {
+    render(<TeamChip abbr="SEA" />);
+    expect(screen.getByText("SEA")).toBeTruthy();
+    function luminance(hex: string) {
+      const rgb = hex.slice(1).match(/../g)!.map((value) => {
+        const input = Number.parseInt(value, 16) / 255;
+        return input <= .04045 ? input / 12.92 : ((input + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * rgb[0]! + .7152 * rgb[1]! + .0722 * rgb[2]!;
+    }
+    for (const { abbr, primary, onPrimary } of Object.values(teams)) {
+      const [dark, light] = [luminance(primary), luminance(onPrimary)].sort((a, b) => a - b);
+      expect((light! + .05) / (dark! + .05), abbr).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("sorts numeric columns accessibly and leaves missing statistics last", async () => {
+    render(<DataTable caption="Standings" rows={[
+      { name: "Boston", wins: 8 }, { name: "New York", wins: 10 }, { name: "Toronto", wins: null },
+    ]} rowKey={(row) => row.name} columns={[
+      { id: "team", label: "Team", pinned: true, cell: (row) => row.name },
+      { id: "wins", label: "Wins", numeric: true, cell: (row) => row.wins ?? "–", sort: (row) => row.wins },
+    ]} />);
+    const table = screen.getByRole("table", { name: "Standings" });
+    const button = within(table).getByRole("button", { name: "Wins" });
+    await userEvent.click(button);
+    expect(within(table).getByRole("columnheader", { name: "Wins" }).getAttribute("aria-sort")).toBe("descending");
+    expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["New York", "Boston", "Toronto"]);
+    await userEvent.click(button);
+    expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["Boston", "New York", "Toronto"]);
+  });
+});
