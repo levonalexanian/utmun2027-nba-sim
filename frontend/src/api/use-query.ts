@@ -112,7 +112,7 @@ function queryFor<T>(key: string) {
   return entry as ReturnType<typeof createQuery<T>>;
 }
 
-export function useQuery<T>(key: string, fetchData: FetchData<T>, interval = 0, _stagger = 0) {
+export function useQuery<T>(key: string, fetchData: FetchData<T>, interval = 0) {
   const query = useMemo(() => queryFor<T>(key), [key]);
   const load = useRef(fetchData);
   useEffect(() => { load.current = fetchData; }, [fetchData]);

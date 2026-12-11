@@ -1,14 +1,16 @@
+import type { CSSProperties } from "react";
 import { api } from "../api/client";
+import { apiUrl } from "../api/transport";
 import { useQuery } from "../api/use-query";
 import { ScoreRows } from "../public/components";
-import { pickOnClock, playerLabel } from "../public/draft";
+import { pickOnClock } from "../public/draft";
 import { PopularityChart, PopularityMeter } from "../public/league";
 import { QueryView } from "../ui/query-view";
 import { Empty, TeamChip } from "../ui/ui";
 import { ScreenTitle } from "./screen";
 
 export function ScreenDraft() {
-  const query = useQuery("screen-draft", api.draft, 5000, 600);
+  const query = useQuery("/api/draft", api.draft, 5000);
   return <>
     <ScreenTitle title="Draft night" detail={query.data ? `${query.data.year} draft` : undefined} />
     <QueryView query={query}>{(draft) => {
@@ -37,7 +39,7 @@ export function ScreenDraft() {
         </section>
         <div className="screen-draft-side">
           <section className="panel panel-pad"><h2>Last selection</h2>
-            {last?.playerSlug ? <div className="cluster"><TeamChip abbr={last.ownerTeam} size={40} /><strong>{playerLabel(last.playerSlug)}</strong></div> : <p className="text-muted">No selections announced.</p>}
+            {last?.playerSlug ? <div className="cluster"><TeamChip abbr={last.ownerTeam} size={40} /><strong>{last.playerName ?? "Player selected"}</strong></div> : <p className="text-muted">No selections announced.</p>}
           </section>
           <section className="panel panel-pad"><h2>Next three</h2>
             {next.length ? <ol>{next.map((pick) => <li className="cluster" key={pick.id}><span className="text-muted">#{pick.pickNumber}</span><TeamChip abbr={pick.ownerTeam} size={40} /></li>)}</ol> :
@@ -53,12 +55,17 @@ export function ScreenDraft() {
 }
 
 export function ScreenResults() {
-  const query = useQuery("screen-results", (signal) => api.schedule({ limit: 16 }, signal), 5000, 600);
+  const filters = { limit: 32 };
+  const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), 5000);
   return <>
     <ScreenTitle title="Final scores" detail={query.data?.day != null ? `Day ${query.data.day}` : undefined} />
     <QueryView query={query}>{({ games }) => {
-      const finals = games.filter((game) => game.status === "FINAL" && game.revealed).slice(0, 6);
-      return finals.length ? <div className="screen-results">{finals.map((game) => <article key={game.id} className="panel">
+      const finals = games.filter((game) => game.status === "FINAL" && game.revealed);
+      const rows = Math.ceil(finals.length / 4);
+      return finals.length ? <div className="screen-results" style={{
+        "--result-rows": rows, "--result-score": rows > 3 ? "54px" : rows === 3 ? "72px" : "96px",
+        "--result-chip": rows > 3 ? "40px" : "54px",
+      } as CSSProperties}>{finals.map((game) => <article key={game.id} className="panel">
         <p className="eyebrow">{game.overtimePeriods ? "Final · OT" : "Final"}</p>
         <ScoreRows game={game} large />
       </article>)}</div> : <div className="panel"><Empty>Scores appear as the League Office releases the results.</Empty></div>;
@@ -67,7 +74,7 @@ export function ScreenResults() {
 }
 
 export function ScreenPopularity() {
-  const query = useQuery("screen-popularity", api.popularity, 5000, 600);
+  const query = useQuery("/api/popularity", api.popularity, 5000);
   return <>
     <ScreenTitle title="League popularity" detail="Current reading" />
     <QueryView query={query}>{(data) => <div className="screen-popularity">

@@ -20,7 +20,7 @@ export function ScreenTitle({ title, detail }: { title: string; detail?: ReactNo
 }
 
 function ScreenStandings() {
-  const query = useQuery("screen-standings", api.standings, 5000, 600);
+  const query = useQuery("/api/standings", api.standings, 5000);
   const { names } = useTeams();
   return <>
     <ScreenTitle title="League standings" detail="Regular season" />
@@ -46,7 +46,7 @@ function ScreenStandings() {
 }
 
 function ScreenBracket() {
-  const query = useQuery("screen-bracket", api.playoffs, 5000, 600);
+  const query = useQuery("/api/playoffs", api.playoffs, 5000);
   return <>
     <ScreenTitle title="Playoff bracket" detail="Best of seven" />
     <QueryView query={query}>{({ series, playIn }) => <>
