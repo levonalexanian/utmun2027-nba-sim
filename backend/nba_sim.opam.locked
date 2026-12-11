@@ -132,6 +132,8 @@ depends: [
   "unstrctrd" {= "0.5"}
   "uri" {= "4.4.0"}
   "utop" {with-dev-setup}
+  "uucp" {= "18.0.0"}
+  "uunf" {= "18.0.0"}
   "uutf" {= "1.0.4"}
   "x509" {= "1.2.0"}
   "yojson" {= "3.0.0"}

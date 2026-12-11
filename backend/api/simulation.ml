@@ -250,7 +250,7 @@ let launch office jobs req body =
   Lwt.catch
     (fun () ->
       let* season, plan =
-        Dream.sql req (fun db ->
+        Db.use req (fun db ->
             transaction db (fun db ->
                 let* season = League.current db in
                 let+ plan = plan db season mode in
@@ -285,7 +285,7 @@ let launch office jobs req body =
                 (fun () ->
                   let* run =
                     Office.without_lost_snapshot office (fun snapshot_file ->
-                        Dream.sql req (fun db ->
+                        Db.use req (fun db ->
                             Engine_backend.run db ~season_id:season.id
                               ~snapshot_file ~actor_note:actor
                               ~cancelled:cancel_at_boundary plan.command))
@@ -294,7 +294,7 @@ let launch office jobs req body =
                     job.completed_batches <- job.completed_batches + 1;
                   job.run <- Some run;
                   office.invalidate ();
-                  let+ () = Dream.sql req (Office.prune office) in
+                  let+ () = Db.use req (Office.prune office) in
                   job.state <- (if run.cancelled then Cancelled else Completed))
                 (fun error ->
                   let public =

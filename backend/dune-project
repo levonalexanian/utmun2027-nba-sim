@@ -19,6 +19,9 @@
   uri
   sqlite3
   digestif
+  uucp
+  uunf
+  uutf
   (ocamlformat (and (= 0.30.0) :with-test))
   (ocaml-lsp-server :with-dev-setup)
   (utop :with-dev-setup)))
