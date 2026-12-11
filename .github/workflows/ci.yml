@@ -141,7 +141,7 @@ jobs:
         env:
           DB_PATH: ${{ runner.temp }}/ci.db
         run: |
-          mise exec node -- make db-fresh SEED_CHECK_MODE=partial
+          mise exec node -- make db-fresh SEED_CHECK_MODE=full
           mise exec node -- make db-status
 
   whitespace:
