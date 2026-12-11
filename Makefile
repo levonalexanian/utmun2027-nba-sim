@@ -92,7 +92,9 @@ db-fresh: ## Migrate, seed and check a new scratch DB (replaces an explicit scra
 		sessions=$$(realpath -m -- ../local/conversations); \
 		case "$$dir" in \
 			/tmp|/tmp/*|"$$sessions"/*) ;; \
-			*) echo 'Use a scratch DB_PATH under /tmp or your local/conversations session' >&2; exit 1 ;; \
+			*) temp=$$(realpath -- "$${RUNNER_TEMP:-$${TMPDIR:-/tmp}}"); \
+			   [[ "$$temp" != / && ( "$$dir" == "$$temp" || "$$dir" == "$$temp/"* ) ]] || \
+			   { echo 'Use a scratch DB_PATH under a temporary directory or your local/conversations session' >&2; exit 1; } ;; \
 		esac; \
 		path="$$dir/$$(basename -- "$$path")"; \
 		[[ "$$path" != "$(CURDIR)/prisma/dev.db" ]] || { echo 'Use a scratch DB_PATH' >&2; exit 1; }; \

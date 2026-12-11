@@ -11,8 +11,9 @@ make seed-check DB_PATH="$scratch/league.db" SEED_CHECK_MODE=full
 
 `db-fresh` replaces the explicit scratch DB and its SQLite sidecars, applies migrations with
 `migrate deploy`, loads the seeds, and runs both the schema and seed checks. Use an absolute
-`.db` path under `/tmp` or the project-level `local/conversations/<session_id>/`. With no
-explicit `DB_PATH` it creates and cleans up its own scratch DB. `make check` uses that workflow
+`.db` path under `/tmp`, the configured temporary directory (`RUNNER_TEMP` or `TMPDIR`),
+or the project-level `local/conversations/<session_id>/`. With no explicit `DB_PATH` it
+creates and cleans up its own scratch DB. `make check` uses that workflow
 on a dedicated scratch DB. For incremental loads, `make db-seed DB_PATH=...` expects an already
 migrated DB. A rerun retains records already present. Rebuild the scratch DB to verify revisions
 or deletions. Use an opening database before any committee actions when running `seed-check`.
