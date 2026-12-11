@@ -2,75 +2,28 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+
+import { launchServer } from "../../bin/test/server.mjs";
 
 const migrations = resolve("prisma/migrations");
 const token = "nba-api-rehearsal-fixture-token-for-http";
 
-async function pickPort() {
-  const listener = createServer();
-  listener.listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  const { port } = listener.address();
-  await new Promise((done) => listener.close(done));
-  return port;
-}
-
-export async function serve({ executable, dbPath, snapshotDir }) {
-  let log = "";
-  const start = async () => {
-    const port = await pickPort();
-    const origin = `http://127.0.0.1:${port}`;
-    const app = spawn(executable, [], {
-      env: {
-        ...process.env,
-        ADMIN_TOKEN: `  ${token}  `,
-        CREDENTIALS_DIRECTORY: "",
-        BIND_ADDRESS: "127.0.0.1",
-        DB_PATH: dbPath,
-        MIGRATIONS_DIR: migrations,
-        SNAPSHOT_DIR: snapshotDir,
-        SNAPSHOT_LIMIT: "8",
-        APP_ENV: "development",
-        TRUST_CLOUDFLARE: "1",
-        PORT: String(port),
-        TMPDIR: join(dbPath, ".."),
-        REQUEST_LOG: "0",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const exited = once(app, "close");
-    for (const stream of [app.stdout, app.stderr]) {
-      stream.on("data", (chunk) => { log = (log + chunk).slice(-24_000); });
-    }
-    const stop = async () => {
-      app.kill("SIGTERM");
-      await exited;
-    };
-    const deadline = performance.now() + 5000;
-    while (performance.now() < deadline && app.exitCode === null) {
-      if (log.includes("Running at")) {
-        try {
-          const health = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(250) });
-          if (health.ok && (await health.json()).status === "ok") return { origin, stop };
-        } catch {}
-      }
-      await sleep(25);
-    }
-    await stop();
-    if (/address already in use|EADDRINUSE/i.test(log)) return null;
-    throw new Error(`API server did not start\n${log}`);
-  };
-
-  let running;
-  for (let attempt = 0; attempt < 3 && !running; attempt++) {
-    log = "";
-    running = await start();
-  }
-  if (!running) throw new Error(`API could not bind an available port\n${log}`);
-  const { origin, stop } = running;
+export async function serve({ executable, dbPath, snapshotDir, migrationsDir = migrations }) {
+  const { origin, stop, log } = await launchServer(executable, {
+    ...process.env,
+    ADMIN_TOKEN: `  ${token}  `,
+    CREDENTIALS_DIRECTORY: "",
+    BIND_ADDRESS: "127.0.0.1",
+    DB_PATH: dbPath,
+    MIGRATIONS_DIR: migrationsDir,
+    SNAPSHOT_DIR: snapshotDir,
+    SNAPSHOT_LIMIT: "8",
+    APP_ENV: "development",
+    TRUST_CLOUDFLARE: "1",
+    TMPDIR: join(dbPath, ".."),
+    REQUEST_LOG: "0",
+  });
 
   async function call(path, { method, body, admin = false, code = 200, headers = {} } = {}) {
     const expected = Array.isArray(code) ? code : [code];
@@ -92,12 +45,10 @@ export async function serve({ executable, dbPath, snapshotDir }) {
     return { value, status: response.status, headers: response.headers };
   }
 
-  let nextWrite = 0;
-  const write = async (path, body = {}, code = 200, method) => {
-    const sendAt = Math.max(nextWrite, performance.now());
-    nextWrite = sendAt + 120;
-    if (sendAt > performance.now()) await sleep(sendAt - performance.now());
-    return (await call(`/admin${path}`, { admin: true, body, code, method })).value;
+  let operator = 0;
+  const write = async (path, body = {}, code = 200, method = "POST") => {
+    const headers = { "CF-Connecting-IP": `198.51.100.${1 + (operator++ % 16)}` };
+    return (await call(`/admin${path}`, { admin: true, body, code, method, headers })).value;
   };
 
   return {
@@ -108,7 +59,7 @@ export async function serve({ executable, dbPath, snapshotDir }) {
     advance: (phase, code = 200) => write("/phase/advance", { confirmation: "ADVANCE", expectedPhase: phase }, code),
     dump: (options = {}) => fetch(`${origin}/api/admin/dump`, { headers: { Authorization: `Bearer ${token}` }, ...options }),
     stop,
-    log: () => log,
+    log,
   };
 }
 
@@ -120,7 +71,7 @@ export async function refusesWeakTokens(executable, scratch) {
     const dbPath = join(scratch, `weak-${environment}.db`);
     const processUnderTest = spawn(executable, [], {
       env: { ...process.env, APP_ENV: environment, ADMIN_TOKEN: "dev", CREDENTIALS_DIRECTORY: "",
-        BIND_ADDRESS: address, DB_PATH: dbPath, MIGRATIONS_DIR: migrations, PORT: String(await pickPort()) },
+        BIND_ADDRESS: address, DB_PATH: dbPath, MIGRATIONS_DIR: migrations, PORT: "8080" },
     });
     let stderr = "";
     processUnderTest.stderr.on("data", (chunk) => { stderr += chunk; });

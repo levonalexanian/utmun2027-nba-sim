@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { copyFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 export const fixturePlayers = ["api-fixture-agent-a", "api-fixture-agent-b", "api-fixture-agent-c"];
 
-export function withDatabase(path, use) {
-  const db = new DatabaseSync(path);
+export function withDatabase(path, use, options = {}) {
+  const db = new DatabaseSync(path, options);
   try {
     db.exec("PRAGMA foreign_keys=ON");
     return use(db);
@@ -15,7 +14,7 @@ export function withDatabase(path, use) {
 }
 
 export function prepare(source, target, { synthetic }) {
-  copyFileSync(source, target);
+  withDatabase(source, (db) => db.prepare("VACUUM INTO ?").run(target), { readOnly: true });
   if (!synthetic) return;
   return withDatabase(target, (db) => {
     db.exec(`
@@ -65,6 +64,7 @@ export function prepare(source, target, { synthetic }) {
     restrict.run(insertListing.get(season, addPlayer(fixturePlayers[1])).id, "SEA");
     addPlayer(fixturePlayers[2]);
     addPlayer("jose-nunez", "José Núñez");
+    addPlayer("display-name-fixture", "Đorđe Łukasz");
     for (const year of [2026, 2027]) {
       for (let rank = 1; rank <= 64; rank++) {
         const slug = `api-fixture-prospect-${year}-${rank}`;

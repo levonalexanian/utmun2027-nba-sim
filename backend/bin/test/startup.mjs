@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { setTimeout as sleep } from "node:timers/promises";
+
+import { withDatabase as database } from "../../api/test/fixture.mjs";
+import { launchServer } from "./server.mjs";
 
 const scratch = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
@@ -17,77 +18,24 @@ const migrationNames = readdirSync(migrations, { withFileTypes: true })
 const openingData = readFileSync("prisma/seed/00_league.sql", "utf8");
 const token = "startup-fixture-admin-token";
 
-function database(path, use) {
-  const db = new DatabaseSync(path);
-  try {
-    return use(db);
-  } finally {
-    db.close();
-  }
-}
-
-async function launch(path, overrides = {}, cwd = process.cwd()) {
-  const socket = createServer().listen(0, "127.0.0.1");
-  await once(socket, "listening");
-  const { port } = socket.address();
-  await new Promise((resolve) => socket.close(resolve));
-  let stderr = "";
-  const app = spawn(executable, [], {
-    cwd,
-    env: {
-      ...process.env,
-      DB_PATH: path,
-      MIGRATIONS_DIR: migrations,
-      ADMIN_TOKEN: token,
-      APP_ENV: "development",
-      CREDENTIALS_DIRECTORY: "",
-      BIND_ADDRESS: undefined,
-      SNAPSHOT_DIR: undefined,
-      REQUEST_LOG: "0",
-      STATIC_DIR: "",
-      PORT: String(port),
-      ...overrides,
-    },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  app.stderr.setEncoding("utf8").on("data", (data) => { stderr += data; });
-  const closed = once(app, "close");
-  const origin = `http://127.0.0.1:${port}`;
-  return {
-    origin,
-    async ready() {
-      for (let attempt = 0; attempt < 100; attempt++) {
-        assert.equal(app.exitCode, null, stderr);
-        try {
-          const response = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(500) });
-          if (response.ok) return;
-        } catch (error) {
-          if (!(error instanceof TypeError || error.name === "TimeoutError")) throw error;
-        }
-        await sleep(50);
-      }
-      assert.fail(`Backend did not become ready: ${stderr}`);
-    },
-    async failed(pattern) {
-      const timeout = setTimeout(() => app.kill(), 5_000);
-      try {
-        const [code] = await closed;
-        assert.equal(code, 1, stderr);
-        assert.match(stderr, pattern);
-      } finally {
-        clearTimeout(timeout);
-      }
-    },
-    async stop() {
-      app.kill();
-      await closed;
-      return stderr;
-    },
-  };
+function launch(path, overrides = {}, cwd = process.cwd(), waitForReady = false) {
+  return launchServer(executable, {
+    ...process.env,
+    DB_PATH: path,
+    MIGRATIONS_DIR: migrations,
+    ADMIN_TOKEN: token,
+    APP_ENV: "development",
+    CREDENTIALS_DIRECTORY: "",
+    BIND_ADDRESS: undefined,
+    SNAPSHOT_DIR: undefined,
+    REQUEST_LOG: "0",
+    STATIC_DIR: "",
+    ...overrides,
+  }, cwd, waitForReady ? 3 : 1);
 }
 
 async function withApp(path, overrides, use, cwd) {
-  const app = await launch(path, overrides, cwd);
+  const app = await launch(path, overrides, cwd, true);
   try {
     await app.ready();
     await use(app.origin);
@@ -110,7 +58,14 @@ function writeMigration(directory, name, sql) {
 
 async function failedStartup(path, env, pattern) {
   const app = await launch(path, env);
-  await app.failed(pattern);
+  const timeout = setTimeout(() => app.stop(), 5_000);
+  try {
+    const [code] = await app.closed;
+    assert.equal(code, 1, app.log());
+    assert.match(app.log(), pattern);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function dumpDatabase(origin, directory) {
@@ -258,16 +213,19 @@ async function testConcurrentStartup(filename, lock) {
   reader.exec("SELECT * FROM StartupLock");
   const left = await launch(path);
   const right = await launch(path);
+  let readerOpen = true;
   try {
-    await sleep(250);
+    await Promise.all([left.waitForLog(/SQLite journal mode is locked/), right.waitForLog(/SQLite journal mode is locked/)]);
     reader.exec("COMMIT");
+    reader.close();
+    readerOpen = false;
     await Promise.all([left.ready(), right.ready()]);
     database(path, (db) => {
       assert.equal(db.prepare("PRAGMA journal_mode").get().journal_mode, "wal");
       assert.deepEqual(migrationHistory(db), migrationNames);
     });
   } finally {
-    reader.close();
+    if (readerOpen) reader.close();
     await Promise.all([left.stop(), right.stop()]);
   }
 }
@@ -328,7 +286,9 @@ async function testServing() {
     const dumped = await dumpDatabase(origin, dumpDir);
     assert.equal(dumped.code, 0, dumped.stderr);
     assert.equal(statSync(dumpDir).mode & 0o777, 0o700);
-    const [dump] = readdirSync(dumpDir);
+    const artifacts = readdirSync(dumpDir);
+    assert.equal(artifacts.length, 1);
+    const [dump] = artifacts;
     assert.match(dump, /^nba-sim-.+\.db$/);
     const dumpPath = join(dumpDir, dump);
     assert.equal(statSync(dumpPath).mode & 0o777, 0o600);
@@ -362,6 +322,15 @@ async function testServing() {
       }
       assert.equal(await head.text(), "", route);
     }
+
+    const fixture = Buffer.alloc(2 * 1024 * 1024 + 17, 131);
+    writeFileSync(join(staticDir, "large.bin"), fixture);
+    const large = await fetch(origin + "/large.bin");
+    assert.equal(large.status, 200);
+    assert.deepEqual(Buffer.from(await large.arrayBuffer()), fixture);
+    const largeHead = await fetch(origin + "/large.bin", { method: "HEAD" });
+    assert.equal(largeHead.headers.get("content-length"), String(fixture.length));
+    assert.equal((await largeHead.arrayBuffer()).byteLength, 0);
 
     const unknown = await fetch(origin + "/api/missing");
     const root = await fetch(origin + "/api");
