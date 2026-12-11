@@ -38,7 +38,7 @@ or deletions. Use an opening database before any committee actions when running 
 Use UTF-8 and `INSERT INTO "Table" ("column", ...) VALUES (...), (...);`. Each statement uses
 explicit columns and literal numbers, single-quoted strings, or `NULL`. Escape a string apostrophe
 by doubling it, as in `'De''Aaron Fox'`. End each statement with a semicolon. `--` and
-`/* ... */` comments are accepted. Put source URLs in comments for new files so fact reviewers can
+`/* ... */` comments are accepted. Include source URLs in the data review so reviewers can
 verify the bio, stats, salary, ranks and pool eligibility. The loader owns IDs, joins, conflict
 handling, the transaction and derived records.
 

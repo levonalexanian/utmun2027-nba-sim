@@ -104,8 +104,8 @@ lose one player. SEA and LVJ alternate starting with the coin toss winner until 
   for load management and nutrition combined. Staff plan text is an office note.
 - `Game.day` is a positive stage-local index. Both team slots count toward a team's
   single game per season, stage and day. Set the next stage's start after the previous
-  stage's last game. Final games have two unequal scores. Standings derive from final
-  regular-season games and `SeasonTeam` stores postseason seeds.
+  stage's last game. Final games have two unequal scores. Public standings derive from
+  revealed final regular-season games. `SeasonTeam` stores postseason seeds.
 - A `BoxScoreLine` identifies the player's team at the game. Write zero minutes and
   zero stats with a nonempty `dnpReason` for DNPs. Count only positive minutes toward
   appearances and played averages. Retain DNP rows for historic box scores. After a game
@@ -127,7 +127,7 @@ Use these 15 season-unique playoff slots, with game numbers 1–7 in a best-of-s
 The API renders placeholders for unfilled slots using the slot vocabulary. Insert the
 `PlayoffSeries` row when both teams are known. Set `Game.revealedAt` to release a final
 postseason game and `PlayoffSeries.revealedAt` to release a series winner. Regular-season
-results can be revealed at finalization. Until an office reveal, projector and public
+finalization normally sets the reveal timestamp in the same transaction. Until an office reveal, projector and public
 views hide scores, box scores, series wins and downstream participants that would reveal
 the result. Filter derived results using the same visibility rules.
 

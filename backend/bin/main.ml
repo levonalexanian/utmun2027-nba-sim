@@ -25,7 +25,7 @@ module Q = struct
         SELECT t.id, t.name,
           (SELECT COUNT(*) FROM "Game" g
            WHERE g.seasonId = s.currentSeasonId AND g.stage = 'REGULAR_SEASON'
-             AND g.status = 'FINAL'
+             AND g.status = 'FINAL' AND g.revealedAt IS NOT NULL
              AND ((g.homeTeamId = t.id AND g.homeScore > g.awayScore)
                OR (g.awayTeamId = t.id AND g.awayScore > g.homeScore)))
         FROM "Team" t
