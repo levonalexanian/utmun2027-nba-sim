@@ -207,6 +207,43 @@ jobs:
       - name: Build and start the release
         run: infra/tests/release.sh
 
+  e2e:
+    name: Conference end to end
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: backend
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: frontend
+
+      - uses: ./.github/actions/mise-env
+        with:
+          area: prisma
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Chromium and its system dependencies
+        run: mise run setup-e2e --with-deps
+
+      - name: Exercise the conference
+        timeout-minutes: 8
+        run: mise exec node opam -- make e2e
+
   whitespace:
     name: Whitespace
     runs-on: ubuntu-24.04
@@ -256,7 +293,7 @@ jobs:
 
   ci-passed:
     name: ci passed
-    needs: [changes, frontend, backend, terraform, database, ops, release, whitespace, workflow-lint]
+    needs: [changes, frontend, backend, terraform, database, ops, release, e2e, whitespace, workflow-lint]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
