@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { ApiError } from "./transport";
 
-type Result<T> = { data?: T; error?: Error; stale: boolean };
+type Result<T> = { data?: T; error?: Error; stale: boolean; loading?: boolean };
 type FetchData<T> = (signal: AbortSignal) => Promise<T>;
 type Listener<T> = { notify: () => void; fetchData: FetchData<T>; interval: number };
 
@@ -55,6 +55,7 @@ function createQuery<T>(expire?: () => void) {
     const request = new AbortController();
     controller = request;
     refreshPending = false;
+    if (!expire) publish({ ...result, loading: true });
     const startedAt = Date.now();
 
     function settle() {
@@ -68,7 +69,9 @@ function createQuery<T>(expire?: () => void) {
       const error = cause instanceof Error ? cause : new Error(String(cause));
       firstFailure ??= failedAt;
       retryAt = Date.now() + (error instanceof ApiError ? error.retryAfter ?? 0 : 0);
-      publish({ ...result, error });
+      const next = { ...result, error };
+      if (!expire) next.loading = false;
+      publish(next);
       markStale();
       settle();
     }
@@ -84,7 +87,7 @@ function createQuery<T>(expire?: () => void) {
       clearTimeout(watchdog);
       firstFailure = undefined;
       retryAt = 0;
-      publish({ data, stale: false });
+      publish({ data, stale: false, ...(!expire && { loading: false }) });
       settle();
     } catch (cause) {
       if (controller === request) fail(cause, Date.now());
