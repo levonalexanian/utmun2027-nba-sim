@@ -1,3 +1,17 @@
 (library
  (name league_api)
- (libraries dream lwt yojson unix sqlite3 digestif caqti.classic caqti-lwt))
+ (libraries
+  dream
+  lwt
+  lwt.unix
+  yojson
+  unix
+  sqlite3
+  digestif
+  caqti.classic
+  caqti-lwt
+  (select
+   engine_backend.ml
+   from
+   (nba_sim.engine -> engine_backend.real.ml)
+   (-> engine_backend.unavailable.ml))))

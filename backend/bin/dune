@@ -2,17 +2,4 @@
  (name main)
  (public_name nba-sim)
  (package nba_sim)
- (libraries
-  sim
-  migrate
-  dream
-  lwt
-  lwt.unix
-  sqlite3
-  digestif
-  yojson
-  unix
-  caqti
-  caqti.classic
-  caqti-lwt
-  caqti-driver-sqlite3))
+ (libraries league_api migrate dream lwt caqti-driver-sqlite3))
