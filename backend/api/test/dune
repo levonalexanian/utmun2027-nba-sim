@@ -1,0 +1,3 @@
+(tests
+ (names db_test http_test)
+ (libraries caqti-driver-sqlite3 dream league_api lwt.unix))

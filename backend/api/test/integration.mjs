@@ -1,200 +1,37 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createServer } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
+import { test } from "node:test";
+import { prepare, withDatabase, fixturePlayers } from "./fixture.mjs";
+import { serve, refusesWeakTokens } from "./http.mjs";
 
-const dbPath = resolve(process.argv[2]);
+const seedPath = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
-const migrations = resolve("prisma/migrations");
-const token = "nba-api-rehearsal-fixture-token-for-http";
-const fixturePlayers = ["api-fixture-agent-a", "api-fixture-agent-b", "api-fixture-agent-c"];
-const snapshotDir = join(dbPath, "..", "office-snapshots");
+let call, get, admin, write, advance, dump, database, dbPath, snapshotDir;
 
-function database(use) {
-  const db = new DatabaseSync(dbPath);
+async function runCase(run, { synthetic = true } = {}) {
+  const scratch = mkdtempSync(join(tmpdir(), "nba-api-test-"));
+  dbPath = join(scratch, "league.db");
+  snapshotDir = join(scratch, "office-snapshots");
+  const fixture = prepare(seedPath, dbPath, { synthetic });
+  const http = await serve({ executable, dbPath, snapshotDir });
+  ({ call, get, admin, write, advance, dump } = http);
+  database = (use) => withDatabase(dbPath, use);
   try {
-    db.exec("PRAGMA foreign_keys=ON");
-    return use(db);
+    await run(fixture);
+    database((db) => {
+      assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
+      assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    });
+  } catch (error) {
+    console.error(http.log());
+    throw error;
   } finally {
-    db.close();
-  }
-}
-
-function prepare() {
-  return database((db) => {
-    const season = db.prepare("SELECT currentSeasonId AS id FROM LeagueSettings WHERE id=1").get().id;
-    const teams = db.prepare("SELECT id, abbreviation, isExpansion FROM Team ORDER BY abbreviation").all();
-    assert.equal(teams.length, 32);
-    const insertPlayer = db.prepare("INSERT INTO Player(slug,name,position,openingSalaryCost) VALUES (?,?,'SF',1) RETURNING id");
-    const insertRatings = db.prepare(`
-      INSERT INTO PlayerRating(playerId,basis,offense,defense,shooting,playmaking,rebounding,durability,overall)
-      VALUES (?,'PROJECTION',62,60,58,55,55,80,60)
-    `);
-    const addPlayer = (slug) => {
-      const id = insertPlayer.get(slug, slug).id;
-      insertRatings.run(id);
-      return id;
-    };
-    const insertRoster = db.prepare("INSERT INTO RosterSpot(teamId,playerId,rotationOrder,isStarter) VALUES (?,?,?,?)");
-    const insertContract = db.prepare("INSERT INTO PlayerContract(playerId,status,salaryCost,startSeasonYear) VALUES (?,'ACTIVE',1,2026)");
-    const roster = db.prepare("SELECT COUNT(*) AS n FROM RosterSpot WHERE teamId=?");
-    const rosterPositions = db.prepare("SELECT rotationOrder FROM RosterSpot WHERE teamId=? AND rotationOrder IS NOT NULL");
-    const insertListing = db.prepare("INSERT INTO FreeAgent(seasonId,playerId,status) VALUES (?,?,'AVAILABLE')");
-    const insertProspect = db.prepare("INSERT INTO DraftProspect(playerId,draftYear,scoutingRank) VALUES (?,2026,?) RETURNING id");
-    const insertPick = db.prepare(`
-      INSERT INTO DraftPick(draftYear,round,originalTeamId,ownerTeamId,originalPickNumber,status)
-      VALUES (?,?,?,?,?,'AVAILABLE')
-    `);
-    db.exec("BEGIN");
-    for (const team of teams.filter((team) => !team.isExpansion)) {
-      const positions = new Set(rosterPositions.all(team.id).map((row) => row.rotationOrder));
-      const count = roster.get(team.id).n;
-      for (let slot = 1, remaining = 15 - count; remaining > 0; slot++) {
-        if (positions.has(slot)) continue;
-        const slug = `api-fixture-${team.abbreviation.toLowerCase()}-${slot}`;
-        const player = addPlayer(slug);
-        insertRoster.run(team.id, player, slot, slot <= 5 ? 1 : 0);
-        insertContract.run(player);
-        remaining--;
-      }
-    }
-    for (const slug of fixturePlayers.slice(0, 2)) insertListing.run(season, addPlayer(slug));
-    addPlayer(fixturePlayers[2]);
-    const seededProspects = db.prepare("SELECT count(*) AS n FROM DraftProspect WHERE draftYear=2026").get().n;
-    for (let i = seededProspects; i < 64; i++) {
-      insertProspect.get(addPlayer(`api-fixture-prospect-${i}`), 1001 + i);
-    }
-    for (const year of [2026, 2027]) {
-      for (const round of [1, 2]) {
-        const seeded = db.prepare("SELECT originalTeamId,originalPickNumber FROM DraftPick WHERE draftYear=? AND round=?").all(year, round);
-        const seededTeams = new Set(seeded.map((pick) => pick.originalTeamId));
-        const filled = new Set(seeded.map((pick) => pick.originalPickNumber));
-        const missingPositions = Array.from({ length: 30 }, (_, i) => (round - 1) * 30 + i + 1)
-          .filter((n) => !filled.has(n));
-        for (const team of teams) {
-          if (seededTeams.has(team.id)) continue;
-          insertPick.run(year, round, team.id, team.id, year === 2026 && !team.isExpansion ? missingPositions.shift() : null);
-        }
-      }
-    }
-    db.exec(`
-      UPDATE DraftPick SET status='AVAILABLE', ownerTeamId=coalesce(ownerTeamId, originalTeamId)
-      WHERE draftYear=2026;
-      UPDATE DraftPick SET status='UNRESOLVED', ownerTeamId=originalTeamId,protectionNotes='Smoke test protection'
-      WHERE draftYear=2026 AND originalPickNumber=1;
-      UPDATE DraftPick SET status='AVAILABLE', ownerTeamId=originalTeamId
-      WHERE draftYear=2026 AND originalPickNumber=2;
-    `);
-    db.exec("COMMIT");
-    const tradablePick = db.prepare(`
-      SELECT d.id, t.abbreviation FROM DraftPick d JOIN Team t ON d.ownerTeamId=t.id
-      WHERE draftYear=2027 AND status='AVAILABLE' AND t.abbreviation IN ('BOS','LAL') ORDER BY d.id LIMIT 1
-    `).get();
-    return { tradablePick };
-  });
-}
-
-async function pickPort() {
-  const fixture = createServer();
-  fixture.listen(0, "127.0.0.1");
-  await once(fixture, "listening");
-  const { port } = fixture.address();
-  await new Promise((done) => fixture.close(done));
-  return port;
-}
-
-let origin;
-let app;
-let exited;
-let log = "";
-
-async function call(path, { method, body, admin = false, code = 200, headers = {}, limited = false } = {}) {
-  const expected = Array.isArray(code) ? code : [code];
-  const response = await fetch(`${origin}/api${path}`, {
-    method: method ?? (body === undefined ? "GET" : "POST"),
-    headers: {
-      ...(admin ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (response.status === 429 && !expected.includes(429) && !limited) {
-    await response.body.cancel();
-    await sleep(Number(response.headers.get("retry-after")) * 1000 + 100);
-    return call(path, { method, body, admin, code, headers, limited: true });
-  }
-  const text = await response.text();
-  assert.ok(expected.includes(response.status), `${method ?? "request"} ${path} expected ${expected}, got ${response.status} ${text.slice(0, 1200)}`);
-  const value = text ? JSON.parse(text) : null;
-  if (response.status >= 400) assert.equal(typeof value.error.message, "string");
-  if (admin) assert.equal(response.headers.get("cache-control"), "private, no-store");
-  return { value, status: response.status, headers: response.headers };
-}
-
-const get = async (path) => (await call(path)).value;
-const admin = async (path) => (await call(`/admin${path}`, { admin: true })).value;
-const write = async (path, body = {}, code = 200, method) =>
-  (await call(`/admin${path}`, { admin: true, body, code, method })).value;
-const advance = async (phase, code = 200) =>
-  write("/phase/advance", { confirmation: "ADVANCE", expectedPhase: phase }, code);
-
-async function start() {
-  const port = await pickPort();
-  origin = `http://127.0.0.1:${port}`;
-  app = spawn(executable, [], {
-    env: {
-      ...process.env,
-      ADMIN_TOKEN: token,
-      CREDENTIALS_DIRECTORY: "",
-      BIND_ADDRESS: "127.0.0.1",
-      DB_PATH: dbPath,
-      MIGRATIONS_DIR: migrations,
-      SNAPSHOT_DIR: snapshotDir,
-      SNAPSHOT_LIMIT: "8",
-      APP_ENV: "development",
-      TRUST_CLOUDFLARE: "1",
-      PORT: String(port),
-      REQUEST_LOG: "0",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  exited = once(app, "exit");
-  for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => { log = (log + chunk).slice(-24_000); });
-  for (let tries = 0; tries < 100; tries++) {
-    try {
-      const actual = await get("/health");
-      assert.deepEqual(actual, { status: "ok" });
-      return;
-    } catch {
-      if (app.exitCode !== null) throw new Error(`API process exited with ${app.exitCode}`);
-      await sleep(50);
-    }
-  }
-  throw new Error("API server did not start");
-}
-
-async function refusesWeakProductionToken() {
-  const weakDb = join(dbPath, "..", "weak-token.db");
-  const processUnderTest = spawn(executable, [], {
-    env: { ...process.env, APP_ENV: "production", ADMIN_TOKEN: "dev", CREDENTIALS_DIRECTORY: "",
-      DB_PATH: weakDb, MIGRATIONS_DIR: migrations, PORT: String(await pickPort()) },
-  });
-  let stderr = "";
-  processUnderTest.stderr.on("data", (chunk) => { stderr += chunk; });
-  const timeout = setTimeout(() => processUnderTest.kill("SIGTERM"), 5_000);
-  try {
-    const [code] = await once(processUnderTest, "close");
-    assert.equal(code, 2);
-    assert.match(stderr, /Production ADMIN_TOKEN must have at least 32 characters/);
-    assert.equal(existsSync(weakDb), false);
-  } finally {
-    clearTimeout(timeout);
+    await http.stop();
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -222,14 +59,6 @@ async function authAndPublicLimits() {
   await call("/standings", { headers: otherIp });
 }
 
-async function stop() {
-  if (app?.exitCode === null) {
-    app.kill("SIGTERM");
-    await exited;
-  }
-  app = null;
-}
-
 async function publicAndRecovery() {
   const teamsResponse = await call("/teams");
   const { teams } = teamsResponse.value;
@@ -237,12 +66,25 @@ async function publicAndRecovery() {
   assert.match(teamsResponse.headers.get("cache-control"), /^public,/);
   const etag = teamsResponse.headers.get("etag");
   assert.equal((await call("/teams", { headers: { "If-None-Match": `W/${etag}` }, code: 304 })).value, null);
-  assert.equal((await get("/standings")).conferences.every((c) => c.teams.length === 16), true);
-  assert.equal((await get("/standings")).divisions.length, 6);
+  const { conferences, divisions } = await get("/standings");
+  assert.deepEqual(conferences.map((group) => group.conference), ["EAST", "WEST"]);
+  for (const conference of conferences) {
+    assert.equal(conference.teams.length, 16);
+    assert.deepEqual(conference.teams.map((row) => row.team).sort(), teams
+      .filter((team) => team.conference === conference.conference).map((team) => team.abbreviation).sort());
+  }
+  assert.equal(divisions.length, 6);
+  for (const division of divisions) {
+    assert.deepEqual(division.teams.map((row) => row.team).sort(), teams.filter((team) =>
+      team.conference === division.conference && team.division === division.division).map((team) => team.abbreviation).sort());
+  }
+  assert.deepEqual(divisions.flatMap((d) => d.teams.map((team) => team.team)).sort(), teams.map((team) => team.abbreviation).sort());
   assert.deepEqual((await get("/schedule?team=LAL&limit=2")).games, []);
   assert.equal((await get("/teams/LAL")).cap.rosterCount, 15);
-  assert.equal((await get("/players?q=lebron&position=SF&limit=1")).players[0].slug, "lebron-james");
-  assert.ok((await get("/players/lebron-james")).historicalStats.length > 0);
+  for (const name of ["josé núñez", "Jose Nunez", "NUÑEZ", "Jose%20Nunez"]) {
+    const query = name.includes("%") ? name : encodeURIComponent(name);
+    assert.equal((await get(`/players?q=${query}&position=SF&limit=1`)).players[0].slug, "jose-nunez");
+  }
   assert.equal((await get("/leaders?stat=PTS")).minGames, 1);
   assert.deepEqual((await get("/playoffs")).series, []);
   assert.equal((await get("/draft?season=2026")).year, 2026);
@@ -253,6 +95,21 @@ async function publicAndRecovery() {
   await call("/games/999999", { code: 404 });
   await call("/players?limit=0", { code: 400 });
   await call("/not-a-route", { code: 404 });
+  await call("/admin/not-a-route", { code: 404 });
+  assert.equal((await call("/teams", { method: "POST", code: 405 })).headers.get("allow"), "GET");
+  assert.equal((await call("/admin/trades", { admin: true, method: "DELETE", code: 405 })).headers.get("allow"), "GET, POST");
+  for (const route of ["/simulate/1", "/dump"]) {
+    await call(`/admin${route}?unexpected=1`, { admin: true, code: 400 });
+  }
+  for (const route of ["/snapshots/1/rollback", "/audit/1/undo"]) {
+    await call(`/admin${route}?unexpected=1`, { admin: true, body: {}, code: 400 });
+  }
+  await call(`/admin/overview?x=${"a".repeat(2100)}`, { admin: true, code: 400 });
+  await call(`/health?x=${"a".repeat(2100)}`, { code: 400 });
+  assert.equal((await call("/admin/popularity", { admin: true, body: {}, code: 415,
+    headers: { "Content-Type": "text/plain" } })).value.error.code, "UNSUPPORTED_MEDIA_TYPE");
+  await call("/admin/simulate/preview", { admin: true, body: { mode: "DAY" }, code: 409,
+    headers: { "Content-Type": "Application/JSON; charset=utf-8" } });
   await call("/admin/overview", { code: 401 });
   await call("/admin/settings", { headers: { Authorization: "Bearer wrong" }, code: 401 });
   assert.equal((await admin("/overview")).status.phase, "EXPANSION_DRAFT");
@@ -262,6 +119,11 @@ async function publicAndRecovery() {
     [45, 4, 12, 15],
   );
   await write("/settings", { salaryCap: 46, reason: "Rehearsal cap" }, 400, "PATCH");
+  const invalid = await write("/settings", { rosterMax: null, reason: "Null setting" }, 400, "PATCH");
+  assert.equal(invalid.error.details.field, "rosterMax");
+  await write("/settings", { rosterMax: settings.rosterMax, reason: "Unchanged setting" }, 409, "PATCH");
+  assert.deepEqual((await admin("/snapshots")).snapshots, []);
+  assert.equal(existsSync(snapshotDir), false);
   const capChange = await write("/settings", {
     salaryCap: 46, reason: "Rehearsal cap", confirmation: "CAPS",
   }, 200, "PATCH");
@@ -273,19 +135,24 @@ async function publicAndRecovery() {
   await write("/snapshots", { reason: "Keep Undo across a manual snapshot" }, 201);
   await write(`/audit/${temporary.auditId}/undo`);
   assert.equal((await get("/status")).popularity, 50);
+  const toSkip = await write("/settings", {
+    salaryCap: 46, reason: "Older checkpoint", confirmation: "CAPS",
+  }, 200, "PATCH");
   const snap = await write("/snapshots", { reason: "Before test adjustment" }, 201);
   const status = await call("/status");
   const edit = await write("/popularity", { value: 55, reason: "Rehearsal adjustment", actorNote: "Office" });
   assert.equal(edit.data.newValue, 55);
   assert.equal(edit.undoable, true);
+  await write(`/audit/${toSkip.auditId}/undo`, {}, 409);
   const changed = await call("/status", { headers: { "If-None-Match": status.headers.get("etag") } });
   assert.equal(changed.value.popularity, 55);
   assert.notEqual(changed.headers.get("etag"), status.headers.get("etag"));
   const audited = await admin("/audit?kind=POPULARITY_EDIT");
   assert.equal(audited.entries[0].actorNote, "Office");
   assert.equal(audited.entries[0].hasSnapshot, true);
-  const concurrent = await Promise.all(Array.from({ length: 8 }, (_, i) =>
-    write("/popularity", { value: 61 + i, reason: `Queued edit ${i}` })));
+
+  const concurrent = await Promise.all(Array.from({ length: 8 }, async (_, i) =>
+    (await call("/admin/popularity", { admin: true, body: { value: 61 + i, reason: `Queued edit ${i}` } })).value));
   assert.equal(new Set(concurrent.map((row) => row.auditId)).size, 8);
   const auditedQueue = (await admin("/audit?kind=POPULARITY_EDIT&limit=8")).entries.reverse();
   assert.equal(auditedQueue[0].before, 55);
@@ -294,17 +161,28 @@ async function publicAndRecovery() {
   }
   await write(`/audit/${edit.auditId}/undo`, {}, 404);
   assert.ok((await admin("/snapshots")).snapshots.some((s) => s.id === snap.auditId));
-  assert.ok((await admin(`/snapshots/${snap.auditId}`)).affectedEntries.length > 0);
+  const preview = await admin(`/snapshots/${snap.auditId}?limit=2`);
+  assert.equal(preview.affectedEntries.length, 2);
+  assert.equal(preview.nextOffset, 2);
+  const newestPopularity = await get("/popularity?limit=2");
+  assert.equal(newestPopularity.history.length, 2);
+  assert.equal(newestPopularity.value, newestPopularity.history.at(-1).newValue);
+  assert.equal(newestPopularity.nextOffset, 2);
   await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "DROP", reason: "Wrong confirmation" }, 400);
-  const setSnapshotFile = (name) => database((db) => db.prepare(
-    "UPDATE LeagueTransaction SET snapshotFile=? WHERE id=? RETURNING snapshotFile").get(name, snap.auditId));
   const snapshotFile = database((db) => db.prepare(
     "SELECT snapshotFile FROM LeagueTransaction WHERE id=?").get(snap.auditId).snapshotFile);
+  const setSnapshotFile = (name) => database((db) => db.prepare(
+    "UPDATE LeagueTransaction SET snapshotFile=? WHERE id=?").run(name, snap.auditId));
   setSnapshotFile("tampered.db");
-  assert.equal((await write(`/snapshots/${snap.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Invalid recovery point",
-  }, 409)).error.code, "CONFLICT");
+  assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
+  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Invalid recovery point" }, 404);
   setSnapshotFile(snapshotFile);
+  const original = join(snapshotDir, snapshotFile);
+  renameSync(original, `${original}.missing`);
+  assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
+  assert.equal((await admin("/snapshots")).snapshots.find((row) => row.id === snap.auditId).recoverable, false);
+  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
+  renameSync(`${original}.missing`, original);
   const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearsal" });
   assert.equal((await get("/status")).popularity, 50);
   assert.ok((await admin("/audit")).entries.find((entry) => entry.id === edit.auditId).rolledBackById);
@@ -319,27 +197,37 @@ async function publicAndRecovery() {
   assert.equal((await admin("/audit?kind=SNAPSHOT_CREATED")).entries.find(
     (entry) => entry.id === points[0].auditId).hasSnapshot, false);
   await call(`/admin/snapshots/${points[0].auditId}`, { admin: true, code: 404 });
-  const dump = await fetch(`${origin}/api/admin/dump`, { headers: { Authorization: `Bearer ${token}` } });
-  assert.equal(dump.status, 200);
-  assert.match(dump.headers.get("content-disposition"), /nba-sim-.*\.db/);
-  assert.equal(dump.headers.get("cache-control"), "private, no-store");
-  assert.equal(Buffer.from(await dump.arrayBuffer()).subarray(0, 16).toString(), "SQLite format 3\0");
+  const exported = await dump();
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get("content-disposition"), /nba-sim-.*\.db/);
+  assert.equal(exported.headers.get("cache-control"), "private, no-store");
+  const dumpPath = join(dbPath, "..", "exported.db");
+  writeFileSync(dumpPath, Buffer.from(await exported.arrayBuffer()));
+  const backup = new DatabaseSync(dumpPath, { readOnly: true });
+  try {
+    assert.equal(backup.prepare("PRAGMA quick_check").get().quick_check, "ok");
+    assert.equal(backup.prepare("SELECT name FROM Player WHERE slug='jose-nunez'").get().name, "José Núñez");
+  } finally {
+    backup.close();
+  }
   assert.ok((await call("/admin/dump", { admin: true, code: 429 })).headers.has("retry-after"));
   const visitors = await Promise.all(Array.from({ length: 100 }, () => call("/teams", {
     headers: { "If-None-Match": etag }, code: 304,
   })));
   assert.equal(visitors.length, 100);
-  return teams;
 }
 
 async function expansion(teams) {
   assert.equal((await admin("/expansion")).protections.length, 30);
   await write("/expansion/lock", {}, 409);
   await advance("EXPANSION_DRAFT", 409);
+  const protectedPlayers = new Set();
   const existing = teams.filter((team) => !team.isExpansion);
   const rosters = await Promise.all(existing.map((team) => get(`/teams/${team.abbreviation}`)));
   for (const { team, roster } of rosters) {
-    await write(`/expansion/protections/${team.abbreviation}`, { playerSlugs: roster.slice(0, 8).map((p) => p.slug) }, 200, "PUT");
+    const playerSlugs = roster.slice(0, 8).map((p) => p.slug);
+    for (const slug of playerSlugs) protectedPlayers.add(slug);
+    await write(`/expansion/protections/${team.abbreviation}`, { playerSlugs }, 200, "PUT");
   }
   await write("/expansion/lock");
   let state = (await write("/expansion/coin-toss")).data;
@@ -347,18 +235,47 @@ async function expansion(teams) {
   assert.equal(state.onTheClock, state.firstTeam);
   await write("/expansion/coin-toss", {}, 409);
   const first = state.available[0];
+  const rosterAndContract = () => database((db) => db.prepare(`
+    SELECT r.*,c.status,c.salaryCost,c.startSeasonYear,c.endSeasonYear
+    FROM RosterSpot r JOIN PlayerContract c ON c.playerId=r.playerId WHERE r.playerId=?
+  `).get(first.id));
+  const original = rosterAndContract();
+  await write("/expansion/picks", { playerSlug: first.slug, team: "BOS" }, 400);
+  const checkpoint = await write("/snapshots", { reason: "Before expansion pick" }, 201);
   await write("/expansion/picks", { playerSlug: first.slug, team: state.onTheClock === "SEA" ? "LVJ" : "SEA" }, 409);
   const selected = await write("/expansion/picks", { playerSlug: first.slug, team: state.onTheClock }, 201);
   state = selected.data;
   assert.equal(state.picks.length, 1);
   assert.equal(state.picks[0].playerName, first.name);
+  const destination = rosterAndContract().teamId;
+  database((db) => db.prepare("UPDATE RosterSpot SET teamId=? WHERE playerId=?").run(original.teamId, first.id));
+  assert.equal((await write("/expansion/picks/undo", {}, 409)).error.code, "ROSTER_CHANGED");
+  database((db) => {
+    db.prepare("UPDATE RosterSpot SET teamId=? WHERE playerId=?").run(destination, first.id);
+    db.prepare("UPDATE RosterSpot SET rotationOrder=? WHERE teamId=? AND rotationOrder=15")
+      .run(original.rotationOrder, original.teamId);
+  });
+  assert.equal((await write("/expansion/picks/undo", {}, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
+  database((db) => db.prepare("UPDATE RosterSpot SET rotationOrder=15 WHERE teamId=? AND rotationOrder=?")
+    .run(original.teamId, original.rotationOrder));
+  const rollback = await write(`/snapshots/${checkpoint.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Before expansion pick" });
+  assert.equal((await admin("/expansion")).picks.length, 0);
+  assert.equal((await admin(`/snapshots/${checkpoint.auditId}`)).affectedEntries.some((row) => row.id === selected.auditId), false);
+  const rescue = await admin(`/snapshots/${rollback.auditId}`);
+  assert.ok(rescue.reactivatedEntries.some((row) => row.id === selected.auditId));
+  await write(`/audit/${rollback.auditId}/undo`);
+  assert.equal((await admin("/expansion")).picks.length, 1);
   state = (await write("/expansion/picks/undo")).data;
   assert.equal(state.picks.length, 0);
+  assert.deepEqual(rosterAndContract(), original);
   assert.equal(state.onTheClock, state.firstTeam);
   assert.ok(!(await get("/transactions?kind=EXPANSION_SELECTION")).transactions.some(
     (entry) => entry.id === selected.auditId));
   for (let i = 0; i < 24; i++) {
-    state = (await write("/expansion/picks", { playerSlug: state.available[0].slug, team: state.onTheClock }, 201)).data;
+    const { slug } = state.available[0];
+    assert.ok(!protectedPlayers.has(slug));
+    state = (await write("/expansion/picks", { playerSlug: slug, team: state.onTheClock }, 201)).data;
+    assert.equal(state.picks.at(-1).toTeam, i % 2 === 0 ? state.firstTeam : state.firstTeam === "SEA" ? "LVJ" : "SEA");
   }
   assert.equal(new Set(state.picks.map((pick) => pick.fromTeam)).size, 24);
   assert.equal(state.picks.filter((pick) => pick.toTeam === "SEA").length, 12);
@@ -380,11 +297,34 @@ async function draftAndTrades(fixture) {
     ownerTeam, status: "AVAILABLE", reason: "Protection conveyed",
   }, code, "PATCH");
   assert.equal((await adjudicate("XXX", 400)).error.details.field, "ownerTeam");
+  const rawPick = () => database((db) => db.prepare(
+    "SELECT status,ownerTeamId,resolutionNotes,resolvedAt FROM DraftPick WHERE id=?").get(first.id));
+  const originalPick = rawPick();
+  await write(`/draft/picks/${first.id}`, { status: "FORFEITED", reason: "Incorrect forfeit" }, 200, "PATCH");
+  await write("/draft/picks/undo");
+  assert.deepEqual(rawPick(), originalPick);
+  await write(`/draft/picks/${first.id}`, { status: "FORFEITED", reason: "Incorrect forfeit again" }, 200, "PATCH");
+  await write("/draft/reset", { confirmation: "RESET" });
+  assert.deepEqual(rawPick(), originalPick);
   await adjudicate(first.originalTeam);
   const pick = (id, prospectId, moraleBoost, code = 200) =>
     write(`/draft/picks/${id}/select`, { prospectId, moraleBoost }, code);
   assert.equal((await pick(first.id, 9999999, false, 400)).error.details.field, "prospectId");
+  const firstSlug = board.prospects[0].player.slug;
+  database((db) => db.prepare("UPDATE Player SET openingSalaryCost=4 WHERE slug=?").run(firstSlug));
+  const max = await write("/settings", {
+    maxIndividualSalary: 3, confirmation: "CAPS", reason: "Lower the rookie limit",
+  }, 200, "PATCH");
+  await pick(first.id, firstProspect, true, 409);
+  await write(`/audit/${max.auditId}/undo`);
   const selected = await pick(first.id, firstProspect, true);
+  const beforeAmendment = await write("/snapshots", { reason: "Before rookie extension" }, 201);
+  await write(`/players/${firstSlug}/contract`, { status: "EXPIRING", endSeasonYear: 2027, reason: "Extend rookie" }, 200, "PATCH");
+  await write("/draft/picks/undo", {}, 409);
+  await write("/draft/reset", { confirmation: "RESET" }, 409);
+  assert.equal((await get(`/players/${firstSlug}`)).contract.endSeasonYear, 2027);
+  await write(`/snapshots/${beforeAmendment.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearse before amendment" });
+  database((db) => db.prepare("UPDATE Player SET openingSalaryCost=1 WHERE slug=?").run(firstSlug));
   assert.equal(selected.data.picks.find((p) => p.id === first.id).moraleBoost, true);
   assert.equal((await get("/draft")).picks.find((p) => p.id === first.id).playerName, board.prospects[0].player.name);
   assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
@@ -449,6 +389,10 @@ async function draftAndTrades(fixture) {
   const preview = await write("/trades/validate", proposal);
   assert.equal(preview.valid, false);
   assert.equal(preview.issues.find((issue) => issue.code === "MISSING_SIGNATURE").overridable, false);
+  const invalidAsset = await write("/trades/validate", {
+    ...proposal, assets: [{ ...proposal.assets[0], playerSlug: true }, ...proposal.assets.slice(1)],
+  }, 400);
+  assert.equal(invalidAsset.error.details.field, "assets[0].playerSlug");
   const stale = await write("/trades/validate", {
     ...proposal, assets: [{ ...proposal.assets[0], playerSlug: lal.slug }, ...proposal.assets.slice(2)],
   });
@@ -468,18 +412,39 @@ async function draftAndTrades(fixture) {
   await write(`/audit/${direct.auditId}/undo`);
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "BOS");
   assert.deepEqual((await admin("/trades")).trades, []);
-
   const trade = (await write("/trades", proposal, 201)).data;
   assert.equal((await admin(`/trades/${trade.id}`)).status, "PENDING");
   assert.ok((await admin("/audit?kind=TRADE_PENDING")).entries.length > 0);
   await write(`/trades/${trade.id}/approve`, { overrideReason: "The signature is still required." }, 409);
+  const assetState = () => database((db) => ({
+    players: [bos.slug, lal.slug, nyk.slug].map((slug) => db.prepare(`
+      SELECT r.* FROM RosterSpot r JOIN Player p ON p.id=r.playerId WHERE p.slug=?
+    `).get(slug)),
+    pick: db.prepare("SELECT ownerTeamId FROM DraftPick WHERE id=?").get(id).ownerTeamId,
+  }));
+  const originalAssets = assetState();
   const signatures = { signatures: ["BOS", "LAL", "NYK"] };
   const firstApproval = await write(`/trades/${trade.id}/approve`, signatures);
   assert.equal(firstApproval.undoable, true);
   await write(`/audit/${firstApproval.auditId}/undo`);
   assert.equal((await admin(`/trades/${trade.id}`)).status, "PENDING");
   const approval = await write(`/trades/${trade.id}/approve`, signatures);
-  assert.equal(approval.data.checklist.length, 4);
+  assert.deepEqual(approval.data.checklist, approval.data.assets);
+  const moved = assetState();
+  assert.deepEqual(moved.players.map((row) => row.teamId), [originalAssets.players[1].teamId, originalAssets.players[2].teamId, originalAssets.players[0].teamId]);
+  assert.notEqual(moved.pick, originalAssets.pick);
+  assert.ok(moved.players.every((row) => row.rotationOrder === null && row.targetMinutes === null && row.isStarter === 0));
+  const bosSpot = originalAssets.players[0];
+  const blocker = database((db) => db.prepare(`
+    SELECT playerId,rotationOrder FROM RosterSpot WHERE teamId=? AND rotationOrder IS NOT NULL
+    ORDER BY rotationOrder DESC LIMIT 1
+  `).get(bosSpot.teamId));
+  database((db) => db.prepare("UPDATE RosterSpot SET rotationOrder=? WHERE playerId=?")
+    .run(bosSpot.rotationOrder, blocker.playerId));
+  assert.equal((await write(`/trades/${trade.id}/revert`, { reason: "Occupied original slot" }, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
+  assert.deepEqual(assetState(), moved);
+  database((db) => db.prepare("UPDATE RosterSpot SET rotationOrder=? WHERE playerId=?")
+    .run(blocker.rotationOrder, blocker.playerId));
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "LAL");
   assert.equal((await get(`/players/${lal.slug}`)).player.team, "NYK");
   assert.equal((await get(`/players/${nyk.slug}`)).player.team, "BOS");
@@ -487,6 +452,7 @@ async function draftAndTrades(fixture) {
     (entry) => entry.id === approval.auditId));
   await write(`/trades/${trade.id}/revert`, { reason: "Fixture revert" });
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "BOS");
+  assert.deepEqual(assetState(), originalAssets);
   assert.deepEqual((await get("/transactions?kind=TRADE_APPROVED")).transactions, []);
   const rejected = (await write("/trades", proposal, 201)).data;
   assert.equal((await write(`/trades/${rejected.id}/reject`, { reason: "Fixture rejection" })).data.status, "REJECTED");
@@ -507,14 +473,6 @@ async function realLimits() {
     payroll += newCost - player.salaryCost;
   }
   assert.equal((await get("/teams/BOS")).cap.used, 45);
-  const bidder = (await admin("/free-agents")).freeAgents.find((a) => a.player.slug === fixturePlayers[0]);
-  const cap = await write(`/free-agents/${bidder.id}/bids`, { team: "BOS", salaryCost: 1 }, 409);
-  assert.equal(cap.error.code, "CAP_EXCEEDED");
-  await write(`/free-agents/${bidder.id}/bids`, { team: "SEA", salaryCost: 5 }, 400);
-  assert.equal((await write(`/free-agents/${bidder.id}/bids`, {
-    team: "ZZZ", salaryCost: 1,
-  }, 400)).error.details.field, "team");
-
   const { roster: lal } = await get("/teams/LAL");
   const { roster: bos } = await get("/teams/BOS");
   const participants = [{ team: "BOS", signed: true }, { team: "LAL", signed: true }];
@@ -533,8 +491,6 @@ async function realLimits() {
     (entry) => entry.id === override.auditId && entry.summary.includes(reason)));
   assert.equal((await admin("/audit?kind=TRADE_APPROVED")).entries.find(
     (entry) => entry.id === override.auditId).after.decisionNotes, reason);
-  const roster = await write(`/free-agents/${bidder.id}/bids`, { team: "BOS", salaryCost: 1 }, 409);
-  assert.match(roster.error.message, /roster is full/i);
   const rosterTrade = await write("/trades/validate", {
     ...incoming, assets: [{ ...incoming.assets[0], playerSlug: lal[0].slug }],
   });
@@ -562,13 +518,22 @@ async function realLimits() {
   await write(`/audit/${max.auditId}/undo`);
 }
 
-async function freeAgencyAndTeams() {
+async function editTeams() {
   const roster = (await get("/teams/LAL")).roster;
   const rotation = roster.map((p, i) => ({
     playerSlug: p.slug, rotationOrder: i + 1, isStarter: i < 5, targetMinutes: i < 5 ? 30 : null,
   }));
   const updated = await write("/teams/LAL/rotation", { players: rotation }, 200, "PUT");
   assert.equal(updated.data[0].targetMinutes, 30);
+  database((db) => db.prepare(`
+    UPDATE PlayerContract SET startSeasonYear=2028 WHERE playerId=(SELECT id FROM Player WHERE slug=?)
+  `).run(roster[0].slug));
+  const beforeStart = await write(`/players/${roster[0].slug}/contract`,
+    { endSeasonYear: 2027, reason: "Before contract starts" }, 400, "PATCH");
+  assert.equal(beforeStart.error.details.field, "endSeasonYear");
+  database((db) => db.prepare(`
+    UPDATE PlayerContract SET startSeasonYear=2026 WHERE playerId=(SELECT id FROM Player WHERE slug=?)
+  `).run(roster[0].slug));
   const amended = await write(`/players/${roster[0].slug}/contract`,
     { status: "EXPIRING", endSeasonYear: 2026, reason: "Fixture contract renewal" }, 200, "PATCH");
   assert.equal(amended.data.endSeasonYear, 2026);
@@ -577,6 +542,20 @@ async function freeAgencyAndTeams() {
   assert.deepEqual((await write("/teams/LAL/tactics", tactics, 200, "PUT")).data, tactics);
   const staff = await write("/teams/LAL/staff/HEAD_COACH", { name: "Fixture Coach", quality: 7, plan: "Bench minutes" }, 200, "PUT");
   assert.equal(staff.data.quality, 7);
+  database((db) => db.prepare(`
+    INSERT INTO FreeAgent(seasonId,playerId,status)
+      SELECT currentSeasonId,?,'SIGNED' FROM LeagueSettings WHERE id=1
+  `).run(roster[0].id));
+  database((db) => db.prepare(`
+    INSERT INTO FreeAgentBid(freeAgentId,teamId,attempt,salaryCost,status)
+      SELECT f.id,r.teamId,1,c.salaryCost,'APPROVED' FROM FreeAgent f
+      JOIN RosterSpot r ON r.playerId=f.playerId JOIN PlayerContract c ON c.playerId=f.playerId
+      WHERE f.playerId=?
+  `).run(roster[0].id));
+  return roster[0].slug;
+}
+
+async function freeAgency() {
   const listed = (await write("/free-agents", { playerSlug: fixturePlayers[2], allowedTeams: ["SEA"] }, 201)).data;
   await write(`/free-agents/${listed.id}/bids`, { team: "LVJ", salaryCost: 2 }, 409);
   await write(`/free-agents/${listed.id}/bids`, { team: "SEA", salaryCost: 9 }, 400);
@@ -599,29 +578,31 @@ async function freeAgencyAndTeams() {
   const reopened = (await admin("/free-agents")).freeAgents.find((a) => a.id === released.data.id);
   assert.deepEqual(reopened.bids, []);
   await write(`/free-agents/${released.data.id}/award`, { bidId: bid.id }, 400);
-  for (const attempt of [1, 2]) {
-    const next = await write(`/free-agents/${released.data.id}/bids`, { team: "SEA", salaryCost: 2 }, 201);
-    assert.equal(next.data.attempt, attempt);
-  }
   await write(`/free-agents/${released.data.id}/bids`, { team: "SEA", salaryCost: 2 }, 409);
-  assert.ok((await admin("/audit?kind=FREE_AGENT_BID")).entries.length >= 4);
+  const other = await write(`/free-agents/${released.data.id}/bids`, { team: "LVJ", salaryCost: 2 }, 201);
+  assert.equal(other.data.attempt, 1);
+  assert.ok((await admin("/audit?kind=FREE_AGENT_BID")).entries.length >= 3);
   await write(`/free-agents/${released.data.id}/close`, { reason: "Fixture closure" });
-  return roster[0].slug;
 }
 
-async function job(mode, confirmation = {}, { cancel = false, whileRunning } = {}) {
+async function job(mode, confirmation = {}, { cancel = false, atStart, whileRunning } = {}) {
   const preview = await write("/simulate/preview", { mode });
   assert.ok(preview.gameCount > 0);
-  let result = await write("/simulate", { mode, ...confirmation }, 202);
-  if (cancel) await write(`/simulate/${result.id}/cancel`);
-  if (whileRunning) await whileRunning(result);
+  const release = atStart?.();
+  let result;
+  try {
+    result = await write("/simulate", { mode, ...confirmation }, 202);
+    if (cancel) await write(`/simulate/${result.id}/cancel`);
+    if (whileRunning) await whileRunning(result);
+  } finally {
+    release?.();
+  }
   const until = Date.now() + 120_000;
   while (result.status === "RUNNING" && Date.now() < until) {
     await sleep(50);
     result = await admin(`/simulate/${result.id}`);
   }
-  assert.ok(["COMPLETED", "CANCELLED"].includes(result.status), JSON.stringify(result));
-  if (cancel) assert.equal(result.status, "CANCELLED");
+  assert.equal(result.status, cancel ? "CANCELLED" : "COMPLETED", JSON.stringify(result));
   assert.equal(result.completedGames, result.gameIds.length);
   assert.ok(result.auditId);
   return result;
@@ -642,26 +623,41 @@ async function engineFlow(proposal, expiredSlug) {
   assert.ok(playerStats.currentSeasonStats.games > 0);
   assert.ok(playerStats.gameLog[0].line.points > 0);
   await write("/simulate", { mode: "WEEK" }, 400);
-  await job("WEEK", { confirmed: true }, { cancel: true });
-  await write("/simulate/preview", { mode: "TO_DEADLINE" });
-  await job("TO_END_OF_SEASON", { confirmation: "FINISH" }, {
-    whileRunning: async () => {
+  const cancel = await job("WEEK", { confirmed: true }, {
+    cancel: true,
+    atStart: () => {
+      const lock = new DatabaseSync(dbPath);
+      lock.exec("BEGIN IMMEDIATE");
+      return () => { lock.exec("ROLLBACK"); lock.close(); };
+    },
+    whileRunning: async (job) => {
+      assert.equal((await admin(`/simulate/${job.id}`)).status, "RUNNING");
       const busy = await write("/popularity", { value: 71, reason: "A write during simulation" }, 409);
       assert.equal(busy.error.code, "SIMULATION_BUSY");
-      assert.notEqual((await get("/status")).popularity, 71);
     },
   });
-  assert.equal((await get("/status")).tradeDeadlinePassed, true);
-  const deadline = await write("/trades/validate", proposal);
-  assert.equal(deadline.issues.find((issue) => issue.code === "TRADE_DEADLINE").overridable, true);
-  const late = (await write("/trades", proposal, 201)).data;
+  assert.deepEqual(cancel.gameIds, []);
+  assert.equal((await get("/status")).simDay, afterDay.value.simDay);
+  assert.ok((await get(`/schedule?stage=REGULAR_SEASON&day=${afterDay.value.simDay + 1}`)).games.every((game) => game.status === "SCHEDULED"));
+  await write("/simulate/preview", { mode: "TO_DEADLINE" });
   const signatures = proposal.participants.map((participant) => participant.team);
-  await write(`/trades/${late.id}/approve`, { signatures }, 409);
-  const approved = await write(`/trades/${late.id}/approve`, {
-    signatures, overrideReason: "The League Office allowed this deadline exception.",
-  });
-  assert.equal(approved.data.status, "APPROVED");
-  await write(`/trades/${late.id}/revert`, { reason: "Restore rosters before postseason" });
+  const late = (await write("/trades", proposal, 201)).data;
+  const listing = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
+  const stale = database((db) => db.prepare(`
+    INSERT INTO FreeAgentBid(freeAgentId,teamId,attempt,salaryCost)
+      SELECT ?,id,1,1 FROM Team WHERE abbreviation='SEA' RETURNING id
+  `).get(listing.id));
+  let bid = (await admin("/free-agents")).freeAgents.find((row) => row.id === listing.id).bids[0];
+  assert.equal(bid.valid, false);
+  await write(`/free-agents/${listing.id}/award`, { bidId: stale.id }, 409);
+  await job("TO_END_OF_SEASON", { confirmation: "FINISH" });
+  assert.equal((await get("/status")).tradeDeadlinePassed, true);
+  bid = (await admin("/free-agents")).freeAgents.find((row) => row.id === listing.id).bids[0];
+  assert.equal(bid.status, "WITHDRAWN");
+  const deadline = await write("/trades/validate", proposal);
+  assert.equal(deadline.issues.find((issue) => issue.code === "TRADE_DEADLINE").overridable, false);
+  await write("/trades", proposal, 409);
+  await write(`/trades/${late.id}/approve`, { signatures, overrideReason: "Deadline exception" }, 409);
 
   const toPlayIn = await advance("REGULAR_SEASON");
   assert.equal(toPlayIn.data.phase, "PLAY_IN");
@@ -684,10 +680,8 @@ async function engineFlow(proposal, expiredSlug) {
     participants: [postseasonAsset.fromTeam, postseasonAsset.toTeam].map((team) => ({ team, signed: true })),
     assets: [postseasonAsset],
   };
-  const postseason = (await write("/trades", postseasonTrade, 201)).data;
-  await write(`/trades/${postseason.id}/approve`, {}, 409);
-  await write(`/trades/${postseason.id}/approve`, { overrideReason: "Play-in deadline exception" });
-  await write(`/trades/${postseason.id}/revert`, { reason: "Restore the original pick owner" });
+  await write("/trades", postseasonTrade, 409);
+  await write(`/trades/${late.id}/approve`, { overrideReason: "Play-in deadline exception" }, 409);
   const team = await get("/teams/LAL");
   await write("/teams/LAL/rotation", { players: team.roster.map((p) => ({
     playerSlug: p.slug, rotationOrder: p.rotationOrder, isStarter: p.isStarter, targetMinutes: p.targetMinutes,
@@ -735,8 +729,16 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal((await advance("PLAY_IN")).data.phase, "PLAYOFFS");
   const beforeSeries = await call("/status");
   const bracket = await call("/playoffs");
+  const finalScope = await write("/simulate/preview", { mode: "FINISH_PLAYOFFS" });
+  assert.equal(finalScope.upperBound, true);
+  assert.equal(finalScope.gameCount, 105);
+  assert.equal(finalScope.toDay - finalScope.fromDay, 54);
   const series = await job("FINISH_SERIES", { confirmed: true });
   assert.ok(series.completedGames >= 4);
+  const nextHidden = (await admin("/playoffs")).games.find((game) => game.id === series.gameIds[1]);
+  await call(`/games/${nextHidden.id}`, { code: 404 });
+  await write("/playoffs/reveal", { gameIds: [nextHidden.id] }, 409);
+  assert.ok((await admin("/playoffs")).games.filter((game) => series.gameIds.includes(game.id)).every((game) => !game.revealed));
   await call("/status", { headers: { "If-None-Match": beforeSeries.headers.get("etag") }, code: 304 });
   await call("/playoffs", { headers: { "If-None-Match": bracket.headers.get("etag") }, code: 304 });
   const injuredPlayoffSlug = database((db) => {
@@ -766,20 +768,27 @@ async function engineFlow(proposal, expiredSlug) {
   assert.equal(finishedBracket.series.length, 15);
   const winner = finishedBracket.series.find((s) => s.round === "FINALS").winnerTeam;
   assert.equal((await get(`/teams/${winner}`)).team.id, finish.completion.championTeamId);
-  const outstanding = (await write("/trades", postseasonTrade, 201)).data;
   assert.equal((await advance("PLAYOFFS")).data.phase, "COMPLETE");
-  const closed = await write(`/trades/${outstanding.id}/approve`, {
-    overrideReason: "A deadline exception cannot reopen a completed season",
-  }, 409);
+  assert.equal((await admin(`/trades/${late.id}`)).status, "REJECTED");
+  const closed = await write("/trades", postseasonTrade, 409);
   assert.equal(closed.error.details.issues.find((issue) => issue.code === "INVALID_PHASE").overridable, false);
   const draft = await get("/draft?season=2027");
   assert.equal(draft.picks.find((pick) => pick.id === postseasonAsset.pickId).ownerTeam, postseasonAsset.fromTeam);
   assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
   assert.equal((await get(`/players/${expiredSlug}`)).contract, null);
   const carried = (await get("/free-agents?season=2027")).freeAgents;
-  for (const slug of [fixturePlayers[0], fixturePlayers[2], expiredSlug]) {
+  for (const slug of [fixturePlayers[0], fixturePlayers[1], expiredSlug]) {
     assert.ok(carried.some((listing) => listing.player.slug === slug && listing.status === "AVAILABLE"));
   }
+  const historical = (await get("/free-agents?season=2026")).freeAgents.find((row) => row.player.slug === expiredSlug);
+  assert.equal(historical.status, "SIGNED");
+  assert.equal(historical.signedTeam, "LAL");
+  assert.equal(historical.player.freeAgent, true);
+  assert.deepEqual(carried.find((row) => row.player.slug === expiredSlug).allowedTeams, []);
+  assert.deepEqual((await get("/popularity?season=2026")), { value: 50, history: [], nextOffset: null });
+  await write("/popularity", { value: 60, reason: "New-season popularity" });
+  assert.equal((await get("/popularity?season=2026")).value, 50);
+  assert.equal((await get("/popularity?season=2027")).value, 60);
   assert.equal((await advance("OFFSEASON")).data.phase, "DRAFT_LOTTERY");
   const lotteryBoard = (await write("/lottery/run")).data;
   const lottery = lotteryBoard.lottery;
@@ -793,39 +802,123 @@ async function engineFlow(proposal, expiredSlug) {
   }));
   const revealedPick = secretPicks.find((pick) => pick.pickNumber === 16);
   assert.equal((await write("/lottery/reveal")).data.lottery.revealedCount, 1);
-  if (revealedPick) {
-    const team = await get(`/teams/${revealedPick.ownerTeam}`);
-    assert.equal(team.picks.find((publicPick) => publicPick.id === revealedPick.id).pickNumber, 16);
-  }
+  const revealedTeam = await get(`/teams/${revealedPick.ownerTeam}`);
+  assert.equal(revealedTeam.picks.find((publicPick) => publicPick.id === revealedPick.id).pickNumber, 16);
   const partial = await get("/draft");
   assert.deepEqual(partial.lottery.slots, lottery.slots.slice(0, 1));
+  assert.equal(partial.lottery.slots[0].pickNumber, 16);
   assert.equal(partial.picks.filter((p) => p.pickNumber !== null).length, 49);
+  for (const pick of secretPicks.filter((pick) => pick.id !== revealedPick.id)) {
+    assert.equal(partial.picks.find((publicPick) => publicPick.id === pick.id).pickNumber, null);
+    const team = await get(`/teams/${pick.ownerTeam}`);
+    assert.equal(team.picks.find((publicPick) => publicPick.id === pick.id).pickNumber, null);
+  }
   await write("/lottery/reveal", { count: 15 });
   assert.equal((await get("/draft")).lottery.slots.length, 16);
   assert.equal((await advance("DRAFT_LOTTERY")).data.phase, "DRAFT");
+  for (const pick of (await admin("/draft")).picks) {
+    await write(`/draft/picks/${pick.id}`, { status: "FORFEITED", reason: "Complete the rollover rehearsal" }, 200, "PATCH");
+  }
+  assert.equal((await advance("DRAFT")).data.phase, "FREE_AGENCY");
+  const restricted = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
+  assert.deepEqual(restricted.allowedTeams, ["SEA"]);
+  await write(`/free-agents/${restricted.id}/bids`, { team: "LVJ", salaryCost: 1 }, 409);
 }
 
-try {
-  const fixture = prepare();
-  await refusesWeakProductionToken();
-  await start();
-  await authAndPublicLimits();
-  const teams = await publicAndRecovery();
-  await expansion(teams);
-  const proposal = await draftAndTrades(fixture);
-  assert.equal((await get("/teams/BOS")).cap.rosterCount, 14);
-  assert.equal((await advance("DRAFT")).data.phase, "REGULAR_SEASON");
-  await realLimits();
-  const expiredSlug = await freeAgencyAndTeams();
-  await engineFlow(proposal, expiredSlug);
-  console.log("HTTP smoke passed with regular season, play-in, playoffs, and the next lottery.");
-  database((db) => {
-    assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
-    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+
+await test("Reject weak credentials and serve the migrated production seed", async () => {
+  await runCase(async () => {
+    await refusesWeakTokens(executable, join(dbPath, ".."));
+    assert.equal((await get("/teams")).teams.length, 32);
+    assert.equal((await get("/players?q=nikola%20jokic")).players[0].slug, "nikola-jokic");
+    assert.equal((await get("/players?q=joki%C4%87")).players[0].slug, "nikola-jokic");
+    assert.ok((await get("/players/lebron-james")).historicalStats.length > 0);
+    assert.equal((await get("/teams/LAL")).cap.rosterCount, 15);
+  }, { synthetic: false });
+});
+await test("Apply HTTP authentication and public rate limits", async () => runCase(authAndPublicLimits));
+await test("Validate HTTP contracts, audit changes, recover snapshots and export SQLite", async () => runCase(publicAndRecovery));
+await test("Finish expansion and safely undo an expansion pick after snapshot rescue", async () => {
+  await runCase(async () => expansion((await get("/teams")).teams));
+});
+await test("Negotiate and reopen free-agent listings within one bid allowance", async () => {
+  await runCase(async () => {
+    await write("/free-agents", { playerSlug: fixturePlayers[2] }, 409);
+    database((db) => db.exec("UPDATE SimSeason SET phase='FREE_AGENCY' WHERE startYear=2026"));
+    await freeAgency();
   });
-} catch (error) {
-  console.error(log);
-  throw error;
-} finally {
-  await stop();
-}
+});
+await test("Protect playable lineups even when an override or roster correction is requested", async () => {
+  await runCase(async () => {
+    const injury = "Lineup fixture";
+    const { roster: bos } = await get("/teams/BOS");
+    const { roster: lal } = await get("/teams/LAL");
+    database((db) => {
+      db.exec("UPDATE SimSeason SET phase='REGULAR_SEASON' WHERE startYear=2026");
+      const insert = db.prepare(`
+        INSERT INTO Injury(playerId,seasonId,description,gamesOut,gamesRemaining)
+        SELECT ?,id,?,1,1 FROM SimSeason WHERE startYear=2026
+      `);
+      for (const player of [...bos.slice(5), lal[0]]) insert.run(player.id, injury);
+    });
+    const assets = [
+      { playerSlug: bos[0].slug, fromTeam: "BOS", toTeam: "LAL" },
+      { playerSlug: lal[0].slug, fromTeam: "LAL", toTeam: "BOS" },
+    ];
+    const participants = ["BOS", "LAL"].map((team) => ({ team, signed: true }));
+    const trade = { participants, assets, overrideReason: "Roster override" };
+    const denied = await write("/trades/approve", trade, 409);
+    const issue = denied.error.details.issues.find((issue) => issue.code === "LINEUP_UNAVAILABLE");
+    assert.equal(issue.team, "BOS");
+    assert.equal(issue.overridable, false);
+    assert.equal((await write(`/players/${bos[0].slug}/release`, { reason: "Test release" }, 409)).error.code, "LINEUP_UNAVAILABLE");
+    const corrected = await write("/teams/SEA/roster",
+      { fromTeam: "BOS", playerSlug: bos[0].slug, reason: "Test correction" }, 409, "PATCH");
+    assert.equal(corrected.error.code, "LINEUP_UNAVAILABLE");
+    assets[1].playerSlug = lal[1].slug;
+    assert.equal((await write("/trades/approve", trade, 201)).data.status, "APPROVED");
+  });
+});
+await test("Remove temporary SQLite exports after a client disconnect", async () => {
+  await runCase(async () => {
+    database((db) => db.exec("CREATE TABLE DumpFixture(data BLOB); INSERT INTO DumpFixture VALUES (zeroblob(16777216))"));
+    const response = await dump();
+    assert.equal(response.status, 200);
+    const reader = response.body.getReader();
+    assert.ok((await reader.read()).value.length > 0);
+    await reader.cancel();
+    const files = () => readdirSync(join(dbPath, "..")).filter((name) => /^nba-sim-.*\.db$/.test(name));
+    const until = performance.now() + 3000;
+    while (files().length && performance.now() < until) await sleep(25);
+    assert.deepEqual(files(), []);
+    const active = await call("/admin/dump", { admin: true, code: 429 });
+    assert.ok(Number(active.headers.get("retry-after")) >= 1);
+  });
+});
+await test("Rehearse draft, trades, regular season, postseason and rollover over HTTP", async () => {
+  await runCase(async (fixture) => {
+    await expansion((await get("/teams")).teams);
+    const proposal = await draftAndTrades(fixture);
+    assert.equal((await get("/teams/BOS")).cap.rosterCount, 14);
+    const missing = await get("/teams/BOS");
+    const player = missing.roster[0].id;
+    database((db) => db.prepare("DELETE FROM PlayerContract WHERE playerId=?").run(player));
+    assert.ok((await advance("DRAFT", 409)).error.details.teams.includes("BOS"));
+    database((db) => db.prepare(`
+      INSERT INTO PlayerContract(playerId,status,salaryCost,startSeasonYear) VALUES (?,'ACTIVE',?,2026)
+    `).run(player, missing.roster[0].salaryCost));
+    database((db) => {
+      const insert = db.prepare(`
+        INSERT INTO Injury(playerId,seasonId,description,gamesOut,gamesRemaining)
+        SELECT ?,id,'Opening lineup fixture',1,1 FROM SimSeason WHERE startYear=2026
+      `);
+      for (const player of missing.roster.slice(4)) insert.run(player.id);
+    });
+    assert.ok((await advance("DRAFT", 409)).error.details.teams.includes("BOS"));
+    database((db) => db.exec("DELETE FROM Injury WHERE description='Opening lineup fixture'"));
+    assert.equal((await advance("DRAFT")).data.phase, "REGULAR_SEASON");
+    await realLimits();
+    const expiredSlug = await editTeams();
+    await engineFlow(proposal, expiredSlug);
+  });
+});
