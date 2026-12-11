@@ -9,7 +9,9 @@ afterEach(cleanup);
 describe("Scorebug primitives", () => {
   it("labels the team chip and keeps every palette pair above 4.5:1", () => {
     render(<TeamChip abbr="SEA" />);
-    expect(screen.getByText("SEA")).toBeTruthy();
+    expect(screen.getByText("SEA").style.getPropertyValue("--team-primary")).toBe(teams.SEA.primary);
+    render(<TeamChip abbr="constructor" />);
+    expect(screen.getByText("constructor").style.getPropertyValue("--team-primary")).toBe("");
     function luminance(hex: string) {
       const rgb = hex.slice(1).match(/../g)!.map((value) => {
         const input = Number.parseInt(value, 16) / 255;
@@ -24,18 +26,19 @@ describe("Scorebug primitives", () => {
   });
 
   it("sorts numeric columns accessibly and leaves missing statistics last", async () => {
+    const user = userEvent.setup();
     render(<DataTable caption="Standings" rows={[
       { name: "Boston", wins: 8 }, { name: "New York", wins: 10 }, { name: "Toronto", wins: null },
     ]} rowKey={(row) => row.name} columns={[
-      { id: "team", label: "Team", pinned: true, cell: (row) => row.name },
-      { id: "wins", label: "Wins", numeric: true, cell: (row) => row.wins ?? "–", sort: (row) => row.wins },
+      { id: "team", label: "Team", rowHeader: true, cell: (row) => row.name },
+      { id: "wins", label: "Wins", numeric: true, pinned: true, rowHeader: false, cell: (row) => row.wins ?? "–", sort: (row) => row.wins },
     ]} />);
     const table = screen.getByRole("table", { name: "Standings" });
     const button = within(table).getByRole("button", { name: "Wins" });
-    await userEvent.click(button);
+    await user.click(button);
     expect(within(table).getByRole("columnheader", { name: "Wins" }).getAttribute("aria-sort")).toBe("descending");
     expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["New York", "Boston", "Toronto"]);
-    await userEvent.click(button);
+    await user.click(button);
     expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["Boston", "New York", "Toronto"]);
   });
 });

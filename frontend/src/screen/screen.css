@@ -4,7 +4,7 @@
   .projection-canvas { position: absolute; top: 50%; left: 50%; width: 1920px; height: 1080px; overflow: hidden; transform-origin: center; }
   .projection-canvas .status-strip { min-height: 34px; font-size: 17px; }
   .projection-main { display: grid; align-content: start; gap: 20px; padding: 28px 52px; font-size: 28px; }
-  .projection-main > .panel[role="status"] {
+  .projection-main > .stale-notice {
     position: absolute;
     z-index: 4;
     inset: auto 0 0;
@@ -18,7 +18,7 @@
     border-radius: 0;
     font-size: 17px;
   }
-  .projection-main > .panel[role="status"] button { min-height: 26px; padding-block: 2px; }
+  .projection-main > .stale-notice button { min-height: 26px; padding-block: 2px; }
   .screen-title { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 0 0 16px; border-bottom: 1px solid var(--color-rule); }
   .screen-title h1 { font-size: 78px; line-height: .92; }
   .screen-title-detail { color: var(--color-muted); font-family: var(--font-display); text-transform: uppercase; letter-spacing: .07em; font-size: 32px; }
@@ -32,19 +32,19 @@
   .screen-table thead th:nth-child(2), .screen-table tbody th { text-align: left; }
   .screen-table tbody th { font: inherit; text-transform: none; letter-spacing: 0; }
   .screen-table tbody th > span { vertical-align: middle; margin-right: 8px; }
-  .screen-table .screen-cut > * { border-bottom: 2px solid var(--color-rule); }
-  .screen-table .screen-cut-dashed > * { border-bottom: 2px dashed var(--color-rule); }
-  .screen-table-key { display: flex; gap: 24px; padding: 9px 20px; color: var(--color-muted); font-size: 19px; }
-  .screen-table-key span { display: flex; align-items: center; gap: 8px; }
-  .screen-table-key i { width: 22px; border-top: 2px solid var(--color-rule); }
-  .screen-table-key span + span i { border-top-style: dashed; }
+  .screen-table .seed-cut > * { border-bottom: 2px solid var(--color-rule); }
+  .screen-table .play-in-cut > * { border-bottom: 2px dashed var(--color-rule); }
+  .screen-standings .cutoff-legend { display: flex; gap: 24px; padding: 9px 20px; color: var(--color-muted); font-size: 19px; }
+  .screen-standings .cutoff-legend span { display: flex; align-items: center; gap: 8px; }
+  .screen-standings .cutoff-legend i { width: 22px; border-top: 2px solid var(--color-rule); }
+  .screen-standings .cutoff-legend span + span i { border-top-style: dashed; }
   .screen-playin { display: flex; gap: 12px; align-items: center; }
-  .screen-playin > div { display: flex; gap: 8px; align-items: center; justify-content: center; flex: 1; padding: 12px; }
+  .screen-playin > div { display: grid; grid-template-columns: auto auto auto auto; gap: 8px; align-items: center; justify-content: center; flex: 1; padding: 10px; }
+  .screen-playin > div > .eyebrow { grid-column: 1 / -1; text-align: center; }
   .bracket-projection .bracket-side h3 { font-size: 36px; }
-  .bracket-projection .bracket-round > div { min-height: 480px; }
   .bracket-projection .eyebrow { font-size: 21px; }
   .bracket-projection .series-team { min-height: 40px; }
-  .bracket-projection .series-team .team-chip { --chip-size: 28px !important; }
+  .bracket-projection .series-team { --projector-chip-size: 28px; }
   .bracket-projection .series-team .score { font-size: 36px; }
 }
 
@@ -70,15 +70,17 @@
   .screen-results .score-row { gap: 14px; }
   .screen-results .score-side { font-size: 24px; }
   .screen-results .score-row .score { font-size: var(--result-score); }
-  .screen-results .team-chip { --chip-size: var(--result-chip) !important; }
-  .screen-popularity { display: grid; grid-template-columns: 1fr 1.15fr; gap: 24px; align-items: start; }
+  .screen-results { --projector-chip-size: var(--result-chip); }
+  .screen-popularity { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
   .screen-popularity .panel-pad { padding: 32px; }
   .screen-popularity .popularity-value .display { font-size: 240px; line-height: .85; }
   .screen-popularity .popularity-value > span:not(:first-child), .screen-popularity .popularity-meter p { font-size: 28px; }
   .screen-popularity .popularity-track { height: 26px; margin-block: 20px; }
-  .screen-popularity .popularity-chart { max-height: 470px; }
+  .screen-popularity .popularity-reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; overflow: hidden; }
+  .screen-popularity .popularity-chart { height: 400px; }
+  .screen-popularity .popularity-axis { font-size: 22px; }
   @media (prefers-reduced-motion: no-preference) {
-    .screen-reveal { animation: reveal 450ms ease-out both; }
+    .screen-reveal { animation: reveal 150ms ease-out both; }
     @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
   }
 }

@@ -1,80 +1,98 @@
-import { useId, useState } from "react";
-import type { Playoffs, Series } from "../api/types";
+import { useId, useState, type CSSProperties } from "react";
 import { api } from "../api/client";
+import type { Conference, Game, Series } from "../api/types";
 import { useQuery } from "../api/use-query";
 import { missing, seasonLabel } from "../ui/format";
+import { useDesktop } from "../ui/media";
+import { publicPoll } from "../ui/polling";
 import { QueryView } from "../ui/query-view";
 import { Empty, PageTitle, Panel, Tabs, TeamChip } from "../ui/ui";
-import { ScoreGrid, publicPoll } from "./components";
-import { useTeams } from "./competition";
+import { ScoreTile } from "./components";
+import { conferenceLabel } from "./data";
+import { groupPlayIn } from "./play-in";
+import "./playoffs.css";
 
 const rounds = [
   ["FIRST_ROUND", "First round"], ["CONFERENCE_SEMIFINALS", "Semifinals"],
   ["CONFERENCE_FINALS", "Conference finals"], ["FINALS", "Finals"],
 ] as const;
 
+const paths = [
+  { round: rounds[0], slots: ["1-8", "4-5", "2-7", "3-6"] },
+  { round: rounds[1], slots: ["SF1", "SF2"] },
+  { round: rounds[2], slots: ["CF"] },
+];
+
 function SeriesCard({ series }: { series: Series }) {
   const teams = [
     [series.higherSeedTeam, series.higherSeed, series.higherSeedWins],
     [series.lowerSeedTeam, series.lowerSeed, series.lowerSeedWins],
   ] as const;
-  return <article className={`series-card panel ${series.winnerTeam ? "series-complete" : ""}`} aria-label={`${series.higherSeedTeam} versus ${series.lowerSeedTeam}`}>
+  return <article className="panel series-card" aria-label={`${series.higherSeedTeam} versus ${series.lowerSeedTeam}`}>
     {teams.map(([team, seed, wins]) => <div key={team} className="series-team">
       <span className="text-muted">{seed ?? missing}</span><TeamChip abbr={team} size={20} />
-      <span>{series.winnerTeam === team && <span aria-label="Series winner">✓</span>}</span><strong className="score">{wins}</strong>
+      <span>{series.revealed && series.winnerTeam === team && <span role="img" aria-label="Series winner"><span aria-hidden="true">✓</span></span>}</span>
+      <strong className="score">{wins}</strong>
     </div>)}
   </article>;
 }
 
-export function Bracket({ series, projector = false }: { series: Series[]; projector?: boolean }) {
-  const [round, setRound] = useState("FIRST_ROUND");
-  const tabsId = useId();
-  if (!series.length) return <div className="panel"><Empty>Matchups appear when the League Office reveals the playoff round.</Empty></div>;
-  const bySlot = (items: Series[]) => [...items].sort((a, b) => a.slot.localeCompare(b.slot, undefined, { numeric: true }));
-  return <>
-    {!projector && <div className="bracket-mobile grid gap-3">
-      <Tabs id={tabsId} label="Playoff round" options={rounds} selected={round} select={setRound} className="cluster" />
-      {rounds.map(([key]) => {
-        const matchups = bySlot(series.filter((item) => item.round === key));
-        return <div key={key} role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`}
-          tabIndex={0} hidden={key !== round}>
-          <div className="grid gap-3">{matchups.length ? matchups.map((series) => <SeriesCard key={series.id} series={series} />) :
-            <div className="panel"><Empty>This round is awaiting its matchups.</Empty></div>}</div>
-        </div>;
-      })}
-    </div>}
-    <div className={`bracket-desktop ${projector ? "bracket-projection" : ""}`}>
-      <div className="bracket-side">
-        <h3>Eastern Conference</h3>
-        <div className="bracket-side-rounds">{rounds.slice(0, 3).map(([key, label]) => <div className="bracket-round" key={key}>
-          <p className="eyebrow">{label}</p>
-          <div>{bySlot(series.filter((series) => series.conference === "EAST" && series.round === key)).map((series) => <SeriesCard key={series.id} series={series} />)}</div>
-        </div>)}</div>
-      </div>
-      <div className="bracket-final">
-        <p className="eyebrow">The Finals</p>
-        {series.filter(({ round }) => round === "FINALS").map((series) => <SeriesCard key={series.id} series={series} />)}
-      </div>
-      <div className="bracket-side">
-        <h3>Western Conference</h3>
-        <div className="bracket-side-rounds">{[...rounds.slice(0, 3)].reverse().map(([key, label]) => <div className="bracket-round" key={key}>
-          <p className="eyebrow">{label}</p>
-          <div>{bySlot(series.filter((series) => series.conference === "WEST" && series.round === key)).map((series) => <SeriesCard key={series.id} series={series} />)}</div>
-        </div>)}</div>
-      </div>
+function BracketSide({ conference, prefix, bySlot }: {
+  conference: Conference; prefix: "E" | "W"; bySlot: Map<string, Series>;
+}) {
+  return <section className="bracket-side" data-side={prefix}>
+    <h3>{conferenceLabel(conference)}</h3>
+    <div className="bracket-side-rounds">
+      {paths.map(({ round: [key, title], slots }, column) => <div className="bracket-round" key={key}
+        style={{ "--column": prefix === "E" ? column + 1 : paths.length - column } as CSSProperties}>
+        <p className="eyebrow">{title}</p>
+        <div className="bracket-slots" style={{ "--slots": slots.length } as CSSProperties}>
+          {slots.map((slot) => {
+            const series = bySlot.get(`${prefix}-${slot}`);
+            return <div className="bracket-slot" key={slot} data-round={key}>{series && <SeriesCard series={series} />}</div>;
+          })}
+        </div>
+      </div>)}
     </div>
-  </>;
+  </section>;
 }
 
-function PlayIn({ games }: { games: Playoffs["playIn"] }) {
-  const teams = useTeams();
-  const conferences = Object.fromEntries(teams.data?.map((team) => [team.abbreviation, team.conference]) ?? []);
+export function Bracket({ series, projector = false }: { series: Series[]; projector?: boolean }) {
+  const [round, setRound] = useState<string>(rounds[0][0]);
+  const tabsId = useId();
+  const desktop = useDesktop();
+  if (!series.length) return <div className="panel"><Empty>Matchups appear when the League Office reveals the playoff round.</Empty></div>;
+  const bySlot = new Map(series.map((matchup) => [matchup.slot, matchup]));
+  if (!projector && !desktop) return <div className="grid gap-3">
+    <Tabs id={tabsId} label="Playoff round" options={rounds} selected={round} select={setRound} className="cluster" />
+    {rounds.map(([key]) => {
+      const matchups = series.filter((item) => item.round === key);
+      return <div key={key} role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`}
+        tabIndex={0} hidden={key !== round}>
+        <div className="grid gap-3">{matchups.length ? matchups.map((matchup) => <SeriesCard key={matchup.id} series={matchup} />) :
+          <div className="panel"><Empty>This round is awaiting its matchups.</Empty></div>}</div>
+      </div>;
+    })}
+  </div>;
+  const finals = bySlot.get("FINALS");
+  return <div className={`bracket-desktop ${projector ? "bracket-projection" : ""}`}>
+    <BracketSide conference="EAST" prefix="E" bySlot={bySlot} />
+    <div className="bracket-final">
+      <p className="eyebrow">The Finals</p>
+      <div className="bracket-final-slot">{finals && <SeriesCard series={finals} />}</div>
+    </div>
+    <BracketSide conference="WEST" prefix="W" bySlot={bySlot} />
+  </div>;
+}
+
+function PlayIn({ games }: { games: Game[] }) {
   if (!games.length) return <Empty>The play-in field is set after the regular season.</Empty>;
-  if (!teams.data) return <div className="panel-pad"><ScoreGrid games={games} /></div>;
+  const byConference = groupPlayIn(games);
   return <div className="league-columns panel-pad">
-    {[["EAST", "East"], ["WEST", "West"]].map(([key, label]) => <section className="grid gap-2" key={key}>
-      <h3 className="text-lg">{label} play-in</h3>
-      <ScoreGrid games={games.filter((game) => conferences[game.homeTeam] === key)} empty="Matchups will appear once announced." />
+    {(["EAST", "WEST"] as const).map((conference) => <section className="grid gap-2" key={conference}>
+      <h3 className="text-lg">{conferenceLabel(conference)} play-in</h3>
+      {byConference[conference].length ? <div className="score-grid">{byConference[conference].map(({ game, label }) =>
+        <ScoreTile key={game.id} game={game} detail={label} />)}</div> : <Empty>Matchups will appear once announced.</Empty>}
     </section>)}
   </div>;
 }

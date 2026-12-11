@@ -1,0 +1,25 @@
+@layer components {
+  .team-directory-row { display: flex; align-items: center; gap: 12px; border-left: 3px solid var(--team-primary, var(--color-line)); padding: 8px 12px; min-height: 52px; }
+  .team-directory-row:hover, .portrait-link:hover .player-portrait { background: var(--color-raised); }
+  .portrait-link { display: block; min-width: 0; border-radius: 8px; }
+  .player-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 12px; }
+  .player-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .player-profile-layout, .team-detail-layout { display: grid; gap: 24px; min-width: 0; align-items: start; }
+  .team-roster tbody th { border-left: 3px solid var(--team-primary); }
+  .player-profile-layout > :first-child { max-width: 320px; }
+  @media (min-width: 640px) {
+    .player-filters { grid-template-columns: 1.3fr 1.2fr 1fr 1fr; }
+    .player-profile-layout { grid-template-columns: minmax(215px, 320px) minmax(0, 1fr); }
+    .player-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  }
+  @media (min-width: 1024px) {
+    .team-detail-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+      grid-template-areas: "games cap" "games details";
+      grid-template-rows: auto 1fr;
+    }
+    .team-cap { grid-area: cap; }
+    .team-games { grid-area: games; }
+    .team-details { grid-area: details; }
+  }
+}

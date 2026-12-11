@@ -3,7 +3,7 @@ import type { Schedule, Status } from "../api/types";
 
 afterEach(() => vi.unstubAllEnvs());
 
-it("shows the recorded playoff day on the results board", async () => {
+it("records the released games from the active playoff day", async () => {
   vi.stubEnv("VITE_FIXTURE_PHASE", "playoffs");
   const { mockTransport } = await import("../api/mock");
   const status = await mockTransport<Status>("/status");

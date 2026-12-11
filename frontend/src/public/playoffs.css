@@ -1,0 +1,29 @@
+@layer components {
+  .series-card { padding: 4px 8px; min-width: 0; }
+  .series-team { display: grid; align-items: center; grid-template-columns: 18px auto 1fr auto; gap: 5px; min-height: 28px; font-size: .9em; }
+  .series-team + .series-team { border-top: 1px solid var(--color-line); }
+  .bracket-desktop { --bracket-gap: 16px; --bracket-height: 340px; display: grid; grid-template-columns: 3.25fr 1fr 3.25fr; gap: var(--bracket-gap); }
+  .bracket-side h3 { height: 34px; text-align: center; font-size: 24px; }
+  .bracket-side-rounds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bracket-gap); }
+  .bracket-round { grid-column: var(--column); grid-row: 1; }
+  .bracket-round > .eyebrow, .bracket-final > .eyebrow { min-height: 30px; text-align: center; line-height: 1.1; }
+  .bracket-slots { display: grid; grid-template-rows: repeat(var(--slots), minmax(0, 1fr)); height: var(--bracket-height); }
+  .bracket-slot { position: relative; display: grid; align-items: center; }
+  .bracket-slot::after, .bracket-slot:not([data-round="FIRST_ROUND"])::before {
+    content: ""; position: absolute; width: calc(var(--bracket-gap) / 2); border-color: var(--color-rule); border-style: solid;
+  }
+  .bracket-slot::after { inset-inline-start: 100%; top: 50%; border-top-width: 1px; }
+  .bracket-slot:nth-child(odd):not([data-round="CONFERENCE_FINALS"])::after { height: 50%; border-inline-end-width: 1px; }
+  .bracket-slot:nth-child(even)::after { top: 0; height: calc(50% + 1px); border-top-width: 0; border-bottom-width: 1px; border-inline-end-width: 1px; }
+  .bracket-slot:not([data-round="FIRST_ROUND"])::before { inset-inline-end: 100%; top: 50%; border-top-width: 1px; }
+  .bracket-side[data-side="W"] .bracket-slot::after { inset-inline: auto 100%; border-inline-end-width: 0; }
+  .bracket-side[data-side="W"] .bracket-slot:not([data-round="CONFERENCE_FINALS"])::after { border-inline-start-width: 1px; }
+  .bracket-side[data-side="W"] .bracket-slot::before { inset-inline: 100% auto; }
+  .bracket-final { padding-top: 34px; }
+  .bracket-final-slot { position: relative; display: grid; align-items: center; height: var(--bracket-height); }
+  .bracket-final-slot::before { content: ""; position: absolute; top: 50%; inset-inline: calc(var(--bracket-gap) / -2); border-top: 1px solid var(--color-rule); }
+  .bracket-final .series-card { position: relative; border-color: var(--color-accent); }
+  .bracket-projection { --bracket-height: 550px; --bracket-gap: 24px; }
+  .bracket-projection .bracket-side h3 { height: 48px; }
+  .bracket-projection .bracket-final { padding-top: 48px; }
+}

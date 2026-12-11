@@ -95,6 +95,7 @@ e2e: ## Exercise the full conference in Chromium against a seeded production bui
 			npm --prefix frontend run e2e
 
 check-frontend:
+	npm --prefix frontend test
 	npm --prefix frontend run build
 
 check-backend: build-backend

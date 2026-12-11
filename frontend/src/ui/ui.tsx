@@ -1,14 +1,19 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { teamColor } from "../teams";
 
 export function TeamChip({ abbr, size = 28 }: { abbr?: string | null; size?: 20 | 28 | 40 | 160 }) {
   const color = teamColor(abbr);
   return <span className="team-chip display" style={{
-    "--chip-size": `${size}px`, "--team-primary": color?.primary, "--team-on": color?.onPrimary,
+    "--chip-base-size": `${size}px`, "--team-primary": color?.primary, "--team-on": color?.onPrimary,
   } as CSSProperties}>{abbr || "TBD"}</span>;
 }
 
+export function usePageTitle(title: string) {
+  useEffect(() => { document.title = title + " · The League"; }, [title]);
+}
+
 export function PageTitle({ title, detail, actions }: { title: string; detail?: string; actions?: ReactNode }) {
+  usePageTitle(title);
   return <header className="flex flex-wrap items-end justify-between gap-4">
     <div>
       <h1 className="text-[40px] sm:text-[48px]">{title}</h1>
@@ -54,16 +59,16 @@ export type TableColumn<Row> = {
   cell: (row: Row) => ReactNode;
   sort?: (row: Row) => string | number | null;
   pinned?: boolean;
+  rowHeader?: boolean;
   numeric?: boolean;
 };
 
-export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass, footer }: {
+export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass }: {
   caption: string;
   columns: TableColumn<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string | number;
   rowClass?: (row: Row) => string | undefined;
-  footer?: ReactNode;
 }) {
   const [sort, setSort] = useState<{ id: string; descending: boolean }>();
   const active = columns.find((column) => column.id === sort?.id);
@@ -88,11 +93,13 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass, foote
         </th>;
       })}</tr></thead>
       <tbody>{sorted.map((row) => <tr key={rowKey(row)} className={rowClass?.(row)}>
-        {columns.map((column) => column.pinned ?
-          <th key={column.id} className="pinned" scope="row">{column.cell(row)}</th> :
-          <td key={column.id} className={column.numeric ? "number" : undefined}>{column.cell(row)}</td>)}
+        {columns.map((column) => {
+          const className = `${column.pinned ? "pinned" : ""} ${column.numeric ? "number" : ""}`;
+          return (column.rowHeader ?? column.pinned) ?
+            <th key={column.id} className={className} scope="row">{column.cell(row)}</th> :
+            <td key={column.id} className={className}>{column.cell(row)}</td>;
+        })}
       </tr>)}</tbody>
-      {footer && <tfoot>{footer}</tfoot>}
     </table>
   </div>;
 }
@@ -104,12 +111,19 @@ export function Tabs({ id, label, options, selected, select, className }: {
   return <div role="tablist" aria-label={label} className={className} onKeyDown={(event) => {
     const index = options.findIndex(([key]) => key === selected);
     const last = options.length - 1;
-    const next = { Home: 0, End: last, ArrowLeft: index ? index - 1 : last, ArrowRight: index === last ? 0 : index + 1 }[event.key];
-    const key = next === undefined ? undefined : options[next]?.[0];
+    let next: number;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = last; break;
+      case "ArrowLeft": next = index > 0 ? index - 1 : last; break;
+      case "ArrowRight": next = index === last ? 0 : index + 1; break;
+      default: return;
+    }
+    const key = options[next]?.[0];
     if (!key) return;
     event.preventDefault();
     select(key);
-    document.getElementById(`${id}-tab-${key}`)?.focus();
+    event.currentTarget.querySelectorAll("button")[next]?.focus();
   }}>
     {options.map(([key, text]) => <button className="action" type="button" key={key} role="tab"
       id={`${id}-tab-${key}`} aria-controls={`${id}-panel-${key}`} aria-selected={key === selected}
