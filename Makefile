@@ -30,6 +30,7 @@ APP_URL ?= http://localhost:8080
 .DEFAULT_GOAL := help
 .PHONY: help install install-frontend install-prisma install-backend install-terraform
 .PHONY: dev dev-frontend dev-backend build check check-frontend check-backend check-terraform fmt clean
+.PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
 .PHONY: release configure-secrets deploy backup restore
@@ -82,6 +83,13 @@ check-frontend:
 check-backend:
 	cd backend && $(OPAM) dune build @all @fmt
 	cd backend && $(OPAM) dune test
+	$(MAKE) engine-db-smoke engine-calibration
+
+engine-db-smoke: prisma/seed/00_league.sql $(wildcard prisma/migrations/*/migration.sql) ## Run the engine SQLite smoke suite
+	cd backend && $(OPAM) dune exec engine/test/database_test.exe -- "$(CURDIR)/prisma"
+
+engine-calibration: $(wildcard prisma/seed/*.mjs prisma/seed/*.sql prisma/seed/*.tsv prisma/seed/*/*.sql prisma/migrations/*/migration.sql) ## Run an engine season with the real rosters
+	cd backend && $(OPAM) dune exec engine/test/calibration_test.exe -- "$(CURDIR)/prisma"
 
 check-terraform: tf-validate
 

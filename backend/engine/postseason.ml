@@ -1,131 +1,6 @@
 open Domain
-
-let pct (wins, losses) =
-  match wins + losses with 0 -> (1, 2) | games -> (wins, games)
-
-let compare_pct left right =
-  let left_wins, left_games = pct left
-  and right_wins, right_games = pct right in
-  Int.compare (left_wins * right_games) (right_wins * left_games)
-
-let record team =
-  {
-    team;
-    rank = 0;
-    wins = 0;
-    losses = 0;
-    conference_wins = 0;
-    conference_losses = 0;
-    home_wins = 0;
-    home_losses = 0;
-    away_wins = 0;
-    away_losses = 0;
-    point_differential = 0;
-  }
-
-let register record ~conference ~home margin =
-  let win, loss = if margin > 0 then (1, 0) else (0, 1) in
-  {
-    record with
-    wins = record.wins + win;
-    losses = record.losses + loss;
-    conference_wins = (record.conference_wins + if conference then win else 0);
-    conference_losses =
-      (record.conference_losses + if conference then loss else 0);
-    home_wins = (record.home_wins + if home then win else 0);
-    home_losses = (record.home_losses + if home then loss else 0);
-    away_wins = (record.away_wins + if home then 0 else win);
-    away_losses = (record.away_losses + if home then 0 else loss);
-    point_differential = record.point_differential + margin;
-  }
-
-let compare_record a b = compare_pct (b.wins, b.losses) (a.wins, a.losses)
-
-let rank_tied games teams =
-  let records = Hashtbl.create (List.length teams) in
-  List.iter (fun row -> Hashtbl.replace records row.team.id (0, 0)) teams;
-  List.iter
-    (fun (game : final_score) ->
-      match
-        ( Hashtbl.find_opt records game.home_id,
-          Hashtbl.find_opt records game.away_id )
-      with
-      | Some (hw, hl), Some (aw, al) ->
-          let home_won = game.home_points > game.away_points in
-          Hashtbl.replace records game.home_id
-            (if home_won then (hw + 1, hl) else (hw, hl + 1));
-          Hashtbl.replace records game.away_id
-            (if home_won then (aw, al + 1) else (aw + 1, al))
-      | _ -> ())
-    games;
-  List.sort
-    (fun a b ->
-      let head_to_head =
-        compare_pct
-          (Hashtbl.find records b.team.id)
-          (Hashtbl.find records a.team.id)
-      in
-      if head_to_head <> 0 then head_to_head
-      else
-        let conference =
-          compare_pct
-            (b.conference_wins, b.conference_losses)
-            (a.conference_wins, a.conference_losses)
-        in
-        if conference <> 0 then conference
-        else
-          let margin =
-            Int.compare
-              (b.point_differential * max 1 (a.wins + a.losses))
-              (a.point_differential * max 1 (b.wins + b.losses))
-          in
-          if margin <> 0 then margin else String.compare a.team.abbr b.team.abbr)
-    teams
-
-let standings ?conference teams games =
-  let records = Hashtbl.create (List.length teams) in
-  List.iter (fun team -> Hashtbl.add records team.id (record team)) teams;
-  let games =
-    List.filter
-      (fun (game : final_score) ->
-        match
-          ( Hashtbl.find_opt records game.home_id,
-            Hashtbl.find_opt records game.away_id )
-        with
-        | Some home, Some away
-          when game.home_id <> game.away_id
-               && game.home_points <> game.away_points ->
-            let conference = home.team.conference = away.team.conference in
-            let margin = game.home_points - game.away_points in
-            Hashtbl.replace records game.home_id
-              (register home ~conference ~home:true margin);
-            Hashtbl.replace records game.away_id
-              (register away ~conference ~home:false (-margin));
-            true
-        | _ -> false)
-      games
-  in
-  let sorted =
-    List.filter_map
-      (fun (team : team) ->
-        if Option.fold ~none:true ~some:(( = ) team.conference) conference then
-          Hashtbl.find_opt records team.id
-        else None)
-      teams
-    |> List.sort compare_record
-  in
-  let rec resolve = function
-    | [] -> []
-    | first :: rest ->
-        let tied, rest =
-          List.partition (fun row -> compare_record first row = 0) rest
-        in
-        (match tied with
-          | [] -> [ first ]
-          | _ -> rank_tied games (first :: tied))
-        @ resolve rest
-  in
-  List.mapi (fun index row -> { row with rank = index + 1 }) (resolve sorted)
+open Domain.Postseason_types
+open Domain.Lottery_types
 
 let prefix = function East -> "E-" | West -> "W-"
 
@@ -143,30 +18,35 @@ let opening_play_in conference seeds =
     Ok [ game "7-8" 7 8; game "9-10" 9 10 ]
 
 let deciding_play_in conference games winners =
-  let find suffix =
+  let opening_result suffix =
     let slot = prefix conference ^ suffix in
-    ( List.find_opt (fun (game : postseason_game) -> game.slot = slot) games,
-      List.assoc_opt slot winners )
+    let matchups =
+      List.filter (fun (game : postseason_game) -> game.slot = slot) games
+    in
+    let results =
+      List.filter_map
+        (fun (key, id) -> if key = slot then Some id else None)
+        winners
+    in
+    match (matchups, results) with
+    | [ game ], [] -> Ok (game, None)
+    | [ game ], [ winner ] when winner = game.home_id || winner = game.away_id
+      ->
+        Ok (game, Some winner)
+    | [ _ ], [ _ ] -> Error "Play-in winner is outside its matchup"
+    | [ _ ], _ -> Error "An opening play-in game has more than one result"
+    | _ -> Error "Each opening play-in slot must have exactly one matchup"
   in
-  match (find "7-8", find "9-10") with
-  | (Some upper, Some upper_winner), (Some lower, Some lower_winner) ->
-      if
-        (upper_winner <> upper.home_id && upper_winner <> upper.away_id)
-        || (lower_winner <> lower.home_id && lower_winner <> lower.away_id)
-      then Error "Play-in winner is outside its matchup"
-      else
-        let home_id =
-          if upper_winner = upper.home_id then upper.away_id else upper.home_id
-        in
-        Ok
-          (Some
-             {
-               slot = prefix conference ^ "8-SEED";
-               home_id;
-               away_id = lower_winner;
-             })
-  | (Some _, _), (Some _, _) -> Ok None
-  | _ -> Error "Both opening play-in matchups are required"
+  let ( let* ) = Result.bind in
+  let* upper, upper_winner = opening_result "7-8" in
+  let* _, lower_winner = opening_result "9-10" in
+  match (upper_winner, lower_winner) with
+  | Some upper_winner, Some away_id ->
+      let home_id =
+        if upper_winner = upper.home_id then upper.away_id else upper.home_id
+      in
+      Ok (Some { slot = prefix conference ^ "8-SEED"; home_id; away_id })
+  | _ -> Ok None
 
 let bracket ~east ~west ~league_order ~winners =
   if
@@ -267,9 +147,15 @@ let lottery ~seed (teams : lottery_team list) =
   let eligible =
     List.filter (fun team -> Option.is_none team.playoff_seed) teams
   in
-  let twice_each count values =
-    List.sort Int.compare values
-    = List.concat_map (fun rank -> [ rank; rank ]) (List.init count (( + ) 1))
+  let exact_ranks count ranks =
+    List.sort Int.compare ranks = List.init count (( + ) 1)
+  in
+  let valid_conference conference =
+    let entries =
+      List.filter (fun team -> team.conference = conference) teams
+    in
+    exact_ranks 16 (List.map (fun team -> team.conference_seed) entries)
+    && exact_ranks 8 (List.filter_map (fun team -> team.playoff_seed) entries)
   in
   let valid_seed (team : lottery_team) =
     match team.playoff_seed with
@@ -281,9 +167,7 @@ let lottery ~seed (teams : lottery_team list) =
   in
   if
     (not (unique (List.map (fun (team : lottery_team) -> team.team_id) teams)))
-    || (not (twice_each 16 (List.map (fun team -> team.conference_seed) teams)))
-    || (not
-          (twice_each 8 (List.filter_map (fun team -> team.playoff_seed) teams)))
+    || (not (valid_conference East && valid_conference West))
     || not (List.for_all valid_seed teams)
   then
     Error
@@ -293,7 +177,7 @@ let lottery ~seed (teams : lottery_team list) =
     let non_play_in =
       List.filter (fun team -> team.conference_seed > 10) eligible
     in
-    let relegated =
+    let reduced_odds_team_ids =
       take 3 non_play_in |> List.map (fun (team : lottery_team) -> team.team_id)
     in
     let tickets =
@@ -302,7 +186,8 @@ let lottery ~seed (teams : lottery_team list) =
           let weight =
             if team.conference_seed <= 8 then 1
             else if
-              team.conference_seed <= 10 || List.mem team.team_id relegated
+              team.conference_seed <= 10
+              || List.mem team.team_id reduced_odds_team_ids
             then 2
             else 3
           in

@@ -9,15 +9,20 @@
  (libraries
   nba_sim.engine
   migrate
-  lwt.unix
-  caqti.classic
+  lwt
+  uri
+  caqti-lwt
   caqti-lwt.unix
   caqti-driver-sqlite3
   sqlite3
   unix))
 
-(tests
- (names database_test calibration_test)
- (deps (universe))
- (modules database_test calibration_test)
- (libraries test_db))
+(executable
+ (name database_test)
+ (modules database_test)
+ (libraries test_db nba_sim.engine caqti.classic caqti-lwt lwt.unix sqlite3))
+
+(executable
+ (name calibration_test)
+ (modules calibration_test)
+ (libraries test_db nba_sim.engine caqti.classic caqti-lwt lwt.unix unix))

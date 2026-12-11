@@ -1,4 +1,7 @@
 open Domain
+open Domain.Game_types
+open Domain.Standings_types
+open Domain.Postseason_types
 
 type connection = (module Caqti_lwt.CONNECTION)
 
@@ -123,7 +126,7 @@ module Q = struct
   open Caqti_request.Infix
   open Caqti_type
 
-  let foreign_keys = (unit ->. unit) "PRAGMA foreign_keys = ON"
+  let foreign_keys = (unit ->! int) "PRAGMA foreign_keys"
   let savepoint = (unit ->. unit) "SAVEPOINT nba_engine"
   let release = (unit ->. unit) "RELEASE nba_engine"
   let rollback = (unit ->. unit) "ROLLBACK TO nba_engine"
@@ -151,6 +154,18 @@ module Q = struct
       "SELECT count(*) FROM Game WHERE seasonId = ? AND stage = \
        'REGULAR_SEASON' AND status = 'SCHEDULED'"
 
+  let regular_matchups =
+    (int ->* t3 int int int)
+      {|SELECT homeTeamId, awayTeamId, COUNT(*) FROM Game
+        WHERE seasonId = ? AND stage = 'REGULAR_SEASON'
+        GROUP BY homeTeamId, awayTeamId|}
+
+  let stranded_regular_days =
+    (t2 int int ->* int)
+      {|SELECT DISTINCT day FROM Game
+        WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND status = 'SCHEDULED' AND day <= ?
+        ORDER BY day|}
+
   let finals =
     (t2 int bool ->* t4 int int int int)
       {|SELECT homeTeamId, awayTeamId, homeScore, awayScore FROM Game
@@ -168,22 +183,32 @@ module Q = struct
     t9 int int int int int64 (option string) (option int) (option int)
       (t3 (option int) (option int) bool)
 
+  let game_columns =
+    "id, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, \
+     seriesGameNumber, homeScore, awayScore, revealedAt IS NOT NULL"
+
   let games =
     (t2 int string ->* game_type)
-      {|SELECT id, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber, homeScore, awayScore, revealedAt IS NOT NULL
-        FROM Game WHERE seasonId = ? AND stage = ? ORDER BY day, id|}
+      ("SELECT " ^ game_columns
+     ^ " FROM Game WHERE seasonId = ? AND stage = ? ORDER BY day, id")
 
   let pending_day =
     (t2 int int ->* game_type)
-      {|SELECT id, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber, homeScore, awayScore, revealedAt IS NOT NULL
-        FROM Game WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND day = ? AND status = 'SCHEDULED'
-        ORDER BY id|}
+      ("SELECT " ^ game_columns
+     ^ {| FROM Game WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND day = ? AND status = 'SCHEDULED'
+           ORDER BY id|}
+      )
+
+  let series_finals =
+    (int ->* t4 int int int int)
+      {|SELECT homeTeamId, awayTeamId, homeScore, awayScore FROM Game
+        WHERE seriesId = ? AND status = 'FINAL'|}
 
   let finish_game =
-    (t5 int int int bool int ->. unit)
+    (t5 int int int bool int ->? int)
       {|UPDATE Game SET status = 'FINAL', homeScore = ?, awayScore = ?, overtimePeriods = ?,
         playedAt = CURRENT_TIMESTAMP, revealedAt = CASE WHEN ? THEN CURRENT_TIMESTAMP END
-        WHERE id = ? AND status = 'SCHEDULED'|}
+        WHERE id = ? AND status = 'SCHEDULED' RETURNING id|}
 
   let advance_regular =
     (t3 int bool int ->. unit)
@@ -233,25 +258,29 @@ module Q = struct
         LEFT JOIN TeamStaff nutrition ON nutrition.teamId = team.id AND nutrition.role = 'NUTRITION'
         WHERE team.id = ?|}
 
+  let rating_columns =
+    {|COALESCE(r.offense, 60), COALESCE(r.defense, 65), COALESCE(r.shooting, 61),
+      COALESCE(r.playmaking, 60), COALESCE(r.rebounding, 60), COALESCE(r.durability, 70),
+      COALESCE(r.overall, 62)|}
+
+  let rating_type = t7 int int int int int int int
+
   let ratings =
-    (unit ->* t7 int int int int int int int)
-      {|SELECT COALESCE(r.offense, 60), COALESCE(r.defense, 65), COALESCE(r.shooting, 61),
-          COALESCE(r.playmaking, 60), COALESCE(r.rebounding, 60), COALESCE(r.durability, 70),
-          COALESCE(r.overall, 62)
-        FROM RosterSpot s LEFT JOIN PlayerRating r ON r.playerId = s.playerId
-        ORDER BY s.playerId|}
+    (unit ->* rating_type)
+      ("SELECT " ^ rating_columns
+     ^ {| FROM RosterSpot s LEFT JOIN PlayerRating r ON r.playerId = s.playerId
+            ORDER BY s.playerId|}
+      )
 
   let roster =
     (t5 int int int int int
-    ->* t7 int string (option int) bool (option int)
-          (t7 int int int int int int int)
+    ->* t7 int string (option int) bool (option int) rating_type
           (t2 (option string) int))
-      {|WITH params AS (SELECT ? AS season_id, ? AS regular_length, ? AS playoff_offset,
+      ({|WITH params AS (SELECT ? AS season_id, ? AS regular_length, ? AS playoff_offset,
                 ? AS calendar_day, ? AS team_id)
-        SELECT spot.playerId, p.position, spot.rotationOrder, spot.isStarter, spot.targetMinutes,
-          COALESCE(r.offense, 60), COALESCE(r.defense, 65), COALESCE(r.shooting, 61),
-          COALESCE(r.playmaking, 60), COALESCE(r.rebounding, 60), COALESCE(r.durability, 70),
-          COALESCE(r.overall, 62),
+        SELECT spot.playerId, p.position, spot.rotationOrder, spot.isStarter, spot.targetMinutes, |}
+     ^ rating_columns
+     ^ {| ,
           (SELECT i.description FROM Injury i
             WHERE i.playerId = spot.playerId AND i.seasonId = params.season_id AND i.gamesRemaining > 0
             ORDER BY i.gamesRemaining DESC, i.id DESC LIMIT 1),
@@ -263,6 +292,7 @@ module Q = struct
         JOIN Player p ON p.id = spot.playerId
         LEFT JOIN PlayerRating r ON r.playerId = spot.playerId
         ORDER BY spot.playerId|}
+      )
 
   let box =
     (t2
@@ -287,7 +317,7 @@ module Q = struct
        gamesRemaining) VALUES (?, ?, ?, ?, ?, ?)"
 
   let lottery =
-    (int ->* t3 int int int)
+    (int ->* t3 int int (option int))
       {|SELECT teamId, lotteryOrder, lotteryWeight FROM SeasonTeam
         WHERE seasonId = ? AND lotteryOrder IS NOT NULL ORDER BY lotteryOrder|}
 
@@ -317,30 +347,71 @@ module Q = struct
       "INSERT INTO LeagueTransactionTeam (transactionId, teamId) VALUES (?, ?)"
 end
 
-let protect action =
-  Lwt.catch action (function
-    | (Lwt.Canceled | Out_of_memory | Stack_overflow | Sys.Break) as error ->
-        Lwt.fail error
-    | error -> invalid ("Simulation failed: " ^ Printexc.to_string error))
+exception Transaction_cleanup_failed of string
 
-let transaction connection action =
-  protect (fun () ->
-      let* () = exec connection Q.foreign_keys () in
-      let* () = exec connection Q.savepoint () in
-      let released = ref false in
-      Lwt.finalize
-        (fun () ->
-          let* value = action () in
-          let* () = exec connection Q.release () in
-          released := true;
-          ok value)
-        (fun () ->
-          if !released then Lwt.return_unit
-          else
-            Lwt.map
-              (fun _ -> ())
-              (let* () = exec connection Q.rollback () in
-               exec connection Q.release ())))
+let () =
+  Printexc.register_printer (function
+    | Transaction_cleanup_failed message -> Some message
+    | _ -> None)
+
+let attempt_cleanup f =
+  Lwt.catch
+    (fun () -> Lwt.map (Result.map_error error_message) (f ()))
+    (fun exn -> Lwt.return (Error (Printexc.to_string exn)))
+
+let transaction ((module Db : Caqti_lwt.CONNECTION) as db) action =
+  let* enabled = find db Q.foreign_keys () in
+  if enabled <> 1 then
+    Lwt.fail_with
+      "The simulation connection must enable SQLite foreign keys before \
+       starting a transaction"
+  else
+    let* () = exec db Q.savepoint () in
+    let released = ref false in
+    let original_error = ref "interrupted simulation" in
+    Lwt.finalize
+      (fun () ->
+        Lwt.catch
+          (fun () ->
+            Lwt.bind
+              (let* value = action () in
+               let* () = exec db Q.release () in
+               released := true;
+               ok value)
+              (fun result ->
+                (match result with
+                | Error error -> original_error := error_message error
+                | Ok _ -> ());
+                Lwt.return result))
+          (fun exn ->
+            original_error := Printexc.to_string exn;
+            Lwt.fail exn))
+      (fun () ->
+        if !released then Lwt.return_unit
+        else
+          Lwt.bind
+            (attempt_cleanup (fun () ->
+                 let* () = exec db Q.rollback () in
+                 exec db Q.release ()))
+            (function
+              | Ok () -> Lwt.return_unit
+              | Error cleanup ->
+                  Lwt.bind
+                    (attempt_cleanup (fun () -> db_result (Db.rollback ())))
+                    (fun recovery ->
+                      let detail =
+                        match recovery with
+                        | Ok () -> "The outer transaction was rolled back."
+                        | Error error -> "Full rollback also failed: " ^ error
+                      in
+                      let message =
+                        Printf.sprintf
+                          "Simulation savepoint cleanup failed: %s. Original \
+                           failure: %s. %s"
+                          cleanup !original_error detail
+                      in
+                      prerr_endline message;
+                      Lwt.fail (Transaction_cleanup_failed message))))
 
 let season db id =
   let* row = find_opt db Q.season id in
@@ -417,10 +488,17 @@ let pending_regular_day db (season : season) day =
   let* rows = collect db Q.pending_day (season.id, day) in
   ok (List.map read_game rows)
 
+let winner_of_score ~home ~away home_points away_points =
+  if home_points > away_points then home
+  else if away_points > home_points then away
+  else failwith "A final game has tied scores"
+
 let winner game =
   match (game.home_score, game.away_score) with
-  | Some home, Some away -> Some (if home > away then game.home else game.away)
-  | _ -> None
+  | Some home, Some away ->
+      Some (winner_of_score ~home:game.home ~away:game.away home away)
+  | None, None -> None
+  | _ -> failwith (Printf.sprintf "Game %d has only one score" game.id)
 
 let list_series db (season : season) =
   let* rows = collect db Q.series season.id in
@@ -555,13 +633,18 @@ let simulate db (season : season) stage ~calibration ~regular_length
     pure
       (Basketball.simulate_game ~calibration ~seed:game.seed ~stage ~home ~away)
   in
-  let* () =
-    exec db Q.finish_game
+  let* finalized =
+    find_opt db Q.finish_game
       ( result.home_score,
         result.away_score,
         result.overtime_periods,
         stage = Regular_season,
         game.id )
+  in
+  let* () =
+    match finalized with
+    | Some _ -> ok ()
+    | None -> conflict (Printf.sprintf "Game %d is no longer scheduled" game.id)
   in
   let* () = iter (write_box db game.id) result.box_scores in
   let* () =

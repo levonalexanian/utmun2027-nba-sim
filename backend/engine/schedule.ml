@@ -12,19 +12,21 @@ let round_robin participants =
       ring.(1) <- last;
       pairs)
 
-let division_rounds division =
-  let padded =
-    if List.length division = 5 then None :: List.map Option.some division
-    else List.map Option.some division
-  in
-  round_robin padded
-  |> List.map (fun round ->
-      List.fold_left
-        (fun (games, bye) -> function
-          | Some home, Some away -> ((home, away) :: games, bye)
-          | Some team, None | None, Some team -> (games, Some team)
-          | None, None -> (games, bye))
-        ([], None) round)
+let team_count = 32
+let games_per_team = 82
+let game_count = team_count * games_per_team / 2
+let games_per_day = 8
+
+let rounds_with_byes division =
+  round_robin (None :: List.map Option.some division)
+  |> List.map (function
+    | (None, Some bye) :: games ->
+        ( List.rev_map
+            (function
+              | Some home, Some away -> (home, away) | _ -> assert false)
+            games,
+          bye )
+    | _ -> assert false)
 
 let divisions teams =
   List.fold_right
@@ -40,24 +42,31 @@ let extra_rounds rng teams groups =
   match
     List.sort (fun a b -> Int.compare (List.length a) (List.length b)) groups
   with
-  | [ small_a; small_b; large ] ->
-      let rounds group = division_rounds (Random_stream.shuffle rng group) in
-      let rounds_a = rounds small_a in
-      let rounds_b = rounds small_b in
-      let large = rounds large in
-      let small =
+  | [ first; second; six_team_division ] ->
+      let five_team_divisions =
+        let rounds group = rounds_with_byes (Random_stream.shuffle rng group) in
+        let first_rounds = rounds first in
+        let second_rounds = rounds second in
+        (first_rounds, second_rounds)
+      in
+      let six_team_rounds =
+        round_robin (Random_stream.shuffle rng six_team_division)
+        |> List.map List.rev
+      in
+      let five_team_rounds =
         List.map2
           (fun (games_a, bye_a) (games_b, bye_b) ->
-            ((Option.get bye_a, Option.get bye_b) :: games_a) @ games_b)
-          rounds_a rounds_b
+            ((bye_a, bye_b) :: games_a) @ games_b)
+          (fst five_team_divisions) (snd five_team_divisions)
       in
-      round_robin (Random_stream.shuffle rng teams)
-      @ List.map2 (fun a (b, _) -> a @ b) small large
+      let conference_rounds = round_robin (Random_stream.shuffle rng teams) in
+      let division_rounds = List.map2 ( @ ) five_team_rounds six_team_rounds in
+      conference_rounds @ division_rounds
   | _ -> assert false
 
 let balance_venues first second =
   let opponents games =
-    let table = Hashtbl.create 32 in
+    let table = Hashtbl.create team_count in
     List.iter
       (fun (a, b) ->
         Hashtbl.add table a.id b;
@@ -67,7 +76,7 @@ let balance_venues first second =
   in
   let first_opponents = opponents first
   and second_opponents = opponents second in
-  let visited = Hashtbl.create 32 in
+  let visited = Hashtbl.create team_count in
   let rec orient team (first, second) =
     if Hashtbl.mem visited team.id then (first, second)
     else
@@ -97,7 +106,12 @@ let schedule ~start_year ~season_seed teams =
   in
   if
     not
-      (unique (List.map (fun team -> team.id) teams)
+      (List.for_all (fun team -> Random_stream.valid_key_field team.abbr) teams)
+  then Error "Team abbreviations must be nonempty and cannot contain |"
+  else if
+    not
+      (List.length teams = team_count
+      && unique (List.map (fun team -> team.id) teams)
       && unique (List.map (fun team -> String.uppercase_ascii team.abbr) teams)
       && valid east_divisions && valid west_divisions)
   then
@@ -109,25 +123,32 @@ let schedule ~start_year ~season_seed teams =
       Random_stream.create
         (Random_stream.derive ~start_year ~season_seed Schedule)
     in
-    let one_round = round_robin (Random_stream.shuffle rng teams) in
-    let reversed =
-      List.map (List.map (fun (home, away) -> (away, home))) one_round
+    let league_rounds = round_robin (Random_stream.shuffle rng teams) in
+    let opposite_venue_rounds =
+      List.map (List.map (fun (home, away) -> (away, home))) league_rounds
     in
-    let east_extra = extra_rounds rng east east_divisions in
-    let west_extra = extra_rounds rng west west_divisions in
+    let east_additions = extra_rounds rng east east_divisions in
+    let west_additions = extra_rounds rng west west_divisions in
     let extras =
-      List.map2 ( @ ) east_extra west_extra
+      List.map2 ( @ ) east_additions west_additions
       |> balance_rounds |> Random_stream.shuffle rng
     in
-    let first_extra = take 10 extras and second_extra = drop 10 extras in
-    let first = Random_stream.shuffle rng (one_round @ first_extra) in
-    let second = Random_stream.shuffle rng (reversed @ second_extra) in
+    let split = List.length extras / 2 in
+    assert ((2 * List.length league_rounds) + (2 * split) = games_per_team);
+    let first_extra = take split extras and second_extra = drop split extras in
+    let first = Random_stream.shuffle rng (league_rounds @ first_extra) in
+    let second =
+      Random_stream.shuffle rng (opposite_venue_rounds @ second_extra)
+    in
+    let days_per_round =
+      ((team_count / 2) + games_per_day - 1) / games_per_day
+    in
     let games =
       List.mapi
         (fun index round ->
           Random_stream.shuffle rng round
           |> List.mapi (fun slot (home, away) ->
-              let day = (2 * index) + (slot / 8) + 1 in
+              let day = (days_per_round * index) + (slot / games_per_day) + 1 in
               let seed =
                 Random_stream.derive ~start_year ~season_seed
                   (Regular_game { day; home = home.abbr; away = away.abbr })
@@ -172,17 +193,3 @@ let day_of_date ~start_year date =
           if elapsed >= 1 then Some elapsed else None
       | _ -> None)
   | _ -> None
-
-let date_of_day ~start_year day =
-  let rec convert year month offset =
-    let length = month_length year month in
-    if offset <= length then
-      Some (Printf.sprintf "%04d-%02d-%02d" year month offset)
-    else if month < 12 then convert year (month + 1) (offset - length)
-    else convert (year + 1) 1 (offset - length)
-  in
-  if
-    start_year < 1 || start_year > 9999 || day < 1
-    || day > ordinal 9999 12 31 - ordinal start_year 10 20 + 1
-  then None
-  else convert start_year 10 (day + 19)

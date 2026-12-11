@@ -28,10 +28,14 @@ Possessions run with five active players per team. Made shots and free throws
 set the score and drive plus/minus for all ten players on the court. Misses,
 turnovers and fouls produce the rest of the box score. Regulation has 240
 player-minutes per team. A tie adds five-minute overtime periods until one team
-wins, with 25 more player-minutes per side each time. A team trailing by up to
-three can take a final shot on the clock. A player leaves at six fouls, with
-the next healthy reserve available if the rotation runs out. The game uses an
-emergency lineup if fewer than five players remain eligible. The box score
+wins, with 25 more player-minutes per side each time. Offenses alternate after
+each completed possession. The team with the final possession can choose a shot
+to tie or take the lead when trailing by up to three. A missed two-point shot
+with a shooting foul awards two free throws. A missed three-pointer with a
+shooting foul awards three. A player leaves at six fouls. If the rotation runs
+out, the game uses healthy non-rested reserves first, then healthy rested players.
+If fewer than five eligible players remain, disqualified players can fill the
+emergency lineup. The box score
 includes a DNP reason for every inactive roster spot.
 
 Before a run, the engine calculates the mean and standard deviation of each
@@ -43,11 +47,11 @@ reference stays fixed across the run and updates after roster or rating changes.
 | Knob | Effect |
 | --- | --- |
 | Player ratings and position | Offense and playmaking shape shot volume. Shooter skill and on-court team offense and defense shape efficiency. Position and team tactics set three-point frequency. Defensive and rebounding ratings influence coverage, steals, blocks and who collects misses. |
-| Rotation and target minutes | Healthy starters and rotation order determine playing time. Explicit positive targets are scaled to the available minutes. Zero targets rest players when five others can take the floor. The default rotation tightens from ten to eight players in the postseason. |
+| Rotation and target minutes | Healthy starters open the game in rotation order, with reserves filling any empty slots. Regulation playing time is tracked against each player’s target as the clock runs, including partial minutes after a foul-out. Explicit positive targets are scaled to the available minutes. Zero targets rest players when five others can take the floor. The default rotation tightens from ten to eight players in the postseason. |
 | Pace, three-point emphasis and defensive focus | Pace sets possession volume by up to two possessions from the baseline. Each step in three-point emphasis shifts shot selection by 2.5 percentage points. Perimeter or interior focus changes the corresponding shot's make chance by roughly one percentage point. |
 | Staff and development | Head coaches adjust shot efficiency by up to 0.09 percentage points per quality point of advantage. The selected development plan gives a small bonus to the relevant rating. Nutrition and load management can reduce injury risk by up to 25% combined. |
 | Home court, fatigue and morale | Home court modestly improves scoring chances. Minutes in the previous two calendar days and heavy minutes during a game reduce efficiency. Draft morale provides a small shot bonus that fades over the first 20 regular-season days. |
-| Injuries | Healthy players can sustain injuries after an appearance. Minutes, recent workload and durability affect risk. Most absences last one to three games, with rarer absences of up to 45 games. Injury counts apply to the season in which they occur and follow the player through trades in that season. When injuries overlap, the longest remaining absence supplies the DNP reason and all active injuries for that season count down together. |
+| Injuries | Healthy players can sustain injuries after an appearance. Minutes, recent workload and durability affect risk. Most absences last one to three games, with rarer absences of up to 45 games. The engine caps new injuries so each team keeps at least five healthy players. If more players roll an injury than the floor allows, the seeded stream selects among them. Injury counts apply to the season in which they occur and follow the player through trades in that season. When injuries overlap, the longest remaining absence supplies the DNP reason and all active injuries for that season count down together. |
 
 ## Standings, playoffs and lottery
 
@@ -73,19 +77,31 @@ their recorded ownership and adjudicated protections. [NBA lottery weights](http
 
 ## Persistence and recovery
 
-Each `prepare_*` command uses a savepoint and can run inside the office's phase
-transaction. For a simulation, the office holds its write lock and creates a
-durable pre-run snapshot before calling `Engine.Db.run` with the snapshot key.
-The run stores results, injuries, completion details and one private
-`SIM_RUN` entry together. A retry with the same key and command returns the
-recorded result, including completion details for new entries. Cancellation
-commits games from completed days and records the cancelled action even
-when it happens before the first game. A command with no pending games
-returns a conflict and leaves its snapshot key available.
+The phase preparation commands use savepoints and can run inside the office's
+phase transaction. Enable SQLite foreign keys when opening the connection,
+before starting any transaction. The engine reports unrecoverable savepoint errors as
+`Db.Transaction_cleanup_failed`, with the original error and recovery outcome.
+The connection owner must discard the connection if full rollback cannot be
+confirmed.
 
-`Db.phase` returns the stored phase. `Db.standings` ranks revealed regular-season
-finals. `Db.seeds`, `Db.bracket`, `Db.run_lottery` and the simulation completion
-summary carry office-only data. Public and projector responses must use
+For a simulation, the office holds its write lock, creates a durable pre-run
+snapshot, and passes its relative key to `Engine.Db.run`. The run writes
+results, injuries, completion details and one private `SIM_RUN` entry together.
+A retry with the same key and command returns the recorded result. Audits
+written before completion details were introduced replay with no completion
+summary. New audits keep the before and after checkpoints alongside the range
+of dates on which the run played games.
+
+Cancellation commits completed day batches and records the action, even when
+it occurs before the first game. A regular-season command can advance across
+an idle day and records the cursor advance. A command with no remaining dates
+or eligible postseason games returns a conflict before checking cancellation.
+Pending regular-season games must stay ahead of the cursor. Repair the listed
+dates if an engine conflict reports stranded games.
+
+`Db.standings` ranks revealed regular-season finals. `Db.seeds`, `Db.bracket`,
+`Db.run_lottery` and the simulation completion summary carry office-only data.
+Public and projector responses must use
 `revealedAt` for game scores, boxes and series winners and gate downstream
 matchups and seeds on the results that produce them. Lottery reveals release
 slots from 16 down to 1 according to `lotteryRevealedCount`. The office advances
@@ -93,10 +109,17 @@ to `COMPLETE` after revealing the Finals. [Snapshot and rollback protocol](../pr
 
 ## Calibration checks
 
-The backend CI test migrates a scratch database and loads the checked-in SQL
-seeds with the standard Node loader. It protects the first eight rotation slots
-on each legacy team, takes at most one reserve from each team, and alternates
-24 selections between Seattle and Las Vegas. It simulates all 1,312
-regular-season games and checks team scoring, shooting, win spread, overtime,
-stat leaders and foul-outs. The test scenario measures the model with 32 full
-rosters. Committee rosters are set by the office's actual expansion draft.
+The real-roster calibration smoke test migrates a scratch database and loads
+the checked-in SQL seeds with the standard Node loader. It protects the first
+eight rotation slots on each legacy team, takes at most one reserve from each
+team, and alternates 24 selections between Seattle and Las Vegas. It checks
+broad bounds for scoring, shooting, win spread, overtime, stat leaders and
+foul-outs across 1,312 regular-season games. Committee rosters are set by the
+office's actual expansion draft.
+
+| Metric | Aggregation |
+| --- | --- |
+| Individual team score band | Share of final scores from 95 to 140 points inclusive, counting both teams in each game. |
+| Home win share | Home wins divided by all regular-season games. |
+| Roster strength and wins | Win rate of the highest strength quartile minus the lowest. Sort the teams by mean rostered overall rating, breaking ties by team ID, and count each team's regular-season games in its quartile. |
+| Pinned score distribution | The 10th, 50th and 90th percentiles of all team scores from three fixed schedule seeds using the synthetic unit-test roster. |

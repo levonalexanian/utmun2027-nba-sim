@@ -1,4 +1,5 @@
 open Domain
+open Domain.Game_types
 
 type calibration = {
   offense_z : float -> float;
@@ -34,14 +35,14 @@ let calibrate (ratings : rating list) =
     rebounding_z = standardize (fun rating -> rating.rebounding);
   }
 
-type box = {
+type player_state = {
   player : player;
   offense : float;
   defense : float;
   shooting : float;
   playmaking : float;
   rebounding : float;
-  mutable remaining : int;
+  mutable remaining_ticks : int;
   mutable started : bool;
   mutable appeared : bool;
   mutable ticks : int;
@@ -62,18 +63,18 @@ type box = {
   mutable plus_minus : int;
 }
 
-type bench = {
+type team_state = {
   lineup : lineup;
-  roster : box list;
-  rotation : box list;
+  roster : player_state list;
+  rotation : player_state list;
   form : float;
   home_advantage : float;
   mutable score : int;
 }
 
-type court = {
-  bench : bench;
-  active : box list;
+type on_court_lineup = {
+  team_state : team_state;
+  active : player_state list;
   offense : float;
   defense : float;
   rebounding : float;
@@ -87,7 +88,7 @@ let rating (player : player) dimension development tactics =
   in
   float (clamp 1 99 (dimension player.rating)) +. bonus
 
-let box calibration tactics (player : player) =
+let create_player calibration tactics (player : player) =
   {
     player;
     offense = calibration.offense_z (float (clamp 1 99 player.rating.offense));
@@ -102,7 +103,7 @@ let box calibration tactics (player : player) =
     rebounding =
       calibration.rebounding_z
         (rating player (fun r -> r.rebounding) Rebounding tactics);
-    remaining = 0;
+    remaining_ticks = 0;
     started = false;
     appeared = false;
     ticks = 0;
@@ -132,47 +133,57 @@ let by_rotation a b =
   in
   compare (rank a.player) (rank b.player)
 
-let rotation_minutes stage =
-  match stage with
-  | Regular_season -> [| 35; 34; 33; 31; 30; 23; 20; 15; 11; 8 |]
-  | Play_in | Playoffs -> [| 39; 38; 36; 34; 33; 25; 20; 15 |]
+let lineup_size = 5
+let regulation_minutes = 48
+let overtime_minutes = 5
+let ticks_per_minute = 12
+let regulation_ticks = regulation_minutes * ticks_per_minute
+let regular_rotation_weights = [| 35; 34; 33; 31; 30; 23; 20; 15; 11; 8 |]
+let postseason_rotation_weights = [| 39; 38; 36; 34; 33; 25; 20; 15 |]
 
-let choose_rotation stage roster =
+let rotation_weights = function
+  | Regular_season -> regular_rotation_weights
+  | Play_in | Playoffs -> postseason_rotation_weights
+
+let choose_rotation weights roster =
   let healthy =
-    List.filter (fun box -> Option.is_none box.player.injury) roster
+    List.filter (fun state -> Option.is_none state.player.injury) roster
   in
-  let target = Array.length (rotation_minutes stage) in
+  let target = Array.length weights in
   let preferred, marked_out =
-    List.partition (fun box -> box.player.target_minutes <> Some 0) healthy
+    List.partition (fun state -> state.player.target_minutes <> Some 0) healthy
   in
   let preferred =
     take target preferred
     @ (drop target preferred
-      |> List.filter (fun box -> Option.is_some box.player.target_minutes))
+      |> List.filter (fun state -> Option.is_some state.player.target_minutes))
   in
-  preferred @ take (max 0 (5 - List.length preferred)) marked_out
+  preferred @ take (max 0 (lineup_size - List.length preferred)) marked_out
 
-let plan_minutes stage rotation =
-  let defaults = rotation_minutes stage in
+let plan_minutes defaults rotation =
+  List.iter
+    (fun player -> player.remaining_ticks <- ticks_per_minute)
+    (take lineup_size rotation);
   let weights =
     List.mapi
-      (fun index box ->
+      (fun index state ->
         let default =
           if index < Array.length defaults then defaults.(index) else 6
         in
         let target =
-          match box.player.target_minutes with
+          match state.player.target_minutes with
           | Some minutes when minutes > 0 -> minutes
           | _ -> default
         in
-        (box, float (clamp 1 48 target)))
+        (state, float (clamp 1 regulation_minutes target)))
       rotation
   in
-  let priority (box, weight) =
-    if box.remaining = 48 then neg_infinity
-    else weight /. (float box.remaining +. 0.5)
+  let priority (state, weight) =
+    if state.remaining_ticks = regulation_ticks then neg_infinity
+    else
+      weight /. ((float state.remaining_ticks /. float ticks_per_minute) +. 0.5)
   in
-  for _ = 1 to 240 do
+  for _ = 1 to (regulation_minutes - 1) * lineup_size do
     let selected, _ =
       match weights with
       | [] -> assert false
@@ -182,21 +193,22 @@ let plan_minutes stage rotation =
               if priority candidate > priority best then candidate else best)
             first rest
     in
-    selected.remaining <- selected.remaining + 1
+    selected.remaining_ticks <- selected.remaining_ticks + ticks_per_minute
   done
 
-let bench calibration rng stage ~home (lineup : lineup) =
+let create_team calibration rng stage ~home (lineup : lineup) =
   let roster =
-    List.map (box calibration lineup.tactics) lineup.players
+    List.map (create_player calibration lineup.tactics) lineup.players
     |> List.sort by_rotation
   in
-  let rotation = choose_rotation stage roster in
-  if List.length rotation < 5 then
+  let weights = rotation_weights stage in
+  let rotation = choose_rotation weights roster in
+  if List.length rotation < lineup_size then
     Error
       (Printf.sprintf "Team %d has fewer than five healthy players"
          lineup.team_id)
   else (
-    plan_minutes stage rotation;
+    plan_minutes weights rotation;
     let form = (Random_stream.unit_float rng -. 0.5) *. 0.03 in
     let home_advantage = if home then 0.009 else -0.005 in
     Ok { lineup; roster; rotation; form; home_advantage; score = 0 })
@@ -205,62 +217,80 @@ let mean field players =
   List.fold_left (fun sum player -> sum +. field player) 0. players
   /. float (List.length players)
 
-let court bench active =
-  List.iter (fun box -> box.appeared <- true) active;
+let enter_court team_state active =
+  List.iter (fun state -> state.appeared <- true) active;
   {
-    bench;
+    team_state;
     active;
-    offense = mean (fun (box : box) -> box.offense) active;
-    defense = mean (fun (box : box) -> box.defense) active;
-    rebounding = mean (fun (box : box) -> box.rebounding) active;
+    offense = mean (fun (state : player_state) -> state.offense) active;
+    defense = mean (fun (state : player_state) -> state.defense) active;
+    rebounding = mean (fun (state : player_state) -> state.rebounding) active;
   }
 
-let available_rotation bench =
+let available_rotation team_state =
   let healthy =
-    List.filter (fun box -> Option.is_none box.player.injury) bench.roster
+    List.filter
+      (fun state -> Option.is_none state.player.injury)
+      team_state.roster
   in
-  let eligible = List.filter (fun box -> box.fouls < 6) healthy in
-  let rotation = List.filter (fun box -> box.fouls < 6) bench.rotation in
+  let eligible = List.filter (fun state -> state.fouls < 6) healthy in
+  let rotation =
+    List.filter (fun state -> state.fouls < 6) team_state.rotation
+  in
   let reserves =
-    List.filter (fun box -> not (List.memq box bench.rotation)) eligible
+    List.filter
+      (fun state -> not (List.memq state team_state.rotation))
+      eligible
   in
-  let emergency = List.filter (fun box -> box.fouls >= 6) healthy in
-  rotation @ take (max 0 (5 - List.length rotation)) (reserves @ emergency)
+  let playable, rested =
+    List.partition
+      (fun player -> player.player.target_minutes <> Some 0)
+      reserves
+  in
+  let emergency = List.filter (fun player -> player.fouls >= 6) healthy in
+  rotation
+  @ take
+      (max 0 (lineup_size - List.length rotation))
+      (playable @ rested @ emergency)
 
-let put_on_court bench ~minute ~overtime =
-  let rotation = available_rotation bench in
-  let priority box =
-    if overtime then (box.fouls < 6, false, false, box.ticks)
+let put_on_court team ~minute ~overtime =
+  let opening = minute = 0 && not overtime in
+  let rotation = available_rotation team in
+  let clock = regulation_ticks - (minute * ticks_per_minute) in
+  let priority player =
+    if overtime then (player.fouls < 6, false, player.ticks)
     else
-      ( box.fouls < 6,
-        box.remaining >= 48 - minute,
-        minute = 0 && box.player.starter,
-        box.remaining )
+      (player.fouls < 6, player.remaining_ticks >= clock, player.remaining_ticks)
   in
   let active =
-    List.stable_sort (fun a b -> compare (priority b) (priority a)) rotation
-    |> take 5
+    if opening then take lineup_size rotation
+    else
+      List.stable_sort (fun a b -> compare (priority b) (priority a)) rotation
+      |> take lineup_size
   in
-  List.iter
-    (fun box ->
-      if not overtime then box.remaining <- max 0 (box.remaining - 1);
-      if minute = 0 && not overtime then box.started <- true)
-    active;
-  court bench active
+  if opening then List.iter (fun player -> player.started <- true) active;
+  enter_court team active
 
 let replace_disqualified current =
-  if List.for_all (fun box -> box.fouls < 6) current.active then current
+  if List.for_all (fun player -> player.fouls < 6) current.active then current
   else
-    let active = List.filter (fun box -> box.fouls < 6) current.active in
+    let active = List.filter (fun player -> player.fouls < 6) current.active in
+    let priority player = (player.fouls < 6, player.remaining_ticks) in
     let replacements =
-      available_rotation current.bench
-      |> List.filter (fun box -> not (List.memq box active))
-      |> List.stable_sort (fun a b -> Int.compare b.remaining a.remaining)
-      |> List.stable_sort (fun a b -> Bool.compare (b.fouls < 6) (a.fouls < 6))
+      available_rotation current.team_state
+      |> List.filter (fun player -> not (List.memq player active))
+      |> List.stable_sort (fun a b -> compare (priority b) (priority a))
     in
-    court current.bench (active @ take (5 - List.length active) replacements)
+    enter_court current.team_state
+      (active @ take (lineup_size - List.length active) replacements)
 
-let ticks_per_minute = 12
+let elapse ~overtime ~ticks lineup =
+  List.iter
+    (fun player ->
+      player.ticks <- player.ticks + ticks;
+      if not overtime then
+        player.remaining_ticks <- max 0 (player.remaining_ticks - ticks))
+    lineup.active
 
 let weight_curve x =
   let root = 1. +. (x /. 8.) in
@@ -285,12 +315,12 @@ let chance rng probability = Random_stream.unit_float rng < probability
 
 let score shooting defending player points =
   player.points <- player.points + points;
-  shooting.bench.score <- shooting.bench.score + points;
+  shooting.team_state.score <- shooting.team_state.score + points;
   List.iter
-    (fun box -> box.plus_minus <- box.plus_minus + points)
+    (fun state -> state.plus_minus <- state.plus_minus + points)
     shooting.active;
   List.iter
-    (fun box -> box.plus_minus <- box.plus_minus - points)
+    (fun state -> state.plus_minus <- state.plus_minus - points)
     defending.active
 
 let fatigue player =
@@ -300,13 +330,14 @@ let fatigue player =
   in
   clamp 0. 0.024 ((workload *. 0.00024) +. (in_game *. 0.0005))
 
-let usage (box : box) =
+let usage (state : player_state) =
   weight_curve
-    ((0.151 *. box.offense) +. (0.07 *. box.playmaking) -. (7. *. fatigue box))
+    ((0.151 *. state.offense) +. (0.07 *. state.playmaking)
+    -. (7. *. fatigue state))
 
-let rebounding_weight ~offense (box : box) =
+let rebounding_weight ~offense (state : player_state) =
   let positional =
-    match box.player.position with
+    match state.player.position with
     | PG -> 0.85
     | SG -> 0.95
     | SF -> 1.
@@ -314,7 +345,7 @@ let rebounding_weight ~offense (box : box) =
     | C -> 1.35
   in
   let slope = if offense then 0.32 else 0.22 in
-  positional *. weight_curve (box.rebounding *. slope)
+  positional *. weight_curve (state.rebounding *. slope)
 
 let rebound rng offense defense =
   let offensive =
@@ -348,15 +379,17 @@ let free_throws rng offense defense shooter attempts =
   if !made > 0 then score offense defense shooter !made;
   (not !last_made) && rebound rng offense defense
 
-let foul rng court =
-  let eligible = List.filter (fun box -> box.fouls < 6) court.active in
+let foul rng on_court_lineup =
+  let eligible =
+    List.filter (fun state -> state.fouls < 6) on_court_lineup.active
+  in
   match eligible with
   | [] -> ()
   | _ ->
       let player =
         weighted rng
-          (fun box ->
-            match box.player.position with C -> 1.6 | PF -> 1.3 | _ -> 1.)
+          (fun state ->
+            match state.player.position with C -> 1.6 | PF -> 1.3 | _ -> 1.)
           eligible
       in
       player.fouls <- player.fouls + 1
@@ -374,9 +407,9 @@ let take_three rng tactics shooter =
     (clamp 0.08 0.74
        (position +. (0.025 *. float (clamp (-2) 2 tactics.three_point_emphasis))))
 
-let shot_probability offense defense (shooter : box) three =
-  let tactics = offense.bench.lineup.tactics in
-  let focus = defense.bench.lineup.tactics.defensive_focus in
+let shot_probability offense defense (shooter : player_state) three =
+  let tactics = offense.team_state.lineup.tactics in
+  let focus = defense.team_state.lineup.tactics.defensive_focus in
   let coverage =
     match (focus, three) with
     | Interior, false | Perimeter, true -> -0.013
@@ -392,18 +425,17 @@ let shot_probability offense defense (shooter : box) three =
     0.0009
     *. float
          (clamp 0 10 tactics.coaching
-         - clamp 0 10 defense.bench.lineup.tactics.coaching)
+         - clamp 0 10 defense.team_state.lineup.tactics.coaching)
   in
   clamp 0.11 0.78
-    (skill +. coverage +. offense.bench.form +. offense.bench.home_advantage
-   +. (0.054 *. offense.offense) +. coaching
+    (skill +. coverage +. offense.team_state.form
+   +. offense.team_state.home_advantage +. (0.054 *. offense.offense)
+   +. coaching
     +. (0.007 *. clamp 0. 1. tactics.morale)
     -. (0.051 *. defense.defense) -. fatigue shooter)
 
-let max_foul_shots rng three = if three && chance rng 0.22 then 3 else 2
-
-let rec possession rng offense defense =
-  let tactics = offense.bench.lineup.tactics in
+let rec possession rng ~closing offense defense =
+  let tactics = offense.team_state.lineup.tactics in
   let shooter = weighted rng usage offense.active in
   let turnover_probability =
     clamp 0.08 0.20
@@ -416,24 +448,29 @@ let rec possession rng offense defense =
     if chance rng 0.59 then
       let defender =
         weighted rng
-          (fun (box : box) -> weight_curve (box.defense *. 0.30))
+          (fun (state : player_state) -> weight_curve (state.defense *. 0.30))
           defense.active
       in
       defender.steals <- defender.steals + 1)
   else
-    let three = take_three rng tactics shooter in
+    let deficit = defense.team_state.score - offense.team_state.score in
+    let three =
+      if closing && deficit >= 1 && deficit <= 3 then deficit = 3
+      else take_three rng tactics shooter
+    in
     if chance rng 0.060 then foul rng defense;
     let defense = replace_disqualified defense in
     let retained =
       if
         chance rng
           (clamp 0.02 0.25
-             ((if three then 0.051 else 0.150) +. (shooter.offense *. 0.012)))
+             ((if three then 0.038 else 0.150) +. (shooter.offense *. 0.012)))
       then (
         foul rng defense;
         free_throws rng offense
           (replace_disqualified defense)
-          shooter (max_foul_shots rng three))
+          shooter
+          (if three then 3 else 2))
       else (
         shooter.field_goals_attempted <- shooter.field_goals_attempted + 1;
         if three then shooter.threes_attempted <- shooter.threes_attempted + 1;
@@ -447,7 +484,7 @@ let rec possession rng offense defense =
              in
              let passer =
                weighted rng
-                 (fun box -> weight_curve (box.playmaking *. 0.48))
+                 (fun state -> weight_curve (state.playmaking *. 0.48))
                  teammates
              in
              passer.assists <- passer.assists + 1);
@@ -459,90 +496,75 @@ let rec possession rng offense defense =
           (if chance rng (if three then 0.035 else 0.176) then
              let defender =
                weighted rng
-                 (fun box ->
+                 (fun state ->
                    let inside =
-                     match box.player.position with
+                     match state.player.position with
                      | C -> 3.0
                      | PF -> 1.75
                      | _ -> 0.55
                    in
                    inside
                    *. weight_curve
-                        ((box.defense *. 0.66) +. (box.rebounding *. 0.12)))
+                        ((state.defense *. 0.66) +. (state.rebounding *. 0.12)))
                  defense.active
              in
              defender.blocks <- defender.blocks + 1);
           rebound rng offense defense))
     in
-    if retained then possession rng offense (replace_disqualified defense)
-
-let last_look rng home away =
-  let offense, defense =
-    if home.bench.score < away.bench.score then (home, away) else (away, home)
-  in
-  let deficit = defense.bench.score - offense.bench.score in
-  if deficit >= 1 && deficit <= 3 then (
-    let shooter = weighted rng usage offense.active in
-    let three = deficit = 3 in
-    shooter.field_goals_attempted <- shooter.field_goals_attempted + 1;
-    if three then shooter.threes_attempted <- shooter.threes_attempted + 1;
-    if chance rng (shot_probability offense defense shooter three *. 0.98) then (
-      shooter.field_goals_made <- shooter.field_goals_made + 1;
-      if three then shooter.threes_made <- shooter.threes_made + 1;
-      score offense defense shooter (if three then 3 else 2)))
+    if retained && not closing then
+      possession rng ~closing:false offense (replace_disqualified defense)
 
 let play_segment rng home away ~overtime ~length ~possessions =
+  let home_first = chance rng 0.5 in
   for minute = 0 to length - 1 do
     let home = ref (put_on_court home ~minute ~overtime) in
     let away = ref (put_on_court away ~minute ~overtime) in
+    let first, second = if home_first then (home, away) else (away, home) in
     let trips =
       ((minute + 1) * possessions / length) - (minute * possessions / length)
     in
     let ticks = ticks_per_minute / (2 * trips) in
-    let play offense defense =
-      List.iter
-        (fun box -> box.ticks <- box.ticks + ticks)
-        (!offense.active @ !defense.active);
-      possession rng !offense !defense;
-      defense := replace_disqualified !defense
+    let play ~closing offense defense =
+      elapse ~overtime ~ticks !offense;
+      elapse ~overtime ~ticks !defense;
+      possession rng ~closing !offense !defense;
+      if not closing then defense := replace_disqualified !defense
     in
-    for _ = 1 to trips do
-      if chance rng 0.5 then (
-        play home away;
-        play away home)
-      else (
-        play away home;
-        play home away)
-    done;
-    if minute = length - 1 then last_look rng !home !away
+    for trip = 1 to trips do
+      play ~closing:false first second;
+      play ~closing:(minute = length - 1 && trip = trips) second first
+    done
   done
 
 let rounded_minutes total roster =
-  let base box =
-    if box.appeared then max 1 (box.ticks / ticks_per_minute) else 0
+  let base state =
+    if state.appeared then max 1 (state.ticks / ticks_per_minute) else 0
   in
-  let left = total - List.fold_left (fun sum box -> sum + base box) 0 roster in
-  let remainder box = box.ticks mod ticks_per_minute in
+  let left =
+    total - List.fold_left (fun sum state -> sum + base state) 0 roster
+  in
+  let remainder state = state.ticks mod ticks_per_minute in
   let first =
     if left >= 0 then
       roster
-      |> List.filter (fun box -> box.ticks >= ticks_per_minute)
+      |> List.filter (fun state -> state.ticks >= ticks_per_minute)
       |> List.stable_sort (fun a b -> Int.compare (remainder b) (remainder a))
       |> take left
     else
       roster
-      |> List.filter (fun box -> base box > 1)
+      |> List.filter (fun state -> base state > 1)
       |> List.stable_sort (fun a b -> Int.compare (remainder a) (remainder b))
       |> take (-left)
   in
   List.map
-    (fun box ->
-      (box, base box + if List.memq box first then Int.compare left 0 else 0))
+    (fun state ->
+      ( state,
+        base state + if List.memq state first then Int.compare left 0 else 0 ))
     roster
 
-let box_score team_id (box, minutes) : box_score =
+let box_score team_id (state, minutes) : box_score =
   let dnp_reason =
-    match (minutes, box.player.injury, box.player.target_minutes) with
+    match (minutes, state.player.injury, state.player.target_minutes) with
     | 0, Some description, _ ->
         Some (if String.trim description = "" then "Injury" else description)
     | 0, _, Some 0 -> Some "Rest"
@@ -550,32 +572,32 @@ let box_score team_id (box, minutes) : box_score =
     | _ -> None
   in
   {
-    player_id = box.player.player_id;
+    player_id = state.player.player_id;
     team_id;
-    starter = box.started;
+    starter = state.started;
     minutes;
     dnp_reason;
-    points = box.points;
-    offensive_rebounds = box.offensive_rebounds;
-    defensive_rebounds = box.defensive_rebounds;
-    assists = box.assists;
-    steals = box.steals;
-    blocks = box.blocks;
-    turnovers = box.turnovers;
-    fouls = box.fouls;
-    field_goals_made = box.field_goals_made;
-    field_goals_attempted = box.field_goals_attempted;
-    threes_made = box.threes_made;
-    threes_attempted = box.threes_attempted;
-    free_throws_made = box.free_throws_made;
-    free_throws_attempted = box.free_throws_attempted;
-    plus_minus = box.plus_minus;
+    points = state.points;
+    offensive_rebounds = state.offensive_rebounds;
+    defensive_rebounds = state.defensive_rebounds;
+    assists = state.assists;
+    steals = state.steals;
+    blocks = state.blocks;
+    turnovers = state.turnovers;
+    fouls = state.fouls;
+    field_goals_made = state.field_goals_made;
+    field_goals_attempted = state.field_goals_attempted;
+    threes_made = state.threes_made;
+    threes_attempted = state.threes_attempted;
+    free_throws_made = state.free_throws_made;
+    free_throws_attempted = state.free_throws_attempted;
+    plus_minus = state.plus_minus;
   }
 
-let injury_risk tactics (box : box) =
-  let minutes = float box.ticks /. float ticks_per_minute in
-  let workload = float (clamp 0 100 box.player.recent_minutes) in
-  let durability = float (clamp 1 99 box.player.rating.durability) in
+let injury_risk tactics (state : player_state) =
+  let minutes = float state.ticks /. float ticks_per_minute in
+  let workload = float (clamp 0 100 state.player.recent_minutes) in
+  let durability = float (clamp 1 99 state.player.rating.durability) in
   let management = float (clamp 0 2 tactics.load_management) *. 0.08 in
   let nutrition = float (clamp 0 10 tactics.nutrition) *. 0.009 in
   let stress =
@@ -587,33 +609,38 @@ let injury_risk tactics (box : box) =
   *. (1. +. (0.009 *. (70. -. durability)))
   *. (1. -. management -. nutrition)
 
-let injuries rng bench =
+let injuries rng team =
   let healthy =
-    List.filter (fun box -> Option.is_none box.player.injury) bench.roster
+    List.filter (fun state -> Option.is_none state.player.injury) team.roster
   in
-  let available = ref (List.length healthy - 5) in
-  List.filter_map
-    (fun box ->
-      if
-        (not box.appeared) || !available <= 0
-        || not (chance rng (injury_risk bench.lineup.tactics box))
-      then None
-      else (
-        decr available;
-        let severity = Random_stream.unit_float rng in
-        let description, minimum, range =
-          if severity < 0.64 then ("Day-to-day soreness", 1, 3)
-          else if severity < 0.91 then ("Sprain", 4, 6)
-          else if severity < 0.985 then ("Muscle strain", 10, 11)
-          else ("Major sprain", 21, 25)
-        in
-        Some
-          {
-            Injury.player_id = box.player.player_id;
-            description;
-            games_out = minimum + Random_stream.below rng range;
-          }))
-    healthy
+  let available = List.length healthy - lineup_size in
+  let candidates =
+    List.filter
+      (fun player ->
+        player.appeared && chance rng (injury_risk team.lineup.tactics player))
+      healthy
+  in
+  let selected =
+    if available = 0 then []
+    else if List.length candidates > available then
+      take available (Random_stream.shuffle rng candidates)
+    else candidates
+  in
+  List.map
+    (fun player ->
+      let severity = Random_stream.unit_float rng in
+      let description, minimum, range =
+        if severity < 0.64 then ("Day-to-day soreness", 1, 3)
+        else if severity < 0.91 then ("Sprain", 4, 6)
+        else if severity < 0.985 then ("Muscle strain", 10, 11)
+        else ("Major sprain", 21, 25)
+      in
+      {
+        Injury.player_id = player.player.player_id;
+        description;
+        games_out = minimum + Random_stream.below rng range;
+      })
+    selected
 
 let simulate_game ~calibration ~seed ~stage ~(home : lineup) ~(away : lineup) =
   let player_ids (lineup : lineup) =
@@ -625,10 +652,10 @@ let simulate_game ~calibration ~seed ~stage ~(home : lineup) ~(away : lineup) =
   then Error "The teams and all players in a matchup must be distinct"
   else
     let rng = Random_stream.create seed in
-    match bench calibration rng stage ~home:true home with
+    match create_team calibration rng stage ~home:true home with
     | Error _ as error -> error
     | Ok home -> (
-        match bench calibration rng stage ~home:false away with
+        match create_team calibration rng stage ~home:false away with
         | Error _ as error -> error
         | Ok away ->
             let pace =
@@ -645,12 +672,14 @@ let simulate_game ~calibration ~seed ~stage ~(home : lineup) ~(away : lineup) =
               100 + pace_adjustment + pace_noise_a + pace_noise_b
               - if stage = Regular_season then 0 else 2
             in
-            play_segment rng home away ~overtime:false ~length:48 ~possessions;
+            play_segment rng home away ~overtime:false
+              ~length:regulation_minutes ~possessions;
             let overtime_periods = ref 0 in
             while home.score = away.score do
               incr overtime_periods;
               let possessions = 9 + Random_stream.below rng 4 in
-              play_segment rng home away ~overtime:true ~length:5 ~possessions
+              play_segment rng home away ~overtime:true ~length:overtime_minutes
+                ~possessions
             done;
             let home_injuries = injuries rng home in
             let away_injuries = injuries rng away in
@@ -660,7 +689,11 @@ let simulate_game ~calibration ~seed ~stage ~(home : lineup) ~(away : lineup) =
                 away_score = away.score;
                 overtime_periods = !overtime_periods;
                 box_scores =
-                  (let total = 240 + (!overtime_periods * 25) in
+                  (let total =
+                     lineup_size
+                     * (regulation_minutes
+                       + (!overtime_periods * overtime_minutes))
+                   in
                    List.map
                      (box_score home.lineup.team_id)
                      (rounded_minutes total home.roster)

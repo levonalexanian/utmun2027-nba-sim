@@ -7,6 +7,9 @@ type key =
   | Play_in_game of string
   | Playoff_game of { slot : string; number : int }
 
+let sample_space = Int64.shift_left 1L 53
+let valid_key_field value = value <> "" && not (String.contains value '|')
+
 let derive ~start_year ~season_seed key =
   let year_and_seed =
     [ string_of_int start_year; Int64.to_string season_seed ]
@@ -27,6 +30,8 @@ let derive ~start_year ~season_seed key =
     | Playoff_game { slot; number } ->
         ("game" :: year_and_seed) @ [ "playoffs"; slot; string_of_int number ]
   in
+  if not (List.for_all valid_key_field components) then
+    invalid_arg "Seed key fields must be nonempty and cannot contain |";
   let bytes =
     String.concat "|" ("nba-mun/v1" :: components)
     |> Digestif.SHA256.digest_string |> Digestif.SHA256.to_raw_string
@@ -38,7 +43,7 @@ let derive ~start_year ~season_seed key =
         (Int64.shift_left !value 8)
         (Int64.of_int (Char.code bytes.[index]))
   done;
-  Int64.logand !value 0x1f_ffff_ffff_ffffL
+  Int64.logand !value (Int64.pred sample_space)
 
 let create state = { state }
 
@@ -54,12 +59,12 @@ let next rng =
   logxor bits (shift_right_logical bits 31)
 
 let unit_float rng =
-  Int64.to_float (Int64.shift_right_logical (next rng) 11) /. 9007199254740992.
+  Int64.to_float (Int64.shift_right_logical (next rng) 11)
+  /. Int64.to_float sample_space
 
 let below rng bound =
   let bound = Int64.of_int bound in
-  let space = 9007199254740992L in
-  let limit = Int64.sub space (Int64.rem space bound) in
+  let limit = Int64.sub sample_space (Int64.rem sample_space bound) in
   let rec sample () =
     let value = Int64.shift_right_logical (next rng) 11 in
     if value < limit then Int64.to_int (Int64.rem value bound) else sample ()

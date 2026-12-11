@@ -1,6 +1,7 @@
 open Engine
 
 let ( let* ) = Lwt.bind
+let regular_game_count = Engine__Schedule.game_count
 
 let engine_unwrap = function
   | Ok value -> value
@@ -12,14 +13,25 @@ let assert_int expected actual =
   if expected <> actual then
     failwith (Printf.sprintf "Expected %d, got %d" expected actual)
 
-let rec find_prisma dir =
-  let path = Filename.concat dir "prisma" in
-  if Sys.file_exists (Filename.concat path "seed/00_league.sql") then path
-  else
-    let parent = Filename.dirname dir in
-    if parent = dir then
-      failwith "Could not locate the repository's Prisma migrations"
-    else find_prisma parent
+let require_input prisma path predicate =
+  let filename = Filename.concat prisma path in
+  if not (predicate filename) then
+    failwith ("Missing required Prisma input: " ^ filename);
+  filename
+
+let input_file prisma path =
+  require_input prisma path (fun name ->
+      Sys.file_exists name && not (Sys.is_directory name))
+
+let input_dir prisma path =
+  require_input prisma path (fun name ->
+      Sys.file_exists name && Sys.is_directory name)
+
+let prisma_argument () =
+  match Array.to_list Sys.argv with
+  | [ _; path ] -> path
+  | _ ->
+      failwith "Pass the SQLite fixture's Prisma directory as the sole argument"
 
 let connection path = Caqti_lwt_unix.connect (Uri.of_string ("sqlite3:" ^ path))
 
@@ -29,10 +41,20 @@ let sqlite_exec db sql =
   | _ -> failwith (Sqlite3.errmsg db)
 
 let scratch () =
-  let dir = Filename.temp_file ~temp_dir:"/tmp" "nba-engine-test-" ".scratch" in
-  Sys.remove dir;
-  Unix.mkdir dir 0o700;
-  dir
+  let generator = Random.State.make_self_init () in
+  let rec allocate () =
+    let dir =
+      Filename.concat
+        (Filename.get_temp_dir_name ())
+        (Printf.sprintf "nba-engine-test-%08x%08x"
+           (Random.State.bits generator)
+           (Random.State.bits generator))
+    in
+    match Unix.mkdir dir 0o700 with
+    | () -> dir
+    | exception Unix.Unix_error (Unix.EEXIST, _, _) -> allocate ()
+  in
+  allocate ()
 
 let with_db path f =
   let* opened = connection path in
@@ -50,5 +72,5 @@ let with_scratch f =
     (fun () -> f directory)
 
 let migrate db_path prisma =
-  let migrations_dir = Filename.concat prisma "migrations" in
+  let migrations_dir = input_dir prisma "migrations" in
   ignore (Migrate.run ~db_path ~migrations_dir)

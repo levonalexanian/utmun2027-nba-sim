@@ -14,31 +14,25 @@ module Phase = struct
     | Playoffs
     | Complete
 
-  let all =
+  let sql_names =
     [
-      Expansion_draft;
-      Draft_lottery;
-      Draft;
-      Free_agency;
-      Offseason;
-      Regular_season;
-      Play_in;
-      Playoffs;
-      Complete;
+      (Expansion_draft, "EXPANSION_DRAFT");
+      (Draft_lottery, "DRAFT_LOTTERY");
+      (Draft, "DRAFT");
+      (Free_agency, "FREE_AGENCY");
+      (Offseason, "OFFSEASON");
+      (Regular_season, "REGULAR_SEASON");
+      (Play_in, "PLAY_IN");
+      (Playoffs, "PLAYOFFS");
+      (Complete, "COMPLETE");
     ]
 
-  let to_string = function
-    | Expansion_draft -> "EXPANSION_DRAFT"
-    | Draft_lottery -> "DRAFT_LOTTERY"
-    | Draft -> "DRAFT"
-    | Free_agency -> "FREE_AGENCY"
-    | Offseason -> "OFFSEASON"
-    | Regular_season -> "REGULAR_SEASON"
-    | Play_in -> "PLAY_IN"
-    | Playoffs -> "PLAYOFFS"
-    | Complete -> "COMPLETE"
+  let to_string phase = List.assoc phase sql_names
 
-  let of_string value = List.find_opt (fun phase -> to_string phase = value) all
+  let of_string value =
+    List.find_map
+      (fun (phase, name) -> if name = value then Some phase else None)
+      sql_names
 
   let stage : t -> stage option = function
     | Regular_season -> Some (Regular_season : stage)
@@ -159,8 +153,6 @@ module Game_types = struct
     }
 end
 
-include Game_types
-
 module Standings_types = struct
   type final_score = {
     home_id : int;
@@ -184,8 +176,6 @@ module Standings_types = struct
   }
 end
 
-include Standings_types
-
 module Postseason_types = struct
   type postseason_game = { slot : string; home_id : int; away_id : int }
 
@@ -198,19 +188,16 @@ module Postseason_types = struct
   }
 end
 
-include Postseason_types
-
 module Lottery_types = struct
   type lottery_team = {
     team_id : int;
+    conference : conference;
     conference_seed : int;
     playoff_seed : int option;
   }
 
   type lottery_pick = { team_id : int; slot : int; weight : int }
 end
-
-include Lottery_types
 
 let clamp low high value = max low (min high value)
 
