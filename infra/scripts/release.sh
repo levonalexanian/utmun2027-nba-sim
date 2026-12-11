@@ -12,6 +12,7 @@ work=$(mktemp -d)
 staged=$(mktemp "$directory/.nba-release-XXXXXXXX")
 trap 'rm -rf -- "$work"; rm -f -- "$staged"' EXIT
 docker buildx build --platform "$platform" --output "type=local,dest=$work/release" -f infra/Dockerfile .
+chmod 0755 "$work/release"
 infra/host/validate-release.sh "$work/release" "$platform"
 tar -czf "$staged" -C "$work/release" .
 mv -Tf -- "$staged" "$bundle"
