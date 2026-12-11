@@ -4,7 +4,7 @@ import regular from "../api/fixtures/regular.json" with { type: "json" };
 test.use({ viewport: { width: 1280, height: 720 } });
 
 test("holds scores until release and keeps a full results board inside the canvas", async ({ page }) => {
-  const game = regular["/games/49"].game;
+  const game = regular.gameDetails["49"].game;
   let revealed = false;
   await page.route((url) => url.pathname === "/api/schedule", (route) => route.fulfill({ json: {
     seasonYear: game.seasonYear, day: 207, nextOffset: null,
@@ -26,7 +26,7 @@ test("holds scores until release and keeps a full results board inside the canva
 });
 
 test("queues consecutive lottery reveals and preserves the rotation query", async ({ page }) => {
-  const draft = regular["/draft"];
+  const draft = regular.draft;
   const slots = [{ pickNumber: 16, team: "BOS" }, { pickNumber: 15, team: "TOR" }, { pickNumber: 14, team: "NYK" }];
   let revealedCount = 1;
   await page.route((url) => url.pathname === "/api/draft", (route) => route.fulfill({ json: {

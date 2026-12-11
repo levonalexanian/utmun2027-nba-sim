@@ -1,11 +1,15 @@
-import { beforeAll, expect, vi } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+afterEach(cleanup);
+vi.stubEnv("VITE_API_MODE", "mock");
+vi.stubEnv("VITE_FIXTURE_PHASE", "regular");
 
 vi.stubGlobal("scrollTo", () => {});
 
-beforeAll(() => {
-  if (!expect.getState().testPath?.endsWith("/src/office/workflows.test.tsx")) return;
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
-  });
-});
+if (typeof HTMLDialogElement.prototype.showModal !== "function") {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+}
+if (typeof HTMLDialogElement.prototype.close !== "function") {
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+}

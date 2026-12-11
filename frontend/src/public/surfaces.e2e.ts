@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import regular from "../api/fixtures/regular.json" with { type: "json" };
 import playoffs from "../api/fixtures/playoffs.json" with { type: "json" };
 
-const box = regular["/games/49"];
+const box = regular.gameDetails["49"];
 
 async function record(page: Page, path: string, json: unknown) {
   await page.route((url) => url.pathname === `/api${path}`, (route) => route.fulfill({ json }));
@@ -10,9 +10,9 @@ async function record(page: Page, path: string, json: unknown) {
 
 test("gives the More sheet native focus, searches at tablet width, and switches standings semantics", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
-  await record(page, "/standings", regular["/standings"]);
-  await record(page, "/teams", regular["/teams"]);
-  await record(page, "/players", { players: [regular["/players/jayson-tatum"].player], nextOffset: null });
+  await record(page, "/standings", regular.standings);
+  await record(page, "/teams", regular.teams);
+  await record(page, "/players", { players: [regular.playerProfiles["jayson-tatum"].player], nextOffset: null });
   await page.goto("/standings");
 
   const panel = page.getByRole("tabpanel");
@@ -47,7 +47,7 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
 });
 
 test("renders one connected bracket on desktop and round tabs on a phone", async ({ page }) => {
-  const fixture = playoffs["/playoffs"];
+  const fixture = playoffs.playoffs;
   const first = fixture.series[0];
   const semifinal = {
     ...first, id: 900, slot: "E-SF2", round: "CONFERENCE_SEMIFINALS", higherSeedTeam: "TOR", lowerSeedTeam: "NYK",
@@ -135,13 +135,13 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
 });
 
 test("uses readable chip colors and visible focus in both themes", async ({ page }) => {
-  const fixture = regular["/standings"];
+  const fixture = regular.standings;
   const first = fixture.conferences[0].teams[0];
   await record(page, "/standings", { ...fixture, conferences: [
     { ...fixture.conferences[0], teams: [{ ...first, team: "ZZZ", streak: "W1" }, ...fixture.conferences[0].teams.slice(1)] },
     fixture.conferences[1],
   ] });
-  await record(page, "/teams", regular["/teams"]);
+  await record(page, "/teams", regular.teams);
   await page.goto("/standings");
   const fallback = page.getByText("ZZZ", { exact: true });
   const normal = page.locator(".team-chip").filter({ hasText: /^BOS$/ }).first();
@@ -183,12 +183,12 @@ test("uses the stage default before applying a team and reads historical standin
     seen.push(params);
     return route.fulfill({ json: { seasonYear: 2026, day: 150, nextOffset: null, games: params.has("team") ? [game] : [] } });
   });
-  const standings = regular["/standings"];
+  const standings = regular.standings;
   await page.route((url) => url.pathname === "/api/standings", (route) => {
     const season = new URL(route.request().url()).searchParams.get("season");
     return route.fulfill({ json: { ...standings, seasonYear: season ? Number(season) : 2027 } });
   });
-  await record(page, "/teams", regular["/teams"]);
+  await record(page, "/teams", regular.teams);
   await page.goto(`/schedule?team=${game.homeTeam}&stage=PLAYOFFS&season=2026`);
   await expect(page.getByRole("spinbutton", { name: "Day" })).toHaveValue("150");
   const tile = page.getByRole("link", { name: new RegExp(`^${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}\\. Final`) });

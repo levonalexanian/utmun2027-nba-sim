@@ -72,7 +72,7 @@ describe("delegate pages", () => {
   });
 
   it("replaces a day by keyboard, requests the selected season and preserves filters", async () => {
-    const game = regular["/games/49"].game as Game;
+    const game = regular.gameDetails["49"].game as Game;
     const schedule = vi.spyOn(api, "schedule").mockImplementation(async (filters) => ({
       day: Number(filters?.day), seasonYear: 2027, nextOffset: null,
       games: filters?.day === 41 ? [{ ...game, day: 41 }] : [],
@@ -101,7 +101,7 @@ describe("delegate pages", () => {
 
   it("commits a trimmed search, clears its offset, and rejects an oversized UTF-8 term", async () => {
     const players = vi.spyOn(api, "players").mockImplementation(async (query) => ({
-      players: query?.q === "Jayson" ? [regular["/players/jayson-tatum"].player] : [], nextOffset: null,
+      players: query?.q === "Jayson" ? [regular.playerProfiles["jayson-tatum"].player] : [], nextOffset: null,
     }));
     open("/players?offset=9999");
     const user = userEvent.setup();
@@ -118,7 +118,7 @@ describe("delegate pages", () => {
   });
 
   it("attributes the newest played simulation season to a league total after a trade", async () => {
-    const profile = regular["/players/jayson-tatum"] as PlayerDetail;
+    const profile = regular.playerProfiles["jayson-tatum"] as PlayerDetail;
     const stats = profile.currentSeasonStats ?? profile.historicalStats[0];
     vi.spyOn(api, "player").mockResolvedValue({
       ...profile, player: { ...profile.player, team: "TOR" }, currentSeasonStats: null,

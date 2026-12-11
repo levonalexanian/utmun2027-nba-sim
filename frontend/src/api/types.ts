@@ -23,7 +23,7 @@ export type Game = {
   overtimePeriods: number; revealed: boolean; playInSlot: string | null; seriesId: number | null; seriesGameNumber: number | null;
 };
 export type Schedule = { seasonYear: number; day: number | null; games: Game[]; nextOffset: number | null };
-type Totals = {
+export type Totals = {
   minutes: number; points: number; rebounds: number; offensiveRebounds: number; defensiveRebounds: number;
   assists: number; steals: number; blocks: number; turnovers: number; fouls: number;
   fieldGoalsMade: number; fieldGoalsAttempted: number; threesMade: number; threesAttempted: number;
