@@ -94,6 +94,7 @@ clean: ## Remove build outputs
 
 ##@ Database (SQLite at $DB_PATH, default prisma/dev.db)
 db-migrate: ## Apply the pending migrations with Prisma (the backend also does at start)
+	node --disable-warning=ExperimentalWarning prisma/migration-preflight.mjs
 	$(PRISMA) migrate deploy
 
 db-status: ## List the migrations that the database has and lacks
@@ -134,8 +135,9 @@ db-fresh: ## Migrate, seed and check a new scratch DB (replaces an explicit scra
 		$(MAKE) db-seed DB_PATH="$$path"; \
 		$(MAKE) schema-check seed-check DB_PATH="$$path"
 
-schema-check: ## Compare the live SQLite constraints with the checked-in snapshot
+schema-check: ## Compare the live SQLite schema with Prisma and the constraint snapshot
 	node --disable-warning=ExperimentalWarning prisma/check-constraints.mjs
+	$(PRISMA) migrate diff --from-config-datasource --to-schema schema.prisma --exit-code
 
 seed-check: ## Validate present seeds (partial) or all required seeds (full)
 	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs check
