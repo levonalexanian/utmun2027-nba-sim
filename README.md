@@ -28,12 +28,21 @@ make dev
 
 `mise run setup` creates an OCaml 5.3.0 switch in `_opam/` and installs the locked backend dependencies and project tools. Use `make help` to list commands. With `make dev` running, open `http://127.0.0.1:5173` and run `curl --fail http://127.0.0.1:5173/api/status`. A fresh league returns HTTP 200 with `seasonYear: 2026` and phase `EXPANSION_DRAFT`.
 
+The loopback development token defaults to `dev`. To expose Vite on a test network, set `DEV_ALLOW_NETWORK=1`, `DEV_HOST=0.0.0.0`, and a separate strong `ADMIN_TOKEN`. The backend listens on loopback.
+
 Keep savepoints local to their migration file. The backend owns the outer transaction and rejects SQL that tries to start, commit, or roll back that transaction. It validates migration history and checks foreign keys before committing an upgrade.
 
 `make db-dump` writes a private admin dump under project-level `local/secrets/dumps/`. Set `DUMP_DIR` to choose another destination. Export the target's `ADMIN_TOKEN` from its private credential file before running `make db-dump APP_URL=https://nba.example.org`. Remote URLs require HTTPS. Loopback URLs can use HTTP.
 
+The [repository ruleset](.github/rulesets/ci-passed.json) requires a pull request and passing CI against the current main branch. An administrator can import it from **Settings → Rules → Rulesets → New ruleset → Import a ruleset** on first setup. When the JSON changes, update the existing active ruleset through settings or the Rulesets API. Check its live configuration without changing it with the following commands. [GitHub ruleset management](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)
+
+```sh
+ruleset_id=$(gh api 'repos/{owner}/{repo}/rulesets' --jq '.[] | select(.name == "ci-passed") | .id')
+gh api "repos/{owner}/{repo}/rulesets/$ruleset_id" --jq '{enforcement,target,bypass_actors,conditions,rules}'
+```
+
 ## Hosting
 
-The production origin serves the Vite build and API through Cloudflare. Run `make install-terraform` to initialize providers and plugins before running the credential-free `make tf-validate`. For the first deployment, prepare the full opening database and pass it as `RESTORE_DB`. Follow the [provisioning runbook](docs/infra.md#provision-and-deploy).
+The production origin serves the Vite build and API through Cloudflare. Run `make install-terraform` to initialize providers and plugins before running the credential-free `make tf-validate`. For the first deployment, prepare the full opening database and pass it as `RESTORE_DB` with `EXPECTED_EPOCH=none`. Follow the [provisioning runbook](docs/infra.md#provision-and-deploy).
 
 For subsequent deployments, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot, and `make restore` downloads and verifies a backup locally. See the [recovery runbook](docs/infra.md#backup-and-recovery).
