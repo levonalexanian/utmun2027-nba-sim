@@ -11,13 +11,12 @@ VALUES (
     'High school prospect at East River High School with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/dooney-johnson/'
 );
 
-INSERT INTO "DraftProspect" (
-    "draftYear", "scoutingRank",
-    "scoutingNotes"
-)
+INSERT INTO "DraftProspect" ("draftYear", "scoutingRank", "scoutingNotes")
 VALUES (
-    2028, 43,
-    'UltimateNBA No. 41 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
+    2028, 36,
+    'Led Milwaukee Juneau to a Wisconsin state title in 2025–26 with 27.8 PPG, 8.5 RPG, 4.7 APG and 3.4 SPG. Transferred to East River for 2026–27.
 https://commitodds.com/players/dooney-johnson-2027-basketball/
-https://nbadraftroom.com/2028-2nd-round/'
+https://nbadraftroom.com/2028-2nd-round/
+UltimateNBA No. 41 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
+https://www.spokesman.com/stories/2026/nov/23/report-five-star-recruit-dooney-johnson-remains-co/'
 );

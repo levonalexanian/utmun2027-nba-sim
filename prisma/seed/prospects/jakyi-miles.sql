@@ -11,12 +11,9 @@ VALUES (
     'High school prospect at AZ Compass Prep with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/jakyi-miles/'
 );
 
-INSERT INTO "DraftProspect" (
-    "draftYear", "scoutingRank",
-    "scoutingNotes"
-)
+INSERT INTO "DraftProspect" ("draftYear", "scoutingRank", "scoutingNotes")
 VALUES (
-    2028, 53,
-    'UltimateNBA No. 55 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
-https://arizonasports.com/ncaa/arizona-state/asu-basketball/asu-basketball-lands-4-star-recruit-local-prospect-jakyi-miles'
+    2028, 50,
+    'https://arizonasports.com/ncaa/arizona-state/asu-basketball/asu-basketball-lands-4-star-recruit-local-prospect-jakyi-miles
+UltimateNBA No. 55 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/'
 );

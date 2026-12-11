@@ -1,24 +1,21 @@
 INSERT INTO "Player" (
     "slug", "name", "position",
-    "heightInches", "weightLbs", "country",
+    "heightInches", "weightLbs", "birthDate", "country",
     "previousTeam",
     "noHistoryReason"
 )
 VALUES (
     'antonio-pemberton', 'Antonio Pemberton', 'PG',
-    73, 161, 'Dominican Republic',
+    73, 161, '2008-02-19', 'Dominican Republic',
     'The Masters Academy',
     'High school prospect at The Masters Academy with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/antonio-pemberton/'
 );
 
-INSERT INTO "DraftProspect" (
-    "draftYear", "scoutingRank",
-    "scoutingNotes"
-)
+INSERT INTO "DraftProspect" ("draftYear", "scoutingRank", "scoutingNotes")
 VALUES (
-    2028, 40,
+    2028, 33,
     'Represented the Dominican Republic at the 2026 U18 AmeriCup.
-UltimateNBA No. 38 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
 https://www.fiba.basketball/en/events/fiba-u18-americup-2026/teams/dominican-republic/416914-antonio-pemberton
-https://commitodds.com/players/antonio-pemberton-2027-basketball/'
+https://commitodds.com/players/antonio-pemberton-2027-basketball/
+UltimateNBA No. 38 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/'
 );
