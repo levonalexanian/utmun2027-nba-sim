@@ -288,6 +288,9 @@ module Db : sig
   val prepare_playoffs :
     connection -> season_id:int -> (unit, error) result Lwt.t
 
+  val preview_lottery :
+    connection -> year:int -> ((string * int) list, error) result Lwt.t
+
   val run_lottery :
     connection ->
     season_id:int ->

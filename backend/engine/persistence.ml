@@ -470,6 +470,56 @@ let advance_playoffs db (season : season) (game : game) =
           iter (open_series db season ~day:(last_day + 2)) next
   | _ -> conflict "Playoff game is missing its series or game number"
 
+let lottery_pool db year =
+  let* previous = find_opt db Q.previous_season (year - 1) in
+  match previous with
+  | Some previous_id ->
+      let* prior = Store.season db previous_id in
+      let* () =
+        if prior.phase = Phase.Complete then ok ()
+        else conflict "The prior season must be complete before the lottery"
+      in
+      let* teams = teams db in
+      let* scores = regular_finals db prior in
+      let* seeds = collect db Q.seeds previous_id in
+      let entries =
+        Rankings.standings teams scores
+        |> List.rev
+        |> List.filter_map (fun row ->
+            List.find_map
+              (fun (id, conference_seed, playoff_seed) ->
+                if id <> row.team.id then None
+                else
+                  Option.map
+                    (fun conference_seed ->
+                      ({
+                         team_id = id;
+                         conference = row.team.conference;
+                         conference_seed;
+                         playoff_seed;
+                       }
+                        : lottery_team))
+                    conference_seed)
+              seeds)
+      in
+      if List.length entries <> Schedule.team_count then
+        conflict "The prior season is missing its postseason seeds"
+      else ok (teams, entries)
+  | None -> conflict "The prior season must be complete before the lottery"
+
+let preview_lottery db ~year =
+  let* teams, entries = lottery_pool db year in
+  match Postseason.lottery_tickets entries with
+  | Error reason -> conflict reason
+  | Ok tickets ->
+      let abbreviations =
+        List.map (fun (team : team) -> (team.id, team.abbr)) teams
+      in
+      ok
+        (List.map
+           (fun (id, weight) -> (List.assoc id abbreviations, weight))
+           tickets)
+
 let run_lottery db ~season_id =
   transaction db (fun () ->
       let* season = season db season_id in
@@ -497,59 +547,22 @@ let run_lottery db ~season_id =
         else if stored <> [] || Option.is_some season.lottery_seed then
           conflict "The stored draft lottery is incomplete"
         else
-          let* previous = find_opt db Q.previous_season (season.year - 1) in
-          match previous with
-          | Some previous_id ->
-              let* prior = Store.season db previous_id in
-              let* () =
-                if prior.phase = Phase.Complete then ok ()
-                else
-                  conflict
-                    "The prior season must be complete before the lottery"
-              in
-              let* teams = teams db in
-              let* scores = regular_finals db prior in
-              let* seeds = collect db Q.seeds previous_id in
-              let entries =
-                Rankings.standings teams scores
-                |> List.rev
-                |> List.filter_map (fun row ->
-                    List.find_map
-                      (fun (id, conference_seed, playoff_seed) ->
-                        if id <> row.team.id then None
-                        else
-                          Option.map
-                            (fun conference_seed ->
-                              ({
-                                 team_id = id;
-                                 conference = row.team.conference;
-                                 conference_seed;
-                                 playoff_seed;
-                               }
-                                : lottery_team))
-                            conference_seed)
-                      seeds)
-              in
-              if List.length entries <> Schedule.team_count then
-                conflict "The prior season is missing its postseason seeds"
-              else
-                let seed = game_seed season Lottery in
-                let* picks =
-                  match Postseason.lottery ~seed entries with
-                  | Ok picks -> ok picks
-                  | Error reason -> conflict reason
-                in
-                let* () =
-                  iter
-                    (fun (pick : lottery_pick) ->
-                      exec db Q.update_lottery
-                        (season_id, pick.team_id, pick.slot, pick.weight))
-                    picks
-                in
-                let* () = exec db Q.mark_lottery (seed, season_id) in
-                ok picks
-          | None ->
-              conflict "The prior season must be complete before the lottery")
+          let* _, entries = lottery_pool db season.year in
+          let seed = game_seed season Lottery in
+          let* picks =
+            match Postseason.lottery ~seed entries with
+            | Ok picks -> ok picks
+            | Error reason -> conflict reason
+          in
+          let* () =
+            iter
+              (fun (pick : lottery_pick) ->
+                exec db Q.update_lottery
+                  (season_id, pick.team_id, pick.slot, pick.weight))
+              picks
+          in
+          let* () = exec db Q.mark_lottery (seed, season_id) in
+          ok picks)
 
 type command =
   | Days of int

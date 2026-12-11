@@ -143,7 +143,7 @@ let bracket ~east ~west ~league_order ~winners =
 
 let higher_seed_hosts = function 1 | 2 | 5 | 7 -> true | _ -> false
 
-let lottery ~seed (teams : lottery_team list) =
+let lottery_tickets (teams : lottery_team list) =
   let eligible =
     List.filter (fun team -> Option.is_none team.playoff_seed) teams
   in
@@ -180,40 +180,46 @@ let lottery ~seed (teams : lottery_team list) =
     let reduced_odds_team_ids =
       take 3 non_play_in |> List.map (fun (team : lottery_team) -> team.team_id)
     in
-    let tickets =
-      List.map
-        (fun (team : lottery_team) ->
-          let weight =
-            if team.conference_seed <= 8 then 1
-            else if
-              team.conference_seed <= 10
-              || List.mem team.team_id reduced_odds_team_ids
-            then 2
-            else 3
-          in
-          (team.team_id, weight))
-        eligible
-    in
-    let rng = Random_stream.create seed in
-    let rec select index = function
-      | [] -> assert false
-      | (id, weight) :: rest ->
-          if index < weight then (id, weight) else select (index - weight) rest
-    in
-    let rec draw remaining = function
-      | 0 -> ([], remaining)
-      | count ->
-          let total =
-            List.fold_left (fun sum (_, weight) -> sum + weight) 0 remaining
-          in
-          let id, weight = select (Random_stream.below rng total) remaining in
-          let drawn, remaining =
-            draw (List.remove_assoc id remaining) (count - 1)
-          in
-          ((id, weight) :: drawn, remaining)
-    in
-    let drawn, remaining = draw tickets 4 in
     Ok
-      (List.mapi
-         (fun index (team_id, weight) -> { team_id; slot = index + 1; weight })
-         (drawn @ remaining))
+      (List.map
+         (fun (team : lottery_team) ->
+           let weight =
+             if team.conference_seed <= 8 then 1
+             else if
+               team.conference_seed <= 10
+               || List.mem team.team_id reduced_odds_team_ids
+             then 2
+             else 3
+           in
+           (team.team_id, weight))
+         eligible)
+
+let lottery ~seed teams =
+  match lottery_tickets teams with
+  | Error _ as error -> error
+  | Ok tickets ->
+      let rng = Random_stream.create seed in
+      let rec select index = function
+        | [] -> assert false
+        | (id, weight) :: rest ->
+            if index < weight then (id, weight)
+            else select (index - weight) rest
+      in
+      let rec draw remaining = function
+        | 0 -> ([], remaining)
+        | count ->
+            let total =
+              List.fold_left (fun sum (_, weight) -> sum + weight) 0 remaining
+            in
+            let id, weight = select (Random_stream.below rng total) remaining in
+            let drawn, remaining =
+              draw (List.remove_assoc id remaining) (count - 1)
+            in
+            ((id, weight) :: drawn, remaining)
+      in
+      let drawn, remaining = draw tickets 4 in
+      Ok
+        (List.mapi
+           (fun index (team_id, weight) ->
+             { team_id; slot = index + 1; weight })
+           (drawn @ remaining))

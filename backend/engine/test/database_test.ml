@@ -658,6 +658,14 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
     select_int "SELECT ownerTeamId FROM DraftPick WHERE draftYear = 2027"
   in
   assert (owner <> original);
+  let* preview = Db.preview_lottery db ~year:2027 in
+  let preview = engine_unwrap preview in
+  assert_int 16 (List.length preview);
+  let* () =
+    assert_sql_int 0
+      "SELECT count(*) FROM SeasonTeam WHERE seasonId = 2 AND lotteryOrder IS \
+       NOT NULL"
+  in
   let* () = exec "BEGIN IMMEDIATE" in
   let* picks = Db.run_lottery db ~season_id:2 in
   let picks = engine_unwrap picks in
@@ -666,6 +674,17 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
     List.exists
       (fun (pick : Lottery.lottery_pick) -> pick.team_id = original)
       picks);
+  let* teams = Db.standings db ~season_id:1 in
+  let teams = engine_unwrap teams in
+  List.iter
+    (fun (pick : Lottery.lottery_pick) ->
+      let team =
+        List.find
+          (fun (row : Standings.standing) -> row.team.id = pick.team_id)
+          teams
+      in
+      assert_int pick.weight (List.assoc team.team.abbr preview))
+    picks;
   let* () = exec "COMMIT" in
   let* () =
     assert_sql_int 16

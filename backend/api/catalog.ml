@@ -476,13 +476,24 @@ let draft ?(admin = false) db year =
   let lottery = Json.obj (List.remove_assoc "phase" (Json.fields lottery)) in
   let revealed = League.integer "revealedCount" lottery in
   let* teams =
-    rows db [ "team"; "weight" ]
-      {sql|
+    if phase = Json.string "DRAFT_LOTTERY" && not (League.boolean "ran" lottery)
+    then
+      let+ odds = Engine_backend.lottery_odds db ~year in
+      odds
+      |> List.sort (fun (a, wa) (b, wb) ->
+          match Int.compare wb wa with
+          | 0 -> String.compare a b
+          | comparison -> comparison)
+      |> List.map (fun (team, weight) ->
+          Json.obj [ ("team", Json.string team); ("weight", Json.int weight) ])
+    else
+      rows db [ "team"; "weight" ]
+        {sql|
         SELECT t.abbreviation AS team, st.lotteryWeight AS weight
         FROM SeasonTeam st JOIN SimSeason s ON s.id = st.seasonId JOIN Team t ON t.id = st.teamId
         WHERE s.startYear = ? AND st.lotteryWeight IS NOT NULL ORDER BY st.lotteryWeight DESC, t.abbreviation
       |sql}
-      [ int year ]
+        [ int year ]
   in
   let* slots =
     rows db [ "pickNumber"; "team" ]
