@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1641717
 -- https://www.basketball-reference.com/players/w/wallaca01.html
 -- https://www.salaryswish.com/players/cason-wallace
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cason-wallace', 1641717, 'Cason Wallace', 'SG', 'PG',
-    75, 195, '2003-11-07', 'USA', 'Kentucky',
+    75, 195, '2003-11-07', 'USA', 'Kentucky', 'Kentucky',
     2023, 10, 3, '22', 5820240
 );
 

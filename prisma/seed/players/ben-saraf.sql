@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1642879
 -- https://www.salaryswish.com/players/ben-saraf
 -- https://www.nba.com/draft/2025/team-profiles/2025-brooklyn-nets
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

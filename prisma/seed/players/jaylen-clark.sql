@@ -9,8 +9,8 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jaylen-clark', 1641740, 'Jaylen Clark', 'SG', NULL,
-    77, 205, '2001-10-13', 'USA', 'UCLA', NULL,
-    2023, 53, 3, '22', 2191897
+    77, 205, '2001-10-13', 'USA', 'UCLA', 'UCLA',
+    2023, 53, 2, '22', 2191897
 );
 
 INSERT INTO "HistoricalSeasonStat" (

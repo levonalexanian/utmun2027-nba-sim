@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'trey-murphy-iii', 1630530, 'Trey Murphy III', 'SF', NULL,
-    80, 206, '2000-06-18', 'USA', 'Virginia',
+    80, 206, '2000-06-18', 'USA', 'Virginia', 'Virginia',
     2021, 17, 5, '25', 25000000
 );
 

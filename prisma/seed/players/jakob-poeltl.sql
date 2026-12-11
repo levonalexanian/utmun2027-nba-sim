@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/p/poeltja01.html
 -- https://www.nba.com/stats/player/1627751
 -- https://www.salaryswish.com/players/jakob-poeltl
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jakob-poeltl', 1627751, 'Jakob Poeltl', 'C', NULL,
-    84, 253, '1995-10-15', 'Austria', 'Utah',
+    84, 253, '1995-10-15', 'Austria', 'Utah', 'Utah',
     2016, 9, 10, '19', 19500000
 );
 

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ja-morant', 1629630, 'Ja Morant', 'PG', NULL,
-    74, 174, '1999-08-10', 'USA', 'Murray State',
+    74, 174, '1999-08-10', 'USA', 'Murray State', 'Murray State',
     2019, 2, 7, '12', 39446090
 );
 

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/203994
 -- https://www.basketball-reference.com/players/n/nurkiju01.html
 -- https://www.salaryswish.com/players/jusuf-nurkic
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

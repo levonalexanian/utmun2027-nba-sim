@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1631230
 -- https://www.salaryswish.com/players/dominick-barlow
 -- https://www.nba.com/player/1631230/bio
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

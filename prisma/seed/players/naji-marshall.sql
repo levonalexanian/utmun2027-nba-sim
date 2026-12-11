@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'naji-marshall', 1630230, 'Naji Marshall', 'SF', NULL,
-    78, 220, '1998-01-24', 'USA', 'Xavier',
+    78, 220, '1998-01-24', 'USA', 'Xavier', 'Xavier',
     2020, NULL, 6, '13', 9000000
 );
 

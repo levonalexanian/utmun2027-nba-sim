@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642857?PerMode=Totals
 -- https://www.basketball-reference.com/players/j/jakucka01.html
 -- https://www.salaryswish.com/players/kasparas-jakucionis
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kasparas-jakucionis', 1642857, 'Kasparas Jakučionis', 'PG', 'SG',
-    77, 200, '2006-05-29', 'Lithuania', 'Illinois-Urbana-Champaign',
+    77, 200, '2006-05-29', 'Lithuania', 'Illinois-Urbana-Champaign', 'Illinois-Urbana-Champaign',
     2025, 20, 1, '25', 3508800
 );
 

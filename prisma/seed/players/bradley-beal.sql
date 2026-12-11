@@ -1,15 +1,16 @@
 -- https://www.nba.com/stats/player/203078
 -- https://www.basketball-reference.com/players/b/bealbr01.html
 -- https://www.salaryswish.com/players/bradley-beal
--- https://www.hoopshype.com/salaries/players/bradley-beal/606912/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/bradley-beal/606912/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bradley-beal', 203078, 'Bradley Beal', 'SG', NULL,
-    76, 207, '1993-06-28', 'USA', 'Florida',
+    76, 207, '1993-06-28', 'USA', 'Florida', 'Florida',
     2012, 3, 14, '0', 24737010
 );
 

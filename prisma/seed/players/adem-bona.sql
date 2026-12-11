@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/b/bonaad01.html
 -- https://www.nba.com/stats/player/1641737
 -- https://www.salaryswish.com/players/adem-bona
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'adem-bona', 1641737, 'Adem Bona', 'C', 'PF',
-    82, 235, '2003-03-28', 'Nigeria', 'UCLA',
+    82, 235, '2003-03-28', 'Nigeria', 'UCLA', 'UCLA',
     2024, 41, 2, '30', 1955377
 );
 

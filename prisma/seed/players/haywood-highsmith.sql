@@ -1,16 +1,17 @@
 -- https://www.nba.com/stats/player/1629312
 -- https://www.basketball-reference.com/players/h/highsha01.html
 -- https://www.salaryswish.com/players/haywood-highsmith
--- https://www.hoopshype.com/salaries/players/haywood-highsmith/1083019/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/haywood-highsmith/1083019/
 -- https://statsdmz.nba.com/pdfs/20260412/20260412_PHXOKC_book.pdf#page=1
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'haywood-highsmith', 1629312, 'Haywood Highsmith', 'SF', NULL,
-    77, 220, '1996-12-09', 'USA', 'Wheeling Jesuit',
+    77, 220, '1996-12-09', 'USA', 'Wheeling Jesuit', 'Delaware Blue Coats',
     NULL, NULL, 6, '19', 6443984
 );
 
@@ -23,7 +24,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('MIA', 2021, 19, 1, 163, 43, 26, 10, 16, 6, 2, 3, 3, 13,
-        16, 46, 9, 28, 2, 5, 0.446, 0.446, 0.14, 7, 0.1, -4.6, -0.1),
+        16, 46, 9, 28, 2, 5, 0.446, 0.446, 0.140, 7, 0.1, -4.6, -0.1),
     ('MIA', 2022, 54, 11, 969, 236, 188, 57, 131, 43, 36, 17, 45, 82,
         93, 216, 37, 109, 13, 28, 0.517, 0.516, 0.125, 8.5, 0.9, -3.1, -0.3),
     ('MIA', 2023, 66, 26, 1366, 405, 210, 65, 145, 70, 53, 30, 34, 117,

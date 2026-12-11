@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'isaac-okoro', 1630171, 'Isaac Okoro', 'SG', 'SF',
-    76, 225, '2001-01-26', 'USA', 'Auburn', NULL,
+    76, 225, '2001-01-26', 'USA', 'Auburn', 'Auburn',
     2020, 5, 6, '35', 11000000
 );
 

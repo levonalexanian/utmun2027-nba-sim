@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/d/dickgr01.html
 -- https://www.nba.com/stats/player/1641711
 -- https://www.salaryswish.com/players/gradey-dick
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'gradey-dick', 1641711, 'Gradey Dick', 'SG', 'SF',
-    79, 200, '2003-11-20', 'USA', 'Kansas',
+    79, 200, '2003-11-20', 'USA', 'Kansas', 'Kansas',
     2023, 13, 3, '1', 4990560
 );
 

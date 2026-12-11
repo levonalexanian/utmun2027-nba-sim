@@ -5,7 +5,7 @@ INSERT INTO "DraftPick" (
     (2026, 2, 'IND', 'MEM', 32, 'AVAILABLE', NULL),
     (2027, 1, 'IND', 'IND', NULL, 'AVAILABLE', NULL),
     (2027, 2, 'IND', NULL, NULL, 'UNRESOLVED',
-        'Order the 2027 OKC, HOU, IND and MIA seconds. The first goes to PHI, second to NOP and third to NYK. Compare the fourth with the 2027 SAS second: SAS gets the earlier and MIA the later. See the 2027 PHI second for the disputed WAS claim.'),
+        'See 2027 OKC round 2 for the four-pick routing. The competing WAS claim is on the 2027 PHI round 2 pick.'),
     (2028, 1, 'IND', 'IND', NULL, 'AVAILABLE', NULL),
     (2028, 2, 'IND', NULL, NULL, 'UNRESOLVED',
         'IND gets the earlier of the 2028 IND and PHX seconds. NYK gets the later pick.'),

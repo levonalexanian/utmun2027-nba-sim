@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630166
 -- https://www.basketball-reference.com/players/a/avdijde01.html
 -- https://www.salaryswish.com/players/deni-avdija
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -23,7 +24,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('WAS', 2021, 82, 8, 1984, 685, 425, 52, 373, 167, 59, 44, 87, 190,
         250, 579, 82, 259, 103, 136, 0.536, 0.503, 0.163, 11.6, 2.4, -1.7, 0.1),
     ('WAS', 2022, 76, 40, 2020, 697, 487, 74, 413, 211, 65, 29, 123, 209,
-        253, 579, 69, 232, 122, 165, 0.535, 0.497, 0.167, 11.2, 2.3, -2.2, -0.1),
+        253, 579, 69, 232, 122, 165, 0.535, 0.497, 0.167, 11.2, 2.3, -2.3, -0.1),
     ('WAS', 2023, 75, 75, 2257, 1102, 540, 84, 456, 286, 60, 36, 160, 185,
         406, 803, 88, 235, 202, 273, 0.597, 0.560, 0.202, 14.9, 3.2, -0.9, 0.6),
     ('POR', 2024, 72, 54, 2161, 1219, 522, 110, 412, 281, 71, 35, 196, 171,

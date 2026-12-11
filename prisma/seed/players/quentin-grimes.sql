@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/g/grimequ01.html
 -- https://www.nba.com/stats/player/1629656
 -- https://www.salaryswish.com/players/quentin-grimes
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'quentin-grimes', 1629656, 'Quentin Grimes', 'SG', NULL,
-    77, 207, '2000-05-08', 'USA', 'Houston',
+    77, 207, '2000-05-08', 'USA', 'Houston', 'Houston',
     2021, 25, 5, '5', 8741209
 );
 

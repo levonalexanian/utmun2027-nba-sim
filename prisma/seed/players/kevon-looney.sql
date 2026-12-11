@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kevon-looney', 1626172, 'Kevon Looney', 'C', NULL,
-    81, 222, '1996-02-06', 'USA', 'UCLA',
+    81, 222, '1996-02-06', 'USA', 'UCLA', 'UCLA',
     2015, 30, 11, '55', 8000000
 );
 

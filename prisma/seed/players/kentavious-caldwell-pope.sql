@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kentavious-caldwell-pope', 203484, 'Kentavious Caldwell-Pope', 'SG', NULL,
-    77, 204, '1993-02-18', 'USA', 'Georgia',
+    77, 204, '1993-02-18', 'USA', 'Georgia', 'Georgia',
     2013, 8, 13, '3', 21621500
 );
 

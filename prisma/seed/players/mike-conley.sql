@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'mike-conley', 201144, 'Mike Conley', 'PG', NULL,
-    73, 175, '1987-10-11', 'USA', 'Ohio State', NULL,
+    73, 175, '1987-10-11', 'USA', 'Ohio State', 'Ohio State',
     2007, 4, 19, '10', 11064961
 );
 

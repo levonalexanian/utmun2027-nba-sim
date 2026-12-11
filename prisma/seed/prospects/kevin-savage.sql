@@ -11,12 +11,9 @@ VALUES (
     'High school prospect at Wheeler High School with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/kevin-savage/'
 );
 
-INSERT INTO "DraftProspect" (
-    "draftYear", "scoutingRank",
-    "scoutingNotes"
-)
+INSERT INTO "DraftProspect" ("draftYear", "scoutingRank", "scoutingNotes")
 VALUES (
-    2028, 47,
-    'UltimateNBA No. 47 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
-https://commitodds.com/players/kevin-savage-2027-basketball/'
+    2028, 42,
+    'https://commitodds.com/players/kevin-savage-2027-basketball/
+UltimateNBA No. 47 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/'
 );

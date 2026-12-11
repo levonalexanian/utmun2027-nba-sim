@@ -3,14 +3,15 @@
 -- https://www.salaryswish.com/players/jahmir-young
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jahmir-young/1176274/
 -- https://basketball.realgm.com/nba/draft/past_drafts/2024
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jahmir-young', 1642443, 'Jahmir Young', 'PG', 'SG',
-    72, 185, '2000-10-07', 'USA', 'Grand Rapids Gold',
+    72, 185, '2000-10-07', 'USA', 'Maryland', 'Grand Rapids Gold',
     2024, NULL, 2, '17', 656323
 );
 

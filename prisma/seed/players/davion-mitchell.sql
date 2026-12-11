@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1630558?PerMode=Totals
 -- https://www.basketball-reference.com/players/m/mitchda01.html
 -- https://www.salaryswish.com/players/davion-mitchell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'davion-mitchell', 1630558, 'Davion Mitchell', 'PG', NULL,
-    72, 202, '1998-09-05', 'USA', 'Baylor',
+    72, 202, '1998-09-05', 'USA', 'Baylor', 'Baylor',
     2021, 9, 5, '45', 11600000
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1629020
 -- https://www.basketball-reference.com/players/v/vandeja01.html
 -- https://www.salaryswish.com/players/jarred-vanderbilt
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jarred-vanderbilt', 1629020, 'Jarred Vanderbilt', 'PF', 'SF',
-    80, 214, '1999-04-03', 'USA', 'Kentucky',
+    80, 214, '1999-04-03', 'USA', 'Kentucky', 'Kentucky',
     2018, 41, 8, '2', 11571429
 );
 
@@ -21,9 +22,9 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('MIN', 2021, 74, 67, 1880, 512, 624, 215, 409, 94, 99, 46, 73, 181,
-        212, 361, 2, 14, 86, 131, 0.612, 0.59, 0.109, 15.3, 6, 0.2, 1.1),
+        212, 361, 2, 14, 86, 131, 0.612, 0.590, 0.109, 15.3, 6, 0.2, 1.1),
     ('TOT', 2022, 78, 65, 1879, 619, 582, 170, 412, 184, 83, 21, 97, 190,
-        247, 451, 29, 90, 96, 139, 0.604, 0.58, 0.136, 15.1, 5.2, 1.1, 1.5),
+        247, 451, 29, 90, 96, 139, 0.604, 0.580, 0.136, 15.1, 5.2, 1.1, 1.5),
     ('LAL', 2022, 26, 24, 625, 187, 173, 49, 124, 42, 30, 6, 29, 57,
         74, 140, 10, 33, 29, 37, 0.598, 0.564, 0.125, 13.2, 1.5, 0.2, 0.4),
     ('UTA', 2022, 52, 41, 1254, 432, 409, 121, 288, 142, 53, 15, 68, 133,

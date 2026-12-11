@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/g/garzalu01.html
 -- https://www.nba.com/stats/player/1630568
 -- https://www.salaryswish.com/players/luka-garza
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'luka-garza', 1630568, 'Luka Garza', 'C', NULL,
-    82, 243, '1998-12-27', 'USA', 'Iowa',
+    82, 243, '1998-12-27', 'USA', 'Iowa', 'Iowa',
     2021, 52, 5, '52', 2461463
 );
 

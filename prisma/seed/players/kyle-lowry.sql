@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/l/lowryky01.html
 -- https://www.nba.com/stats/player/200768
 -- https://www.salaryswish.com/players/kyle-lowry
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kyle-lowry', 200768, 'Kyle Lowry', 'PG', NULL,
-    72, 196, '1986-03-25', 'USA', 'Villanova',
+    72, 196, '1986-03-25', 'USA', 'Villanova', 'Villanova',
     2006, 24, 20, '7', 3634153
 );
 

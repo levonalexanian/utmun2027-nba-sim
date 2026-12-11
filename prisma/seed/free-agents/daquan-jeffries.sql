@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1629610
--- https://www.basketball-reference.com/players/j/jeffrda01.html
--- https://www.salaryswish.com/players/daquan-jeffries
--- https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

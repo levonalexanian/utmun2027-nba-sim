@@ -15,4 +15,4 @@ INSERT INTO "DraftPick" (
     (2030, 2, 'ATL', 'ATL', NULL, 'AVAILABLE', NULL),
     (2031, 1, 'ATL', 'ATL', NULL, 'AVAILABLE', NULL),
     (2031, 2, 'ATL', 'ATL', NULL, 'UNRESOLVED',
-        'If the 2031 HOU second is No. 31–55, ATL gets the earlier 2031 ATL/HOU second and HOU gets the later one. At No. 56–60, the HOU second goes to BOS and ATL keeps its own.');
+        'If the 2031 HOU second is legacy No. 31–55, ATL gets the earlier 2031 ATL/HOU second and HOU gets the later one. At legacy No. 56–60, the HOU second goes to BOS and ATL keeps its own.');

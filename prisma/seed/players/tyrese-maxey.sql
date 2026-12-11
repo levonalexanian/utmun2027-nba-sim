@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/m/maxeyty01.html
 -- https://www.nba.com/stats/player/1630178
 -- https://www.salaryswish.com/players/tyrese-maxey
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tyrese-maxey', 1630178, 'Tyrese Maxey', 'PG', 'SG',
-    74, 200, '2000-11-04', 'USA', 'Kentucky',
+    74, 200, '2000-11-04', 'USA', 'Kentucky', 'Kentucky',
     2020, 21, 6, '0', 37958760
 );
 

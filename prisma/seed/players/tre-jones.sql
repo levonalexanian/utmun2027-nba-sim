@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'tre-jones', 1630200, 'Tre Jones', 'PG', NULL,
-    73, 190, '2000-01-08', 'USA', 'Duke', NULL,
+    73, 190, '2000-01-08', 'USA', 'Duke', 'Duke',
     2020, 41, 6, '30', 8000000
 );
 

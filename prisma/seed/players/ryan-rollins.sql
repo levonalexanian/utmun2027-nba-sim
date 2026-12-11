@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'ryan-rollins', 1631157, 'Ryan Rollins', 'PG', NULL,
-    75, 180, '2002-07-03', 'USA', 'Toledo', NULL,
+    75, 180, '2002-07-03', 'USA', 'Toledo', 'Toledo',
     2022, 44, 4, '13', 4000000
 );
 

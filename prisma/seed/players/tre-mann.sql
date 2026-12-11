@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1630544?PerMode=Totals
 -- https://www.basketball-reference.com/players/m/manntr01.html
 -- https://www.salaryswish.com/players/tre-mann
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tre-mann', 1630544, 'Tre Mann', 'PG', NULL,
-    76, 178, '2001-02-03', 'USA', 'Florida',
+    76, 178, '2001-02-03', 'USA', 'Florida', 'Florida',
     2021, 18, 5, '23', 8000000
 );
 
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('OKC', 2021, 60, 26, 1367, 625, 171, 25, 146, 91, 47, 12, 71, 102,
-        231, 588, 98, 272, 65, 82, 0.501, 0.476, 0.220, 10.2, 0.1, -4.3, -0.8),
+        231, 588, 98, 272, 65, 82, 0.501, 0.476, 0.220, 10.2, 0.1, -4.4, -0.8),
     ('OKC', 2022, 67, 5, 1183, 517, 155, 27, 128, 120, 40, 11, 62, 99,
         197, 501, 81, 257, 42, 55, 0.492, 0.474, 0.207, 10.0, 0.5, -3.9, -0.6),
     ('TOT', 2023, 41, 28, 987, 382, 149, 20, 129, 165, 51, 3, 65, 48,

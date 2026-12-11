@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'julius-randle', 203944, 'Julius Randle', 'PF', NULL,
-    81, 250, '1994-11-29', 'USA', 'Kentucky', NULL,
+    81, 250, '1994-11-29', 'USA', 'Kentucky', 'Kentucky',
     2014, 7, 12, '30', 30864198
 );
 

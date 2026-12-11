@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/v/vucevni01.html
 -- https://www.nba.com/stats/player/202696
 -- https://www.salaryswish.com/players/nikola-vucevic
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'nikola-vucevic', 202696, 'Nikola Vučević', 'C', NULL,
-    81, 265, '1990-10-24', 'Montenegro', 'USC',
+    81, 265, '1990-10-24', 'Montenegro', 'USC', 'USC',
     2011, 16, 15, '4', 21481481
 );
 

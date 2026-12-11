@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630228?PerMode=Totals
 -- https://www.basketball-reference.com/players/k/kuminjo01.html
 -- https://www.salaryswish.com/players/jonathan-kuminga
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -8,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jonathan-kuminga', 1630228, 'Jonathan Kuminga', 'PF', 'SF',
-    79, 225, '2002-10-06', 'DRC', 'NBA G League Ignite',
+    79, 225, '2002-10-06', 'Democratic Republic of the Congo', 'NBA G League Ignite',
     2021, 7, 5, '0', 22500000
 );
 

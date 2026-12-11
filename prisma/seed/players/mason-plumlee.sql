@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'mason-plumlee', 203486, 'Mason Plumlee', 'C', NULL,
-    84, 254, '1990-03-05', 'USA', 'Duke',
+    84, 254, '1990-03-05', 'USA', 'Duke', 'Duke',
     2013, 22, 13, '45', 4782879
 );
 

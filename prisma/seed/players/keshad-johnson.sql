@@ -2,14 +2,15 @@
 -- https://www.basketball-reference.com/players/j/johnske10.html
 -- https://www.salaryswish.com/players/keshad-johnson
 -- https://basketball.realgm.com/nba/draft/past_drafts/2024
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'keshad-johnson', 1642352, 'Keshad Johnson', 'SF', NULL,
-    78, 225, '2001-06-23', 'USA', 'Arizona',
+    78, 225, '2001-06-23', 'USA', 'Arizona', 'Arizona',
     2024, NULL, 2, '16', 1955377
 );
 

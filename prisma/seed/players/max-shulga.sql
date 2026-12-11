@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/s/shulgma01.html
 -- https://www.nba.com/stats/player/1642917
 -- https://www.salaryswish.com/players/max-shulga
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'max-shulga', 1642917, 'Max Shulga', 'SG', 'PG',
-    76, 210, '2002-06-25', 'Ukraine', 'VCU',
+    76, 210, '2002-06-25', 'Ukraine', 'VCU', 'VCU',
     2025, 57, 1, '44', 212145
 );
 

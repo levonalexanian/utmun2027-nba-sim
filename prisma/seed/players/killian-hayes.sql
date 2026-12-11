@@ -1,8 +1,9 @@
 -- https://www.nba.com/stats/player/1630165
 -- https://www.basketball-reference.com/players/h/hayeski01.html
 -- https://www.salaryswish.com/players/killian-hayes
--- https://www.hoopshype.com/salaries/players/killian-hayes/1257421/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/killian-hayes/1257421/
 -- https://statsdmz.nba.com/pdfs/20260412/20260412_SACPOR_book.pdf#page=1
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

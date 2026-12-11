@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/b/bantoda01.html
 -- https://www.nba.com/stats/player/1630625
 -- https://www.salaryswish.com/players/dalano-banton
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dalano-banton', 1630625, 'Dalano Banton', 'PG', NULL,
-    80, 203, '1999-11-07', 'Canada', 'Nebraska',
+    80, 203, '1999-11-07', 'Canada', 'Nebraska', 'Nebraska',
     2021, 46, 5, '45', 311219
 );
 

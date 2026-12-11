@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/h/hausesa01.html
 -- https://www.nba.com/stats/player/1630573
 -- https://www.salaryswish.com/players/sam-hauser
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'sam-hauser', 1630573, 'Sam Hauser', 'PF', 'SF',
-    79, 217, '1997-12-08', 'USA', 'Virginia',
+    79, 217, '1997-12-08', 'USA', 'Virginia', 'Virginia',
     NULL, NULL, 5, '30', 10044644
 );
 

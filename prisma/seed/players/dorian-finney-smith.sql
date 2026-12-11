@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dorian-finney-smith', 1627827, 'Dorian Finney-Smith', 'PF', NULL,
-    79, 220, '1993-05-04', 'USA', 'Florida',
+    79, 220, '1993-05-04', 'USA', 'Florida', 'Florida',
     2016, NULL, 10, '2', 12700000
 );
 

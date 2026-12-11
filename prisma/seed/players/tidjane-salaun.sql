@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642275?PerMode=Totals
 -- https://www.basketball-reference.com/players/s/salauti01.html
 -- https://www.salaryswish.com/players/tidjane-salaun
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

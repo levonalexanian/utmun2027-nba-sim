@@ -8,7 +8,7 @@ INSERT INTO "DraftPick" (
     (2027, 2, 'BKN', NULL, NULL, 'UNRESOLVED',
         'WAS receives the earlier of the 2027 BKN and DAL seconds. DET receives the later pick.'),
     (2028, 1, 'BKN', 'BKN', NULL, 'UNRESOLVED',
-        'PHI keeps its 2028 first at No. 1–8. At No. 9–30, BKN holds it along with its own. BKN may swap its own or the conveyed PHI first for the 2028 PHX first, then a BKN or PHX first it holds for the 2028 NYK first. WAS may swap its 2028 first for the pick left with PHX, then for the later 2028 MIL/POR first.'),
+        'PHI keeps its first at legacy No. 1–8 and sends BKN its 2028 second. At legacy No. 9–30, the PHI first enters the pool with BKN, PHX and NYK. If the conveyed PHI first ranks third and NYK ranks first or second, BKN takes the earliest and third picks. In all other cases BKN takes the earliest two if PHI conveys, or the earliest one if PHI keeps its pick. If NYK or the conveyed PHI first is later than both BKN and PHX, NYK receives the latest of NYK/BKN/PHX. Otherwise NYK gets the middle of those three. WAS takes the earlier of its own first and the unallocated pick, and PHX gets the later. WAS can then swap for the later MIL/POR first. POR takes the earlier MIL/POR first and MIL keeps the remaining pick. See 2028 PHI round 2 for the fallback.'),
     (2028, 2, 'BKN', 'BKN', NULL, 'AVAILABLE', NULL),
     (2029, 1, 'BKN', 'BKN', NULL, 'AVAILABLE', NULL),
     (2029, 2, 'BKN', 'BKN', NULL, 'AVAILABLE', NULL),

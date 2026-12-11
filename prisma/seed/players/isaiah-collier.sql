@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642268
 -- https://www.basketball-reference.com/players/c/colliis01.html
 -- https://www.salaryswish.com/players/isaiah-collier
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'isaiah-collier', 1642268, 'Isaiah Collier', 'PG', NULL,
-    76, 210, '2004-10-08', 'USA', 'Southern California',
+    76, 210, '2004-10-08', 'USA', 'Southern California', 'Southern California',
     2024, 29, 2, '8', 2538200
 );
 

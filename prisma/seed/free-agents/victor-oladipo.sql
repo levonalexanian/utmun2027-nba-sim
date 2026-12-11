@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/203506
--- https://www.basketball-reference.com/players/o/oladivi01.html
--- https://www.salaryswish.com/players/victor-oladipo
--- https://sports.yahoo.com/nba/article/veteran-guard-victor-oladipo-to-hold-pro-day-in-hopes-of-nba-return-190539110.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

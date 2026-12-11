@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'daniel-gafford', 1629655, 'Daniel Gafford', 'C', 'PF',
-    82, 265, '1998-10-01', 'USA', 'Arkansas',
+    82, 265, '1998-10-01', 'USA', 'Arkansas', 'Arkansas',
     2019, 38, 7, '21', 14386320
 );
 

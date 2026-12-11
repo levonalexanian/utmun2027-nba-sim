@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1630699
--- https://www.basketball-reference.com/players/b/beaucma01.html
--- https://www.salaryswish.com/players/marjon-beauchamp
--- https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

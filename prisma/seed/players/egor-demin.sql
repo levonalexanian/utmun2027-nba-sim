@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/d/demineg01.html
 -- https://www.nba.com/stats/player/1642856
 -- https://www.salaryswish.com/players/egor-demin
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'egor-demin', 1642856, 'Egor Dëmin', 'PG', 'SF',
-    80, 200, '2006-03-03', 'Russia', 'BYU',
+    80, 200, '2006-03-03', 'Russia', 'BYU', 'BYU',
     2025, 8, 1, '8', 6889200
 );
 

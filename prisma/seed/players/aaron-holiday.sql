@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'aaron-holiday', 1628988, 'Aaron Holiday', 'PG', NULL,
-    72, 185, '1996-09-30', 'USA', 'UCLA',
+    72, 185, '1996-09-30', 'USA', 'UCLA', 'UCLA',
     2018, 23, 8, '0', 3080921
 );
 

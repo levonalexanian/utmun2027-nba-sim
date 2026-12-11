@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/h/hartjo01.html
 -- https://www.nba.com/stats/player/1628404
 -- https://www.salaryswish.com/players/josh-hart
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'josh-hart', 1628404, 'Josh Hart', 'SF', 'SG',
-    77, 215, '1995-03-06', 'USA', 'Villanova',
+    77, 215, '1995-03-06', 'USA', 'Villanova', 'Villanova',
     2017, 30, 9, '3', 19472240
 );
 

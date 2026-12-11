@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1627739
 -- https://www.basketball-reference.com/players/d/dunnkr01.html
 -- https://www.salaryswish.com/players/kris-dunn
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kris-dunn', 1627739, 'Kris Dunn', 'PG', NULL,
-    75, 205, '1994-03-18', 'USA', 'Providence',
+    75, 205, '1994-03-18', 'USA', 'Providence', 'Providence',
     2016, 5, 10, '8', 5426400
 );
 
@@ -29,4 +30,4 @@ INSERT INTO "HistoricalSeasonStat" (
     ('LAC', 2024, 74, 58, 1783, 474, 251, 53, 198, 210, 128, 27, 74, 197,
         192, 437, 75, 224, 15, 22, 0.531, 0.525, 0.127, 11.3, 4, 0.6, 1.2),
     ('LAC', 2025, 82, 68, 2230, 596, 271, 58, 213, 295, 131, 14, 111, 189,
-        227, 477, 80, 214, 62, 81, 0.581, 0.56, 0.124, 11.3, 4, -0.8, 0.6);
+        227, 477, 80, 214, 62, 81, 0.581, 0.560, 0.124, 11.3, 4, -0.8, 0.6);

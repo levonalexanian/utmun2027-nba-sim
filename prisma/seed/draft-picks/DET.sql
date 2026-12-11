@@ -7,7 +7,7 @@ INSERT INTO "DraftPick" (
     (2027, 2, 'DET', 'DET', NULL, 'AVAILABLE', NULL),
     (2028, 1, 'DET', 'DET', NULL, 'AVAILABLE', NULL),
     (2028, 2, 'DET', 'DET', NULL, 'UNRESOLVED',
-        'Pool the 2028 DET second at No. 31–55, the later 2028 CHA/LAC second, the 2028 NYK second and the 2028 MIA second if the 2027 DAL first conveys to CHA. UTA gets the latest eligible second and DET keeps the rest. No. 56–60 goes directly to PHI.'),
+        'Pool the 2028 DET second at legacy No. 31–55, the later 2028 CHA/LAC second, the 2028 NYK second and the 2028 MIA second if the 2027 DAL first conveys to CHA. UTA gets the latest eligible second and DET keeps the rest. Legacy No. 56–60 goes directly to PHI.'),
     (2029, 1, 'DET', 'DET', NULL, 'AVAILABLE', NULL),
     (2029, 2, 'DET', NULL, NULL, 'UNRESOLVED',
         'DET gets the two earliest 2029 DET, MIL and NYK seconds. CHI gets the latest.'),

@@ -1,15 +1,16 @@
 -- https://www.nba.com/stats/player/1642928
 -- https://www.basketball-reference.com/players/c/cardwdy01.html
 -- https://www.salaryswish.com/players/dylan-cardwell
--- https://www.hoopshype.com/salaries/players/dylan-cardwell/1251665/
+-- https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/dylan-cardwell/1251665/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dylan-cardwell', 1642928, 'Dylan Cardwell', 'C', 'PF',
-    82, 255, '2001-12-16', 'USA', 'Auburn',
+    82, 255, '2001-12-16', 'USA', 'Auburn', 'Auburn',
     NULL, NULL, 1, '32', 1218461
 );
 

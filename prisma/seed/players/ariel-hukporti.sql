@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1630574
 -- https://www.salaryswish.com/players/ariel-hukporti
 -- https://www.nba.com/draft/2024/prospects/ariel-hukporti-2
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

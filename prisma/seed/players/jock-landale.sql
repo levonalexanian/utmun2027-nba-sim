@@ -2,14 +2,15 @@
 -- https://www.basketball-reference.com/players/l/landajo01.html
 -- https://www.salaryswish.com/players/jock-landale
 -- https://basketball.realgm.com/nba/draft/past_drafts/2018
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jock-landale', 1629111, 'Jock Landale', 'C', 'PF',
-    83, 255, '1995-10-25', 'Australia', 'Melbourne United',
+    83, 255, '1995-10-25', 'Australia', 'St. Mary''s', 'Melbourne United',
     2018, NULL, 5, '31', 2461463
 );
 

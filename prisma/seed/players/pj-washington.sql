@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'pj-washington', 1629023, 'P.J. Washington', 'PF', 'C',
-    79, 230, '1998-08-23', 'USA', 'Kentucky',
+    79, 230, '1998-08-23', 'USA', 'Kentucky', 'Kentucky',
     2019, 12, 7, '25', 14152174
 );
 

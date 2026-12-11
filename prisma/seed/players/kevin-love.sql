@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/201567
 -- https://www.basketball-reference.com/players/l/loveke01.html
 -- https://www.salaryswish.com/players/kevin-love
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kevin-love', 201567, 'Kevin Love', 'PF', 'C',
-    82, 251, '1988-09-07', 'USA', 'UCLA',
+    82, 251, '1988-09-07', 'USA', 'UCLA', 'UCLA',
     2008, 5, 18, '42', 4150000
 );
 
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('CLE', 2021, 74, 4, 1665, 1007, 536, 87, 449, 160, 26, 18, 98, 101,
-        327, 761, 187, 477, 166, 198, 0.594, 0.553, 0.251, 19.6, 5.7, 4.4, 2.7),
+        327, 761, 187, 477, 166, 198, 0.594, 0.553, 0.251, 19.6, 5.7, 4.5, 2.7),
     ('TOT', 2022, 62, 20, 1239, 509, 399, 59, 340, 116, 16, 12, 70, 97,
         165, 424, 99, 296, 80, 91, 0.548, 0.506, 0.192, 13.1, 2.6, 0.6, 0.8),
     ('CLE', 2022, 41, 3, 821, 347, 280, 42, 238, 76, 7, 7, 47, 65,

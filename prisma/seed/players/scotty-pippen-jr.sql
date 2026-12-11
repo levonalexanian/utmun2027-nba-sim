@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'scotty-pippen-jr', 1630590, 'Scotty Pippen Jr.', 'PG', NULL,
-    74, 170, '2000-11-10', 'USA', 'Vanderbilt',
+    74, 170, '2000-11-10', 'USA', 'Vanderbilt', 'Vanderbilt',
     2022, NULL, 4, '1', 2270735
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1628970?PerMode=Totals
 -- https://www.basketball-reference.com/players/b/bridgmi02.html
 -- https://www.salaryswish.com/players/miles-bridges
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'miles-bridges', 1628970, 'Miles Bridges', 'PF', 'SF',
-    79, 225, '1998-03-21', 'USA', 'Michigan State',
+    79, 225, '1998-03-21', 'USA', 'Michigan State', 'Michigan State',
     2018, 12, 7, '0', 25000000
 );
 

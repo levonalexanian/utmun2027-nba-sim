@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1641796?PerMode=Totals
 -- https://www.basketball-reference.com/players/l/larsspe01.html
 -- https://www.salaryswish.com/players/pelle-larsson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'pelle-larsson', 1641796, 'Pelle Larsson', 'SG', 'SF',
-    77, 215, '2001-02-23', 'Sweden', 'Arizona',
+    77, 215, '2001-02-23', 'Sweden', 'Arizona', 'Arizona',
     2024, 44, 2, '9', 1955378
 );
 

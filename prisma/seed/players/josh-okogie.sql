@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'josh-okogie', 1629006, 'Josh Okogie', 'SG', NULL,
-    76, 213, '1998-09-01', 'Nigeria', 'Georgia Tech',
+    76, 213, '1998-09-01', 'Nigeria', 'Georgia Tech', 'Georgia Tech',
     2018, 20, 8, '20', 3080921
 );
 

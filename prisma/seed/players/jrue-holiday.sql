@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/201950
 -- https://www.basketball-reference.com/players/h/holidjr01.html
 -- https://www.salaryswish.com/players/jrue-holiday
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jrue-holiday', 201950, 'Jrue Holiday', 'PG', 'SG',
-    76, 220, '1990-06-12', 'USA', 'UCLA',
+    76, 220, '1990-06-12', 'USA', 'UCLA', 'UCLA',
     2009, 17, 17, '5', 32400000
 );
 
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('MIL', 2021, 67, 64, 2207, 1225, 301, 69, 232, 457, 108, 29, 183, 133,
-        478, 954, 132, 321, 137, 180, 0.593, 0.570, 0.235, 19.8, 6.9, 3.1, 2.9),
+        478, 954, 132, 321, 137, 180, 0.593, 0.570, 0.235, 19.8, 6.9, 3.2, 2.9),
     ('MIL', 2022, 67, 65, 2183, 1290, 341, 79, 262, 495, 79, 25, 197, 116,
         490, 1023, 158, 411, 152, 177, 0.586, 0.556, 0.250, 19.2, 6.7, 3.1, 2.8),
     ('BOS', 2023, 69, 69, 2263, 860, 373, 84, 289, 333, 61, 53, 124, 108,

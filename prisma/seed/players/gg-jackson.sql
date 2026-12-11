@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'gg-jackson', 1641713, 'GG Jackson II', 'PF', NULL,
-    81, 210, '2004-12-17', 'USA', 'South Carolina',
+    81, 210, '2004-12-17', 'USA', 'South Carolina', 'South Carolina',
     2023, 45, 3, '45', 2221677
 );
 

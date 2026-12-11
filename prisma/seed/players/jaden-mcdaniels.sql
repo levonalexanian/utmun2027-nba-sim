@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jaden-mcdaniels', 1630183, 'Jaden McDaniels', 'PF', 'SF',
-    81, 185, '2000-09-29', 'USA', 'Washington', NULL,
+    81, 185, '2000-09-29', 'USA', 'Washington', 'Washington',
     2020, 28, 6, '3', 24393104
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642270
 -- https://www.basketball-reference.com/players/c/clingdo01.html
 -- https://www.salaryswish.com/players/donovan-clingan
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'donovan-clingan', 1642270, 'Donovan Clingan', 'C', NULL,
-    86, 280, '2004-02-23', 'USA', 'Connecticut',
+    86, 280, '2004-02-23', 'USA', 'Connecticut', 'Connecticut',
     2024, 7, 2, '23', 7128400
 );
 

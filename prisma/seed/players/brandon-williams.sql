@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'brandon-williams', 1630314, 'Brandon Williams', 'PG', NULL,
-    73, 190, '1999-11-22', 'USA', 'Westchester Knicks',
+    73, 190, '1999-11-22', 'USA', 'Arizona', 'Westchester Knicks',
     2021, NULL, 4, '10', 2270735
 );
 

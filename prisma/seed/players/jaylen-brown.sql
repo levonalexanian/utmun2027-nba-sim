@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/b/brownja02.html
 -- https://www.nba.com/stats/player/1627759
 -- https://www.salaryswish.com/players/jaylen-brown
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jaylen-brown', 1627759, 'Jaylen Brown', 'SF', 'SG',
-    78, 223, '1996-10-24', 'USA', 'California',
+    78, 223, '1996-10-24', 'USA', 'California', 'California',
     2016, 3, 10, '7', 53142264
 );
 

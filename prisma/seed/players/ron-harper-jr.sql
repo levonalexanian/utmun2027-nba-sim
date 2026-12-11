@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/h/harpero02.html
 -- https://www.nba.com/stats/player/1631199
 -- https://www.salaryswish.com/players/ron-harper-jr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ron-harper-jr', 1631199, 'Ron Harper Jr.', 'SF', 'SG',
-    77, 233, '2000-04-12', 'USA', 'Rutgers',
+    77, 233, '2000-04-12', 'USA', 'Rutgers', 'Rutgers',
     NULL, NULL, 4, '13', 123045
 );
 

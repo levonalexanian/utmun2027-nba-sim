@@ -1,15 +1,16 @@
 -- https://www.nba.com/stats/player/1626156?PerMode=Totals
 -- https://www.basketball-reference.com/players/r/russeda01.html
 -- https://www.salaryswish.com/players/dangelo-russell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dangelo-russell', 1626156, 'D''Angelo Russell', 'PG', NULL,
-    75, 193, '1996-02-23', 'USA', 'Ohio State',
-    2015, 2, 11, '5', 5685000
+    75, 193, '1996-02-23', 'USA', 'Ohio State', 'Ohio State',
+    2015, 2, 11, NULL, 5685000
 );
 
 INSERT INTO "HistoricalSeasonStat" (
@@ -21,9 +22,9 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('MIN', 2021, 65, 65, 2077, 1176, 216, 25, 191, 460, 62, 22, 165, 130,
-        401, 975, 176, 518, 198, 240, 0.544, 0.502, 0.251, 16.3, 4.4, 0.7, 1.4),
+        401, 975, 176, 518, 198, 240, 0.544, 0.502, 0.251, 16.3, 4.4, 0.8, 1.4),
     ('TOT', 2022, 71, 71, 2304, 1263, 215, 35, 180, 437, 70, 29, 186, 140,
-        445, 948, 194, 490, 179, 216, 0.605, 0.572, 0.227, 16.3, 5.1, 1.4, 2.0),
+        445, 948, 194, 490, 179, 216, 0.605, 0.572, 0.227, 16.3, 5.1, 1.5, 2.0),
     ('MIN', 2022, 54, 54, 1778, 967, 165, 28, 137, 334, 60, 21, 147, 117,
         338, 727, 148, 379, 143, 167, 0.604, 0.567, 0.228, 16.1, 3.8, 1.2, 1.4),
     ('LAL', 2022, 17, 17, 526, 296, 50, 7, 43, 103, 10, 8, 39, 23,

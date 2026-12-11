@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'andrew-nembhard', 1629614, 'Andrew Nembhard', 'PG', 'SG',
-    76, 191, '2000-01-16', 'Canada', 'Gonzaga', NULL,
+    76, 191, '2000-01-16', 'Canada', 'Gonzaga', 'Gonzaga',
     2022, 31, 4, '2', 18102000
 );
 

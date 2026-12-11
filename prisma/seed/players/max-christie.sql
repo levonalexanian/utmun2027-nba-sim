@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'max-christie', 1631108, 'Max Christie', 'SG', NULL,
-    77, 190, '2003-02-10', 'USA', 'Michigan State',
+    77, 190, '2003-02-10', 'USA', 'Michigan State', 'Michigan State',
     2022, 35, 4, '00', 7714286
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'cade-cunningham', 1630595, 'Cade Cunningham', 'PG', 'SG',
-    78, 220, '2001-09-25', 'USA', 'Oklahoma State', NULL,
+    78, 220, '2001-09-25', 'USA', 'Oklahoma State', 'Oklahoma State',
     2021, 1, 5, '2', 46394100
 );
 

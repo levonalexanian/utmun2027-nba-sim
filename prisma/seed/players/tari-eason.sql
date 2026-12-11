@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tari-eason', 1631106, 'Tari Eason', 'PF', NULL,
-    80, 215, '2001-05-10', 'USA', 'Louisiana State',
+    80, 215, '2001-05-10', 'USA', 'Louisiana State', 'Louisiana State',
     2022, 17, 4, '17', 5675766
 );
 

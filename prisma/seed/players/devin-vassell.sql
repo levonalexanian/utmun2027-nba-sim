@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'devin-vassell', 1630170, 'Devin Vassell', 'SG', 'SF',
-    77, 200, '2000-08-23', 'USA', 'Florida State',
+    77, 200, '2000-08-23', 'USA', 'Florida State', 'Florida State',
     2020, 11, 6, '24', 27000000
 );
 

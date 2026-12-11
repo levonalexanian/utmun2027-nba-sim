@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642883?PerMode=Totals
 -- https://www.basketball-reference.com/players/j/jamessi01.html
 -- https://www.salaryswish.com/players/sion-james
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'sion-james', 1642883, 'Sion James', 'SG', 'PG',
-    77, 220, '2002-12-04', 'USA', 'Duke',
+    77, 220, '2002-12-04', 'USA', 'Duke', 'Duke',
     2025, 33, 1, '4', 2296274
 );
 

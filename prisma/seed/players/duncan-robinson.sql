@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'duncan-robinson', 1629130, 'Duncan Robinson', 'SG', 'SF',
-    79, 215, '1994-04-22', 'USA', 'Michigan', NULL,
+    79, 215, '1994-04-22', 'USA', 'Michigan', 'Michigan',
     NULL, NULL, 8, '55', 16834692
 );
 

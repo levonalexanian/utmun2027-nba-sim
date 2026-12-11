@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kevin-durant', 201142, 'Kevin Durant', 'SF', 'PF',
-    83, 240, '1988-09-29', 'USA', 'Texas',
-    2007, 2, 19, '7', 53282609
+    83, 240, '1988-09-29', 'USA', 'Texas', 'Texas',
+    2007, 2, 18, '7', 53282609
 );
 
 INSERT INTO "HistoricalSeasonStat" (

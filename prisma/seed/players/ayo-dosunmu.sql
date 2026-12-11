@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'ayo-dosunmu', 1630245, 'Ayo Dosunmu', 'SG', NULL,
-    76, 201, '2000-01-17', 'USA', 'Illinois', NULL,
+    76, 201, '2000-01-17', 'USA', 'Illinois', 'Illinois',
     2021, 38, 5, '13', 7518518
 );
 

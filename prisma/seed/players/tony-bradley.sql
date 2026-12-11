@@ -2,14 +2,15 @@
 -- https://www.basketball-reference.com/players/b/bradlto01.html
 -- https://www.salaryswish.com/players/tony-bradley
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tony-bradley/950065/
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tony-bradley', 1628396, 'Tony Bradley', 'C', NULL,
-    82, 248, '1998-01-08', 'USA', 'North Carolina',
+    82, 248, '1998-01-08', 'USA', 'North Carolina', 'North Carolina',
     2017, 28, 8, '13', 1813298
 );
 
@@ -24,7 +25,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('CHI', 2021, 55, 7, 549, 163, 186, 67, 119, 27, 10, 33, 34, 62,
         72, 123, 0, 0, 19, 29, 0.600, 0.585, 0.136, 14.9, 1.3, -1.8, 0.0),
     ('CHI', 2022, 12, 0, 33, 19, 11, 1, 10, 1, 1, 1, 1, 2,
-        6, 12, 3, 5, 4, 4, 0.690, 0.625, 0.198, 21.7, 0.2, 4.8, 0.1),
+        6, 12, 3, 5, 4, 4, 0.690, 0.625, 0.198, 21.7, 0.2, 4.9, 0.1),
     ('IND', 2024, 14, 0, 113, 61, 42, 18, 24, 6, 2, 9, 5, 11,
         29, 45, 1, 3, 2, 6, 0.640, 0.656, 0.201, 23.2, 0.4, 1.2, 0.1),
     ('TOT', 2025, 41, 4, 451, 162, 116, 60, 56, 22, 6, 7, 18, 62,

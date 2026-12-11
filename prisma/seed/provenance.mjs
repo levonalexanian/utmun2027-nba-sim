@@ -3,6 +3,11 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 
 const index = new URL("sources.tsv", import.meta.url);
+const freeAgentTable = new URL("free-agents/SOURCES.md", import.meta.url);
+const freeAgentSources = new Map(Array.from(
+    readFileSync(freeAgentTable, "utf8").matchAll(/^\| ([a-z0-9-]+) \| [^|\r\n]+ \| [^|\r\n]+ \| ([^|\r\n]+) \|$/gm),
+    ([, slug, sources]) => [`free-agents/${slug}.sql`, sources],
+));
 const pools = ["players", "free-agents", "prospects", "draft-picks"];
 const shared = [
     ["draft-rank/2026", "https://www.rookiescale.com/2026-consensus-board/",
@@ -14,7 +19,9 @@ const shared = [
 ];
 
 function sourceUrls(file) {
-    const content = readFileSync(join(import.meta.dirname, file), "utf8");
+    const content = file.startsWith("free-agents/")
+        ? freeAgentSources.get(file) ?? ""
+        : readFileSync(join(import.meta.dirname, file), "utf8");
     const matches = content.match(/https?:\/\/[^\s'"<>]+/g) ?? [];
     return [...new Set(matches.map((url) => url.replace(/[),.;]+$/, "")))].sort();
 }

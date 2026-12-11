@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/b/brunsja01.html
 -- https://www.nba.com/stats/player/1628973
 -- https://www.salaryswish.com/players/jalen-brunson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jalen-brunson', 1628973, 'Jalen Brunson', 'PG', NULL,
-    74, 190, '1996-08-31', 'USA', 'Villanova',
+    74, 190, '1996-08-31', 'USA', 'Villanova', 'Villanova',
     2018, 33, 8, '11', 34944001
 );
 

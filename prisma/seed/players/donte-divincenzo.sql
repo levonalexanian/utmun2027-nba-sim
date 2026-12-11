@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'donte-divincenzo', 1628978, 'Donte DiVincenzo', 'SG', NULL,
-    76, 203, '1997-01-31', 'USA', 'Villanova', NULL,
+    76, 203, '1997-01-31', 'USA', 'Villanova', 'Villanova',
     2018, 17, 8, '0', 11990000
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1641715?PerMode=Totals
 -- https://www.basketball-reference.com/players/w/whitmca01.html
 -- https://www.salaryswish.com/players/cam-whitmore
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cam-whitmore', 1641715, 'Cam Whitmore', 'SF', NULL,
-    78, 230, '2004-07-08', 'USA', 'Villanova',
+    78, 230, '2004-07-08', 'USA', 'Villanova', 'Villanova',
     2023, 20, 3, '1', 3539760
 );
 

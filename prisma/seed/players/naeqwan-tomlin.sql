@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'naeqwan-tomlin', 1641772, 'Nae''Qwan Tomlin', 'PF', NULL,
-    80, 210, '2000-12-19', 'USA', 'Memphis', NULL,
+    80, 210, '2000-12-19', 'USA', 'Memphis', 'Cleveland Charge',
     NULL, NULL, 2, '35', 1084904
 );
 

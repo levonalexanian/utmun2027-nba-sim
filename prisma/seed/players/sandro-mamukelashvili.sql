@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/m/mamuksa01.html
 -- https://www.nba.com/stats/player/1630572
 -- https://www.salaryswish.com/players/sandro-mamukelashvili
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'sandro-mamukelashvili', 1630572, 'Sandro Mamukelashvili', 'C', 'PF',
-    81, 240, '1999-05-23', 'Georgia', 'Seton Hall',
+    81, 240, '1999-05-23', 'Georgia', 'Seton Hall', 'Seton Hall',
     2021, 54, 5, '54', 2461463
 );
 

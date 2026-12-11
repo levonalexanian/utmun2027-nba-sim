@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/w/watfotr01.html
 -- https://www.nba.com/stats/player/1630570
 -- https://www.salaryswish.com/players/trendon-watford
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'trendon-watford', 1630570, 'Trendon Watford', 'PF', 'SF',
-    80, 245, '2000-11-09', 'USA', 'LSU',
+    80, 245, '2000-11-09', 'USA', 'LSU', 'LSU',
     NULL, NULL, 5, '12', 2461463
 );
 

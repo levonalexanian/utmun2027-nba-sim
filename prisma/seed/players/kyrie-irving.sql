@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kyrie-irving', 202681, 'Kyrie Irving', 'SG', 'PG',
-    74, 195, '1992-03-23', 'Australia', 'Duke',
-    2011, 1, 15, '11', 36566002
+    74, 195, '1992-03-23', 'Australia', 'Duke', 'Duke',
+    2011, 1, 14, '11', 36566002
 );
 
 INSERT INTO "HistoricalSeasonStat" (

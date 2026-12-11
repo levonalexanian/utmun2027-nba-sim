@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'aaron-nesmith', 1630174, 'Aaron Nesmith', 'SF', NULL,
-    77, 215, '1999-10-16', 'USA', 'Vanderbilt', NULL,
+    77, 215, '1999-10-16', 'USA', 'Vanderbilt', 'Vanderbilt',
     2020, 14, 6, '23', 11000000
 );
 

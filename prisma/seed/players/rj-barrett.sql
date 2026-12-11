@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/b/barrerj01.html
 -- https://www.nba.com/stats/player/1629628
 -- https://www.salaryswish.com/players/rj-barrett
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'rj-barrett', 1629628, 'RJ Barrett', 'SF', 'SG',
-    78, 214, '2000-06-14', 'Canada', 'Duke',
+    78, 214, '2000-06-14', 'Canada', 'Duke', 'Duke',
     2019, 3, 7, '9', 27705357
 );
 

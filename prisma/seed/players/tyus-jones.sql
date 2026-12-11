@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1626145
 -- https://www.basketball-reference.com/players/j/jonesty01.html
 -- https://www.salaryswish.com/players/tyus-jones
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tyus-jones', 1626145, 'Tyus Jones', 'PG', NULL,
-    72, 196, '1996-05-10', 'USA', 'Duke',
+    72, 196, '1996-05-10', 'USA', 'Duke', 'Duke',
     2015, 24, 11, '5', 7814552
 );
 
@@ -21,9 +22,9 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('MEM', 2021, 73, 23, 1549, 632, 176, 17, 159, 324, 66, 2, 46, 32,
-        249, 552, 80, 205, 54, 66, 0.544, 0.524, 0.166, 16.5, 5.1, 1.6, 1.4),
+        249, 552, 80, 205, 54, 66, 0.544, 0.524, 0.166, 16.5, 5.1, 1.7, 1.4),
     ('MEM', 2022, 80, 22, 1939, 823, 200, 28, 172, 417, 83, 6, 74, 32,
-        311, 710, 121, 326, 80, 100, 0.546, 0.523, 0.177, 16.0, 5.7, 1.5, 1.7),
+        311, 710, 121, 326, 80, 100, 0.546, 0.523, 0.177, 16.0, 5.7, 1.6, 1.7),
     ('WAS', 2023, 66, 66, 1933, 790, 179, 20, 159, 485, 71, 18, 66, 48,
         326, 666, 106, 256, 32, 40, 0.578, 0.569, 0.163, 16.5, 4.5, 0.7, 1.3),
     ('PHX', 2024, 81, 58, 2174, 829, 196, 40, 156, 429, 69, 8, 91, 63,

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'caris-levert', 1627747, 'Caris LeVert', 'SG', 'SF',
-    79, 205, '1994-08-25', 'USA', 'Michigan', NULL,
+    79, 205, '1994-08-25', 'USA', 'Michigan', 'Michigan',
     2016, 20, 10, '8', 14104000
 );
 

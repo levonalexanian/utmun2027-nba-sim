@@ -10,8 +10,8 @@ INSERT INTO "Player" (
 )
 VALUES (
     'pete-nance', 1631250, 'Pete Nance', 'PF', 'C',
-    81, 225, '2000-02-19', 'USA', 'North Carolina', NULL,
-    NULL, NULL, 3, '35', 1095439
+    81, 225, '2000-02-19', 'USA', 'North Carolina', 'Cleveland Charge',
+    2023, NULL, 3, '35', 1095439
 );
 
 INSERT INTO "HistoricalSeasonStat" (

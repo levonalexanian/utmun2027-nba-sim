@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1631243?PerMode=Totals
 -- https://www.basketball-reference.com/players/g/gueyemo02.html
 -- https://www.salaryswish.com/players/mouhamed-gueye
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'mouhamed-gueye', 1631243, 'Mouhamed Gueye', 'PF', NULL,
-    83, 210, '2002-11-09', 'Senegal', 'Washington State',
+    83, 210, '2002-11-09', 'Senegal', 'Washington State', 'Washington State',
     2023, 39, 3, '18', 2221677
 );
 

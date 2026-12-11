@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/m/murraco01.html
 -- https://www.nba.com/stats/player/1642867
 -- https://www.salaryswish.com/players/collin-murray-boyles
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'collin-murray-boyles', 1642867, 'Collin Murray-Boyles', 'PF', NULL,
-    79, 245, '2005-06-10', 'USA', 'South Carolina',
+    79, 245, '2005-06-10', 'USA', 'South Carolina', 'South Carolina',
     2025, 9, 1, '12', 6232520
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642262
 -- https://www.basketball-reference.com/players/w/willico04.html
 -- https://www.salaryswish.com/players/cody-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cody-williams', 1642262, 'Cody Williams', 'SG', 'SF',
-    80, 190, '2004-11-20', 'USA', 'Colorado',
+    80, 190, '2004-11-20', 'USA', 'Colorado', 'Colorado',
     2024, 10, 2, '5', 5642480
 );
 

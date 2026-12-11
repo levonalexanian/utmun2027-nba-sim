@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jarace-walker', 1641716, 'Jarace Walker', 'PF', NULL,
-    79, 235, '2003-09-04', 'USA', 'Houston', NULL,
+    79, 235, '2003-09-04', 'USA', 'Houston', 'Houston',
     2023, 8, 3, '5', 6665520
 );
 

@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/t/tatumja01.html
 -- https://www.nba.com/stats/player/1628369
 -- https://www.salaryswish.com/players/jayson-tatum
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jayson-tatum', 1628369, 'Jayson Tatum', 'PF', 'SF',
-    80, 210, '1998-03-03', 'USA', 'Duke',
+    80, 210, '1998-03-03', 'USA', 'Duke', 'Duke',
     2017, 3, 9, '0', 54126450
 );
 

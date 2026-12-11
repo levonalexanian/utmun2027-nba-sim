@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'thomas-bryant', 1628418, 'Thomas Bryant', 'C', NULL,
-    81, 248, '1997-07-31', 'USA', 'Indiana', NULL,
+    81, 248, '1997-07-31', 'USA', 'Indiana', 'Indiana',
     2017, 42, 9, '3', 3287409
 );
 

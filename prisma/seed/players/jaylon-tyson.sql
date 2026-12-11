@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jaylon-tyson', 1642281, 'Jaylon Tyson', 'SG', NULL,
-    78, 215, '2002-12-02', 'USA', 'California', NULL,
+    78, 215, '2002-12-02', 'USA', 'California', 'California',
     2024, 20, 2, '20', 3392480
 );
 

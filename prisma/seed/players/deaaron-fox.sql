@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'deaaron-fox', 1628368, 'De''Aaron Fox', 'PG', NULL,
-    75, 185, '1997-12-20', 'USA', 'Kentucky',
+    75, 185, '1997-12-20', 'USA', 'Kentucky', 'Kentucky',
     2017, 5, 9, '4', 37096620
 );
 

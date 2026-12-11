@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/p/portemi01.html
 -- https://www.nba.com/stats/player/1629008
 -- https://www.salaryswish.com/players/michael-porterjr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'michael-porter-jr', 1629008, 'Michael Porter Jr.', 'SF', NULL,
-    82, 218, '1998-06-29', 'USA', 'Missouri',
+    82, 218, '1998-06-29', 'USA', 'Missouri', 'Missouri',
     2018, 14, 7, '17', 38333050
 );
 

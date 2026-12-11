@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'gary-harris', 203914, 'Gary Harris', 'SG', NULL,
-    76, 210, '1994-09-14', 'USA', 'Michigan State', NULL,
+    76, 210, '1994-09-14', 'USA', 'Michigan State', 'Michigan State',
     2014, 19, 12, '11', 3634153
 );
 

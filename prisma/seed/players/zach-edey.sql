@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'zach-edey', 1641744, 'Zach Edey', 'C', NULL,
-    87, 305, '2002-05-14', 'Canada', 'Purdue',
+    87, 305, '2002-05-14', 'Canada', 'Purdue', 'Purdue',
     2024, 9, 2, '14', 5945000
 );
 

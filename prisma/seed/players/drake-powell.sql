@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/p/poweldr01.html
 -- https://www.nba.com/stats/player/1642962
 -- https://www.salaryswish.com/players/drake-powell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'drake-powell', 1642962, 'Drake Powell', 'SG', NULL,
-    77, 195, '2005-09-08', 'USA', 'UNC',
+    77, 195, '2005-09-08', 'USA', 'UNC', 'UNC',
     2025, 22, 1, '4', 3272240
 );
 

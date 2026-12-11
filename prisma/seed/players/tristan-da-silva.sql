@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1641783?PerMode=Totals
 -- https://www.basketball-reference.com/players/d/dasiltr01.html
 -- https://www.salaryswish.com/players/tristan-da-silva
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tristan-da-silva', 1641783, 'Tristan da Silva', 'SF', 'PF',
-    80, 217, '2001-05-15', 'Germany', 'Colorado',
+    80, 217, '2001-05-15', 'Germany', 'Colorado', 'Colorado',
     2024, 18, 2, '23', 3809520
 );
 

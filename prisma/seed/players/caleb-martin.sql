@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'caleb-martin', 1628997, 'Caleb Martin', 'SF', NULL,
-    77, 205, '1995-09-28', 'USA', 'Nevada',
+    77, 205, '1995-09-28', 'USA', 'Nevada', 'Nevada',
     2019, NULL, 7, '16', 8556451
 );
 

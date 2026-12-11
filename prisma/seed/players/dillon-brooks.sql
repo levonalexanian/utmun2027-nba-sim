@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1628415
 -- https://www.basketball-reference.com/players/b/brookdi01.html
 -- https://www.salaryswish.com/players/dillon-brooks
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dillon-brooks', 1628415, 'Dillon Brooks', 'SF', 'SG',
-    79, 225, '1996-01-22', 'Canada', 'Oregon',
+    79, 225, '1996-01-22', 'Canada', 'Oregon', 'Oregon',
     2017, 45, 9, '3', 21124110
 );
 
@@ -29,4 +30,4 @@ INSERT INTO "HistoricalSeasonStat" (
     ('HOU', 2024, 75, 75, 2388, 1053, 275, 75, 200, 128, 60, 16, 76, 242,
         384, 895, 186, 469, 99, 121, 0.555, 0.533, 0.177, 11, 5.1, -1.4, 0.4),
     ('PHX', 2025, 56, 56, 1702, 1131, 203, 43, 160, 99, 57, 9, 98, 183,
-        417, 959, 127, 369, 170, 202, 0.54, 0.501, 0.286, 14.1, 2.1, -2.3, -0.1);
+        417, 959, 127, 369, 170, 202, 0.540, 0.501, 0.286, 14.1, 2.1, -2.3, -0.1);

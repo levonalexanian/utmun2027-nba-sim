@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1630541
 -- https://www.basketball-reference.com/players/m/moodymo01.html
 -- https://www.salaryswish.com/players/moses-moody
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'moses-moody', 1630541, 'Moses Moody', 'SG', NULL,
-    77, 211, '2002-05-31', 'USA', 'Arkansas',
+    77, 211, '2002-05-31', 'USA', 'Arkansas', 'Arkansas',
     2021, 14, 5, '4', 11574075
 );
 
@@ -29,4 +30,4 @@ INSERT INTO "HistoricalSeasonStat" (
     ('GSW', 2024, 74, 34, 1649, 724, 189, 52, 137, 96, 59, 31, 54, 116,
         246, 568, 126, 337, 106, 133, 0.578, 0.544, 0.174, 12.4, 3.5, -0.9, 0.5),
     ('GSW', 2025, 60, 49, 1540, 728, 200, 51, 149, 98, 58, 34, 57, 122,
-        245, 557, 151, 377, 87, 113, 0.6, 0.575, 0.183, 13.5, 3.1, -0.1, 0.7);
+        245, 557, 151, 377, 87, 113, 0.600, 0.575, 0.183, 13.5, 3.1, -0.1, 0.7);

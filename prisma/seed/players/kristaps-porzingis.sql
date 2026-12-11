@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/204001
 -- https://www.basketball-reference.com/players/p/porzikr01.html
 -- https://www.salaryswish.com/players/kristaps-porzingis
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('TOT', 2021, 51, 51, 1481, 1030, 411, 102, 309, 119, 37, 84, 81, 137,
-        352, 767, 78, 252, 248, 286, 0.577, 0.51, 0.295, 23.7, 5.6, 3.9, 2.2),
+        352, 767, 78, 252, 248, 286, 0.577, 0.510, 0.295, 23.7, 5.6, 3.9, 2.2),
     ('DAL', 2021, 34, 34, 1002, 654, 261, 64, 197, 69, 25, 59, 53, 88,
         229, 508, 49, 173, 147, 170, 0.561, 0.499, 0.286, 21.8, 3.4, 3, 1.3),
     ('WAS', 2021, 17, 17, 479, 376, 150, 38, 112, 50, 12, 25, 28, 49,

@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'harrison-barnes', 203084, 'Harrison Barnes', 'PF', NULL,
-    79, 225, '1992-05-30', 'USA', 'North Carolina',
+    79, 225, '1992-05-30', 'USA', 'North Carolina', 'North Carolina',
     2012, 7, 14, '40', 19000000
 );
 

@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'julian-champagnie', 1630577, 'Julian Champagnie', 'SF', NULL,
-    79, 217, '2001-06-29', 'USA', 'St. John''s',
+    79, 217, '2001-06-29', 'USA', 'St. John''s', 'St. John''s',
     2022, NULL, 4, '30', 3000000
 );
 

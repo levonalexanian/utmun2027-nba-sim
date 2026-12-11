@@ -3,14 +3,15 @@
 -- https://www.salaryswish.com/players/myron-gardner
 -- https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/myron-gardner/1197462/
 -- https://basketball.realgm.com/nba/draft/past_drafts/2023
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'myron-gardner', 1642066, 'Myron Gardner', 'SF', 'SG',
-    77, 220, '2001-05-21', 'USA', 'Osceola Magic',
+    77, 220, '2001-05-21', 'USA', 'Arkansas-Little Rock', 'Osceola Magic',
     2023, NULL, 1, '15', 784302
 );
 

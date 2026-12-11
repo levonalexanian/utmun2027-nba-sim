@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1641750?PerMode=Totals
 -- https://www.basketball-reference.com/players/k/kalkbry01.html
 -- https://www.salaryswish.com/players/ryan-kalkbrenner
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'ryan-kalkbrenner', 1641750, 'Ryan Kalkbrenner', 'C', NULL,
-    85, 256, '2002-01-17', 'USA', 'Creighton',
+    85, 256, '2002-01-17', 'USA', 'Creighton', 'Creighton',
     2025, 34, 1, '11', 2296274
 );
 

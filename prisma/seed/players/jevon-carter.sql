@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1628975?PerMode=Totals
 -- https://www.basketball-reference.com/players/c/carteje01.html
 -- https://www.salaryswish.com/players/jevon-carter
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jevon-carter', 1628975, 'Jevon Carter', 'PG', NULL,
-    72, 190, '1995-09-14', 'USA', 'West Virginia',
+    72, 190, '1995-09-14', 'USA', 'West Virginia', 'West Virginia',
     2018, 32, 8, '2', 7978149
 );
 
@@ -25,7 +26,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('BKN', 2021, 46, 1, 552, 165, 67, 9, 58, 46, 14, 10, 26, 45,
         58, 174, 42, 127, 7, 10, 0.462, 0.454, 0.159, 6.5, -0.1, -4.4, -0.3),
     ('MIL', 2021, 20, 2, 353, 112, 43, 5, 38, 50, 10, 4, 8, 22,
-        40, 79, 24, 43, 8, 8, 0.679, 0.658, 0.109, 14.4, 1.2, 1.1, 0.3),
+        40, 79, 24, 43, 8, 8, 0.679, 0.658, 0.109, 14.4, 1.2, 1.2, 0.3),
     ('MIL', 2022, 81, 39, 1812, 651, 202, 35, 167, 197, 66, 29, 78, 158,
         239, 565, 142, 337, 31, 38, 0.560, 0.549, 0.153, 10.9, 3.5, -0.6, 0.6),
     ('CHI', 2023, 72, 0, 1004, 357, 60, 11, 49, 94, 37, 16, 36, 71,

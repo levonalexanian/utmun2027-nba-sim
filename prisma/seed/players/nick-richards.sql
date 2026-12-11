@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'nick-richards', 1630208, 'Nick Richards', 'C', NULL,
-    83, 245, '1997-11-29', 'Jamaica', 'Kentucky', NULL,
+    83, 245, '1997-11-29', 'Jamaica', 'Kentucky', 'Kentucky',
     2020, 42, 6, '13', 5000000
 );
 

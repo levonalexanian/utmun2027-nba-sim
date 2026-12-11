@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cedric-coward', 1642907, 'Cedric Coward', 'SG', NULL,
-    77, 206, '2003-09-11', 'USA', 'Washington State',
+    77, 206, '2003-09-11', 'USA', 'Washington State', 'Washington State',
     2025, 11, 1, '23', 5715120
 );
 

@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1631214
--- https://www.basketball-reference.com/players/w/willial06.html
--- https://www.salaryswish.com/players/alondes-williams
--- https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

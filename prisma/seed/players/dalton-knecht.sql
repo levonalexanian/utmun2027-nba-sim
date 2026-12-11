@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642261
 -- https://www.basketball-reference.com/players/k/knechda01.html
 -- https://www.salaryswish.com/players/dalton-knecht
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dalton-knecht', 1642261, 'Dalton Knecht', 'SF', 'SG',
-    78, 215, '2001-04-19', 'USA', 'Tennessee',
+    78, 215, '2001-04-19', 'USA', 'Tennessee', 'Tennessee',
     2024, 17, 2, '4', 3910160
 );
 

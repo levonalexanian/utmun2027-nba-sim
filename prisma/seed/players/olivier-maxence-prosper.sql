@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'olivier-maxence-prosper', 1641765, 'Olivier-Maxence Prosper', 'PF', NULL,
-    79, 230, '2002-07-03', 'Canada', 'Marquette',
-    2023, 24, 3, '18', 4171393
+    79, 230, '2002-07-03', 'Canada', 'Marquette', 'Marquette',
+    2023, 24, 3, '18', 1964553
 );
 
 INSERT INTO "HistoricalSeasonStat" (

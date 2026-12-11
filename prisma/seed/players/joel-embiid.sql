@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/e/embiijo01.html
 -- https://www.nba.com/stats/player/203954
 -- https://www.salaryswish.com/players/joel-embiid
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'joel-embiid', 203954, 'Joel Embiid', 'C', NULL,
-    84, 270, '1994-03-16', 'Cameroon', 'Kansas',
+    84, 270, '1994-03-16', 'Cameroon', 'Kansas', 'Kansas',
     2014, 3, 10, '21', 55224526
 );
 

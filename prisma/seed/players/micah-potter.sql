@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'micah-potter', 1630695, 'Micah Potter', 'C', 'PF',
-    81, 248, '1998-04-06', 'USA', 'Wisconsin', NULL,
+    81, 248, '1998-04-06', 'USA', 'Wisconsin', 'Sioux Falls Skyforce',
     NULL, NULL, 5, '11', 1527805
 );
 

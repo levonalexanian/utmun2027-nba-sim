@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642862?PerMode=Totals
 -- https://www.basketball-reference.com/players/m/mcneeli01.html
 -- https://www.salaryswish.com/players/liam-mcneeley
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'liam-mcneeley', 1642862, 'Liam McNeeley', 'SF', 'PF',
-    79, 210, '2005-10-10', 'USA', 'Connecticut',
+    79, 210, '2005-10-10', 'USA', 'Connecticut', 'Connecticut',
     2025, 29, 1, '33', 2763960
 );
 

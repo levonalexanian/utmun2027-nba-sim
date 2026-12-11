@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/m/mannte01.html
 -- https://www.nba.com/stats/player/1629611
 -- https://www.salaryswish.com/players/terance-mann
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'terance-mann', 1629611, 'Terance Mann', 'SG', NULL,
-    78, 215, '1996-10-18', 'USA', 'Florida State',
+    78, 215, '1996-10-18', 'USA', 'Florida State', 'Florida State',
     2019, 48, 7, '14', 15500000
 );
 

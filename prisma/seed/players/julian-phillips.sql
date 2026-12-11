@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'julian-phillips', 1641763, 'Julian Phillips', 'SF', NULL,
-    78, 201, '2003-11-05', 'USA', 'Tennessee', NULL,
+    78, 201, '2003-11-05', 'USA', 'Tennessee', 'Tennessee',
     2023, 35, 3, '4', 2221677
 );
 

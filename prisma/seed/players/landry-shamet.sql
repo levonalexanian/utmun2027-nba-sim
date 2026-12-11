@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/s/shamela01.html
 -- https://www.nba.com/stats/player/1629013
 -- https://www.salaryswish.com/players/landry-shamet
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'landry-shamet', 1629013, 'Landry Shamet', 'SG', NULL,
-    77, 190, '1997-03-13', 'USA', 'Wichita State',
+    77, 190, '1997-03-13', 'USA', 'Wichita State', 'Wichita State',
     2018, 26, 8, '44', 3080921
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'tj-mcconnell', 204456, 'T.J. McConnell', 'PG', NULL,
-    73, 190, '1992-03-25', 'USA', 'Arizona', NULL,
+    73, 190, '1992-03-25', 'USA', 'Arizona', 'Arizona',
     2015, NULL, 11, '9', 10200000
 );
 

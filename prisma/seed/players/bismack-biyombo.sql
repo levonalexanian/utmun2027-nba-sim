@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'bismack-biyombo', 202687, 'Bismack Biyombo', 'C', NULL,
-    80, 255, '1992-08-28', 'DRC', 'Baloncesto Fuenlabrada',
+    80, 255, '1992-08-28', 'Democratic Republic of the Congo', 'Baloncesto Fuenlabrada',
     2011, 7, 15, '18', 3634153
 );
 

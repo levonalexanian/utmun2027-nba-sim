@@ -4,13 +4,13 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'dejounte-murray', 1627749, 'Dejounte Murray', 'PG', 'SG',
-    76, 180, '1996-09-19', 'USA', 'Washington',
-    2016, 29, 10, '5', 26783600
+    76, 180, '1996-09-19', 'USA', 'Washington', 'Washington',
+    2016, 29, 9, '5', 26783600
 );
 
 INSERT INTO "HistoricalSeasonStat" (

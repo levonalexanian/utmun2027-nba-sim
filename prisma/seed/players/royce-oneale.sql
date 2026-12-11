@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1626220
 -- https://www.basketball-reference.com/players/o/onealro01.html
 -- https://www.salaryswish.com/players/royce-oneale
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'royce-oneale', 1626220, 'Royce O''Neale', 'SF', 'PF',
-    78, 226, '1993-06-05', 'USA', 'Baylor',
+    78, 226, '1993-06-05', 'USA', 'Baylor', 'Baylor',
     NULL, NULL, 9, '00', 10125000
 );
 
@@ -31,6 +32,6 @@ INSERT INTO "HistoricalSeasonStat" (
     ('PHX', 2023, 30, 8, 752, 244, 156, 22, 134, 82, 27, 15, 22, 54,
         88, 214, 59, 157, 9, 13, 0.555, 0.549, 0.139, 12.3, 1.7, 1.3, 0.6),
     ('PHX', 2024, 75, 22, 1837, 680, 349, 53, 296, 163, 67, 33, 65, 151,
-        241, 570, 179, 441, 19, 26, 0.585, 0.58, 0.155, 12.6, 2.8, 0.1, 1),
+        241, 570, 179, 441, 19, 26, 0.585, 0.580, 0.155, 12.6, 2.8, 0.1, 1),
     ('PHX', 2025, 78, 67, 2213, 765, 372, 59, 313, 208, 84, 32, 103, 177,
-        263, 625, 212, 520, 27, 38, 0.596, 0.59, 0.143, 11.6, 4.6, 0.7, 1.5);
+        263, 625, 212, 520, 27, 38, 0.596, 0.590, 0.143, 11.6, 4.6, 0.7, 1.5);

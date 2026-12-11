@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/s/sheadja01.html
 -- https://www.nba.com/stats/player/1642347
 -- https://www.salaryswish.com/players/jamal-shead
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jamal-shead', 1642347, 'Jamal Shead', 'PG', NULL,
-    73, 200, '2002-06-24', 'USA', 'Houston',
+    73, 200, '2002-07-24', 'USA', 'Houston', 'Houston',
     2024, 45, 2, '23', 1955377
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1628971
 -- https://www.basketball-reference.com/players/b/brownbr01.html
 -- https://www.salaryswish.com/players/bruce-brown-jr
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'bruce-brown', 1628971, 'Bruce Brown', 'SG', NULL,
-    76, 202, '1996-08-15', 'USA', 'Miami',
+    76, 202, '1996-08-15', 'USA', 'Miami', 'Miami',
     2018, 42, 8, '11', 3080921
 );
 
@@ -27,7 +28,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('TOT', 2023, 67, 44, 1865, 726, 284, 53, 231, 192, 59, 17, 86, 148,
         278, 582, 53, 164, 117, 142, 0.563, 0.523, 0.165, 11.6, 2.2, -3.3, -0.6),
     ('IND', 2023, 33, 33, 981, 398, 154, 25, 129, 100, 35, 8, 41, 81,
-        149, 314, 33, 101, 67, 82, 0.568, 0.527, 0.167, 12.2, 1.5, -2.2, -0.1),
+        149, 314, 33, 101, 67, 82, 0.568, 0.527, 0.167, 12.2, 1.5, -2.3, -0.1),
     ('TOR', 2023, 34, 11, 885, 328, 130, 28, 102, 92, 24, 9, 45, 67,
         129, 268, 20, 63, 50, 60, 0.557, 0.519, 0.164, 10.9, 0.7, -4.5, -0.5),
     ('TOT', 2024, 41, 12, 922, 340, 164, 40, 124, 84, 34, 10, 39, 71,

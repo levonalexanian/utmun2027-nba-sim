@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1629048?PerMode=Totals
 -- https://www.basketball-reference.com/players/b/bitadgo01.html
 -- https://www.salaryswish.com/players/goga-bitadze
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -21,11 +22,11 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('IND', 2021, 50, 16, 729, 349, 177, 79, 98, 55, 21, 42, 46, 107,
-        131, 252, 23, 80, 64, 94, 0.595, 0.565, 0.199, 18.0, 1.9, -0.7, 0.2),
+        131, 252, 23, 80, 64, 94, 0.595, 0.565, 0.199, 18.0, 1.9, -0.8, 0.2),
     ('TOT', 2022, 38, 1, 457, 167, 137, 61, 76, 39, 16, 26, 22, 64,
         69, 125, 6, 26, 23, 42, 0.582, 0.576, 0.154, 17.1, 1.3, 0.3, 0.3),
     ('IND', 2022, 21, 0, 202, 69, 49, 25, 24, 18, 9, 10, 12, 34,
-        27, 52, 4, 14, 11, 24, 0.551, 0.558, 0.155, 13.9, 0.4, -1.0, 0.0),
+        27, 52, 4, 14, 11, 24, 0.551, 0.558, 0.155, 13.9, 0.4, -1.1, 0.0),
     ('ORL', 2022, 17, 1, 255, 98, 88, 36, 52, 21, 7, 16, 10, 30,
         42, 73, 2, 12, 12, 18, 0.606, 0.589, 0.153, 19.7, 1.0, 1.3, 0.2),
     ('ORL', 2023, 62, 33, 957, 311, 286, 109, 177, 79, 32, 72, 44, 107,

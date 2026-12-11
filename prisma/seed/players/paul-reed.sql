@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'paul-reed', 1630194, 'Paul Reed', 'C', NULL,
-    81, 210, '1999-06-14', 'USA', 'DePaul', NULL,
+    81, 210, '1999-06-14', 'USA', 'DePaul', 'DePaul',
     2020, 58, 6, '7', 5335894
 );
 

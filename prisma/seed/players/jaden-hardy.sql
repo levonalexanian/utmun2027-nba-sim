@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630702?PerMode=Totals
 -- https://www.basketball-reference.com/players/h/hardyja02.html
 -- https://www.salaryswish.com/players/jaden-hardy
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('DAL', 2022, 48, 5, 708, 420, 89, 11, 78, 65, 17, 7, 46, 64,
-        146, 333, 63, 156, 65, 79, 0.571, 0.533, 0.264, 14.6, 0.7, -2.2, 0.0),
+        146, 333, 63, 156, 65, 79, 0.571, 0.533, 0.264, 14.6, 0.7, -2.3, 0.0),
     ('DAL', 2023, 73, 7, 989, 530, 131, 20, 111, 109, 22, 4, 62, 80,
         195, 479, 81, 224, 59, 76, 0.517, 0.492, 0.249, 11.2, 0.3, -4.1, -0.5),
     ('DAL', 2024, 57, 3, 907, 496, 89, 9, 80, 81, 28, 5, 82, 90,

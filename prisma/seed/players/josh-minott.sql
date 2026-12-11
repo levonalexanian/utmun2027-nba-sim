@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/m/minotjo01.html
 -- https://www.nba.com/stats/player/1631169
 -- https://www.salaryswish.com/players/josh-minott
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'josh-minott', 1631169, 'Josh Minott', 'SF', NULL,
-    80, 205, '2002-11-25', 'USA', 'Memphis',
+    80, 205, '2002-11-25', 'USA', 'Memphis', 'Memphis',
     2022, 45, 4, '00', 2378870
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642276?PerMode=Totals
 -- https://www.basketball-reference.com/players/w/wareke01.html
 -- https://www.salaryswish.com/players/kelel-ware
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kelel-ware', 1642276, 'Kel''el Ware', 'C', NULL,
-    84, 230, '2004-04-20', 'USA', 'Indiana',
+    84, 230, '2004-04-20', 'USA', 'Indiana', 'Indiana',
     2024, 15, 2, '7', 4293360
 );
 

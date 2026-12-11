@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642949
 -- https://www.basketball-reference.com/players/k/konanya01.html
 -- https://www.salaryswish.com/players/yanic-niederhauser
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'yanic-konan-niederhauser', 1642949, 'Yanic Konan Niederhäuser', 'C', NULL,
-    83, 242, '2003-03-14', 'Switzerland', 'Penn State',
+    83, 242, '2003-03-14', 'Switzerland', 'Penn State', 'Penn State',
     2025, 30, 1, '14', 2643800
 );
 

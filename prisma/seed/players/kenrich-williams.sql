@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1629026
 -- https://www.basketball-reference.com/players/w/willike04.html
 -- https://www.salaryswish.com/players/kenrich-williams
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'kenrich-williams', 1629026, 'Kenrich Williams', 'PF', 'SF',
-    79, 210, '1994-12-02', 'USA', 'TCU',
+    79, 210, '1994-12-02', 'USA', 'TCU', 'TCU',
     NULL, NULL, 8, '34', 7163000
 );
 

@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/s/scheiba01.html
 -- https://www.nba.com/stats/player/1631248
 -- https://www.salaryswish.com/players/baylor-scheierman
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'baylor-scheierman', 1631248, 'Baylor Scheierman', 'SG', 'SF',
-    78, 205, '2000-09-26', 'USA', 'Creighton',
+    78, 205, '2000-09-26', 'USA', 'Creighton', 'Creighton',
     2024, 30, 2, '55', 2619000
 );
 

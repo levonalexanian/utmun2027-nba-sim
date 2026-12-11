@@ -9,8 +9,8 @@ INSERT INTO "Player" (
 )
 VALUES (
     'zach-collins', 1628380, 'Zach Collins', 'C', 'PF',
-    81, 240, '1997-11-19', 'USA', 'Gonzaga', NULL,
-    2017, 10, 9, '12', 18080496
+    81, 240, '1997-11-19', 'USA', 'Gonzaga', 'Gonzaga',
+    2017, 10, 8, '12', 18080496
 );
 
 INSERT INTO "HistoricalSeasonStat" (

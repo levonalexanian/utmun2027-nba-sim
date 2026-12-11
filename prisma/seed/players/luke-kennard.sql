@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1628379
 -- https://www.basketball-reference.com/players/k/kennalu01.html
 -- https://www.salaryswish.com/players/luke-kennard
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'luke-kennard', 1628379, 'Luke Kennard', 'SG', NULL,
-    77, 206, '1996-06-24', 'USA', 'Duke',
+    77, 206, '1996-06-24', 'USA', 'Duke', 'Duke',
     2017, 12, 9, '10', 11000000
 );
 
@@ -25,7 +26,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('TOT', 2022, 59, 14, 1315, 546, 158, 15, 143, 91, 32, 5, 46, 82,
         188, 382, 133, 269, 37, 39, 0.684, 0.666, 0.145, 13, 3.4, 0.5, 0.8),
     ('LAC', 2022, 35, 11, 725, 274, 83, 6, 77, 37, 19, 4, 30, 47,
-        98, 211, 59, 132, 19, 20, 0.623, 0.604, 0.15, 10.5, 1.1, -1.4, 0.1),
+        98, 211, 59, 132, 19, 20, 0.623, 0.604, 0.150, 10.5, 1.1, -1.4, 0.1),
     ('MEM', 2022, 24, 3, 590, 272, 75, 9, 66, 54, 13, 1, 16, 35,
         90, 171, 74, 137, 18, 19, 0.758, 0.743, 0.137, 16, 2.3, 2.9, 0.7),
     ('MEM', 2023, 39, 22, 999, 429, 113, 11, 102, 136, 20, 2, 54, 39,

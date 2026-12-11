@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/c/clarkjo01.html
 -- https://www.nba.com/stats/player/203903
 -- https://www.salaryswish.com/players/jordan-clarkson
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-clarkson', 203903, 'Jordan Clarkson', 'SG', 'PG',
-    77, 194, '1992-06-07', 'Philippines', 'Missouri',
+    77, 194, '1992-06-07', 'Philippines', 'Missouri', 'Missouri',
     2014, 46, 12, '00', 14285714
 );
 

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642353
 -- https://www.basketball-reference.com/players/c/chrisca02.html
 -- https://www.salaryswish.com/players/cameron-christie
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'cameron-christie', 1642353, 'Cam Christie', 'SG', 'PG',
-    77, 190, '2005-07-24', 'USA', 'Minnesota',
+    77, 190, '2005-07-24', 'USA', 'Minnesota', 'Minnesota',
     2024, 46, 2, '12', 1955377
 );
 

@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/202685
 -- https://www.basketball-reference.com/players/v/valanjo01.html
 -- https://www.salaryswish.com/players/jonas-valanciunas
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

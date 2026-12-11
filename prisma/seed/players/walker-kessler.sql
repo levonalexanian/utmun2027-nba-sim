@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1631117
 -- https://www.basketball-reference.com/players/k/kesslwa01.html
 -- https://www.salaryswish.com/players/walker-kessler
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'walker-kessler', 1631117, 'Walker Kessler', 'C', 'PF',
-    86, 245, '2001-07-26', 'USA', 'Auburn',
+    86, 245, '2001-07-26', 'USA', 'Auburn', 'Auburn',
     2022, 22, 4, '24', 4878938
 );
 

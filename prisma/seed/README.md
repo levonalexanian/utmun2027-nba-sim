@@ -29,18 +29,19 @@ or deletions. Use an opening database before any committee actions when running 
 | --- | --- |
 | [`00_league.sql`](00_league.sql) | The guide's 32 teams, the three committee seasons and draft classes, settings, tactics, staff and the opening expansion draft. |
 | [`opening-rosters.tsv`](opening-rosters.tsv) | Authoritative team, slug and opening rotation order for the 450 players in the Character Guide. SEA and LVJ open empty. |
-| [`players/<slug>.sql`](players/lebron-james.sql) | One opening player's real bio, verified 2025–26 base salary when available, and historical stats. |
-| `prospects/<slug>.sql` | The same bio and history format plus one `DraftProspect` record with a class and rank. |
-| `free-agents/<slug>.sql` | The same bio and history format. Directory membership lists this player as an opening free agent. |
-| [`draft-picks/<TEAM>.sql`](draft-picks/LAL.sql) | Pick assets originating with that team, including assets owed to other teams. |
+| [`players/<slug>.sql`](players/lebron-james.sql) | One opening player's real bio, verified 2025–26 base salary when available, and historical stats. [Source review](players/SOURCES.md) |
+| `prospects/<slug>.sql` | The same bio and history format plus one `DraftProspect` record with a class and rank. [Boards and source review](prospects/SOURCES.md) |
+| `free-agents/<slug>.sql` | The same bio and history format. Directory membership lists this player as an opening free agent. [Eligibility and source review](free-agents/SOURCES.md) |
+| [`draft-picks/<TEAM>.sql`](draft-picks/LAL.sql) | Pick assets originating with that team, including assets owed to other teams. [Numbering and source review](draft-picks/SOURCES.md) |
 
 ## SQL format
 
 Use UTF-8 and `INSERT INTO "Table" ("column", ...) VALUES (...), (...);`. Each statement uses
 explicit columns and literal numbers, single-quoted strings, or `NULL`. Escape a string apostrophe
 by doubling it, as in `'De''Aaron Fox'`. End each statement with a semicolon. `--` and
-`/* ... */` comments are accepted. Keep source URLs for bio, stats, salary, ranks and pool
-eligibility in adjacent SQL comments or sourced notes. Shared class rankings and the
+`/* ... */` comments are accepted. Keep source URLs for bio, stats, salary and ranks in
+adjacent SQL comments or sourced notes. Record free-agent citations and eligibility in the
+[free-agent source table](free-agents/SOURCES.md). Shared class rankings and the
 published pick order are indexed by year. The Character Guide is the source for committee
 pick terms and opening roster assignments. Rebuild the tracked [source index](sources.tsv)
 after changing citations with `node prisma/seed/provenance.mjs > /tmp/nba-seed-sources.tsv`,
@@ -83,15 +84,18 @@ in whole units. Optional fields are `country`, `college`, `previousTeam` (last c
 before the NBA), `draftYear`, `draftPickNumber` (overall; empty for undrafted),
 `yearsPro` (completed NBA seasons through 2025–26), `jerseyNumber` (text, preserving `'00'`),
 `salary2025Usd` and `noHistoryReason`. Omit an unknown `yearsPro` to use the default of 0.
-Other optional fields accept `NULL`.
+Other optional fields accept `NULL`. Record the last college program played for in `college`,
+and the last team or school played for before the first regular-season NBA roster stint in
+`previousTeam`. Count only seasons with an NBA regular-season appearance toward `yearsPro`.
 
 The loader takes team and order from the manifest. Slots 1–5 start and slots 6–15 are reserves.
-The order uses 2025–26 players who started at least half their appearances and at least 10 games
+The order uses 2025–26 players who started at least half their appearances and logged at least 10 starts
 first, then NBA regular-season total minutes, then games started, then slug. Players who missed
 the whole season sort after players with minutes. Season totals cover all real teams a player
 appeared for. The pinned NBA totals and ESPN starting lineups are the rotation authority.
 T.J. McConnell precedes Kobe Brown on the Indiana roster because the pinned totals are 963
-and 962 minutes respectively. The NBA Cup final is outside the regular season.
+and 962 minutes respectively. Exclude ESPN game `401809839`, the Spurs–Knicks NBA Cup final.
+Keep the Cup semifinals.
 [NBA Stats totals and ESPN box scores](https://github.com/ismayc/nba-season-data/tree/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26)
 
 Run `python3 prisma/seed/rotation.py --check` to verify the order against the pinned CSVs.
@@ -103,9 +107,11 @@ with a directory containing `per100.csv` and `box_scores.csv` for an offline run
 
 Use regular-season **totals** for all appearances in 2021–22 through 2025–26.
 `seasonYear` is the first year (2021–2025), and `minutes` is total minutes rounded to the
-nearest whole minute. The explicit column list determines the order of values in each insert.
-Each stats row requires the fields below. See the [LeBron seed](players/lebron-james.sql)
-for a worked example.
+nearest whole minute. Use NBA's published season totals for full-season minutes and the pinned
+Basketball-Reference `Player Totals.csv` for team splits or historical rows sourced there. Round
+once per row. The opening rotation uses the separate pinned NBA totals described above.
+The explicit column list determines the order of values in each insert. Each stats row requires
+the fields below. See the [LeBron seed](players/lebron-james.sql) for a worked example.
 
 | Columns | Source fields |
 | --- | --- |
@@ -133,8 +139,11 @@ omit the stats and put a reason and supporting URL in `Player.noHistoryReason`.
 
 Supply the reported 2025–26 base salary in whole USD, using a salary table like SalarySwish,
 Spotrac, or HoopsHype. Count distinct documented base amounts on separate contracts once each.
-A traded contract counts once. Exclude bonuses and cap-only adjustments. Use `NULL` when
-there was no verified NBA salary. The loader computes the following cost.
+A traded contract counts once. Equal-value deals count separately if signed separately. Use earned
+two-way pay through the day before a conversion, then the new base from its effective date. For a
+waiver or buyout, use season cash after give-backs and offsets. Exclude bonuses and cap-only
+adjustments. Document exceptional totals in the [player source review](players/SOURCES.md). Use
+`NULL` when there was no verified NBA salary. The loader computes the following cost.
 
 | Real 2025–26 base salary | Opening cost |
 | --- | ---: |

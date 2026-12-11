@@ -5,12 +5,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'jordan-mclaughlin', 1629162, 'Jordan McLaughlin', 'PG', NULL,
-    71, 185, '1996-04-09', 'USA', 'Long Island Nets',
+    71, 185, '1996-04-09', 'USA', 'USC', 'Long Island Nets',
     2018, NULL, 7, '0', 2874436
 );
 

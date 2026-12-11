@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/203952?PerMode=Totals
 -- https://www.basketball-reference.com/players/w/wiggian01.html
 -- https://www.salaryswish.com/players/andrew-wiggins
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'andrew-wiggins', 203952, 'Andrew Wiggins', 'SF', 'SG',
-    78, 197, '1995-02-23', 'Canada', 'Kansas',
+    78, 197, '1995-02-23', 'Canada', 'Kansas', 'Kansas',
     2014, 1, 12, '22', 28223215
 );
 

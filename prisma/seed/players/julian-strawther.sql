@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1631124
 -- https://www.basketball-reference.com/players/s/strawju01.html
 -- https://www.salaryswish.com/players/julian-strawther
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'julian-strawther', 1631124, 'Julian Strawther', 'SG', 'SF',
-    78, 205, '2002-04-18', 'USA', 'Gonzaga',
+    78, 205, '2002-04-18', 'USA', 'Gonzaga', 'Gonzaga',
     2023, 29, 3, '3', 2674200
 );
 

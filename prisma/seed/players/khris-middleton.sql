@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'khris-middleton', 203114, 'Khris Middleton', 'SF', NULL,
-    79, 222, '1991-08-12', 'USA', 'Texas A&M',
+    79, 222, '1991-08-12', 'USA', 'Texas A&M', 'Texas A&M',
     2012, 39, 14, '20', 33296296
 );
 

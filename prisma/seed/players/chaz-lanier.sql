@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'chaz-lanier', 1642404, 'Chaz Lanier', 'SG', NULL,
-    75, 206, '2001-12-19', 'USA', 'Tennessee', NULL,
+    75, 206, '2001-12-19', 'USA', 'Tennessee', 'Tennessee',
     2025, 37, 1, '20', 1372870
 );
 

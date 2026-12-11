@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1631321
 -- https://www.basketball-reference.com/players/c/cissosi01.html
 -- https://www.salaryswish.com/players/sidy-cissoko
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
@@ -21,7 +22,7 @@ INSERT INTO "HistoricalSeasonStat" (
     "usagePct", "per", "winShares", "boxPlusMinus", "vorp"
 ) VALUES
     ('SAS', 2023, 12, 0, 141, 45, 22, 8, 14, 10, 7, 3, 3, 18,
-        16, 33, 1, 12, 12, 15, 0.568, 0.500, 0.127, 12.0, 0.3, -2.6, 0.0),
+        16, 33, 1, 12, 12, 15, 0.568, 0.500, 0.127, 12.0, 0.3, -2.7, 0.0),
     ('TOT', 2024, 22, 0, 114, 32, 21, 8, 13, 15, 2, 1, 11, 10,
         13, 30, 3, 13, 3, 9, 0.471, 0.483, 0.166, 6.7, -0.1, -5.1, -0.1),
     ('SAS', 2024, 17, 0, 54, 22, 10, 3, 7, 6, 1, 0, 2, 6,

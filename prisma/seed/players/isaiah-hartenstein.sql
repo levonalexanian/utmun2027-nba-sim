@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1628392
 -- https://www.basketball-reference.com/players/h/harteis01.html
 -- https://www.salaryswish.com/players/isaiah-hartenstein
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

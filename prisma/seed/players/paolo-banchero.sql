@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1631094?PerMode=Totals
 -- https://www.basketball-reference.com/players/b/banchpa01.html
 -- https://www.salaryswish.com/players/paolo-banchero
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'paolo-banchero', 1631094, 'Paolo Banchero', 'PF', NULL,
-    82, 250, '2002-11-12', 'USA', 'Duke',
+    82, 250, '2002-11-12', 'USA', 'Duke', 'Duke',
     2022, 1, 4, '5', 15334769
 );
 

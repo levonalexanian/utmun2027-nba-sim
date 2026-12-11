@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1628374
 -- https://www.basketball-reference.com/players/m/markkla01.html
 -- https://www.salaryswish.com/players/lauri-markkanen
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'lauri-markkanen', 1628374, 'Lauri Markkanen', 'PF', 'SF',
-    85, 240, '1997-05-22', 'Finland', 'Arizona',
+    85, 240, '1997-05-22', 'Finland', 'Arizona', 'Arizona',
     2017, 7, 9, '23', 46394100
 );
 

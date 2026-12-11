@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/k/kolekty01.html
 -- https://www.nba.com/stats/player/1642278
 -- https://www.salaryswish.com/players/tyler-kolek
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'tyler-kolek', 1642278, 'Tyler Kolek', 'PG', NULL,
-    74, 195, '2001-03-27', 'USA', 'Marquette',
+    74, 195, '2001-03-27', 'USA', 'Marquette', 'Marquette',
     2024, 34, 2, '13', 2191897
 );
 

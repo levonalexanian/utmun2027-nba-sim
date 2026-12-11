@@ -1,8 +1,3 @@
--- https://www.nba.com/stats/player/1626153
--- https://www.basketball-reference.com/players/w/wrighde01.html
--- https://www.salaryswish.com/players/delon-wright
--- https://www.hoopsrumors.com/2023/08/2025-nba-free-agents.html
-
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'gary-trent-jr', 1629018, 'Gary Trent Jr.', 'SG', NULL,
-    77, 204, '1999-01-18', 'USA', 'Duke', NULL,
+    77, 204, '1999-01-18', 'USA', 'Duke', 'Duke',
     2018, 37, 8, '5', 3697106
 );
 

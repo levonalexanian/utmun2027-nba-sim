@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/w/whitede01.html
 -- https://www.nba.com/stats/player/1628401
 -- https://www.salaryswish.com/players/derrick-white
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'derrick-white', 1628401, 'Derrick White', 'SG', 'PG',
-    76, 190, '1994-07-02', 'USA', 'Colorado',
+    76, 190, '1994-07-02', 'USA', 'Colorado', 'Colorado',
     2017, 29, 9, '9', 26350000
 );
 

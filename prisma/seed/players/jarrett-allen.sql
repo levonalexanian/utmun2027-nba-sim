@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jarrett-allen', 1628386, 'Jarrett Allen', 'C', NULL,
-    81, 243, '1998-04-21', 'USA', 'Texas', NULL,
+    81, 243, '1998-04-21', 'USA', 'Texas', 'Texas',
     2017, 22, 9, '31', 20000000
 );
 

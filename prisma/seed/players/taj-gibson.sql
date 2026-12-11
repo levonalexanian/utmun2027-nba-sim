@@ -4,12 +4,12 @@
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'taj-gibson', 201959, 'Taj Gibson', 'C', 'PF',
-    81, 232, '1985-06-24', 'USA', 'Southern California',
+    81, 232, '1985-06-24', 'USA', 'Southern California', 'Southern California',
     2009, 26, 17, '67', 960753
 );
 

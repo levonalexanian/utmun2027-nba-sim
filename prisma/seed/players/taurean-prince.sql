@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'taurean-prince', 1627752, 'Taurean Prince', 'SF', 'PF',
-    78, 218, '1994-03-22', 'USA', 'Baylor', NULL,
+    78, 218, '1994-03-22', 'USA', 'Baylor', 'Baylor',
     2016, 12, 10, '12', 3303774
 );
 

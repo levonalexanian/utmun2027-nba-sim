@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'johnny-furphy', 1642277, 'Johnny Furphy', 'SG', NULL,
-    80, 200, '2004-12-08', 'Australia', 'Kansas', NULL,
+    80, 200, '2004-12-08', 'Australia', 'Kansas', 'Kansas',
     2024, 35, 2, '12', 1955377
 );
 

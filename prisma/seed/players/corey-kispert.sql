@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1630557?PerMode=Totals
 -- https://www.basketball-reference.com/players/k/kispeco01.html
 -- https://www.salaryswish.com/players/corey-kispert
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'corey-kispert', 1630557, 'Corey Kispert', 'SF', NULL,
-    78, 224, '1999-03-03', 'USA', 'Gonzaga',
+    78, 224, '1999-03-03', 'USA', 'Gonzaga', 'Gonzaga',
     2021, 15, 5, '24', 13975000
 );
 
@@ -23,7 +24,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('WAS', 2021, 77, 36, 1801, 634, 209, 53, 156, 85, 35, 22, 50, 93,
         234, 514, 112, 320, 54, 62, 0.586, 0.564, 0.146, 10.9, 2.3, -2.3, -0.1),
     ('WAS', 2022, 74, 45, 2093, 820, 207, 33, 174, 87, 32, 9, 55, 97,
-        291, 585, 163, 384, 75, 88, 0.657, 0.637, 0.141, 11.5, 3.8, -1.5, 0.3),
+        291, 585, 163, 384, 75, 88, 0.657, 0.637, 0.141, 11.5, 3.8, -1.5, 0.2),
     ('WAS', 2023, 80, 22, 2067, 1070, 225, 30, 195, 156, 41, 16, 98, 141,
         386, 794, 184, 480, 114, 157, 0.620, 0.602, 0.196, 12.8, 2.1, -2.1, -0.1),
     ('WAS', 2024, 61, 0, 1602, 705, 181, 36, 145, 103, 26, 14, 64, 98,

@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1642854?PerMode=Totals
 -- https://www.basketball-reference.com/players/n/newelas01.html
 -- https://www.salaryswish.com/players/asa-newell
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'asa-newell', 1642854, 'Asa Newell', 'PF', 'C',
-    82, 220, '2005-10-05', 'USA', 'Georgia',
+    82, 220, '2005-10-05', 'USA', 'Georgia', 'Georgia',
     2025, 23, 1, '14', 3087480
 );
 

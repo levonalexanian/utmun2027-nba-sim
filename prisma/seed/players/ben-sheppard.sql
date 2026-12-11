@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'ben-sheppard', 1641767, 'Ben Sheppard', 'SG', NULL,
-    78, 190, '2001-07-16', 'USA', 'Belmont', NULL,
+    78, 190, '2001-07-16', 'USA', 'Belmont', 'Belmont',
     2023, 26, 3, '26', 2790720
 );
 

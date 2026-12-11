@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1642850
 -- https://www.basketball-reference.com/players/s/sorbeth01.html
 -- https://www.salaryswish.com/players/thomas-sorber
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country", "previousTeam",

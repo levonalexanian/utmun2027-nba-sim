@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1627936
 -- https://www.basketball-reference.com/players/c/carusal01.html
 -- https://www.salaryswish.com/players/alex-caruso
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'alex-caruso', 1627936, 'Alex Caruso', 'SG', 'PG',
-    77, 186, '1994-02-28', 'USA', 'Oklahoma City Blue',
+    77, 186, '1994-02-28', 'USA', 'Texas A&M', 'Oklahoma City Blue',
     NULL, NULL, 9, '9', 18102000
 );
 

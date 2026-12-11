@@ -1,14 +1,15 @@
 -- https://www.basketball-reference.com/players/q/quickim01.html
 -- https://www.nba.com/stats/player/1630193
 -- https://www.salaryswish.com/players/immanuel-quickley
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'immanuel-quickley', 1630193, 'Immanuel Quickley', 'PG', NULL,
-    74, 190, '1999-06-17', 'USA', 'Kentucky',
+    74, 190, '1999-06-17', 'USA', 'Kentucky', 'Kentucky',
     2020, 25, 6, '5', 32500000
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'pascal-siakam', 1627783, 'Pascal Siakam', 'PF', NULL,
-    80, 245, '1994-04-02', 'Cameroon', 'New Mexico State', NULL,
+    80, 245, '1994-04-02', 'Cameroon', 'New Mexico State', 'New Mexico State',
     2016, 27, 10, '43', 45550512
 );
 

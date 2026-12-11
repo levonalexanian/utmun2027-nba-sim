@@ -2,14 +2,15 @@
 -- https://www.nba.com/stats/player/202066
 -- https://www.salaryswish.com/players/garrett-temple
 -- https://lsusports.net/news/2010/02/08/204883870
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'garrett-temple', 202066, 'Garrett Temple', 'SG', 'SF',
-    77, 195, '1986-05-08', 'USA', 'Rio Grande Valley Vipers',
+    77, 195, '1986-05-08', 'USA', 'LSU', 'Rio Grande Valley Vipers',
     NULL, NULL, 16, '17', 3634153
 );
 

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'kobe-brown', 1641738, 'Kobe Brown', 'PF', NULL,
-    79, 250, '2000-01-01', 'USA', 'Missouri', NULL,
+    79, 250, '2000-01-01', 'USA', 'Missouri', 'Missouri',
     2023, 30, 3, '24', 2654880
 );
 

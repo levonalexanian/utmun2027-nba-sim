@@ -1,14 +1,15 @@
 -- https://www.nba.com/stats/player/1626192?PerMode=Totals
 -- https://www.basketball-reference.com/players/c/connapa01.html
 -- https://www.salaryswish.com/players/pat-connaughton
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'pat-connaughton', 1626192, 'Pat Connaughton', 'SG', 'SF',
-    77, 209, '1993-01-06', 'USA', 'Notre Dame',
+    77, 209, '1993-01-06', 'USA', 'Notre Dame', 'Notre Dame',
     2015, 41, 11, '21', 10739683
 );
 
@@ -23,7 +24,7 @@ INSERT INTO "HistoricalSeasonStat" (
     ('MIL', 2021, 65, 19, 1691, 645, 273, 45, 228, 82, 59, 15, 35, 86,
         227, 496, 146, 370, 45, 54, 0.620, 0.605, 0.140, 13.4, 4.4, 1.2, 1.4),
     ('MIL', 2022, 61, 33, 1443, 466, 283, 50, 233, 77, 37, 11, 33, 69,
-        165, 421, 109, 322, 27, 41, 0.531, 0.521, 0.138, 10.0, 2.5, -1.0, 0.4),
+        165, 421, 109, 322, 27, 41, 0.531, 0.521, 0.138, 10.0, 2.5, -1.0, 0.3),
     ('MIL', 2023, 76, 3, 1676, 428, 239, 51, 188, 161, 40, 19, 49, 99,
         151, 347, 82, 238, 44, 58, 0.574, 0.553, 0.109, 9.6, 2.8, -1.6, 0.2),
     ('MIL', 2024, 41, 1, 603, 216, 109, 19, 90, 70, 9, 11, 24, 45,

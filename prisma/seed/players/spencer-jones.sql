@@ -1,15 +1,16 @@
 -- https://www.nba.com/stats/player/1642461
 -- https://www.basketball-reference.com/players/j/jonessp01.html
 -- https://www.salaryswish.com/players/spencer-jones
+
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
-    "heightInches", "weightLbs", "birthDate", "country", "previousTeam",
+    "heightInches", "weightLbs", "birthDate", "country", "college", "previousTeam",
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
     'spencer-jones', 1642461, 'Spencer Jones', 'SF', 'PF',
-    79, 225, '2001-06-14', 'USA', 'Stanford',
-    NULL, NULL, 2, '21', 1260401
+    79, 225, '2001-06-14', 'USA', 'Stanford', 'Stanford',
+    NULL, NULL, 2, '21', 1066545
 );
 
 INSERT INTO "HistoricalSeasonStat" (
