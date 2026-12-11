@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./screen/screen.css";
+@import "./office/office.css";
 
 @font-face {
   font-family: Inter;

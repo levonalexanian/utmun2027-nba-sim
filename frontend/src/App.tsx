@@ -8,15 +8,17 @@ import { PlayoffsPage } from "./public/playoffs";
 import { PublicShell, useTheme } from "./ui/shell";
 import { PageTitle, Skeleton } from "./ui/ui";
 
+const Office = lazy(() => import("./office/routes"));
 const Screen = lazy(() => import("./screen/routes"));
 
 export default function App() {
   const { pathname } = useLocation();
+  const isOffice = /^\/office(\/|$)/.test(pathname);
   const isScreen = /^\/screen(\/|$)/.test(pathname);
-  const theme = useTheme(!isScreen);
+  const theme = useTheme(!isOffice && !isScreen);
 
-  if (isScreen) return <Suspense fallback={<main className="wrap py-8"><Skeleton /></main>}>
-    <Screen />
+  if (isOffice || isScreen) return <Suspense fallback={<main className="wrap py-8"><Skeleton /></main>}>
+    {isOffice ? <Office /> : <Screen />}
   </Suspense>;
 
   return <PublicShell theme={theme}>
