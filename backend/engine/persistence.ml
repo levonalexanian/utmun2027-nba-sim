@@ -489,7 +489,7 @@ let postseason db season stage ~regular_length ~play_in_length ~from_day
             else
               let* progress =
                 fold_games play progress
-                  (List.take_while
+                  (List.filter
                      (fun (game : game) -> game.day = first.day)
                      pending)
               in

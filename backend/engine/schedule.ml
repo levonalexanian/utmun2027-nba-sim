@@ -119,8 +119,7 @@ let schedule ~start_year ~season_seed teams =
       List.map2 ( @ ) east_extra west_extra
       |> balance_rounds |> Random_stream.shuffle rng
     in
-    let first_extra = List.take 10 extras
-    and second_extra = List.drop 10 extras in
+    let first_extra = take 10 extras and second_extra = drop 10 extras in
     let first = Random_stream.shuffle rng (one_round @ first_extra) in
     let second = Random_stream.shuffle rng (reversed @ second_extra) in
     let games =

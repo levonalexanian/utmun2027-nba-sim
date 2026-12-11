@@ -1,5 +1,7 @@
 open Engine
 
+let take count items = List.of_seq (Seq.take count (List.to_seq items))
+let drop count items = List.of_seq (Seq.drop count (List.to_seq items))
 let unwrap = function Ok value -> value | Error error -> failwith error
 let assert_equal expected actual = assert (actual = expected)
 
@@ -185,7 +187,7 @@ let game () =
   assert (
     Result.is_error
       (simulate_game ~seed:1L ~stage:Playoffs
-         ~home:{ home with players = List.take 4 players }
+         ~home:{ home with players = take 4 players }
          ~away));
   let regular =
     unwrap (simulate_game ~seed:1L ~stage:Regular_season ~home ~away)
@@ -250,9 +252,7 @@ let postseason () =
     (List.init 7 (fun index -> higher_seed_hosts (index + 1)));
   let league_order = west @ east in
   let start =
-    bracket
-      ~east:[ 1; 2; 3; 4; 5; 6; 8; 10 ]
-      ~west:(List.take 8 west) ~league_order
+    bracket ~east:[ 1; 2; 3; 4; 5; 6; 8; 10 ] ~west:(take 8 west) ~league_order
   in
   let initial = unwrap (start ~winners:[]) in
   assert_equal 8 (List.length initial);
@@ -315,7 +315,7 @@ let lottery_fixture () =
           (List.map (fun (pick : lottery_pick) -> pick.team_id) picks)));
   let expected_remaining =
     let ids =
-      List.map (fun (pick : lottery_pick) -> pick.team_id) (List.take 4 picks)
+      List.map (fun (pick : lottery_pick) -> pick.team_id) (take 4 picks)
     in
     List.filter_map
       (fun (team : lottery_team) ->
@@ -325,7 +325,7 @@ let lottery_fixture () =
       teams
   in
   assert_equal expected_remaining
-    (List.map (fun (pick : lottery_pick) -> pick.team_id) (List.drop 4 picks));
+    (List.map (fun (pick : lottery_pick) -> pick.team_id) (drop 4 picks));
   let weight id =
     (List.find (fun (pick : lottery_pick) -> pick.team_id = id) picks).weight
   in

@@ -102,11 +102,11 @@ let choose_rotation stage roster =
     List.partition (fun box -> box.player.target_minutes <> Some 0) healthy
   in
   let preferred =
-    List.take target preferred
-    @ (List.drop target preferred
+    take target preferred
+    @ (drop target preferred
       |> List.filter (fun box -> Option.is_some box.player.target_minutes))
   in
-  preferred @ List.take (max 0 (5 - List.length preferred)) marked_out
+  preferred @ take (max 0 (5 - List.length preferred)) marked_out
 
 let plan_minutes stage rotation =
   let defaults = rotation_minutes stage in
@@ -166,7 +166,7 @@ let put_on_court bench ~minute ~overtime =
       List.stable_sort
         (fun a b -> Int.compare b.minutes a.minutes)
         bench.rotation
-      |> List.take 5
+      |> take 5
     else
       let eligible =
         List.filter (fun box -> box.remaining > 0) bench.rotation
@@ -177,7 +177,7 @@ let put_on_court bench ~minute ~overtime =
           box.remaining )
       in
       List.stable_sort (fun a b -> compare (priority b) (priority a)) eligible
-      |> List.take 5
+      |> take 5
   in
   List.iter
     (fun box ->

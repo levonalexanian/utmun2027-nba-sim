@@ -117,10 +117,9 @@ let standings ?conference teams games =
   let rec resolve = function
     | [] -> []
     | first :: rest ->
-        let tied =
-          List.take_while (fun row -> compare_record first row = 0) rest
+        let tied, rest =
+          List.partition (fun row -> compare_record first row = 0) rest
         in
-        let rest = List.drop (List.length tied) rest in
         (match tied with
           | [] -> [ first ]
           | _ -> rank_tied games (first :: tied))
@@ -277,8 +276,7 @@ let lottery ~seed (teams : lottery_team list) =
       List.filter (fun team -> team.conference_seed > 10) eligible
     in
     let relegated =
-      List.take 3 non_play_in
-      |> List.map (fun (team : lottery_team) -> team.team_id)
+      take 3 non_play_in |> List.map (fun (team : lottery_team) -> team.team_id)
     in
     let tickets =
       List.map

@@ -139,3 +139,12 @@ let clamp low high value = max low (min high value)
 
 let unique values =
   List.length (List.sort_uniq compare values) = List.length values
+
+let rec take count = function
+  | item :: rest when count > 0 -> item :: take (count - 1) rest
+  | _ -> []
+
+let rec drop count items =
+  match items with
+  | _ :: rest when count > 0 -> drop (count - 1) rest
+  | _ -> items
