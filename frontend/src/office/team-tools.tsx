@@ -11,7 +11,7 @@ import { useOfficeAction, useOfficeQuery } from "./context";
 function TeamTool({ title, children }: { title: string; children: (team: TeamDetail) => React.ReactNode }) {
   const { names } = useTeams();
   const [team, setTeam] = useState("");
-  const query = useOfficeQuery(`office-team:${team}`, (signal) => team ? api.team(team, signal) : Promise.resolve(null));
+  const query = useOfficeQuery(`office-team:${team}`, (signal) => team ? api.team(team, signal) : Promise.resolve(null), 0, "teams");
   return <>
     <PageTitle title={title} actions={<TeamSelect names={names} value={team} onChange={setTeam} all="Choose a team" />} />
     <QueryView query={query}>{(data) => data ? children(data) : <Panel><Empty>Select a team to edit its {title.toLowerCase()}.</Empty></Panel>}</QueryView>
@@ -19,7 +19,7 @@ function TeamTool({ title, children }: { title: string; children: (team: TeamDet
 }
 
 function RosterEditor({ team, cap, roster }: TeamDetail) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("teams", "contracts", "free-agency", "trade-validation");
   const [edits, setEdits] = useState<Record<string, Partial<Rotation>>>({});
   const [selected, setSelected] = useState("");
   const active = roster.find((item) => item.slug === selected);
@@ -64,8 +64,8 @@ function RosterEditor({ team, cap, roster }: TeamDetail) {
 }
 
 function ContractEditor({ player, fromTeam, onRelease }: { player: TeamDetail["roster"][number]; fromTeam: string; onRelease: () => void }) {
-  const action = useOfficeAction();
-  const contract = useOfficeQuery(`office-contract:${player.slug}`, (signal) => api.player(player.slug, signal));
+  const action = useOfficeAction("teams", "contracts", "free-agency", "trade-validation");
+  const contract = useOfficeQuery(`office-contract:${player.slug}`, (signal) => api.player(player.slug, signal), 0, "contracts");
   const [salary, setSalary] = useState<number>();
   const [status, setStatus] = useState<string>();
   const [end, setEnd] = useState<string>();
@@ -122,7 +122,7 @@ export function RostersPage() {
 function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics }) {
   const [edits, setEdits] = useState<Partial<Tactics>>({});
   const form = { ...initial, ...edits };
-  const action = useOfficeAction();
+  const action = useOfficeAction("teams", "contracts", "free-agency", "trade-validation");
   function update<K extends keyof Tactics>(key: K, value: Tactics[K]) { setEdits((old) => ({ ...old, [key]: value })); }
   const sliders = [["Pace", "pace", -2], ["3-point emphasis", "threePointEmphasis", -2], ["Load management", "loadManagement", 0]] as const;
   const options = [["Defensive focus", "defensiveFocus", ["BALANCED", "PERIMETER", "INTERIOR"]], ["Development plan", "developmentPlan", ["BALANCED", "SHOOTING", "PLAYMAKING", "DEFENSE", "REBOUNDING"]]] as const;
@@ -149,7 +149,7 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics }) {
 function StaffEditor({ abbr, initial }: { abbr: string; initial: Staff }) {
   const [edits, setEdits] = useState<Partial<Staff>>({});
   const form = { ...initial, ...edits };
-  const action = useOfficeAction();
+  const action = useOfficeAction("teams", "contracts", "free-agency", "trade-validation");
   return <Panel title={words(initial.role)}>
     <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();

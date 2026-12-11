@@ -6,10 +6,10 @@ import { QueryView } from "../ui/query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { words, missing } from "../ui/format";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
-import { TeamChips } from "./core";
+import { TeamLink } from "../public/components";
 
 function AgentBids({ entry, names }: { entry: OfficeFreeAgent; names: Record<string, string> }) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("free-agency", "teams", "contracts", "trade-validation");
   const [team, setTeam] = useState("");
   const [cost, setCost] = useState("");
   const [notes, setNotes] = useState("");
@@ -18,7 +18,7 @@ function AgentBids({ entry, names }: { entry: OfficeFreeAgent; names: Record<str
   const highest = entry.bids.filter((bid) => bid.valid && bid.status === "PENDING").reduce((max, bid) => Math.max(max, bid.salaryCost), 0);
   return <Panel title={entry.player.name} actions={<span className="badge">{words(entry.status)}</span>}>
     <div className="panel-pad stack">
-      <div className="cluster"><span className="eyebrow">Allowed teams</span>{entry.allowedTeams.length ? <TeamChips teams={entry.allowedTeams} /> : <span>Unrestricted</span>}</div>
+      <div className="cluster"><span className="eyebrow">Allowed teams</span>{entry.allowedTeams.length ? entry.allowedTeams.map((team) => <TeamLink key={team} abbr={team} />) : <span>Unrestricted</span>}</div>
       {entry.signedTeam && <div className="cluster"><TeamChip abbr={entry.signedTeam} /><span>Signed at {entry.salaryCost} cost</span></div>}
       {action.error && <ErrorPanel error={action.error} />}
       {entry.bids.length ? <div className="panel"><DataTable caption={`${entry.player.name} free-agent bids`} rows={entry.bids} rowKey={(bid) => bid.id} columns={[
@@ -59,9 +59,9 @@ function AgentBids({ entry, names }: { entry: OfficeFreeAgent; names: Record<str
 
 export function FreeAgencyPage() {
   const { api } = useOffice();
-  const query = useOfficeQuery("office-agents", api.freeAgents);
+  const query = useOfficeQuery("office-agents", api.freeAgents, 0, "free-agency");
   const { names } = useTeams();
-  const action = useOfficeAction();
+  const action = useOfficeAction("free-agency", "teams", "contracts", "trade-validation");
   const [slug, setSlug] = useState("");
   const [allowed, setAllowed] = useState<string[]>([]);
   const [notes, setNotes] = useState("");

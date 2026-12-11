@@ -7,8 +7,8 @@ import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 
 function ProtectionForm({ team, draft }: { team: string; draft: Expansion }) {
-  const action = useOfficeAction();
-  const roster = useOfficeQuery(`protect:${team}`, (signal) => api.team(team, signal));
+  const action = useOfficeAction("expansion", "teams", "draft", "trade-validation");
+  const roster = useOfficeQuery(`protect:${team}`, (signal) => api.team(team, signal), 0, "teams");
   const saved = draft.protections.find((entry) => entry.team === team)?.playerSlugs ?? [];
   const [edited, setEdited] = useState<string[]>();
   const selected = edited ?? saved;
@@ -30,7 +30,7 @@ function ProtectionForm({ team, draft }: { team: string; draft: Expansion }) {
 }
 
 function ExpansionBoard({ draft }: { draft: Expansion }) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("expansion", "teams", "draft", "trade-validation");
   const teams = useTeams();
   const [selectedTeam, setSelectedTeam] = useState("");
   const [search, setSearch] = useState("");
@@ -94,7 +94,7 @@ function ExpansionBoard({ draft }: { draft: Expansion }) {
 
 export function ExpansionPage() {
   const { api } = useOffice();
-  const query = useOfficeQuery("expansion", api.expansion);
+  const query = useOfficeQuery("expansion", api.expansion, 0, "expansion");
   return <>
     <PageTitle title="Expansion draft" detail="Protected rosters and the 24 alternating Seattle and Las Vegas selections." />
     <QueryView query={query}>{(draft) => <ExpansionBoard draft={draft} />}</QueryView>

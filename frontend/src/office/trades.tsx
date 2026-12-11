@@ -24,7 +24,7 @@ function TradeColumn({ names, item, position, participants, assets, disabled, ca
   participants: TradeRequest["participants"]; assets: TradeAsset[]; disabled: boolean; canSign: boolean;
   onTeam: (team: string) => void; onSign: (signed: boolean) => void; onAsset: (asset: TradeAsset, selected: boolean) => void; onRemove?: () => void;
 }) {
-  const query = useOfficeQuery(`trade-team:${item.team}`, (signal) => item.team && !disabled ? api.team(item.team, signal) : Promise.resolve(null));
+  const query = useOfficeQuery(`trade-team:${item.team}`, (signal) => item.team && !disabled ? api.team(item.team, signal) : Promise.resolve(null), 0, "teams");
   const destinations = participants.filter(({ team }) => team && team !== item.team).map(({ team }) => team);
   const choices = Object.fromEntries(Object.entries(names).filter(([team]) => team === item.team || !participants.some((item) => item.team === team)));
   function checklist(asset: TradeAsset, label: React.ReactNode) {
@@ -90,14 +90,14 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
   const [reason, setReason] = useState("");
   const [checklist, setChecklist] = useState<{ id: number; assets: TradeAsset[] }>();
   const { status } = useLeagueStatus();
-  const action = useOfficeAction();
+  const action = useOfficeAction("trades", "trade-validation", "teams", "draft");
   const approvedTrade = useOfficeQuery(`confirmed-trade:${checklist?.id}`, (signal) =>
-    checklist ? action.api.trade(checklist.id, signal) : Promise.resolve(null));
+    checklist ? action.api.trade(checklist.id, signal) : Promise.resolve(null), 0, "trades");
   const open = !selected || selected.status === "PENDING";
   const complete = form.participants.every(({ team }) => team) && form.assets.length > 0;
   const validationKey = JSON.stringify([form.participants, form.assets, status?.tradeDeadlinePassed]);
   const query = useOfficeQuery(`trade-validation:${validationKey}`, (signal) =>
-    open && complete ? action.api.validateTrade(form, signal) : Promise.resolve(null));
+    open && complete ? action.api.validateTrade(form, signal) : Promise.resolve(null), 0, "trade-validation");
   const verdict = query.data;
   const allSigned = form.participants.every(({ signed }) => signed);
   const allowOverride = Boolean(verdict?.issues.length && verdict.issues.every((issue) => issue.overridable));
@@ -114,21 +114,19 @@ function TradeEditor({ names, selected, onSaved, onReset }: {
     if (pending) onSaved(pending);
   }
   async function approveTrade() {
-    let overrideReason: string | undefined;
     const confirmation = {
       title: allowOverride ? "Approve with an override?" : "Approve this trade?",
-      detail: allowOverride ? <ul className="list-disc pl-5">{verdict?.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul> :
-        "The listed players and picks will move to their destination teams.",
+      content: allowOverride ? <ul className="list-disc pl-5">{verdict?.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul> : undefined,
+      detail: allowOverride ? undefined : "The listed players and picks will move to their destination teams.",
       label: allowOverride ? "Approve with override" : "Approve trade",
-      reason: allowOverride ? { label: "Override reason", accept: (reason: string) => { overrideReason = reason; } } : undefined,
+      reason: allowOverride ? { label: "Override reason" } : undefined,
     };
     const signatures = form.participants.filter(({ signed }) => signed).map(({ team }) => team);
-    const finished = await action.perform(() => selected ?
-      action.api.approveTrade(selected.id, signatures, overrideReason) :
-      action.api.approveNewTrade(form, overrideReason), confirmation);
+    const finished = await action.run(({ reason: overrideReason }) => selected ?
+      action.api.approveTrade(selected.id, signatures, overrideReason || undefined) :
+      action.api.approveNewTrade(form, overrideReason || undefined), "Trade approved.", confirmation);
     if (finished) {
-      action.changed(finished, "Trade approved.");
-      setChecklist({ id: finished.data.id, assets: finished.data.checklist.map((asset) => asset.playerSlug && !asset.playerName ?
+      setChecklist({ id: finished.id, assets: finished.checklist.map((asset) => asset.playerSlug && !asset.playerName ?
         { ...asset, playerName: form.assets.find((item) => assetKey(item) === assetKey(asset))?.playerName } : asset) });
     }
   }
@@ -194,8 +192,8 @@ export function TradesPage() {
   const [selected, setSelected] = useState<Trade>();
   const [reset, setReset] = useState(0);
   const [offset, setOffset] = useState(0);
-  const { api } = useOfficeAction();
-  const list = useOfficeQuery(`trades:${offset}`, (signal) => api.trades({ offset, limit: 20 }, signal));
+  const { api } = useOfficeAction("trades", "trade-validation", "teams", "draft");
+  const list = useOfficeQuery(`trades:${offset}`, (signal) => api.trades({ offset, limit: 20 }, signal), 0, "trades");
   const { names } = useTeams();
   function clear() { setSelected(undefined); setReset((value) => value + 1); }
   return <>

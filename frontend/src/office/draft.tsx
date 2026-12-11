@@ -8,7 +8,7 @@ import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 
 function Lottery({ draft }: { draft: Draft }) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("draft", "teams", "trade-validation");
   const lottery = draft.lottery;
   const totalWeight = lottery.teams.reduce((sum, item) => sum + item.weight, 0);
   const remaining = lottery.total - lottery.revealedCount;
@@ -60,7 +60,7 @@ const expansionSlots = [
 ];
 
 function DraftTools({ draft }: { draft: Draft }) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("draft", "teams", "trade-validation");
   const [slots, setSlots] = useState<Record<string, string>>({});
   return <Panel title="Draft controls">
     <div className="panel-pad stack">
@@ -94,7 +94,7 @@ function DraftTools({ draft }: { draft: Draft }) {
 }
 
 function ProspectPicker({ draft }: { draft: Draft }) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("draft", "teams", "trade-validation");
   const [search, setSearch] = useState("");
   const [prospect, setProspect] = useState<Prospect>();
   const [boost, setBoost] = useState(false);
@@ -134,7 +134,7 @@ function ProspectPicker({ draft }: { draft: Draft }) {
 }
 
 function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
-  const action = useOfficeAction();
+  const action = useOfficeAction("draft", "teams", "trade-validation");
   const { names } = useTeams();
   const [ownerTeam, setTeam] = useState(pick.ownerTeam ?? "");
   const [status, setStatus] = useState(pick.status === "FORFEITED" ? "FORFEITED" : "AVAILABLE");
@@ -160,7 +160,7 @@ function PickResolution({ pick, close }: { pick: Pick; close: () => void }) {
 
 export function OfficeDraftPage() {
   const { api } = useOffice();
-  const query = useOfficeQuery("office-draft", api.draft);
+  const query = useOfficeQuery("office-draft", api.draft, 0, "draft");
   const [edit, setEdit] = useState<Pick>();
   return <>
     <PageTitle title="Draft" detail="Run the draw, reveal lottery slots, and enter selections." />

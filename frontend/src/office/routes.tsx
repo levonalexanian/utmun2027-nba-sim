@@ -1,7 +1,9 @@
 import type { ReactElement } from "react";
 import { Route, Routes } from "react-router";
 import { PageTitle } from "../ui/ui";
-import { AuditPage, Dashboard, SimulatePage } from "./core";
+import { AuditPage } from "./audit";
+import { Dashboard } from "./core";
+import { SimulatePage } from "./simulate";
 import { OfficeDraftPage } from "./draft";
 import { ExpansionPage } from "./expansion";
 import { FreeAgencyPage } from "./free-agency";
