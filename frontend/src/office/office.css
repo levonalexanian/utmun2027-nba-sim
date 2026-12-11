@@ -1,7 +1,10 @@
 @layer components {
-  .office-top { position: sticky; top: 0; z-index: 6; }
+  .office { --office-strip-height: 28px; --office-top-height: 92px; }
+  .office > .status-strip { position: sticky; top: 0; z-index: 7; background: var(--color-bg); }
+  .office-top { position: sticky; top: var(--office-strip-height); z-index: 6; }
+  .office [id] { scroll-margin-top: var(--office-top-height); }
   .office-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--color-accent); background: color-mix(in srgb, var(--color-bg), var(--color-accent) 7%); color: var(--color-accent); }
-  .office-layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100dvh - 92px); }
+  .office-layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100dvh - var(--office-top-height)); }
   .office-rail { padding: 12px; background: var(--color-surface); border-bottom: 1px solid var(--color-line); }
   .office-rail nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
   .office-rail a { display: flex; align-items: center; min-height: 44px; padding: 8px 10px; border-left: 2px solid transparent; color: var(--color-muted); font-size: 13px; }
@@ -21,7 +24,7 @@
   .stats-table .audit-diff :is(th,td) { position: static; vertical-align: top; height: auto; padding: 6px; background: var(--color-raised); overflow-wrap: anywhere; }
   .audit-diff dd { padding-left: 8px; }
   .audit-items { max-height: 180px; overflow: auto; padding-left: 24px; list-style: decimal; }
-  .office-toast { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 16px; background: var(--color-raised); border-bottom: 1px solid var(--color-accent); }
+  .office-toast { position: absolute; inset-block-start: 100%; inset-inline-end: 0; width: min(100%, 500px); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 16px; background: var(--color-raised); border-bottom: 1px solid var(--color-accent); }
   .office-shortcut { display: none; margin-left: auto; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
   .simulation-progress { width: 100%; height: 10px; appearance: none; overflow: hidden; border: 0; border-radius: 4px; background: var(--color-raised); }
   .simulation-progress::-webkit-progress-bar { background: var(--color-raised); }
@@ -29,8 +32,9 @@
   .simulation-progress::-moz-progress-bar { background: var(--color-accent); }
   @media (min-width: 640px) {
     .office-header, .office-toast { padding-inline: 24px; }
+    .office-toast { width: min(500px, calc(100% - clamp(156px, 17vw, 220px))); }
     .office-layout { grid-template-columns: clamp(156px, 17vw, 220px) minmax(0, 1fr); }
-    .office-rail { position: sticky; top: 64px; height: calc(100dvh - 64px); border-bottom: 0; border-right: 1px solid var(--color-line); overflow: auto; }
+    .office-rail { position: sticky; top: var(--office-top-height); height: calc(100dvh - var(--office-top-height)); border-bottom: 0; border-right: 1px solid var(--color-line); overflow: auto; }
     .office-rail nav { display: grid; }
     .office-main { padding-inline: 24px; }
   }
@@ -38,16 +42,13 @@
 
 @layer components {
   .trade-columns, .trade-verdict-grid, .expansion-layout { display: grid; align-items: start; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
-  .trade-assets { max-height: 350px; overflow: auto; padding-inline: 3px; }
+  .office-scroll-list { max-height: 350px; overflow: auto; padding-inline: 3px; }
   .trade-asset-row { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 4px; font-size: 13px; }
-  .trade-asset-row:hover, .draft-edit-button:hover { background: var(--color-raised); }
+  .trade-asset-row:hover { background: var(--color-raised); }
   .trade-destination { margin: 0 0 4px 24px; }
-  .draft-cell-editable { padding: 0; }
-  .draft-edit-button { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1; padding: 10px; text-align: left; }
-  .draft-cell-editable .badge { align-self: start; }
   .rotation-field { margin-block: 4px; }
   .rotation-starter { min-height: 44px; }
-  @media (pointer: fine) {
+  @media (any-pointer: fine) and (not (any-pointer: coarse)) {
     .trade-asset-row, .rotation-starter { min-height: 31px; }
     .office .rotation-field { min-height: 29px; margin-block: 1px; padding-block: 2px; }
     .office .stats-table :is(th button,td a,th a,td button.action) { min-height: 30px; padding-block: 2px; }
@@ -60,9 +61,12 @@
   .pool-player { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 44px; text-align: left; font-size: 13px; }
   .pool-player[aria-pressed="true"] { color: var(--color-accent); border-left: 2px solid var(--color-accent); padding-left: 6px; }
   .pool-player:hover { background: var(--color-raised); }
+  .trade-print { display: none; }
+  .trade-print-box { display: inline-block; width: 0.75em; height: 0.75em; margin-inline-end: 0.5em; border: 1px solid currentColor; }
   @media print {
-    body:has(.trade-print) * { visibility: hidden; }
-    body:has(.trade-print) .trade-print { position: absolute; inset: 0; color: black; background: white; }
-    body:has(.trade-print) .trade-print, body:has(.trade-print) .trade-print ul, body:has(.trade-print) .trade-print li, body:has(.trade-print) .trade-print h2 { visibility: visible; }
+    body:has(> .trade-print) > :not(.trade-print) { display: none; }
+    body:has(> .trade-print) { color: black; background: white; }
+    body > .trade-print { display: block; padding: 1cm; }
+    .trade-print li { break-inside: avoid; }
   }
 }

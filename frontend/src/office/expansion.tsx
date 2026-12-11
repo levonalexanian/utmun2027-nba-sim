@@ -1,81 +1,115 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { ApiError } from "../api/transport";
 import type { Expansion, PlayerCard } from "../api/types";
 import { useTeams } from "../public/competition";
-import { QueryView } from "../ui/query-view";
+import { OfficeQueryView } from "./query-view";
 import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
+import { TeamOptions, searchText, sentence } from "./fields";
 
-function ProtectionForm({ team, draft }: { team: string; draft: Expansion }) {
-  const action = useOfficeAction();
-  const roster = useOfficeQuery(`protect:${team}`, (signal) => api.team(team, signal));
-  const saved = draft.protections.find((entry) => entry.team === team)?.playerSlugs ?? [];
+function ProtectionForm({ team, saved }: { team: string; saved: string[] }) {
+  const action = useOfficeAction("expansion", "teams", "draft", "trade-validation");
+  const roster = useOfficeQuery(`protect:${team}`, (signal) => api.team(team, signal), 0, "teams");
   const [edited, setEdited] = useState<string[]>();
   const selected = edited ?? saved;
-  return <QueryView query={roster} rows={5}>{({ roster }) => <>
+  return <OfficeQueryView query={roster} rows={5}>{({ roster }) => <>
     <p className="eyebrow">Protected players · {selected.length}/8</p>
-    <ul className="trade-assets divide-y divide-line">
+    <ul className="office-scroll-list divide-y divide-line">
       {roster.map((player) => <li key={player.slug}><label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" className="accent-accent" checked={selected.includes(player.slug)}
-          disabled={draft.protectionsLockedAt !== null || (selected.length >= 8 && !selected.includes(player.slug))}
+          disabled={action.busy || (selected.length >= 8 && !selected.includes(player.slug))}
           onChange={(event) => setEdited(event.target.checked ? [...selected, player.slug] : selected.filter((slug) => slug !== player.slug))} />
         <span>{player.name}</span>
       </label></li>)}
     </ul>
     {action.error && <ErrorPanel error={action.error} />}
-    {!draft.protectionsLockedAt && <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || !edited} onClick={async () => {
+    <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || !edited} onClick={async () => {
       if (await action.run(() => action.api.protections(team, selected), `${team} protections saved.`)) setEdited(undefined);
-    }}>Save protected eight</button>}
-  </>}</QueryView>;
+    }}>Save protected eight</button>
+  </>}</OfficeQueryView>;
 }
 
-function ExpansionBoard({ draft }: { draft: Expansion }) {
-  const action = useOfficeAction();
+function LockedProtections({ team, slugs }: { team: string; slugs: string[] }) {
+  const query = useOfficeQuery(`locked-protections:${team}:${slugs.join(",")}`, (signal) => Promise.all(slugs.map(async (slug) => {
+    try {
+      return (await api.player(slug, signal)).player.name;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return slug;
+      throw cause;
+    }
+  })));
+  return <OfficeQueryView query={query}>{(names) => <>
+    <p className="eyebrow">Protected players · {names.length}/8</p>
+    <ul className="office-scroll-list divide-y divide-line">
+      {names.map((name, index) => <li key={slugs[index]}><label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" className="accent-accent" checked disabled /><span>{name}</span>
+      </label></li>)}
+    </ul>
+  </>}</OfficeQueryView>;
+}
+
+function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, setSearch }: {
+  draft: Expansion; active: boolean; selectedTeam: string; setSelectedTeam: (team: string) => void;
+  search: string; setSearch: (search: string) => void;
+}) {
+  const action = useOfficeAction("expansion", "teams", "draft", "trade-validation");
   const teams = useTeams();
-  const [selectedTeam, setSelectedTeam] = useState("");
-  const [search, setSearch] = useState("");
   const existing = teams.data?.filter((team) => !team.isExpansion) ?? [];
   const losingTeams = new Set(draft.picks.map((pick) => pick.fromTeam));
   const current = draft.onTheClock;
-  const pool = draft.available.filter((player) => !losingTeams.has(player.team ?? "") &&
-    `${player.name} ${player.team}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const pool = draft.available.filter((player) => searchText(`${player.name} ${player.team ?? ""}`).includes(searchText(search)));
+  const protections = new Map(draft.protections.map(({ team, playerSlugs }) => [team, playerSlugs]));
+  const picks = { SEA: [], LVJ: [] } as Record<string, Expansion["picks"]>;
+  for (const pick of draft.picks) picks[pick.toTeam]?.push(pick);
+  const incomplete = existing.filter(({ abbreviation }) => protections.get(abbreviation)?.length !== 8).map(({ abbreviation }) => abbreviation);
+  const details = action.error instanceof ApiError ? action.error.details : null;
+  const invalid = details && typeof details === "object" && "teams" in details && Array.isArray(details.teams) ?
+    details.teams.filter((team): team is string => typeof team === "string") : [];
+  const status = draft.completedAt ? "Draft complete" : current ? `${current} on the clock` :
+    draft.protectionsLockedAt ? "Awaiting coin toss" : "Recording protections";
   function select(player: PlayerCard) {
-    if (!current) return;
-    void action.run(() => action.api.expansionPick(player.slug, current), `${current} selected ${player.name}.`, {
+    if (!active || !current) return;
+    void action.run(() => action.api.expansionPick(player.slug, current), sentence(`${current} selected ${player.name}`), {
       title: `${current} selects ${player.name}?`, detail: `${player.team} cannot lose another player in the expansion draft.`, label: "Confirm pick",
     });
   }
   return <>
     <div className="panel panel-pad cluster">
-      <span className={`badge ${current ? "current" : ""}`}>{draft.completedAt ? "Draft complete" : current ? `${current} on the clock` : "Awaiting coin toss"}</span>
-      {!draft.protectionsLockedAt && <button type="button" className="action" disabled={action.busy} onClick={() => void action.run(
+      <span className={`badge ${current ? "current" : ""}`}>{status}</span>
+      {active && !draft.protectionsLockedAt && <button type="button" className="action" disabled={action.busy || !teams.data || Boolean(teams.error) || incomplete.length > 0} onClick={() => void action.run(
         action.api.lockExpansion, "Protections locked.", { title: "Lock all protected players?", detail: "The server checks the protected eight and the available pool for each existing team.", label: "Lock protections" },
       )}>Lock protections</button>}
-      {!draft.firstTeam && <button type="button" className="action primary" disabled={action.busy || !draft.protectionsLockedAt}
+      {active && !draft.firstTeam && <button type="button" className="action primary" disabled={action.busy || !draft.protectionsLockedAt}
         onClick={() => void action.run(action.api.coinToss, "First selection decided.", { title: "Run the expansion coin toss?", label: "Toss coin" })}>Toss coin</button>}
-      {!!draft.picks.length && <button type="button" className="action" disabled={action.busy} onClick={() => void action.run(
+      {active && !!draft.picks.length && <button type="button" className="action" disabled={action.busy} onClick={() => void action.run(
         action.api.undoExpansionPick, "Expansion pick undone.", { title: "Undo the most recent expansion selection?", label: "Undo pick" },
       )}>Undo last pick</button>}
     </div>
     {action.error && <ErrorPanel error={action.error} />}
+    {active && !draft.protectionsLockedAt && !!incomplete.length && <p className="text-muted">{incomplete.length} teams still need to save eight protections.</p>}
+    {!!invalid.length && <div className="cluster" aria-label="Teams that need protection changes">{invalid.map((team) =>
+      <button key={team} type="button" className="action" onClick={() => setSelectedTeam(team)}>Review {team} protections</button>)}</div>}
     <div className="expansion-layout">
       <Panel title="Protections">
         <div className="panel-pad grid gap-3">
-          <label className="form-label">Existing team<select className="field" value={selectedTeam} onChange={(event) => setSelectedTeam(event.target.value)}>
+          <TeamOptions teams={teams}><label className="form-label">Existing team<select className="field" value={selectedTeam} onChange={(event) => setSelectedTeam(event.target.value)}>
             <option value="">Choose team</option>{existing.map((team) => <option key={team.id} value={team.abbreviation}>
-              {team.abbreviation} · {draft.protections.find((entry) => entry.team === team.abbreviation)?.playerSlugs.length ?? 0}/8
+              {team.abbreviation} · {protections.get(team.abbreviation)?.length ?? 0}/8
             </option>)}
-          </select></label>
-          {selectedTeam ? <ProtectionForm key={selectedTeam} team={selectedTeam} draft={draft} /> : <p className="text-muted">Review each team’s protected eight.</p>}
+          </select></label></TeamOptions>
+          {selectedTeam ? active && !draft.protectionsLockedAt ?
+            <ProtectionForm key={selectedTeam} team={selectedTeam} saved={protections.get(selectedTeam) ?? []} /> :
+            <LockedProtections key={selectedTeam} team={selectedTeam} slugs={protections.get(selectedTeam) ?? []} /> : <p className="text-muted">Review each team’s protected eight.</p>}
         </div>
       </Panel>
       <Panel title="Available pool">
         <div className="panel-pad grid gap-3">
           <input className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or team" />
-          {pool.length ? <div className="trade-assets divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player" key={player.slug}
-            disabled={!current || action.busy} onClick={() => select(player)}>
+          {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player" key={player.slug}
+            disabled={!active || !current || action.busy} onClick={() => select(player)}>
             <TeamChip abbr={player.team} size={20} /><span>{player.name}</span><span className="ml-auto text-muted">{player.salaryCost} cost</span>
-          </button>)}</div> : <Empty>{search ? "No eligible players match your search." : "The pool fills as teams submit their protections."}</Empty>}
+          </button>)}</div> : <Empty>{draft.completedAt ? "All expansion selections are complete." : search ? "No eligible players match your search." : "The pool fills as teams submit their protections."}</Empty>}
           {losingTeams.size > 0 && <details><summary className="min-h-11 py-2 text-muted">{losingTeams.size} teams have lost a player</summary>
             <div className="cluster">{[...losingTeams].map((abbr) => <TeamChip key={abbr} abbr={abbr} size={20} />)}</div>
           </details>}
@@ -83,7 +117,7 @@ function ExpansionBoard({ draft }: { draft: Expansion }) {
       </Panel>
       <div className="expansion-picks">{["SEA", "LVJ"].map((abbr) => <Panel title={abbr} key={abbr} className={current === abbr ? "border-accent" : ""}>
         <ol className="divide-y divide-line">{Array.from({ length: 12 }, (_, index) => {
-          const pick = draft.picks.filter((pick) => pick.toTeam === abbr)[index];
+          const pick = picks[abbr]?.[index];
           return <li key={index} className="flex min-h-9 items-center gap-2 px-2 py-1 text-xs"><span className="text-muted">{index + 1}</span>
             {pick ? (pick.playerName ?? "Player selected") : "–"}</li>;
         })}</ol>
@@ -94,9 +128,16 @@ function ExpansionBoard({ draft }: { draft: Expansion }) {
 
 export function ExpansionPage() {
   const { api } = useOffice();
-  const query = useOfficeQuery("expansion", api.expansion);
+  const [selectedTeam, setSelectedTeam] = useState("");
+  const [search, setSearch] = useState("");
+  const query = useOfficeQuery("expansion", api.expansion, 5000, "expansion");
+  const overview = useOfficeQuery("expansion-overview", api.overview, 15_000);
   return <>
     <PageTitle title="Expansion draft" detail="Protected rosters and the 24 alternating Seattle and Las Vegas selections." />
-    <QueryView query={query}>{(draft) => <ExpansionBoard draft={draft} />}</QueryView>
+    <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>
+      <fieldset className="stack min-w-0" disabled={query.refreshing || overview.refreshing || Boolean(query.error || overview.error)}>
+        <ExpansionBoard draft={draft} active={status.phase === "EXPANSION_DRAFT" && status.seasonYear === draft.seasonYear}
+          selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} search={search} setSearch={setSearch} />
+      </fieldset>}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }

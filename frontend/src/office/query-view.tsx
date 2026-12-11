@@ -1,0 +1,15 @@
+import type { ReactNode } from "react";
+import { QueryView } from "../ui/query-view";
+import { ErrorPanel } from "../ui/ui";
+
+export function OfficeQueryView<T>({ query, rows, children }: {
+  query: { data?: T; error?: Error; retry: () => void; stale: boolean; refreshing?: boolean };
+  rows?: number;
+  children: (data: T) => ReactNode;
+}) {
+  return <>
+    {query.data !== undefined && query.error && <ErrorPanel error={query.error} retry={query.retry} />}
+    {query.refreshing && !query.error && <p role="status" className="text-muted">Refreshing saved changes…</p>}
+    <QueryView query={query} rows={rows}>{children}</QueryView>
+  </>;
+}
