@@ -19,15 +19,31 @@ let quality (team : team) =
   else if (team.id - 1) mod 16 >= 12 then -6
   else 0
 
-let player (team : team) index : player =
-  let position = [| PG; SG; SF; PF; C |].(index mod 5) in
+let baseline =
+  [|
+    (PG, 86, 65, 79, 84, 44);
+    (SG, 69, 69, 71, 66, 48);
+    (SF, 64, 67, 66, 62, 57);
+    (PF, 61, 70, 61, 56, 66);
+    (C, 62, 76, 52, 51, 82);
+    (PG, 61, 60, 66, 65, 47);
+    (SG, 58, 63, 65, 62, 49);
+    (SF, 55, 66, 60, 51, 58);
+    (PF, 54, 62, 55, 50, 66);
+    (C, 52, 68, 49, 48, 72);
+    (PG, 49, 57, 57, 54, 54);
+    (SG, 47, 55, 55, 50, 52);
+  |]
+
+let player (team : team) index
+    (position, offense, defense, shooting, playmaking, rebounding) : player =
   let adjustment = quality team in
-  let skill values = max 1 (min 99 (values.(index) + adjustment)) in
-  let offense = skill [| 86; 69; 64; 61; 62; 61; 58; 55; 54; 52; 49; 47 |] in
-  let defense = skill [| 65; 69; 67; 70; 76; 60; 63; 66; 62; 68; 57; 55 |] in
-  let shooting = skill [| 79; 71; 66; 61; 52; 66; 65; 60; 55; 49; 57; 55 |] in
-  let playmaking = skill [| 84; 66; 62; 56; 51; 65; 62; 51; 50; 48; 54; 50 |] in
-  let rebounding = skill [| 44; 48; 57; 66; 82; 47; 49; 58; 66; 72; 54; 52 |] in
+  let skill value = max 1 (min 99 (value + adjustment)) in
+  let offense = skill offense
+  and defense = skill defense
+  and shooting = skill shooting
+  and playmaking = skill playmaking
+  and rebounding = skill rebounding in
   {
     player_id = (team.id * 100) + index;
     position;
@@ -51,6 +67,6 @@ let player (team : team) index : player =
 let lineup team : lineup =
   {
     team_id = team.id;
-    players = List.init 12 (player team);
+    players = Array.to_list (Array.mapi (player team) baseline);
     tactics = neutral_tactics;
   }

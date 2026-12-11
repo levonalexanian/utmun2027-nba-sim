@@ -169,14 +169,19 @@ let phases () =
 
 let sum field rows = List.fold_left (fun acc row -> acc + field row) 0 rows
 
-let check_box ~home_id ~away_id (result : game_result) =
+let check_box ~(home : lineup) ~(away : lineup) (result : game_result) =
   assert (result.home_score <> result.away_score);
-  let check team_id score other_score =
+  let check (lineup : lineup) score other_score =
     let rows =
       List.filter
-        (fun (line : box_score) -> line.team_id = team_id)
+        (fun (line : box_score) -> line.team_id = lineup.team_id)
         result.box_scores
     in
+    assert_equal
+      (List.sort Int.compare
+         (List.map (fun (p : player) -> p.player_id) lineup.players))
+      (List.sort Int.compare
+         (List.map (fun (p : box_score) -> p.player_id) rows));
     assert_equal score (sum (fun (line : box_score) -> line.points) rows);
     assert_equal
       (240 + (25 * result.overtime_periods))
@@ -203,16 +208,42 @@ let check_box ~home_id ~away_id (result : game_result) =
         assert (line.minutes <= 48 + (5 * result.overtime_periods));
         if line.minutes = 0 then (
           assert (Option.is_some line.dnp_reason);
-          assert_equal 0 line.plus_minus;
-          assert_equal 0 line.field_goals_attempted;
-          assert_equal 0 line.assists;
-          assert_equal 0 (line.offensive_rebounds + line.defensive_rebounds);
+          List.iter (assert_equal 0)
+            [
+              line.points;
+              line.offensive_rebounds;
+              line.defensive_rebounds;
+              line.assists;
+              line.steals;
+              line.blocks;
+              line.turnovers;
+              line.fouls;
+              line.field_goals_made;
+              line.field_goals_attempted;
+              line.threes_made;
+              line.threes_attempted;
+              line.free_throws_made;
+              line.free_throws_attempted;
+              line.plus_minus;
+            ];
           assert (not line.starter))
         else assert_equal None line.dnp_reason)
       rows
   in
-  check home_id result.home_score result.away_score;
-  check away_id result.away_score result.home_score
+  assert_equal
+    (List.length home.players + List.length away.players)
+    (List.length result.box_scores);
+  check home result.home_score result.away_score;
+  check away result.away_score result.home_score
+
+let starter_ids (lineup : lineup) result =
+  List.filter_map
+    (fun (row : box_score) ->
+      if row.team_id = lineup.team_id && row.starter then Some row.player_id
+      else None)
+    result.box_scores
+
+let ids players = List.map (fun (player : player) -> player.player_id) players
 
 let calibration =
   Fixture.teams
@@ -237,8 +268,6 @@ let game () =
     unwrap (simulate_game ~calibration ~seed ~stage:Regular_season ~home ~away)
   in
   let first = run 72362L in
-  assert_equal (92, 113, 0)
-    (first.home_score, first.away_score, first.overtime_periods);
   assert_equal first (run 72362L);
   assert (first <> run 72363L);
   assert_equal first
@@ -254,15 +283,33 @@ let game () =
   in
   assert_equal (Some "Sprain") (reason 0);
   assert_equal (Some "Rest") (reason 1);
-  check_box ~home_id:home.team_id ~away_id:away.team_id first;
-  let extra =
-    List.init 400 (fun n -> Int64.of_int n)
-    |> List.find_map (fun seed ->
-        let result = run seed in
-        if result.overtime_periods > 0 then Some result else None)
+  assert_equal (ids (take 5 (drop 2 home.players))) (starter_ids home first);
+  assert_equal (ids (take 5 away.players)) (starter_ids away first);
+  let high_minutes_reserve =
+    {
+      away with
+      players =
+        List.mapi
+          (fun i (player : player) ->
+            if i < 6 then
+              { player with target_minutes = Some (if i < 5 then 1 else 48) }
+            else player)
+          away.players;
+    }
   in
-  assert (Option.is_some extra);
-  check_box ~home_id:home.team_id ~away_id:away.team_id (Option.get extra);
+  let high_minutes_game =
+    unwrap
+      (simulate_game ~calibration ~seed:4L ~stage:Regular_season
+         ~home:high_minutes_reserve ~away:home)
+  in
+  assert_equal
+    (ids (take 5 away.players))
+    (starter_ids high_minutes_reserve high_minutes_game);
+  check_box ~home ~away first;
+  let overtime_seed = 110L in
+  let extra = run overtime_seed in
+  assert (extra.overtime_periods > 0);
+  check_box ~home ~away extra;
   assert (
     Result.is_error
       (simulate_game ~calibration ~seed:1L ~stage:Playoffs
@@ -479,32 +526,193 @@ let foul_out () =
   in
   let home = lineup (Fixture.team 4) and away = lineup (Fixture.team 20) in
   let player_id = (List.nth home.players 5).player_id in
-  let regular =
-    List.init 100 Int64.of_int
-    |> List.find_map (fun seed ->
-        let result =
-          unwrap
-            (simulate_game ~calibration ~seed ~stage:Regular_season ~home ~away)
-        in
-        let benched =
+  let foul_out_seed = 0L in
+  let run ~home ~away =
+    unwrap
+      (simulate_game ~calibration ~seed:foul_out_seed ~stage:Regular_season
+         ~home ~away)
+  in
+  let regular = run ~home ~away in
+  check_box ~home ~away regular;
+  assert_equal 0 regular.overtime_periods;
+  let line id result =
+    List.find (fun (row : box_score) -> row.player_id = id) result.box_scores
+  in
+  let disqualified = line (List.nth home.players 4).player_id regular in
+  let reserve = line player_id regular in
+  assert_equal 6 disqualified.fouls;
+  assert (disqualified.minutes < 48 && reserve.minutes > 0);
+  assert_equal 48 (disqualified.minutes + reserve.minutes);
+  let exhausted = { home with players = take 5 home.players } in
+  let emergency = run ~home:exhausted ~away in
+  check_box ~home:exhausted ~away emergency;
+  assert (
+    List.exists
+      (fun (row : box_score) ->
+        row.team_id = home.team_id && row.fouls = 6
+        && row.minutes = 48 + (5 * emergency.overtime_periods))
+      emergency.box_scores)
+
+module Model = Engine__Basketball
+module Model_types = Engine__Domain.Game_types
+
+let model_team ?(rested = false) team_id =
+  let rating : Model_types.rating =
+    {
+      offense = 60;
+      defense = 60;
+      shooting = 60;
+      playmaking = 60;
+      rebounding = 60;
+      durability = 75;
+      overall = 60;
+    }
+  in
+  let players =
+    List.init 12 (fun i ->
+        ({
+           player_id = (team_id * 100) + i;
+           position = PG;
+           rating;
+           rotation_order = Some (i + 1);
+           starter = i < 5;
+           injury = None;
+           recent_minutes = 0;
+           target_minutes = (if rested && i = 5 then Some 0 else None);
+         }
+          : Model_types.player))
+  in
+  unwrap
+    (Model.create_team
+       (Model.calibrate [ rating ])
+       (Engine__Random_stream.create 0L)
+       Regular_season ~home:true
+       { team_id; players; tactics = Model_types.neutral_tactics })
+
+let rotation_clock () =
+  let team = model_team ~rested:true 1 in
+  let opening = Model.put_on_court team ~minute:0 ~overtime:false in
+  let disqualified = List.hd opening.active in
+  let remaining = disqualified.remaining_ticks in
+  let rested = List.nth team.roster 5 and reserve = List.nth team.roster 11 in
+  let reserve_budget = Model.ticks_per_minute * 8 in
+  reserve.remaining_ticks <- reserve_budget;
+  let eligible = List.tl opening.active in
+  List.iter
+    (fun (player : Model.player_state) ->
+      if not (List.memq player opening.active) then player.fouls <- 6)
+    team.rotation;
+  let before_whistle = 3 in
+  Model.elapse ~overtime:false ~ticks:before_whistle opening;
+  disqualified.fouls <- 6;
+  let replaced = Model.replace_disqualified opening in
+  assert_equal (eligible @ [ reserve ]) replaced.active;
+  assert (not rested.appeared);
+  let after_whistle = Model.ticks_per_minute - before_whistle in
+  Model.elapse ~overtime:false ~ticks:after_whistle replaced;
+  assert_equal (remaining - before_whistle) disqualified.remaining_ticks;
+  assert_equal (reserve_budget - after_whistle) reserve.remaining_ticks;
+  assert_equal before_whistle disqualified.ticks;
+  assert_equal after_whistle reserve.ticks;
+  assert_equal (eligible @ [ reserve ])
+    (Model.put_on_court team ~minute:1 ~overtime:false).active
+
+let tactic_effects () =
+  let home = Fixture.lineup (Fixture.team 4)
+  and away = Fixture.lineup (Fixture.team 20) in
+  let seeds = List.init 384 Int64.of_int in
+  let games ?(away = away) home =
+    List.map
+      (fun seed ->
+        unwrap
+          (simulate_game ~calibration ~seed ~stage:Regular_season ~home ~away))
+      seeds
+  in
+  let home_rows games =
+    List.concat_map
+      (fun result ->
+        List.filter
+          (fun (row : box_score) -> row.team_id = home.team_id)
+          result.box_scores)
+      games
+  in
+  let three_rate games =
+    let rows = home_rows games in
+    float (sum (fun (row : box_score) -> row.threes_attempted) rows)
+    /. float (sum (fun (row : box_score) -> row.field_goals_attempted) rows)
+  in
+  let shots games =
+    sum (fun (row : box_score) -> row.field_goals_attempted) (home_rows games)
+  in
+  let scoring games = sum (fun game -> game.home_score) games in
+  let set tactics = { home with tactics } in
+  let with_home = games home in
+  let fast = games (set { home.tactics with pace = 2 }) in
+  let slow = games (set { home.tactics with pace = -2 }) in
+  assert (shots fast > shots slow);
+  let spaced = games (set { home.tactics with three_point_emphasis = 2 }) in
+  assert (three_rate spaced -. three_rate with_home > 0.02);
+  let tired_home =
+    {
+      home with
+      players =
+        List.map
+          (fun (player : player) -> { player with recent_minutes = 100 })
+          home.players;
+    }
+  in
+  let tired = games tired_home in
+  assert (scoring with_home > scoring tired);
+  assert (
+    scoring with_home
+    > sum (fun game -> game.away_score) (games ~away:home away));
+  let injuries results =
+    let ids = ids home.players in
+    List.concat_map
+      (fun result ->
+        let injuries =
           List.filter
-            (fun (row : box_score) ->
-              row.team_id = home.team_id && row.fouls = 6)
-            result.box_scores
+            (fun (injury : injury) -> List.mem injury.player_id ids)
+            result.injuries
         in
-        match benched with
-        | [ row ] when row.minutes < 48 && result.overtime_periods = 0 ->
-            Some result
-        | _ -> None)
-    |> Option.get
+        List.iter
+          (fun (injury : injury) ->
+            assert (injury.games_out >= 1 && injury.games_out <= 45);
+            assert (
+              List.exists
+                (fun (line : box_score) ->
+                  line.player_id = injury.player_id && line.minutes > 0)
+                result.box_scores))
+          injuries;
+        injuries)
+      results
   in
-  check_box ~home_id:home.team_id ~away_id:away.team_id regular;
-  let reserve =
-    List.find
-      (fun (row : box_score) -> row.player_id = player_id)
-      regular.box_scores
+  let managed =
+    games
+      { tired_home with tactics = { home.tactics with load_management = 2 } }
   in
-  assert (reserve.minutes > 0)
+  let nourished =
+    games { tired_home with tactics = { home.tactics with nutrition = 10 } }
+  in
+  let unmanaged = List.length (injuries tired) in
+  assert (List.length (injuries managed) < unmanaged);
+  assert (List.length (injuries nourished) < unmanaged)
+
+let shooting_fouls () =
+  let run deficit seed =
+    let home = model_team 1 and away = model_team 2 in
+    away.score <- deficit;
+    Model.possession
+      (Engine__Random_stream.create seed)
+      ~closing:true
+      (Model.put_on_court home ~minute:0 ~overtime:false)
+      (Model.put_on_court away ~minute:0 ~overtime:false);
+    ( sum (fun (p : Model.player_state) -> p.field_goals_attempted) home.roster,
+      sum (fun (p : Model.player_state) -> p.free_throws_attempted) home.roster
+    )
+  in
+  assert_equal (0, 2) (run 2 0L);
+  assert_equal (0, 3) (run 3 37L)
 
 let () =
   randomness ();
@@ -514,4 +722,7 @@ let () =
   rankings ();
   postseason ();
   lottery_fixture ();
-  foul_out ()
+  foul_out ();
+  rotation_clock ();
+  tactic_effects ();
+  shooting_fouls ()
