@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { OfficeApi } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { SimulationJob, Write } from "../api/types";
@@ -28,7 +28,15 @@ const jobStorage = "league-office-simulation-job";
 type OfficeContextValue = {
   api: OfficeApi;
   receipt?: Receipt;
-  track: (job: SimulationJob | null) => void;
+  track: (job: SimulationJob) => void;
+  simulation: {
+    job?: SimulationJob;
+    result?: SimulationJob;
+    missing: boolean;
+    error?: Error;
+    retry: () => void;
+    dismiss: () => void;
+  };
   confirm: (confirmation: Confirmation) => Promise<ConfirmationResult>;
   perform: <T>(action: () => Promise<T>) => Promise<T | undefined>;
   busy: boolean;
@@ -52,6 +60,11 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     const id = Number(readSession(jobStorage));
     return Number.isSafeInteger(id) && id > 0 ? { id } : undefined;
   });
+  const [simulationResult, setSimulationResult] = useState<SimulationJob>();
+  const [simulationMissing, setSimulationMissing] = useState(false);
+  const jobQuery = useQuery(`office-job:${receipt?.id}`, (signal) =>
+    receipt ? api.job(receipt.id, signal) : Promise.resolve(null), receipt ? 1000 : 0);
+  const job = jobQuery.data ?? receipt?.job;
   const [versions, setVersions] = useState<OfficeContextValue["versions"]>({});
   const [pending, setPending] = useState<Confirmation>();
   const [typed, setTyped] = useState("");
@@ -66,9 +79,15 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   const cancel = useRef<HTMLButtonElement>(null);
   const { refresh: refreshStatus } = useLeagueStatus();
 
-  function track(job: SimulationJob | null) {
-    setReceipt(job ? { id: job.id, job } : undefined);
-    writeSession(jobStorage, job ? String(job.id) : null);
+  function track(job: SimulationJob) {
+    setSimulationResult(undefined);
+    setSimulationMissing(false);
+    setReceipt({ id: job.id, job });
+    writeSession(jobStorage, String(job.id));
+  }
+  function dismissSimulation() {
+    setSimulationResult(undefined);
+    setSimulationMissing(false);
   }
   function refresh(changes: Changes) {
     const resources = changes === "all" ? ["all" as const] : new Set<Resource>(["overview", "audit", ...changes]);
@@ -142,6 +161,25 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     }
   }
 
+  const settleSimulation = useEffectEvent((result?: SimulationJob) => {
+    setReceipt(undefined);
+    writeSession(jobStorage, null);
+    setSimulationResult(result);
+    setSimulationMissing(!result);
+    const changes: Changes = ["simulation", "playoffs", "teams", "trade-validation"];
+    if (result?.auditId != null && (!toast || toast.id < result.auditId)) {
+      changed({ auditId: result.auditId, undoable: true },
+        result.status === "COMPLETED" ? "Simulation completed." : "Simulation stopped. Committed games are kept.", changes, null);
+    } else {
+      refresh(changes);
+    }
+  });
+  useEffect(() => {
+    if (!receipt) return;
+    if (jobQuery.error instanceof ApiError && jobQuery.error.status === 404) settleSimulation();
+    else if (job && job.status !== "RUNNING") settleSimulation(job);
+  }, [job, jobQuery.error, receipt]);
+
   useEffect(() => () => {
     resolver.current?.({ approved: false });
     resolver.current = null;
@@ -158,7 +196,11 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     return () => clearTimeout(timeout);
   }, [toast, toastError, busy, toastFocused]);
 
-  return <Context.Provider value={{ api, receipt, track, confirm, perform, busy, versions, refresh, changed, invalidateUndo }}>
+  const simulation = {
+    job, result: simulationResult, missing: simulationMissing, error: jobQuery.error,
+    retry: jobQuery.retry, dismiss: dismissSimulation,
+  };
+  return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, invalidateUndo }}>
     <div className="office-top">
       {header}
       {toast && <div className="office-toast" onFocus={() => setToastFocused(true)} onBlur={(event) => {

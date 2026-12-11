@@ -264,7 +264,7 @@ describe("Simulation recovery", () => {
     reject(missing());
     expect((await screen.findByRole("link", { name: "View audit log" })).getAttribute("href")).toBe("/office/audit");
     expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
-    expect(disabled(get("Start simulation"))).toBe(false);
+    await waitFor(() => expect(disabled(get("Start simulation"))).toBe(false));
   });
 });
 
@@ -520,5 +520,27 @@ describe("Office refreshes", () => {
     await screen.findByText("Staff assignment saved.");
     await waitFor(() => expect(panel("Head coach").getByLabelText("Staff name")).toHaveProperty("value", coach.name));
     expect((screen.getByLabelText("Tactics notes") as HTMLTextAreaElement).value).toBe("Try a bigger lineup.");
+  });
+
+  it("reconciles a simulation while staff are on a different Office page", async () => {
+    let complete: (result: unknown) => void = () => {};
+    const progress = new Promise((resolve) => { complete = resolve; });
+    sessionStorage.setItem("league-office-simulation-job", "4");
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/settings") return settings;
+      if (path === "/admin/simulate/4") return progress;
+      if (path === "/admin/audit/50/undo" && options?.method === "POST") return { data: status, auditId: 51, undoable: false };
+      return unexpected(path, options);
+    });
+    const user = open("/office/settings");
+    await screen.findByRole("heading", { name: "2026–27 season limits" });
+    await waitFor(() => expect(calls("/admin/simulate/4")).toHaveLength(1));
+    complete({ ...running, status: "COMPLETED", auditId: 50, completedGames: 1, completedBatches: 1, gameIds: [88] });
+    await screen.findByText("Simulation completed.");
+    expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
+    await user.click(get("Undo"));
+    await screen.findByText("Change undone.");
+    expect(calls("/admin/audit/50/undo", "POST")).toHaveLength(1);
   });
 });

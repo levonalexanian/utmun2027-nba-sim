@@ -1,6 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
-import { ApiError } from "../api/transport";
 import type { Game, SimulationJob, SimulationMode, SimulationPreview, Status } from "../api/types";
 import { words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
@@ -37,7 +36,7 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
     action.api.simulatePreview(mode, signal, effectiveSeries), 0, "simulation");
   const single = mode === "DAY" || mode === "NEXT_GAME";
   const finish = mode === "TO_END_OF_SEASON" || mode === "FINISH_PLAYOFFS";
-  const ready = Boolean(preview.data && !preview.error && !preview.loading && gamesReady && !action.busy && !action.receipt);
+  const ready = Boolean(preview.data && !preview.error && !preview.refreshing && !preview.loading && gamesReady && !action.busy && !action.receipt);
   async function start(detail: string) {
     await action.perform(async () => {
       const job = await action.api.simulate({ mode, seriesId: effectiveSeries, confirmed: !single || undefined, confirmation: finish ? "FINISH" : undefined });
@@ -86,41 +85,20 @@ function CommittedGames({ job, games }: { job: SimulationJob; games: Game[] }) {
   </details>;
 }
 
-function JobProgress({ id, initial, finish, missing }: {
-  id: number; initial?: SimulationJob;
-  finish: (result: SimulationJob) => void; missing: () => void;
-}) {
+function JobProgress({ id }: { id: number }) {
   const action = useOfficeAction();
-  const query = useOfficeQuery(`job:${id}`, (signal) => action.api.job(id, signal), 1000);
+  const { job, error, retry } = action.simulation;
   const [cancelled, setCancelled] = useState(false);
-  const job = query.data ?? initial;
-  const notify = useEffectEvent((result: SimulationJob) => {
-    finish(result);
-    if (result.auditId !== null) action.changed({ auditId: result.auditId, undoable: true },
-      result.status === "COMPLETED" ? "Simulation completed." : "Simulation stopped. Committed games are kept.", ["simulation", "playoffs", "teams", "trade-validation"], null);
-  });
-  const lost = useEffectEvent(missing);
-  const reported = useRef(false);
-  useEffect(() => {
-    if (reported.current) return;
-    if (query.error instanceof ApiError && query.error.status === 404) {
-      reported.current = true;
-      lost();
-    } else if (job && job.status !== "RUNNING") {
-      reported.current = true;
-      notify(job);
-    }
-  }, [job, query.error]);
   async function cancel() {
     await action.perform(async () => {
       await action.api.cancelJob(id);
       setCancelled(true);
-      query.retry();
+      retry();
     });
   }
   return <Panel title={job ? "Simulation in progress" : "Resuming simulation"}>
     <div className="panel-pad stack">
-      {query.error && <ErrorPanel error={query.error} retry={query.retry} />}
+      {error && <ErrorPanel error={error} retry={retry} />}
       {action.error && <ErrorPanel error={action.error} />}
       {job ? <>
         <label className="grid gap-2"><span>Running · {job.completedBatches} {job.completedBatches === 1 ? "batch" : "batches"} processed</span>
@@ -170,11 +148,10 @@ const noGames: Game[] = [];
 export function SimulatePage() {
   const office = useOffice();
   const overview = useOfficeQuery("sim-overview", office.api.overview, 15_000, "overview");
-  const [result, setResult] = useState<SimulationJob>();
-  const [missing, setMissing] = useState(false);
+  const { result, missing, job, dismiss } = office.simulation;
   const status = overview.data?.status;
   const post = Boolean(status && isPostseason(status.phase));
-  const postJob = result ?? office.receipt?.job;
+  const postJob = result ?? job;
   const needGames = post || postseason.some(([mode]) => mode === postJob?.mode);
   const playoffs = useOfficeQuery(`office-playoffs:${status?.seasonYear}:${needGames}`, (signal) =>
     needGames ? office.api.playoffs(signal) : Promise.resolve(null), needGames ? 5000 : 0, "playoffs");
@@ -187,19 +164,11 @@ export function SimulatePage() {
     </div>}
     {needGames && playoffs.error && <ErrorPanel error={playoffs.error} retry={playoffs.retry} />}
     <OfficeQueryView query={overview}>{({ status }) => post || status.phase === "REGULAR_SEASON" ?
-      <SimulationControls key={`${status.seasonYear}:${status.phase}`} status={status} games={games} gamesReady={!post || Boolean(playoffs.data && !playoffs.error)} onStart={(job) => {
-        setMissing(false);
-        setResult(undefined);
-        office.track(job);
-      }} /> : <Panel title="Simulation controls"><Empty>Simulation controls open when the league reaches the regular season or playoffs.</Empty></Panel>}</OfficeQueryView>
-    {post && playoffs.data && <ReleaseResults games={games.filter((game) => game.stage === status?.phase)} ready={!playoffs.error} />}
-    {office.receipt && <JobProgress key={office.receipt.id} id={office.receipt.id} initial={office.receipt.job} finish={(job) => {
-      office.track(null);
-      setResult(job);
-    }} missing={() => {
-      office.track(null);
-      setMissing(true);
-    }} />}
-    {result && <JobResult job={result} games={games} dismiss={() => setResult(undefined)} />}
+      <SimulationControls key={`${status.seasonYear}:${status.phase}`} status={status} games={games}
+        gamesReady={!overview.error && !overview.refreshing && (!post || Boolean(playoffs.data && !playoffs.error && !playoffs.refreshing))}
+        onStart={office.track} /> : <Panel title="Simulation controls"><Empty>Simulation controls open when the league reaches the regular season or playoffs.</Empty></Panel>}</OfficeQueryView>
+    {post && playoffs.data && <ReleaseResults games={games.filter((game) => game.stage === status?.phase)} ready={!playoffs.error && !playoffs.refreshing} />}
+    {office.receipt && <JobProgress key={office.receipt.id} id={office.receipt.id} />}
+    {result && <JobResult job={result} games={games} dismiss={dismiss} />}
   </>;
 }
