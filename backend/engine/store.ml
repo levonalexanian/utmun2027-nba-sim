@@ -44,30 +44,15 @@ let rec iter f = function
       iter f rest
 
 let pure = function Ok value -> ok value | Error message -> invalid message
-let conference_sql = function East -> "EAST" | West -> "WEST"
+let conference_sql = conference_name
+let stage_sql = stage_name
+let round_sql = round_name
 
-let conference_of_sql = function
-  | "EAST" -> East
-  | "WEST" -> West
-  | value -> invalid_arg value
+let decode_sql names value =
+  match decode names value with Some item -> item | None -> invalid_arg value
 
-let stage_sql = function
-  | Regular_season -> "REGULAR_SEASON"
-  | Play_in -> "PLAY_IN"
-  | Playoffs -> "PLAYOFFS"
-
-let round_sql = function
-  | First_round -> "FIRST_ROUND"
-  | Conference_semifinals -> "CONFERENCE_SEMIFINALS"
-  | Conference_finals -> "CONFERENCE_FINALS"
-  | Finals -> "FINALS"
-
-let round_of_sql = function
-  | "FIRST_ROUND" -> First_round
-  | "CONFERENCE_SEMIFINALS" -> Conference_semifinals
-  | "CONFERENCE_FINALS" -> Conference_finals
-  | "FINALS" -> Finals
-  | value -> invalid_arg value
+let conference_of_sql = decode_sql conference_names
+let round_of_sql = decode_sql round_names
 
 let position_of_sql = function
   | "PG" -> PG
@@ -168,9 +153,9 @@ module Q = struct
 
   let finals =
     (t2 int bool ->* t4 int int int int)
-      {|SELECT homeTeamId, awayTeamId, homeScore, awayScore FROM Game
-        WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND status = 'FINAL'
-        AND (NOT ? OR revealedAt IS NOT NULL) ORDER BY id|}
+      ("SELECT homeTeamId,awayTeamId,homeScore,awayScore FROM Game g WHERE \
+        seasonId=? AND " ^ Game_sql.regular_final "g"
+     ^ " AND (NOT ? OR g.revealedAt IS NOT NULL) ORDER BY id")
 
   let game =
     (t8 int string int int int int64 (option string)
@@ -192,11 +177,11 @@ module Q = struct
       ("SELECT " ^ game_columns
      ^ " FROM Game WHERE seasonId = ? AND stage = ? ORDER BY day, id")
 
-  let pending_day =
-    (t2 int int ->* game_type)
+  let pending_days =
+    (t3 int int int ->* game_type)
       ("SELECT " ^ game_columns
-     ^ {| FROM Game WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND day = ? AND status = 'SCHEDULED'
-           ORDER BY id|}
+     ^ {| FROM Game WHERE seasonId = ? AND stage = 'REGULAR_SEASON' AND day > ? AND day <= ?
+           AND status = 'SCHEDULED' ORDER BY day,id|}
       )
 
   let series_finals =
@@ -276,7 +261,7 @@ module Q = struct
     (t5 int int int int int
     ->* t7 int string (option int) bool (option int) rating_type
           (t2 (option string) int))
-      ({|WITH params AS (SELECT ? AS season_id, ? AS regular_length, ? AS playoff_offset,
+      ({|WITH params AS (SELECT ? AS season_id, ? AS regular_length, ? AS play_in_length,
                 ? AS calendar_day, ? AS team_id)
         SELECT spot.playerId, p.position, spot.rotationOrder, spot.isStarter, spot.targetMinutes, |}
      ^ rating_columns
@@ -286,25 +271,21 @@ module Q = struct
             ORDER BY i.gamesRemaining DESC, i.id DESC LIMIT 1),
           COALESCE((SELECT CAST(SUM(b.minutes) AS INTEGER) FROM BoxScoreLine b JOIN Game g ON g.id = b.gameId
             WHERE b.playerId = spot.playerId AND g.seasonId = params.season_id AND g.status = 'FINAL'
-              AND g.day + CASE g.stage WHEN 'PLAY_IN' THEN params.regular_length WHEN 'PLAYOFFS' THEN params.playoff_offset ELSE 0 END
-                BETWEEN params.calendar_day - 2 AND params.calendar_day - 1), 0)
+              AND g.day + |}
+      ^ Game_sql.stage_offset ~stage:"g.stage"
+          ~regular_length:"params.regular_length"
+          ~play_in_length:"params.play_in_length"
+      ^ {| BETWEEN params.calendar_day - 2 AND params.calendar_day - 1), 0)
         FROM params JOIN RosterSpot spot ON spot.teamId = params.team_id
-        JOIN Player p ON p.id = spot.playerId
+        JOIN SimSeason season ON season.id=params.season_id
+        JOIN PlayerContract contract ON contract.playerId=spot.playerId AND |}
+      ^ Contract.effective ~contract:"contract" ~year:"season.startYear"
+      ^ {| JOIN Player p ON p.id = spot.playerId
         LEFT JOIN PlayerRating r ON r.playerId = spot.playerId
         ORDER BY spot.playerId|}
       )
 
-  let box =
-    (t2
-       (t6 int int int bool float (option string))
-       (t2
-          (t7 int int int int int int int)
-          (t9 int int int int int int int int int))
-    ->. unit)
-      {|INSERT INTO BoxScoreLine (gameId, playerId, teamId, isStarter, minutes, dnpReason,
-        points, rebounds, offensiveRebounds, defensiveRebounds, assists, steals, blocks, turnovers, fouls,
-        fieldGoalsMade, fieldGoalsAttempted, threesMade, threesAttempted, freeThrowsMade, freeThrowsAttempted, plusMinus)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)|}
+  let box = (Box_fields.parameter_type ->. unit) Box_fields.insert
 
   let decrement_injury =
     (t2 int int ->. unit)
@@ -338,14 +319,68 @@ module Q = struct
         FROM LeagueTransaction WHERE snapshotFile = ?|}
 
   let audit =
-    (t7 int string string string int (option string) string ->! int)
-      {|INSERT INTO LeagueTransaction (seasonId, kind, notes, "before", "after", simDay, actorNote, snapshotFile)
-        VALUES (?, 'SIM_RUN', ?, ?, ?, ?, ?, ?) RETURNING id|}
+    (t2
+       (t9 int string string (option string) (option string) int bool
+          (option string) (option string))
+       (t6 (option int) (option int) (option int) (option int) (option int)
+          (option int))
+    ->! int)
+      {|INSERT INTO LeagueTransaction
+        (seasonId,kind,notes,"before","after",simDay,isPublic,actorNote,snapshotFile,
+         playerId,tradeId,draftPickId,freeAgentBidId,expansionPickId,revertsId,createdAt)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CAST((julianday('now')-2440587.5)*86400000.0 AS INTEGER))
+        RETURNING id|}
 
   let audit_team =
     (t2 int int ->. unit)
       "INSERT INTO LeagueTransactionTeam (transactionId, teamId) VALUES (?, ?)"
 end
+
+type audit_entry = {
+  season_id : int;
+  kind : Audit_kind.t;
+  summary : string;
+  before : Yojson.Safe.t option;
+  after : Yojson.Safe.t option;
+  sim_day : int;
+  public : bool;
+  actor : string option;
+  snapshot : string option;
+  player : int option;
+  trade : int option;
+  pick : int option;
+  bid : int option;
+  expansion : int option;
+  reverts : int option;
+  teams : int list;
+}
+
+let write_audit db entry =
+  let json = Option.map Yojson.Safe.to_string in
+  let* audit_id =
+    find db Q.audit
+      ( ( entry.season_id,
+          Audit_kind.to_string entry.kind,
+          entry.summary,
+          json entry.before,
+          json entry.after,
+          entry.sim_day,
+          entry.public,
+          entry.actor,
+          entry.snapshot ),
+        ( entry.player,
+          entry.trade,
+          entry.pick,
+          entry.bid,
+          entry.expansion,
+          entry.reverts ) )
+  in
+  let* () =
+    iter
+      (fun team -> exec db Q.audit_team (audit_id, team))
+      (List.sort_uniq Int.compare entry.teams)
+  in
+  ok audit_id
 
 exception Transaction_cleanup_failed of string
 
@@ -410,7 +445,6 @@ let transaction ((module Db : Caqti_lwt.CONNECTION) as db) action =
                            failure: %s. %s"
                           cleanup !original_error detail
                       in
-                      prerr_endline message;
                       Lwt.fail (Transaction_cleanup_failed message))))
 
 let season db id =
@@ -484,8 +518,10 @@ let games db (season : season) stage =
   let* rows = collect db Q.games (season.id, stage_sql stage) in
   ok (List.map read_game rows)
 
-let pending_regular_day db (season : season) day =
-  let* rows = collect db Q.pending_day (season.id, day) in
+let pending_regular_days db (season : season) target =
+  let* rows =
+    collect db Q.pending_days (season.id, season.regular_day, target)
+  in
   ok (List.map read_game rows)
 
 let winner_of_score ~home ~away home_points away_points =
@@ -563,10 +599,9 @@ let calibration db =
 let lineup db (season : season) ~regular_length ~play_in_length ~calendar_day
     team_id =
   let* tactics = tactics db season calendar_day team_id in
-  let playoff_offset = regular_length + play_in_length in
   let* rows =
     collect db Q.roster
-      (season.id, regular_length, playoff_offset, calendar_day, team_id)
+      (season.id, regular_length, play_in_length, calendar_day, team_id)
   in
   let players =
     List.map
@@ -591,38 +626,12 @@ let lineup db (season : season) ~regular_length ~play_in_length ~calendar_day
   in
   ok { Lineup.team_id; players; tactics }
 
-let write_box db game_id (line : box_score) =
-  exec db Q.box
-    ( ( game_id,
-        line.player_id,
-        line.team_id,
-        line.starter,
-        float line.minutes,
-        line.dnp_reason ),
-      ( ( line.points,
-          line.offensive_rebounds + line.defensive_rebounds,
-          line.offensive_rebounds,
-          line.defensive_rebounds,
-          line.assists,
-          line.steals,
-          line.blocks ),
-        ( line.turnovers,
-          line.fouls,
-          line.field_goals_made,
-          line.field_goals_attempted,
-          line.threes_made,
-          line.threes_attempted,
-          line.free_throws_made,
-          line.free_throws_attempted,
-          line.plus_minus ) ) )
+let write_box db game_id line = exec db Q.box { Box_fields.game_id; line }
 
 let simulate db (season : season) stage ~calibration ~regular_length
     ~play_in_length (game : game) =
   let calendar_day =
-    match stage with
-    | Regular_season -> game.day
-    | Play_in -> regular_length + game.day
-    | Playoffs -> regular_length + play_in_length + game.day
+    game.day + Game_sql.calendar_offset stage ~regular_length ~play_in_length
   in
   let load team_id =
     lineup db season ~regular_length ~play_in_length ~calendar_day team_id

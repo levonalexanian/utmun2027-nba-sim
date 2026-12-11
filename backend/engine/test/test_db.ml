@@ -33,7 +33,8 @@ let prisma_argument () =
   | _ ->
       failwith "Pass the SQLite fixture's Prisma directory as the sole argument"
 
-let connection path = Caqti_lwt_unix.connect (Uri.of_string ("sqlite3:" ^ path))
+let fixture_key name = Digest.(string name |> to_hex) ^ ".db"
+let connection path = Caqti_lwt_unix.connect (Engine.Sqlite_path.uri path)
 
 let sqlite_exec db sql =
   match Sqlite3.exec db sql with
@@ -46,7 +47,7 @@ let scratch () =
     let dir =
       Filename.concat
         (Filename.get_temp_dir_name ())
-        (Printf.sprintf "nba-engine-test-%08x%08x"
+        (Printf.sprintf "nba-engine-test-?#%%2F-%08x%08x"
            (Random.State.bits generator)
            (Random.State.bits generator))
     in

@@ -99,13 +99,13 @@ let test path =
       let* () =
         exec "UPDATE SimSeason SET phase = 'REGULAR_SEASON' WHERE id = 1"
       in
-      let snapshot = Filename.concat (Filename.dirname path) "calibration.db" in
+      let snapshot_file = fixture_key "calibration.db" in
+      let snapshot = Filename.concat (Filename.dirname path) snapshot_file in
       let* () =
         query (Conn.exec ((string ->. unit) "VACUUM INTO ?") snapshot)
       in
       let* result =
-        Db.run db ~season_id:1 ~snapshot_file:"calibration.db"
-          Db.To_regular_season_end
+        Db.run db ~season_id:1 ~snapshot_file Db.To_regular_season_end
       in
       let run = engine_unwrap result in
       assert_int regular_game_count (List.length run.game_ids);

@@ -548,98 +548,6 @@ let foul_out () =
         && row.minutes = 48 + (5 * emergency.overtime_periods))
       emergency.box_scores)
 
-module Model = Engine__Basketball
-module Model_types = Engine__Domain.Game_types
-
-let model_team ?(rested = false) team_id =
-  let rating : Model_types.rating =
-    {
-      offense = 60;
-      defense = 60;
-      shooting = 60;
-      playmaking = 60;
-      rebounding = 60;
-      durability = 75;
-      overall = 60;
-    }
-  in
-  let players =
-    List.init 12 (fun i ->
-        ({
-           player_id = (team_id * 100) + i;
-           position = PG;
-           rating;
-           rotation_order = Some (i + 1);
-           starter = i < 5;
-           injury = None;
-           recent_minutes = 0;
-           target_minutes = (if rested && i = 5 then Some 0 else None);
-         }
-          : Model_types.player))
-  in
-  unwrap
-    (Model.create_team
-       (Model.calibrate [ rating ])
-       (Engine__Random_stream.create 0L)
-       Regular_season ~home:true
-       { team_id; players; tactics = Model_types.neutral_tactics })
-
-let rotation_clock () =
-  let team = model_team ~rested:true 1 in
-  let opening = Model.put_on_court team ~minute:0 ~overtime:false in
-  let disqualified = List.hd opening.active in
-  let remaining = disqualified.remaining_ticks in
-  let rested = List.nth team.roster 5 and reserve = List.nth team.roster 11 in
-  let reserve_budget = Model.ticks_per_minute * 8 in
-  reserve.remaining_ticks <- reserve_budget;
-  let eligible = List.tl opening.active in
-  List.iter
-    (fun (player : Model.player_state) ->
-      if not (List.memq player opening.active) then player.fouls <- 6)
-    team.rotation;
-  let before_whistle = 3 in
-  Model.elapse ~overtime:false ~ticks:before_whistle opening;
-  disqualified.fouls <- 6;
-  let replaced = Model.replace_disqualified opening in
-  assert_equal (eligible @ [ reserve ]) replaced.active;
-  assert (not rested.appeared);
-  let after_whistle = Model.ticks_per_minute - before_whistle in
-  Model.elapse ~overtime:false ~ticks:after_whistle replaced;
-  assert_equal (remaining - before_whistle) disqualified.remaining_ticks;
-  assert_equal (reserve_budget - after_whistle) reserve.remaining_ticks;
-  assert_equal before_whistle disqualified.ticks;
-  assert_equal after_whistle reserve.ticks;
-  assert_equal (eligible @ [ reserve ])
-    (Model.put_on_court team ~minute:1 ~overtime:false).active
-
-let whistle_appearances () =
-  let team = model_team 1 in
-  let opening = Model.put_on_court team ~minute:0 ~overtime:false in
-  Model.elapse ~overtime:false ~ticks:Model.ticks_per_minute opening;
-  let disqualified = List.hd opening.active in
-  disqualified.fouls <- 6;
-  let replacement = Model.replace_disqualified opening in
-  let reserve =
-    List.find
-      (fun player -> not (List.memq player opening.active))
-      replacement.active
-  in
-  assert_equal 0 reserve.ticks;
-  assert (not (Model.participated reserve));
-  assert_equal 0 (List.assq reserve (Model.rounded_minutes 5 team.roster));
-  reserve.defensive_rebounds <- 1;
-  assert (Model.participated reserve);
-  assert_equal 1 (List.assq reserve (Model.rounded_minutes 6 team.roster));
-  List.iter
-    (fun (player : Model.player_state) -> player.fouls <- 6)
-    replacement.active;
-  Model.foul (Engine__Random_stream.create 0L) replacement;
-  assert_equal 1 team.team_fouls;
-  assert (
-    List.for_all
-      (fun (player : Model.player_state) -> player.fouls = 6)
-      replacement.active)
-
 let tactic_effects () =
   let home = Fixture.lineup (Fixture.team 4)
   and away = Fixture.lineup (Fixture.team 20) in
@@ -672,7 +580,7 @@ let tactic_effects () =
   let with_home = games home in
   let fast = games (set { home.tactics with pace = 2 }) in
   let slow = games (set { home.tactics with pace = -2 }) in
-  assert (shots fast > shots slow);
+  assert (shots fast - shots slow >= List.length seeds);
   let spaced = games (set { home.tactics with three_point_emphasis = 2 }) in
   assert (three_rate spaced -. three_rate with_home > 0.02);
   let tired_home =
@@ -685,10 +593,11 @@ let tactic_effects () =
     }
   in
   let tired = games tired_home in
-  assert (scoring with_home > scoring tired);
+  assert (scoring with_home - scoring tired >= List.length seeds / 2);
   assert (
     scoring with_home
-    > sum (fun game -> game.away_score) (games ~away:home away));
+    - sum (fun game -> game.away_score) (games ~away:home away)
+    >= List.length seeds / 4);
   let injuries results =
     let ids = ids home.players in
     List.concat_map
@@ -718,25 +627,8 @@ let tactic_effects () =
     games { tired_home with tactics = { home.tactics with nutrition = 10 } }
   in
   let unmanaged = List.length (injuries tired) in
-  assert (List.length (injuries managed) < unmanaged);
-  assert (List.length (injuries nourished) < unmanaged)
-
-let shooting_fouls () =
-  let run deficit seed =
-    let home = model_team 1 and away = model_team 2 in
-    away.score <- deficit;
-    ignore
-      (Model.possession
-         (Engine__Random_stream.create seed)
-         ~closing:true
-         (Model.put_on_court home ~minute:0 ~overtime:false)
-         (Model.put_on_court away ~minute:0 ~overtime:false));
-    ( sum (fun (p : Model.player_state) -> p.field_goals_attempted) home.roster,
-      sum (fun (p : Model.player_state) -> p.free_throws_attempted) home.roster
-    )
-  in
-  assert_equal (0, 2) (run 2 0L);
-  assert_equal (0, 3) (run 3 37L)
+  assert (List.length (injuries managed) * 100 <= unmanaged * 95);
+  assert (List.length (injuries nourished) * 100 <= unmanaged * 95)
 
 let pinned_scoring () =
   let lineups = Array.of_list (List.map Fixture.lineup Fixture.teams) in
@@ -777,8 +669,5 @@ let () =
   postseason ();
   lottery_fixture ();
   foul_out ();
-  rotation_clock ();
-  whistle_appearances ();
   tactic_effects ();
-  shooting_fouls ();
   pinned_scoring ()

@@ -1,3 +1,13 @@
+module Checkpoint_key = Checkpoint_key
+
+let box_counting_fields = Box_fields.counting_names
+
+module Audit_kind = Audit_kind
+module Sqlite_path = Sqlite_path
+module Game_sql = Game_sql
+module Draft_rules = Draft_rules
+module Contract = Contract
+
 type conference = Domain.conference = East | West
 type stage = Domain.stage = Regular_season | Play_in | Playoffs
 
@@ -6,6 +16,11 @@ type round = Domain.round =
   | Conference_semifinals
   | Conference_finals
   | Finals
+
+let conference_name = Domain.conference_name
+let stage_name = Domain.stage_name
+let round_name = Domain.round_name
+let stages = List.map fst Domain.stage_names
 
 module Phase = Domain.Phase
 
@@ -56,6 +71,14 @@ module Postseason = struct
   let deciding_play_in = Postseason.deciding_play_in
   let bracket = Postseason.bracket
   let higher_seed_hosts = Postseason.higher_seed_hosts
+  let play_in_feeders = Postseason.play_in_feeders
+  let playoff_feeders = Postseason.playoff_feeders
+  let play_in_last_day = Postseason.play_in_last_day
+  let play_in_games = Postseason.play_in_games
+  let series_games = Postseason.series_games
+  let series_spacing = Postseason.series_spacing
+  let round_series = Postseason.round_series
+  let wins_to_clinch = Postseason.wins_to_clinch
 end
 
 module Db = Persistence

@@ -13,6 +13,34 @@ let series_games = 7
 let series_spacing = 2
 let wins_to_clinch = 4
 
+let round_series =
+  [
+    (First_round, 8);
+    (Conference_semifinals, 4);
+    (Conference_finals, 2);
+    (Finals, 1);
+  ]
+
+let play_in_openers = ("7-8", "9-10")
+let semifinal_feeders = [ ("SF1", ("1-8", "4-5")); ("SF2", ("2-7", "3-6")) ]
+let conference_final_feeders = ("SF1", "SF2")
+let finals_feeders = ("E-CF", "W-CF")
+
+let conference_feeders conference entries =
+  let slot name = prefix conference ^ name in
+  List.map (fun (target, (a, b)) -> (slot target, (slot a, slot b))) entries
+
+let feeder_graph entries =
+  List.concat_map
+    (fun conference -> conference_feeders conference entries)
+    [ East; West ]
+
+let play_in_feeders = feeder_graph [ ("8-SEED", play_in_openers) ]
+
+let playoff_feeders =
+  feeder_graph (semifinal_feeders @ [ ("CF", conference_final_feeders) ])
+  @ [ ("FINALS", finals_feeders) ]
+
 let opening_play_in conference seeds =
   if List.length seeds < 10 || not (unique seeds) then
     Error "Play-in requires at least ten distinct conference seeds"
@@ -24,7 +52,8 @@ let opening_play_in conference seeds =
         away_id = List.nth seeds (away - 1);
       }
     in
-    Ok [ game "7-8" 7 8; game "9-10" 9 10 ]
+    let upper, lower = play_in_openers in
+    Ok [ game upper 7 8; game lower 9 10 ]
 
 let deciding_play_in conference games winners =
   let opening_result suffix =
@@ -47,8 +76,9 @@ let deciding_play_in conference games winners =
     | _ -> Error "Each opening play-in slot must have exactly one matchup"
   in
   let ( let* ) = Result.bind in
-  let* upper, upper_winner = opening_result "7-8" in
-  let* lower, lower_winner = opening_result "9-10" in
+  let upper, lower = play_in_openers in
+  let* upper, upper_winner = opening_result upper in
+  let* lower, lower_winner = opening_result lower in
   if not (unique [ upper.home_id; upper.away_id; lower.home_id; lower.away_id ])
   then Error "Play-in openings must feature four distinct teams"
   else
@@ -95,7 +125,7 @@ let bracket ~east ~west ~league_order ~winners =
         ]
       in
       let seed_rank = List.mapi (fun index id -> (id, index)) teams in
-      let next round suffix source_a source_b =
+      let next round (suffix, (source_a, source_b)) =
         match
           ( List.assoc_opt (slot source_a) winners,
             List.assoc_opt (slot source_b) winners )
@@ -108,17 +138,18 @@ let bracket ~east ~west ~league_order ~winners =
         | _ -> None
       in
       let semifinals =
-        List.filter_map Fun.id
-          [
-            next Conference_semifinals "SF1" "1-8" "4-5";
-            next Conference_semifinals "SF2" "2-7" "3-6";
-          ]
+        List.filter_map (next Conference_semifinals) semifinal_feeders
       in
-      let final = Option.to_list (next Conference_finals "CF" "SF1" "SF2") in
+      let final =
+        Option.to_list (next Conference_finals ("CF", conference_final_feeders))
+      in
       first @ semifinals @ final
     in
     let finals =
-      match (List.assoc_opt "E-CF" winners, List.assoc_opt "W-CF" winners) with
+      let east_final, west_final = finals_feeders in
+      match
+        (List.assoc_opt east_final winners, List.assoc_opt west_final winners)
+      with
       | Some a, Some b when List.mem a east && List.mem b west ->
           let higher_id, lower_id =
             if List.assoc a league_rank < List.assoc b league_rank then (a, b)
