@@ -55,7 +55,7 @@ jobs:
                 backend/*) backend=true ;;
                 infra/terraform/*|infra/state/*|infra/.tflint.hcl) terraform=true ops=true ;;
                 prisma/migrations/*|prisma/seed/*) backend=true database=true ;;
-                prisma/*) database=true ;;
+                prisma/*|infra/scripts/scratch-db.py) database=true ;;
               esac
               case "$path" in
                 .cursor/*|.dockerignore|infra/*) ops=true ;;
@@ -85,7 +85,7 @@ jobs:
         with:
           area: frontend
 
-      - name: Typecheck and build
+      - name: Test, typecheck and build
         run: mise exec node -- make check-frontend
 
   backend:
@@ -212,7 +212,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.database == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,9 +240,26 @@ jobs:
       - name: Install Chromium and its system dependencies
         run: mise run setup-e2e --with-deps
 
-      - name: Exercise the conference
+      - name: Build the conference app
         timeout-minutes: 8
-        run: mise exec node opam -- make e2e
+        run: mise exec node opam -- make e2e-build
+
+      - name: Exercise the conference
+        timeout-minutes: 12
+        env:
+          E2E_RESULTS_DIR: ${{ runner.temp }}/nba-playwright
+        run: |
+          set -o pipefail
+          mkdir -p "$E2E_RESULTS_DIR"
+          mise exec node opam -- make e2e-run 2>&1 | tee "$E2E_RESULTS_DIR/run.log"
+
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conference-browser-diagnostics
+          path: ${{ runner.temp }}/nba-playwright
+          retention-days: 5
 
   whitespace:
     name: Whitespace
