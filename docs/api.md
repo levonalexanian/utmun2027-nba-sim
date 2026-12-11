@@ -189,6 +189,8 @@ type SimulationJob = {
 };
 ```
 
+Regular-season previews can report zero games when the requested days are idle. A completed job reports the first and last days on which games ran. A job that advanced only idle days reports the calendar range it processed.
+
 Phase advance checks that required picks, games, and reveals have finished. The opening run goes from expansion to the 2026 NBA draft and then the regular season. Later years open with offseason, lottery, draft, and free agency before scheduling the regular season. Opening a regular season requires an active contract for every rostered player and at least five healthy players per team. Advancing out of a completed season carries forward unsigned free agents with their team restrictions and creates unrestricted listings for newly expired contracts.
 
 ### Trades

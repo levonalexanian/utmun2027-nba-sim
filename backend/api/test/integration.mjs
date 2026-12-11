@@ -606,9 +606,10 @@ async function freeAgency() {
   await write(`/free-agents/${released.data.id}/close`, { reason: "Fixture closure" });
 }
 
-async function job(mode, confirmation = {}, { cancel = false, atStart, whileRunning } = {}) {
+async function job(mode, confirmation = {}, { cancel = false, atStart, whileRunning, expectedPreview } = {}) {
   const preview = await write("/simulate/preview", { mode });
-  assert.ok(preview.gameCount > 0);
+  if (expectedPreview) assert.deepEqual(preview, expectedPreview);
+  else assert.ok(preview.gameCount > 0);
   const release = atStart?.();
   let result;
   try {
@@ -630,7 +631,18 @@ async function job(mode, confirmation = {}, { cancel = false, atStart, whileRunn
 }
 
 async function engineFlow(proposal, expiredSlug) {
+  database((db) => db.exec(`
+    UPDATE Game SET day = (SELECT MAX(day) + 1 FROM Game WHERE stage='REGULAR_SEASON')
+    WHERE stage='REGULAR_SEASON' AND day=1
+  `));
+  const idle = await job("DAY", {}, {
+    expectedPreview: { mode: "DAY", fromDay: 1, toDay: 1, gameCount: 0, upperBound: false },
+  });
+  assert.deepEqual(idle.gameIds, []);
+  assert.equal(idle.fromDay, 1);
+  assert.equal(idle.toDay, 1);
   const beforeDay = await call("/status");
+  assert.equal(beforeDay.value.simDay, 1);
   const day = await job("DAY");
   const afterDay = await call("/status", { headers: { "If-None-Match": beforeDay.headers.get("etag") } });
   assert.equal(afterDay.value.simDay, beforeDay.value.simDay + 1);
@@ -661,6 +673,8 @@ async function engineFlow(proposal, expiredSlug) {
     },
   });
   assert.deepEqual(cancel.gameIds, []);
+  assert.equal(cancel.fromDay, afterDay.value.simDay);
+  assert.equal(cancel.toDay, afterDay.value.simDay);
   assert.equal((await get("/status")).simDay, afterDay.value.simDay);
   assert.ok((await get(`/schedule?stage=REGULAR_SEASON&day=${afterDay.value.simDay + 1}`)).games.every((game) => game.status === "SCHEDULED"));
   await write("/simulate/preview", { mode: "TO_DEADLINE" });

@@ -60,28 +60,33 @@ let parse ~start body =
 
 let regular_plan db season mode command days =
   League.demand_phase season [ Regular_season ];
-  let through = Option.map (( + ) season.League.day) days in
-  let* row =
+  let after = season.League.day in
+  let through = Option.map (( + ) after) days in
+  let+ row =
     one db
-      [ "fromDay"; "toDay"; "gameCount" ]
+      [ "firstGame"; "lastGame"; "gameCount"; "seasonEnd" ]
       {sql|
-        SELECT MIN(day) AS fromDay,MAX(day) AS toDay,COUNT(*) AS gameCount FROM Game
-        WHERE seasonId=? AND stage='REGULAR_SEASON' AND status='SCHEDULED' AND (? IS NULL OR day <= ?)
+        SELECT MIN(day) FILTER (WHERE pending) AS firstGame,
+               MAX(day) FILTER (WHERE pending) AS lastGame,
+               COUNT(*) FILTER (WHERE pending) AS gameCount,
+               COALESCE(MAX(day),0) AS seasonEnd
+        FROM (
+          SELECT day, status='SCHEDULED' AND day>? AND day<=COALESCE(?,day) AS pending
+          FROM Game WHERE seasonId=? AND stage='REGULAR_SEASON'
+        )
       |sql}
-      [ int season.id; option int through; option int through ]
+      [ int after; option int through; int season.id ]
   in
-  let count = League.integer "gameCount" row in
-  if count = 0 then
-    Error.conflict "No regular-season games are scheduled in this range.";
-  Lwt.return
-    {
-      mode;
-      command;
-      from_day = League.integer "fromDay" row;
-      to_day = League.integer "toDay" row;
-      game_count = count;
-      upper_bound = false;
-    }
+  let season_end = League.integer "seasonEnd" row in
+  let target = Option.fold ~none:season_end ~some:(min season_end) through in
+  if target <= after then
+    Error.conflict "No regular-season days remain for this action.";
+  let game_count = League.integer "gameCount" row in
+  let from_day, to_day =
+    if game_count = 0 then (after + 1, target)
+    else (League.integer "firstGame" row, League.integer "lastGame" row)
+  in
+  { mode; command; from_day; to_day; game_count; upper_bound = false }
 
 let playoff_rounds =
   [
@@ -251,8 +256,10 @@ let job_json job =
     | Failed error -> ("FAILED", Error.json error)
   in
   let game_ids = Option.fold ~none:[] ~some:(fun run -> run.game_ids) job.run in
-  let to_day =
-    Option.fold ~none:job.plan.to_day ~some:(fun run -> run.through_day) job.run
+  let from_day, to_day =
+    match job.run with
+    | Some { from_day; through_day; _ } -> (from_day, through_day)
+    | None -> (job.plan.from_day, job.plan.to_day)
   in
   Json.(
     obj
@@ -260,7 +267,7 @@ let job_json job =
         ("id", int job.id);
         ("mode", string (mode_name job.plan.mode));
         ("status", string state);
-        ("fromDay", int job.plan.from_day);
+        ("fromDay", int from_day);
         ("toDay", int to_day);
         ("gameCount", int job.plan.game_count);
         ("upperBound", bool job.plan.upper_bound);
