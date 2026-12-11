@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Draft, Phase, Pick, Write } from "../api/types";
-import { DraftBoard, LotterySlots, pickOnClock } from "../public/draft";
+import { DraftBoard, LotterySlots, pickOnClock } from "../public/draft-board";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";

@@ -5,6 +5,7 @@ import { TeamLink } from "../public/components";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { words, missing } from "../ui/format";
+import { playerSearchError, validPlayerSearch } from "../ui/player-search";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { OfficeTeamSelect, searchText } from "./fields";
 
@@ -79,8 +80,9 @@ function AnnouncePlayer({ refreshing }: { refreshing: boolean }) {
   const [allowed, setAllowed] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
   const term = search.trim();
+  const validTerm = validPlayerSearch(term);
   const candidates = useOfficeQuery(`listing-search:${term}`, async (signal) => {
-    if (term.length < 2) return [];
+    if (term.length < 2 || !validTerm) return [];
     const found = await api.players({ q: term, limit: 50 }, signal);
     const eligible = found.players.filter((player) => !player.team && !player.prospect && !player.freeAgent);
     const contracts = await Promise.all(eligible.map(async (player) => ({
@@ -104,7 +106,8 @@ function AnnouncePlayer({ refreshing }: { refreshing: boolean }) {
           setSearch(event.target.value);
           setSlug("");
         }} /></label>
-        {term.length >= 2 && <OfficeQueryView query={candidates}>{(players) => players.length ?
+        {!validTerm && <p role="alert" className="text-loss">{playerSearchError}</p>}
+        {validTerm && term.length >= 2 && <OfficeQueryView query={candidates}>{(players) => players.length ?
           <label className="form-label">Player<select className="field" value={slug} onChange={(event) => setSlug(event.target.value)} required>
             <option value="">Choose a player</option>
             {players.map((player) => <option value={player.slug} key={player.slug}>{player.name}</option>)}

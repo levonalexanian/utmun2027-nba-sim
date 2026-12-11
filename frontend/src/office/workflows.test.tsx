@@ -128,7 +128,7 @@ describe("Trade recovery", () => {
     setupTrade();
     const user = open("/office/trades");
     await user.click(await screen.findByRole("button", { name: "Add third team" }));
-    expect(screen.getByRole("combobox", { name: "Team 3" })).toBeTruthy();
+    expect(await screen.findByRole("combobox", { name: "Team 3" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add third team" })).toBeNull();
     await user.click(get("Remove team"));
     await enterTrade(user);

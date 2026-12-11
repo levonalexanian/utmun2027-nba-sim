@@ -44,11 +44,8 @@
   .trade-columns, .trade-verdict-grid, .expansion-layout { display: grid; align-items: start; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
   .office-scroll-list { max-height: 350px; overflow: auto; padding-inline: 3px; }
   .trade-asset-row { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 4px; font-size: 13px; }
-  .trade-asset-row:hover, .draft-edit-button:hover { background: var(--color-raised); }
+  .trade-asset-row:hover { background: var(--color-raised); }
   .trade-destination { margin: 0 0 4px 24px; }
-  .draft-cell.draft-cell-editable { padding: 0; }
-  .draft-edit-button { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1; padding: 10px; text-align: left; }
-  .draft-cell-editable .badge { align-self: start; }
   .rotation-field { margin-block: 4px; }
   .rotation-starter { min-height: 44px; }
   @media (any-pointer: fine) and (not (any-pointer: coarse)) {

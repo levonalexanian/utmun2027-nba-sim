@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { StatusProvider } from "../ui/status";
 import { OfficeProvider, useOfficeAction } from "./context";
 
 function Editor() {
@@ -17,7 +18,7 @@ afterEach(() => {
 
 async function saved() {
   vi.useFakeTimers();
-  render(<OfficeProvider api={api.office("fixture")} header={null}><Editor /></OfficeProvider>);
+  render(<StatusProvider><OfficeProvider api={api.office("fixture")} header={null}><Editor /></OfficeProvider></StatusProvider>);
   const trigger = screen.getByRole("button", { name: "Apply change" });
   trigger.focus();
   await act(async () => { fireEvent.click(trigger); });

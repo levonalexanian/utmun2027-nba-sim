@@ -2,10 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
 import { ApiError } from "../api/transport";
-import type { Pick, Trade, TradeAsset, TradeRequest, TradeValidation } from "../api/types";
+import type { Pick, Status, Trade, TradeAsset, TradeRequest, TradeValidation } from "../api/types";
 import { PickDescription } from "../public/components";
 import { OfficeQueryView } from "./query-view";
-import { useLeagueStatus } from "../ui/status";
 import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { words } from "../ui/format";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
@@ -130,12 +129,11 @@ function Validation({ result }: { result: TradeValidation }) {
   </div>;
 }
 
-function TradeEditor({ selected, ready, onSaved }: {
-  selected?: Trade; ready: boolean; onSaved: (trade: Trade, picks?: Map<number, Pick>) => void;
+function TradeEditor({ selected, ready, status, onSaved }: {
+  selected?: Trade; ready: boolean; status: Status; onSaved: (trade: Trade, picks?: Map<number, Pick>) => void;
 }) {
   const [form, setForm] = useState<Omit<TradeRequest, "assets"> & { assets: BuilderAsset[] }>(selected ?? newTrade);
   const [reason, setReason] = useState("");
-  const { status } = useLeagueStatus();
   const action = useOfficeAction("trades", "trade-validation", "teams", "draft", "free-agency", "contracts");
   const open = !selected || selected.status === "PENDING";
   const complete = form.participants.every(({ team }) => team && form.assets.some((asset) => asset.toTeam === team || asset.fromTeam === team));
@@ -145,7 +143,7 @@ function TradeEditor({ selected, ready, onSaved }: {
       playerSlug ? { fromTeam, toTeam, playerSlug } : { fromTeam, toTeam, pickId: pickId! }),
     notes: form.notes?.trim() ?? null,
   };
-  const validationKey = JSON.stringify([request, open, status?.seasonYear, status?.phase, status?.tradeDeadlinePassed, ready]);
+  const validationKey = JSON.stringify([request, open, status.seasonYear, status.phase, status.tradeDeadlinePassed, ready]);
   const validate = ready && open && complete;
   const query = useOfficeQuery(`trade-validation:${validationKey}`, (signal) =>
     validate ? action.api.validateTrade(request, signal) : Promise.resolve(null), validate ? 5000 : 0, "trade-validation");
@@ -153,7 +151,7 @@ function TradeEditor({ selected, ready, onSaved }: {
   const allSigned = form.participants.every(({ signed }) => signed);
   const allowOverride = Boolean(verdict?.issues.length && verdict.issues.every((issue) => issue.overridable));
   const approve = allSigned && (verdict?.valid || allowOverride);
-  const canSave = verdict && !verdict.issues.some(({ code }) => code === "ASSET_UNAVAILABLE") && status?.phase !== "COMPLETE";
+  const canSave = verdict && !verdict.issues.some(({ code }) => code === "ASSET_UNAVAILABLE") && status.phase !== "COMPLETE";
 
   function setParticipant(position: number, team: string) {
     setForm((old) => ({
@@ -181,7 +179,7 @@ function TradeEditor({ selected, ready, onSaved }: {
   }
 
   return <>
-    {status?.tradeDeadlinePassed && <div role="status" className="panel panel-pad border-loss text-loss">The trade deadline has passed. New trades are closed.</div>}
+    {status.tradeDeadlinePassed && <div role="status" className="panel panel-pad border-loss text-loss">The trade deadline has passed. New trades are closed.</div>}
     <div className="cluster">
       <h2 className="text-[24px]">{selected ? `Trade #${selected.id} · ${words(selected.status)}` : "Trade builder"}</h2>
       {!selected && form.participants.length === 2 && <button type="button" className="action ml-auto" disabled={action.busy} onClick={() =>
@@ -231,7 +229,7 @@ function TradeEditor({ selected, ready, onSaved }: {
   </>;
 }
 
-function TradesWorkspace() {
+function TradesWorkspace({ status, ready }: { status: Status; ready: boolean }) {
   const [selectedId, setSelectedId] = useState<number>();
   const [checklist, setChecklist] = useState<Map<number, Pick>>();
   const [reset, setReset] = useState(0);
@@ -268,13 +266,15 @@ function TradesWorkspace() {
         </div>}
       </>}</OfficeQueryView>
     </Panel>
-    {selectedId === undefined ? <TradeEditor key={reset} ready onSaved={saved} /> : <OfficeQueryView query={selected} rows={3}>{(trade) => trade &&
+    {selectedId === undefined ? <TradeEditor key={reset} ready={ready} status={status} onSaved={saved} /> : <OfficeQueryView query={selected} rows={3}>{(trade) => trade &&
       (checklist && trade.status === "APPROVED" && !selected.error && !selected.refreshing ? <ApprovedChecklist trade={trade} picks={checklist} reset={clear} /> :
-        <TradeEditor key={JSON.stringify(trade)} selected={trade} ready={!selected.error && !selected.refreshing} onSaved={saved} />)}</OfficeQueryView>}
+        <TradeEditor key={JSON.stringify(trade)} selected={trade} ready={ready && !selected.error && !selected.refreshing} status={status} onSaved={saved} />)}</OfficeQueryView>}
   </>;
 }
 
 export function TradesPage() {
-  const { status } = useLeagueStatus();
-  return <TradesWorkspace key={status?.seasonYear ?? "current"} />;
+  const { api } = useOffice();
+  const overview = useOfficeQuery("trade-overview", api.overview, 15_000);
+  return <OfficeQueryView query={overview}>{({ status }) => <TradesWorkspace key={status.seasonYear} status={status}
+    ready={!overview.error && !overview.refreshing} />}</OfficeQueryView>;
 }
