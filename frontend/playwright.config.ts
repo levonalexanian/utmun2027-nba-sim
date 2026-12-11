@@ -1,14 +1,19 @@
-import { join } from "node:path";
+import { statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const port = process.env.E2E_PORT ?? "18180";
 const baseURL = "http://127.0.0.1:" + port;
 const scratch = process.env.E2E_RUN_DIR;
-if (!scratch) throw new Error("Use make e2e to build and seed an isolated league.");
+const token = process.env.E2E_ADMIN_TOKEN;
+if (!scratch || !isAbsolute(scratch) || !statSync(scratch, { throwIfNoEntry: false })?.isDirectory() ||
+    !/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535 || !token?.trim()) {
+  throw new Error("Use make e2e to set an isolated scratch directory, valid port, and admin token.");
+}
 
 export default defineConfig({
-  testDir: "./e2e",
-  testMatch: "*.e2e.ts",
+  testDir: ".",
+  testMatch: ["**/e2e/*.e2e.ts", "**/src/public/*.e2e.ts", "**/src/screen/*.e2e.ts"],
   outputDir: join(scratch, "results"),
   timeout: 360_000,
   expect: { timeout: 10_000 },
@@ -35,7 +40,7 @@ export default defineConfig({
       MIGRATIONS_DIR: join(import.meta.dirname, "../prisma/migrations"),
       DB_PATH: join(scratch, "league.db"),
       SNAPSHOT_DIR: join(scratch, "snapshots"),
-      ADMIN_TOKEN: process.env.E2E_ADMIN_TOKEN!,
+      ADMIN_TOKEN: token,
     },
     url: baseURL + "/api/health",
     reuseExistingServer: false,
