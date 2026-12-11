@@ -79,8 +79,9 @@ durable pre-run snapshot before calling `Engine.Db.run` with the snapshot key.
 The run stores results, injuries, completion details and one private
 `SIM_RUN` entry together. A retry with the same key and command returns the
 recorded result, including completion details for new entries. Cancellation
-commits games from completed days. A command that plays zero games returns
-a conflict and leaves its snapshot key available.
+commits games from completed days and records the cancelled action even
+when it happens before the first game. A command with no pending games
+returns a conflict and leaves its snapshot key available.
 
 `Db.phase` returns the stored phase. `Db.standings` ranks revealed regular-season
 finals. `Db.seeds`, `Db.bracket`, `Db.run_lottery` and the simulation completion

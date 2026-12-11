@@ -692,8 +692,10 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
       ]
   in
   let notes =
-    Printf.sprintf "Simulated %d games through day %d" (List.length game_ids)
-      progress.day
+    if game_ids = [] then "Cancelled simulation before any games"
+    else
+      Printf.sprintf "Simulated %d games through day %d" (List.length game_ids)
+        progress.day
   in
   let* transaction_id =
     find db Q.audit
@@ -868,11 +870,8 @@ let run db ~season_id ~snapshot_file ?actor_note ?(cancelled = fun () -> false)
             let* stage, from_day, progress, completion =
               execute db season ~cancelled command
             in
-            if progress.games = [] then
-              conflict
-                (if progress.cancelled then
-                   "Simulation cancelled before any games"
-                 else "No pending games match this simulation command")
+            if progress.games = [] && not progress.cancelled then
+              conflict "No pending games match this simulation command"
             else
               remember db season ~snapshot_file ~actor_note ~command ~stage
                 ~completion ~from_day progress)

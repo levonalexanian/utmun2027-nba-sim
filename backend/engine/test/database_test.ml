@@ -467,8 +467,16 @@ let test directory path =
           WHERE g.seasonId = 2 AND g.day = 1 AND b.minutes > 0
           AND b.playerId = (SELECT playerId FROM Injury WHERE description = 'Prior season injury')|}
       in
+      let* () = snapshot "cancel-before-games.db" in
+      let* early =
+        Db.run db ~season_id:2 ~snapshot_file:"cancel-before-games.db"
+          ~cancelled:(fun () -> true)
+          (Db.Days 1)
+      in
+      let early = engine_unwrap early in
+      assert (early.cancelled && early.game_ids = [] && early.through_day = 1);
       let* () =
-        assert_count 9
+        assert_count 10
           "SELECT count(*) FROM LeagueTransaction WHERE kind = 'SIM_RUN' AND \
            snapshotFile IS NOT NULL"
       in

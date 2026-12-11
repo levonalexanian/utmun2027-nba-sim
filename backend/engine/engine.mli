@@ -393,8 +393,9 @@ module Db : sig
   (** Hold the office write lock and create the durable pre-action snapshot
       before calling. This command uses a savepoint and records one private
       SIM_RUN. Reuse the snapshot key to retry the same request safely.
-      Cancellation is checked at day boundaries and commits completed games with
-      their audit entry. A command with zero games returns [Conflict] and leaves
-      its snapshot key available. The office owns phase transitions and reveals.
-      Treat the completion and champion fields as office-only data. *)
+      Cancellation is checked at day boundaries. An intentional cancellation
+      records an audit entry, including when it precedes the first game. When no
+      pending games match the command, return [Conflict] and leave the snapshot
+      key available. The office owns phase transitions and reveals. Treat the
+      completion and champion fields as office-only data. *)
 end
