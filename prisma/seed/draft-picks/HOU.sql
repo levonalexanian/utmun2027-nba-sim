@@ -6,7 +6,7 @@ INSERT INTO "DraftPick" (
     (2027, 1, 'HOU', 'HOU', NULL, 'UNRESOLVED',
         'HOU may swap its 2027 first for the 2027 BKN first. BKN receives the later pick if HOU exercises the swap.'),
     (2027, 2, 'HOU', NULL, NULL, 'UNRESOLVED',
-        'Order the 2027 OKC, HOU, IND and MIA seconds. The first goes to PHI, second to NOP and third to NYK. Compare the fourth with the 2027 SAS second: SAS gets the earlier and MIA the later. See the 2027 PHI second for the disputed WAS claim.'),
+        'See 2027 OKC round 2 for the four-pick routing. The competing WAS claim is on the 2027 PHI round 2 pick.'),
     (2028, 1, 'HOU', 'HOU', NULL, 'AVAILABLE', NULL),
     (2028, 2, 'HOU', 'HOU', NULL, 'AVAILABLE', NULL),
     (2029, 1, 'HOU', NULL, NULL, 'UNRESOLVED',
@@ -16,4 +16,4 @@ INSERT INTO "DraftPick" (
     (2030, 2, 'HOU', 'OKC', NULL, 'AVAILABLE', NULL),
     (2031, 1, 'HOU', 'HOU', NULL, 'AVAILABLE', NULL),
     (2031, 2, 'HOU', 'HOU', NULL, 'UNRESOLVED',
-        'If the 2031 HOU second is No. 31–55, ATL gets the earlier 2031 ATL/HOU second and HOU gets the later one. At No. 56–60, the HOU second goes to BOS and ATL keeps its own.');
+        'If the 2031 HOU second is legacy No. 31–55, ATL gets the earlier 2031 ATL/HOU second and HOU gets the later one. At legacy No. 56–60, the HOU second goes to BOS and ATL keeps its own.');
