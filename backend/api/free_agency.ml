@@ -30,7 +30,7 @@ type bid_issue =
   | Restricted
   | Capacity of League.capacity_issue
 
-let eligibility_fields = [ "rostered"; "contracted"; "allowed" ]
+let eligibility_fields = [ "rostered"; "contracted"; "allowed"; "superseded" ]
 
 let private_fields =
   [ "playerId"; "bidRound"; "listingStatus"; "rosterCount"; "spent" ]
@@ -41,6 +41,7 @@ let bid_issue (season : League.season) row =
   else if
     League.string "listingStatus" row <> "AVAILABLE"
     || League.string "status" row <> "PENDING"
+    || League.boolean "superseded" row
   then Some Closed
   else if League.boolean "rostered" row then Some Rostered
   else if League.boolean "contracted" row then Some Contracted
@@ -71,12 +72,14 @@ let bid_rows ?proposed db season where args =
         fa.bidRound,fa.playerId,fa.status AS listingStatus,pay.rosterCount,pay.spent,
         r.playerId IS NOT NULL AS rostered,
         EXISTS(SELECT 1 FROM PlayerContract c WHERE c.playerId=fa.playerId) AS contracted,|sql}
-   ^ eligible_sql ^ " AS allowed FROM " ^ source
-   ^ {sql| b JOIN FreeAgent fa ON b.freeAgentId=fa.id
+   ^ eligible_sql ^ " AS allowed,"
+    ^ (match proposed with None -> Bids.superseded | Some _ -> "0")
+    ^ " AS superseded FROM " ^ source
+    ^ {sql| b JOIN FreeAgent fa ON b.freeAgentId=fa.id
         JOIN Team t ON b.teamId=t.id JOIN payroll pay ON pay.teamId=t.id
         LEFT JOIN RosterSpot r ON r.playerId=fa.playerId
         WHERE fa.seasonId=? AND b.bidRound=fa.bidRound AND |sql}
-   ^ where)
+    ^ where)
     ([ int season.League.year; int season.year; Null; int season.salary_cap ]
     @ source_args
     @ [ int season.id ]

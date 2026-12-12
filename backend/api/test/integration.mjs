@@ -874,6 +874,11 @@ async function freeAgency({ get, admin, write, database }) {
   assert.equal(publicListing.bids, undefined);
   assert.equal(publicListing.attemptsUsed, undefined);
   assert.equal((await write(route + "/award", { bidId: first.data.id }, 409)).error.code, "BID_UNAVAILABLE");
+  database((db) => db.prepare("UPDATE FreeAgentBid SET status='PENDING',decidedAt=NULL WHERE id=?").run(first.data.id));
+  assert.equal((await listing()).bids[0].valid, false);
+  assert.equal((await admin("/overview")).pendingBids, 2);
+  assert.equal((await write(route + "/award", { bidId: first.data.id }, 409)).error.code, "BID_UNAVAILABLE");
+  database((db) => db.prepare("UPDATE FreeAgentBid SET status='WITHDRAWN',decidedAt=createdAt WHERE id=?").run(first.data.id));
   const signing = await write(route + "/award", { bidId: rebid.data.id });
   assert.equal(signing.data.salaryCost, 3);
   assert.equal((await get("/transactions")).transactions[0].id, signing.auditId);
