@@ -17,11 +17,19 @@ let port () =
       | Some port when port >= 1 && port <= 65535 -> port
       | _ -> startup_error "PORT" "must be an integer between 1 and 65535")
 
-let bind_address () =
+let bind_address port =
   let address =
     Sys.getenv_opt "BIND_ADDRESS" |> Option.value ~default:"127.0.0.1"
   in
-  if address = "localhost" then "127.0.0.1" else address
+  let host = if address = "localhost" then "127.0.0.1" else address in
+  match
+    Unix.getaddrinfo host (string_of_int port)
+      [ Unix.AI_SOCKTYPE Unix.SOCK_STREAM ]
+  with
+  | { ai_addr = Unix.ADDR_INET (ip, _); _ } :: _ -> Unix.string_of_inet_addr ip
+  | _ -> startup_error "BIND_ADDRESS" "cannot resolve a TCP listener address"
+  | exception Unix.Unix_error (error, _, _) ->
+      startup_error "BIND_ADDRESS" (Unix.error_message error)
 
 let migrate ~db_path ~migrations_dir =
   match
@@ -36,7 +44,17 @@ let migrate ~db_path ~migrations_dir =
   | exception Migrate.Error message ->
       startup_error "Cannot migrate the database" message
 
-let static_root () =
+let rec canonical_path path =
+  match Unix.realpath path with
+  | path -> path
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> (
+      let parent = canonical_path (Filename.dirname path) in
+      match Filename.basename path with
+      | "." -> parent
+      | ".." -> Filename.dirname parent
+      | name -> Filename.concat parent name)
+
+let static_root db_path =
   match Sys.getenv_opt "STATIC_DIR" with
   | None | Some "" -> None
   | Some dir -> (
@@ -45,62 +63,155 @@ let static_root () =
         if (Unix.stat root).st_kind <> Unix.S_DIR then
           startup_error "STATIC_DIR" (dir ^ " is not a directory");
         let index = Filename.concat root "index.html" in
-        if (Unix.stat index).st_kind <> Unix.S_REG then
+        if (Unix.lstat index).st_kind <> Unix.S_REG then
           startup_error "STATIC_DIR" (index ^ " is not a regular file");
         Unix.access index [ Unix.R_OK ];
-        Some root
+        let contains parent child =
+          parent = child
+          || String.starts_with ~prefix:(Filename.concat parent "") child
+        in
+        let reject_overlap name path =
+          let path = canonical_path path in
+          if contains root path || contains path root then
+            startup_error "STATIC_DIR" ("overlaps " ^ name)
+        in
+        reject_overlap "DB_PATH" db_path;
+        let snapshots =
+          Sys.getenv_opt "SNAPSHOT_DIR"
+          |> Option.value
+               ~default:
+                 (Filename.concat (Filename.dirname db_path) ".nba-snapshots")
+        in
+        reject_overlap "SNAPSHOT_DIR" snapshots;
+        (match Sys.getenv_opt "CREDENTIALS_DIRECTORY" with
+        | None | Some "" -> ()
+        | Some path -> reject_overlap "CREDENTIALS_DIRECTORY" path);
+        let files = Hashtbl.create 64 in
+        let rec visit parts directory =
+          Sys.readdir directory
+          |> Array.iter (fun name ->
+              let path = Filename.concat directory name in
+              let parts = name :: parts in
+              let stat = Unix.lstat path in
+              match stat.st_kind with
+              | Unix.S_DIR -> visit parts path
+              | Unix.S_REG when stat.st_nlink = 1 ->
+                  Hashtbl.add files (List.rev parts) (stat.st_dev, stat.st_ino)
+              | _ ->
+                  startup_error "STATIC_DIR"
+                    ("expected an unlinked regular file or directory: " ^ path))
+        in
+        visit [] root;
+        Some (Unix.openfile root [ Unix.O_RDONLY; Unix.O_CLOEXEC ] 0, files)
       in
       match validate () with
       | result -> result
+      | exception Sys_error message -> startup_error "STATIC_DIR" message
       | exception Unix.Unix_error (error, _, path) ->
           startup_error "STATIC_DIR" (path ^ ": " ^ Unix.error_message error))
 
-let static_file ~head cache dir path _ =
-  let file = Filename.concat dir path in
-  Lwt.catch
-    (fun () ->
-      let* fd =
-        Lwt_unix.openfile file
-          [ Unix.O_RDONLY; Unix.O_NONBLOCK; Unix.O_CLOEXEC ]
-          0
+external open_component : Unix.file_descr -> string -> bool -> Unix.file_descr
+  = "nba_static_open"
+
+let rec open_static dir = function
+  | [] -> invalid_arg "empty static path"
+  | [ name ] -> open_component dir name false
+  | name :: rest ->
+      let child = open_component dir name true in
+      Fun.protect
+        ~finally:(fun () -> Unix.close child)
+        (fun () -> open_static child rest)
+
+let static_error = function
+  | Unix.Unix_error ((Unix.ENOENT | Unix.ENOTDIR), _, _) ->
+      Dream.empty `Not_Found
+  | Unix.Unix_error (error, _, _) as exn -> (
+      Dream.error (fun log ->
+          log "Static file failed: %s" (Printexc.to_string exn));
+      match error with
+      | Unix.EACCES | Unix.EPERM | Unix.ELOOP -> Dream.empty `Forbidden
+      | _ -> Dream.empty `Internal_Server_Error)
+  | exn -> Lwt.fail exn
+
+let stream_file input size headers =
+  Dream.stream ~headers (fun stream ->
+      let rec send remaining =
+        if remaining = 0L then Lwt.return_unit
+        else
+          let count = Int64.min remaining 65536L |> Int64.to_int in
+          let* chunk = Lwt_io.read ~count input in
+          if chunk = "" then Lwt.fail End_of_file
+          else
+            let* () = Dream.write stream chunk in
+            send (Int64.sub remaining (Int64.of_int (String.length chunk)))
       in
-      let input = Lwt_io.of_fd ~mode:Lwt_io.Input fd in
+      Lwt.finalize (fun () -> send size) (fun () -> Lwt_io.close input))
+
+let static_headers path (stat : Unix.LargeFile.stats) =
+  let cache =
+    if String.starts_with ~prefix:"assets/" path then
+      "public, max-age=31536000, immutable"
+    else "no-cache"
+  in
+  let tag =
+    Printf.sprintf {|"%x-%x-%Lx-%.9f-%.9f"|} stat.st_dev stat.st_ino
+      stat.st_size stat.st_mtime stat.st_ctime
+  in
+  let policy =
+    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src \
+     'none'; form-action 'self'"
+  in
+  let headers =
+    ("Cache-Control", cache)
+    :: ("ETag", "W/" ^ tag)
+    :: ("Content-Security-Policy", policy)
+    :: ("X-Content-Type-Options", "nosniff")
+    :: Dream.mime_lookup path
+  in
+  (tag, headers)
+
+let unchanged req tag =
+  Dream.headers req "If-None-Match"
+  |> List.exists (fun header ->
+      String.split_on_char ',' header
+      |> List.exists (fun value ->
+          let value = String.trim value in
+          value = "*" || value = tag || value = "W/" ^ tag))
+
+let static_file (root, files) parts req =
+  match Hashtbl.find_opt files parts with
+  | None -> Dream.empty `Not_Found
+  | Some identity ->
       Lwt.catch
         (fun () ->
-          let* stat = Lwt_unix.LargeFile.fstat fd in
-          if stat.st_kind <> Unix.S_REG then
+          let* raw = Lwt_preemptive.detach (open_static root) parts in
+          let fd = Lwt_unix.of_unix_file_descr ~blocking:true raw in
+          let input = Lwt_io.of_fd ~mode:Lwt_io.Input fd in
+          let empty ?headers status =
             let* () = Lwt_io.close input in
-            Dream.empty `Not_Found
-          else
-            let headers =
-              ("Content-Length", Int64.to_string stat.st_size)
-              :: ("Cache-Control", cache) :: Dream.mime_lookup path
-            in
-            if head then
-              let* () = Lwt_io.close input in
-              Dream.empty `OK ~headers
-            else
-              Dream.stream ~headers (fun stream ->
-                  let rec send remaining =
-                    if remaining = 0L then Lwt.return_unit
-                    else
-                      let count = Int64.min remaining 65536L |> Int64.to_int in
-                      let* chunk = Lwt_io.read ~count input in
-                      if chunk = "" then Lwt.return_unit
-                      else
-                        let* () = Dream.write stream chunk in
-                        send
-                          (Int64.sub remaining
-                             (Int64.of_int (String.length chunk)))
+            Dream.empty ?headers status
+          in
+          Lwt.catch
+            (fun () ->
+              let* stat = Lwt_unix.LargeFile.fstat fd in
+              if
+                stat.st_kind <> Unix.S_REG || stat.st_nlink <> 1
+                || (stat.st_dev, stat.st_ino) <> identity
+              then empty `Forbidden
+              else
+                let path = String.concat "/" parts in
+                let tag, headers = static_headers path stat in
+                if unchanged req tag then empty ~headers `Not_Modified
+                else
+                  let headers =
+                    ("Content-Length", Int64.to_string stat.st_size) :: headers
                   in
-                  Lwt.finalize
-                    (fun () -> send stat.st_size)
-                    (fun () -> Lwt_io.close input)))
-        (fun error ->
-          let* () = Lwt_io.close input in
-          Lwt.fail error))
-    (function
-      | Unix.Unix_error _ -> Dream.empty `Not_Found | exn -> Lwt.fail exn)
+                  if Dream.method_ req = `HEAD then empty ~headers `OK
+                  else stream_file input stat.st_size headers)
+            (fun error ->
+              let* () = Lwt_io.close input in
+              Lwt.fail error))
+        static_error
 
 let navigation_paths =
   [
@@ -135,42 +246,49 @@ let navigation_paths =
     "/office/popularity";
     "/office/audit";
   ]
+  |> List.map Dream.from_path
 
-let static_routes =
-  match static_root () with
+let navigation_path parts =
+  let rec canonical pattern parts =
+    match (pattern, parts) with
+    | [], ([] | [ "" ]) -> Some parts
+    | segment :: pattern, value :: rest when value <> "" ->
+        let prepend name =
+          Option.map (List.cons name) (canonical pattern rest)
+        in
+        if String.starts_with ~prefix:":" segment then prepend value
+        else if String.lowercase_ascii value = segment then prepend segment
+        else None
+    | _ -> None
+  in
+  List.find_map (fun pattern -> canonical pattern parts) navigation_paths
+
+let static_routes db_path =
+  match static_root db_path with
   | None -> []
   | Some root ->
-      let index ~head = static_file ~head "no-cache" root "index.html" in
-      let files dir cache ~head req =
-        let handler = Dream.static ~loader:(static_file ~head cache) dir in
-        if not head then handler req
-        else (
-          Dream.set_method_ req `GET;
-          Lwt.finalize
-            (fun () -> handler req)
-            (fun () ->
-              Dream.set_method_ req `HEAD;
-              Lwt.return_unit))
+      let index = static_file root [ "index.html" ] in
+      let serve req =
+        let path, query = Dream.split_target (Dream.target req) in
+        let parts = Dream.from_path path in
+        match navigation_path parts with
+        | None -> static_file root parts req
+        | Some canonical when canonical = parts -> index req
+        | Some canonical ->
+            let suffix = if query = "" then "" else "?" ^ query in
+            Dream.redirect ~code:308 req
+              (Dream.to_path ~international:false canonical ^ suffix)
       in
-      let routes path handler =
-        [
-          Dream.get path (handler ~head:false);
-          Dream.head path (handler ~head:true);
-        ]
-      in
-      routes "/" index
-      @ routes "/assets/**"
-          (files
-             (Filename.concat root "assets")
-             "public, max-age=31536000, immutable")
-      @ List.concat_map
-          (fun path -> routes path index @ routes (path ^ "/") index)
-          navigation_paths
-      @ routes "/**" (files root "no-cache")
+      [
+        Dream.get "/" index;
+        Dream.head "/" index;
+        Dream.get "/**" serve;
+        Dream.head "/**" serve;
+      ]
 
 let () =
   let port = port () in
-  let address = bind_address () in
+  let address = bind_address port in
   let auth =
     match League_api.auth ~bind_address:address with
     | auth -> auth
@@ -184,7 +302,10 @@ let () =
   in
   let migrations_dir = required "MIGRATIONS_DIR" in
   let routes =
-    League_api.routes ~auth ~db_path ~migrations_dir @ static_routes
+    match League_api.routes ~auth ~db_path ~migrations_dir with
+    | routes -> routes @ static_routes db_path
+    | exception Failure message ->
+        startup_error "League Office configuration" message
   in
   migrate ~db_path ~migrations_dir;
   Dream.run ~interface:address ~port

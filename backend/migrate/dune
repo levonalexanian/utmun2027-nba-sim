@@ -3,5 +3,5 @@
  (libraries sqlite3 digestif unix)
  (foreign_stubs
   (language c)
-  (names sql_complete))
+  (names migration_sql))
  (c_library_flags -lsqlite3))
