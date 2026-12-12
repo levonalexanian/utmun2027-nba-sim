@@ -27,17 +27,26 @@ let player_columns =
     EXISTS (
       SELECT 1 FROM Injury i LEFT JOIN Game ig ON ig.id = i.gameId
       WHERE i.playerId = p.id AND i.seasonId = ls.currentSeasonId
-        AND (CASE WHEN i.gameId IS NULL THEN i.gamesRemaining > 0
+        AND (CASE WHEN i.gameId IS NULL THEN i.gamesRemaining > 0 OR EXISTS (
+               SELECT 1 FROM BoxScoreLine missed CROSS JOIN Game hidden ON hidden.id=missed.gameId
+               WHERE missed.playerId=p.id AND hidden.seasonId=i.seasonId AND hidden.revealedAt IS NULL
+                 AND hidden.status='FINAL' AND missed.dnpReason=i.description
+                 AND unixepoch(hidden.playedAt) >= CASE WHEN typeof(i.createdAt)='integer'
+                   THEN i.createdAt/1000 ELSE unixepoch(i.createdAt) END
+             )
              WHEN ig.revealedAt IS NULL THEN 0
              ELSE i.gamesOut > (
-               SELECT COUNT(*) FROM BoxScoreLine played JOIN Game g ON g.id = played.gameId
+               SELECT COUNT(*) FROM BoxScoreLine played CROSS JOIN Game g ON g.id = played.gameId
                WHERE played.playerId = p.id AND g.seasonId = i.seasonId AND g.revealedAt IS NOT NULL
                  AND (CASE g.stage WHEN 'REGULAR_SEASON' THEN 0 WHEN 'PLAY_IN' THEN 1 ELSE 2 END, g.day)
                    > (CASE ig.stage WHEN 'REGULAR_SEASON' THEN 0 WHEN 'PLAY_IN' THEN 1 ELSE 2 END, ig.day)
              ) END)
     ) AS injured,
     (r.playerId IS NULL AND f.status = 'AVAILABLE') AS freeAgent,
-    (dp.playerId IS NOT NULL AND r.playerId IS NULL AND NOT EXISTS
+    (dp.playerId IS NOT NULL AND r.playerId IS NULL
+      AND (dp.draftYear > current.startYear OR (dp.draftYear=current.startYear
+        AND current.phase IN ('EXPANSION_DRAFT','OFFSEASON','DRAFT_LOTTERY','DRAFT')))
+      AND NOT EXISTS
        (SELECT 1 FROM DraftPick used WHERE used.selectedProspectId = dp.id)) AS prospect
   |sql}
 
@@ -275,7 +284,16 @@ let profile db req =
   let* card = player db (Input.param_slug req) in
   let pid = League.integer "id" card in
   let* bio =
-    one db bio_fields "SELECT * FROM Player WHERE id = ?" [ int pid ]
+    one db bio_fields
+      {sql|
+      SELECT p.birthDate, p.heightInches, p.weightLbs, p.country, p.college, p.previousTeam,
+        COALESCE(pick.draftYear,p.draftYear) AS draftYear,
+        COALESCE(pick.pickNumber,p.draftPickNumber) AS draftPickNumber,
+        p.yearsPro, p.salary2025Usd, p.noHistoryReason
+      FROM Player p LEFT JOIN DraftProspect dp ON dp.playerId=p.id
+      LEFT JOIN DraftPick pick ON pick.selectedProspectId=dp.id AND pick.status='USED'
+      WHERE p.id=?|sql}
+      [ int pid ]
   in
   let* ratings =
     maybe db rating_fields "SELECT * FROM PlayerRating WHERE playerId = ?"
@@ -513,7 +531,8 @@ let draft ?(admin = false) db year =
      ^ ") FROM (SELECT " ^ player_columns
      ^ ", dp.id AS prospectId, dp.scoutingRank, dp.scoutingNotes FROM Player p "
      ^ player_joins
-     ^ " WHERE dp.draftYear = ? AND prospect ORDER BY dp.scoutingRank) v")
+     ^ " WHERE dp.draftYear = ? AND NOT EXISTS (SELECT 1 FROM DraftPick used \
+        WHERE used.selectedProspectId=dp.id) ORDER BY dp.scoutingRank) v")
       [ int year ]
   in
   Json.(

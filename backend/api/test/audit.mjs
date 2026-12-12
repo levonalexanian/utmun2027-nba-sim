@@ -187,3 +187,44 @@ rehearsal("Lock, pick and undo preserve a feasible expansion board", async ({ ge
   await write("/expansion/picks/undo", { expectedPickId: draft.picks.at(-1).id }, 409);
   assert.equal((await board()).picks.length, 24);
 });
+
+rehearsal("Draft selections, undo and unsigned classes follow the live player pool", async ({ get, write, database }) => {
+  database(db => db.exec(`
+    UPDATE LeagueSettings SET currentSeasonId=(SELECT id FROM SimSeason WHERE startYear=2027);
+    UPDATE SimSeason SET phase='DRAFT' WHERE startYear=2027;
+    UPDATE DraftPick SET pickNumber=1 WHERE draftYear=2027 AND round=1 AND originalTeamId=(SELECT id FROM Team WHERE abbreviation='SEA');
+  `));
+  const draft = await get("/admin/draft");
+  const { id: prospectId, player: { slug } } = draft.prospects[0];
+  const profile = () => get("/players/" + slug);
+  const pool = async name => (await get("/players?q=" + slug + "&pool=" + name)).players.some(p => p.slug === slug);
+  assert.ok(await pool("PROSPECT"));
+  await write("/draft/picks/" + draft.onTheClock + "/select", { prospectId });
+  assert.ok(await pool("ROSTER"));
+  assert.equal(await pool("PROSPECT"), false);
+  const { bio } = await profile();
+  assert.equal(bio.draftYear, 2027);
+  assert.equal(bio.draftPickNumber, 1);
+  await write("/draft/picks/undo");
+  assert.equal((await profile()).bio.draftYear, null);
+  assert.equal((await profile()).bio.draftPickNumber, null);
+  assert.ok(await pool("PROSPECT"));
+  await write("/draft/picks/" + draft.onTheClock, { status: "FORFEITED", reason: "Pass" }, 200, "PATCH");
+  database(db => db.exec(`
+    UPDATE DraftPick SET status='FORFEITED' WHERE draftYear=2027;
+    UPDATE DraftProspect SET draftYear=2028 WHERE draftYear=2027 AND scoutingRank=64;
+  `));
+  await write("/phase/advance", { expectedPhase: "DRAFT", confirmation: "ADVANCE" });
+  assert.equal(await pool("PROSPECT"), false);
+  assert.ok((await get("/draft?year=2027")).prospects.some(p => p.id === prospectId));
+  await write("/free-agents", { playerSlug: draft.prospects.at(-1).player.slug }, 409);
+  await write("/free-agents", { playerSlug: "api-fixture-prospect-2026-1" }, 201);
+  const agent = (await write("/free-agents", { playerSlug: slug }, 201)).data;
+  assert.ok(await pool("FREE_AGENT"));
+  const bid = (await write("/free-agents/" + agent.id + "/bids", { team: "SEA", salaryCost: 1 }, 201)).data;
+  await write("/free-agents/" + agent.id + "/award", { bidId: bid.id });
+  assert.ok(await pool("ROSTER"));
+  assert.equal(await pool("FREE_AGENT"), false);
+  await write("/players/" + slug + "/release", { reason: "Reopen" });
+  assert.ok(await pool("FREE_AGENT"));
+});

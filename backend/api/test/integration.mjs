@@ -1093,7 +1093,14 @@ async function engineFlow(context, proposal, expiredSlug) {
       INSERT INTO Injury(playerId,seasonId,gameId,description,gamesOut,gamesRemaining)
       VALUES (?,?,?,'Rehearsal injury',1,1)
     `).run(row.playerId, row.seasonId, row.gameId);
-    return row;
+    const manual = db.prepare(`
+      SELECT p.id,p.slug FROM RosterSpot r JOIN Player p ON p.id=r.playerId
+      WHERE r.teamId=(SELECT homeTeamId FROM Game WHERE stage='PLAY_IN' ORDER BY day,id LIMIT 1)
+        AND NOT EXISTS (SELECT 1 FROM Injury i WHERE i.playerId=p.id AND i.gamesRemaining>0)
+      LIMIT 1`).get();
+    db.prepare("INSERT INTO Injury(playerId,seasonId,description,gamesOut,gamesRemaining) VALUES (?,?,'Manual injury',1,1)")
+      .run(manual.id, row.seasonId);
+    return { ...row, manual };
   });
   const injuredPlayer = (await get(`/players/${injured.slug}`)).player;
   assert.equal(injuredPlayer.injured, true);
@@ -1102,6 +1109,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   const next = await job(context, "NEXT_GAME");
   await call("/status", { headers: { "If-None-Match": beforeHidden.headers.get("etag") }, code: 304 });
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, true);
+  assert.equal((await get(`/players/${injured.manual.slug}`)).player.injured, true);
   const held = await get(`/games/${next.gameIds[0]}`);
   assert.equal(held.game.status, "SCHEDULED");
   assert.equal(held.game.homeScore, null);
@@ -1115,6 +1123,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.ok((await get("/status")).simDay > beforeHidden.value.simDay);
   assert.ok((await admin("/audit?kind=POSTSEASON_REVEAL")).entries.length > 0);
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, false);
+  assert.equal((await get(`/players/${injured.manual.slug}`)).player.injured, false);
   const rest = await job(context, "FINISH_ROUND", { confirmed: true });
   await advance("PLAY_IN", 409);
   assert.equal((await get("/status")).phase, "PLAY_IN");
