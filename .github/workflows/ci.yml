@@ -54,12 +54,12 @@ jobs:
               case "$path" in
                 frontend/README.md|prisma/README.md|prisma/seed/README.md|prisma/seed/players/SOURCES.md) continue ;;
                 Makefile|mise.toml|mise.lock|.gitattributes|.github/workflows/ci.yml|.github/actions/*|infra/toolchain/*)
-                  frontend=true backend=true terraform=true database=true ops=true release=true bootstrap=true ;;
+                  frontend=true backend=true terraform=true database=true ops=true bootstrap=true ;;
                 frontend/*|.mise/tasks/setup-e2e) frontend=true ;;
                 backend/*/test/*|backend/bin/scratch-db.sh|infra/scripts/dump.py|docs/api.md|.github/scripts/test-api-docs.mjs) backend=true ;;
-                backend/*) backend=true ops=true release=true ;;
+                backend/*) backend=true ops=true ;;
                 infra/terraform/*|infra/state/*|infra/.tflint.hcl) terraform=true ;;
-                prisma/migrations/*) backend=true database=true ops=true release=true ;;
+                prisma/migrations/*) backend=true database=true ops=true ;;
                 prisma/seed/*|prisma/package*.json|prisma/prisma.config.ts) backend=true database=true ;;
                 prisma/*|infra/scripts/scratch-db.py) database=true ;;
               esac
@@ -68,8 +68,7 @@ jobs:
                 .dockerignore|infra/*) ops=true ;;
               esac
               case "$path" in
-                .dockerignore|.github/scripts/test-context.sh|infra/Dockerfile|infra/host/*|infra/scripts/release.sh|infra/scripts/check-opam-lock.sh|infra/tests/release.sh|\
-                frontend/src/*|frontend/public/*|frontend/e2e/*.ts|frontend/package*.json|frontend/index.html|frontend/tsconfig.json|frontend/vite.config.ts)
+                .dockerignore|Dockerfile|mise.toml|mise.lock|backend/*|infra/*|.github/workflows/release*.yml|.github/scripts/test-context.sh)
                   release=true ;;
               esac
             done < "$changed"
