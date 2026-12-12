@@ -368,6 +368,11 @@ let change_request ?(status = `OK) office handler req body =
                        (* The snapshot reader sees the committed state while this write is uncommitted. *)
                        let* key = make_snapshot office in
                        snapshot := Some key;
+                       let* season =
+                         match change.kind with
+                         | Phase_change | Postseason_reveal -> League.current db
+                         | _ -> Lwt.return season
+                       in
                        let* audit_id =
                          audit db season ~actor ~snapshot:!snapshot change
                        in
@@ -382,7 +387,9 @@ let change_request ?(status = `OK) office handler req body =
                Option.iter (remove_snapshot office) !snapshot;
                Lwt.fail error)
          in
-         office.invalidate ();
+         (match change.kind with
+         | Free_agent_bid | Trade_pending | Trade_rejected -> ()
+         | _ -> office.invalidate ());
          let* () = prune office req in
          Http.json ~status (write_result audit_id change.result)))
 
@@ -401,7 +408,11 @@ let overview db =
        ORDER BY x.id DESC LIMIT 1"
       [ int season.id ]
   in
-  let+ audit = Feed.entries ~admin:true db "1 ORDER BY x.id DESC LIMIT 10" [] in
+  let+ audit =
+    Feed.entries ~admin:true db
+      (Feed.audit_visibility None ^ " ORDER BY x.id DESC LIMIT 10")
+      []
+  in
   Json.(
     obj
       [
@@ -610,6 +621,11 @@ let manual_snapshot office req body =
                        let* season = League.current db in
                        let change =
                          change ~kind:Snapshot_created ~summary:reason Json.null
+                       in
+                       let* season =
+                         match change.kind with
+                         | Phase_change | Postseason_reveal -> League.current db
+                         | _ -> Lwt.return season
                        in
                        let* audit_id =
                          audit db season ~actor:(Input.actor body)

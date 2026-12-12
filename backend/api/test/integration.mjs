@@ -1126,7 +1126,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   const revealed = await call(`/games/${held.game.id}`, { headers: { "If-None-Match": heldGameTag } });
   assert.equal(revealed.value.game.status, "FINAL");
   assert.ok((await get("/status")).simDay > beforeHidden.value.simDay);
-  assert.ok((await admin("/audit?kind=POSTSEASON_REVEAL")).entries.length > 0);
+  assert.equal((await admin("/audit?kind=POSTSEASON_REVEAL")).entries[0].simDay, (await get("/status")).simDay);
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, false);
   assert.equal((await get(`/players/${injured.manual.slug}`)).player.injured, false);
   const rest = await job(context, "FINISH_ROUND", { confirmed: true });
@@ -1181,6 +1181,10 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(await injuryFeedCount(), 0);
   const reveal = await write("/playoffs/reveal", { gameIds: series.gameIds });
   assert.equal(await injuryFeedCount(), 1);
+  assert.ok((await admin("/audit?kind=INJURY_EDIT")).entries.some(entry => entry.after.sourceAuditId === reveal.auditId));
+  const overview = await admin("/overview");
+  assert.deepEqual(overview.audit, (await admin("/audit?limit=10")).entries);
+  assert.equal(overview.audit[0].id, reveal.auditId);
   await write("/playoffs/reveal", { gameIds: series.gameIds }, 409);
   assert.equal(await injuryFeedCount(), 1);
   await write(`/audit/${reveal.auditId}/undo`);
@@ -1225,7 +1229,14 @@ async function engineFlow(context, proposal, expiredSlug) {
   database((db) => db.exec("UPDATE DraftPick SET ownerTeamId=2 WHERE draftYear=2027 AND originalTeamId=3 AND round=2"));
   const draft = await get("/draft?season=2027");
   assert.equal(draft.picks.find((pick) => pick.id === postseasonAsset.pickId).ownerTeam, postseasonAsset.fromTeam);
-  assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
+  const rollover = await advance("COMPLETE");
+  assert.equal(rollover.data.seasonYear, 2027);
+  const phase = (await get("/transactions")).transactions[0];
+  assert.equal(phase.id, rollover.auditId);
+  assert.equal(phase.seasonYear, 2027);
+  assert.equal(phase.simDay, 0);
+  assert.equal((await get("/transactions?season=2026")).transactions.some(entry => entry.id === phase.id), false);
+  assert.equal((await admin("/expansion")).seasonYear, 2026);
   await write("/settings", { expectedSeasonYear: 2026, rosterMax: 17, reason: "Late vote" }, 409, "PATCH");
   assert.equal((await admin("/settings")).rosterMax, 15);
   assert.equal((await get(`/players/${expiredSlug}`)).contract, null);

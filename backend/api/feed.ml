@@ -94,11 +94,15 @@ let public db req =
     [ ("seasonYear", Json.int season.year) ]
     "transactions" limit offset items
 
+let audit_visibility = function
+  | Some "INJURY_EDIT" -> "1"
+  | _ -> "NOT " ^ Audit_sql.generated_injury "x"
+
 let audit db req =
   let* team, kind, limit, offset = filters db req in
   let+ items =
     entries ~admin:true db
-      ("NOT " ^ Audit_sql.generated_injury "x" ^ " AND " ^ filter_sql)
+      (audit_visibility kind ^ " AND " ^ filter_sql)
       (filter_args team kind limit offset)
   in
   League.page [] "entries" limit offset items
