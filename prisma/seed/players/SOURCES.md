@@ -4,6 +4,8 @@ The NBA register and the existing player citations identify the last college pro
 
 | Slug | Player | Bio evidence |
 | --- | --- | --- |
+| amen-thompson | Amen Thompson | [City Reapers in his last Overtime Elite season](https://www.nba.com/draft/2023/prospects/amen-thompson) |
+| austin-reaves | Austin Reaves | [Undrafted in 2021](https://www.nba.com/news/austin-reaves-lakers-free-agency-2026) |
 | dominick-barlow | Dominick Barlow | [Undrafted in 2022](https://www.nba.com/player/1631230/bio) |
 | garrett-temple | Garrett Temple | [Brooklyn confirms his 2009 undrafted class](https://www.nba.com/nets/news/2019/07/08/brooklyn-nets-sign-garrett-temple) |
 | gui-santos | Gui Santos | [Santa Cruz season before his NBA signing](https://gleague.nba.com/news/golden-state-warriors-sign-forward-gui-santos) · [Golden State lists 218 lb for 2025–26](https://www.nba.com/gamenotes/warriors.pdf?id=848295#page=31). The league feed gives 185 lb. |
