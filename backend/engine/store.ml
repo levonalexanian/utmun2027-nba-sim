@@ -195,9 +195,11 @@ module Q = struct
 
   let finish_game =
     (t5 int int int bool int ->? int)
-      {|UPDATE Game SET status = 'FINAL', homeScore = ?, awayScore = ?, overtimePeriods = ?,
-        playedAt = CURRENT_TIMESTAMP, revealedAt = CASE WHEN ? THEN CURRENT_TIMESTAMP END
+      (Printf.sprintf
+         {|UPDATE Game SET status = 'FINAL', homeScore = ?, awayScore = ?, overtimePeriods = ?,
+        playedAt = %s, revealedAt = CASE WHEN ? THEN %s END
         WHERE id = ? AND status = 'SCHEDULED' RETURNING id|}
+         Game_sql.now Game_sql.now)
 
   let advance_regular =
     (t3 int bool int ->. unit)

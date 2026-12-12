@@ -671,6 +671,24 @@ let season_progression
       "SELECT count(*) FROM Game WHERE stage = 'PLAY_IN' AND status = 'FINAL' \
        AND revealedAt IS NULL"
   in
+  let* () =
+    assert_sql_int regular_game_count
+      "SELECT COUNT(*) FROM Game WHERE stage='REGULAR_SEASON' AND \
+       typeof(playedAt)='integer' AND typeof(revealedAt)='integer' OR \
+       stage='REGULAR_SEASON' AND revealedAt IS NULL AND \
+       typeof(playedAt)='integer'"
+  in
+  let* () =
+    temporary exec (fun () ->
+        let* () =
+          exec
+            ("UPDATE Game SET revealedAt=" ^ Engine.Game_sql.now
+           ^ " WHERE stage='PLAY_IN'")
+        in
+        assert_sql_int 6
+          "SELECT COUNT(*) FROM Game WHERE stage='PLAY_IN' AND \
+           typeof(playedAt)='integer' AND revealedAt>=playedAt")
+  in
   let* () = in_phase "PLAY_IN" Db.prepare_play_in in
   let* () = exec "BEGIN IMMEDIATE" in
   let* () = exec "DELETE FROM Game WHERE playInSlot = 'E-7-8'" in
