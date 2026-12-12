@@ -179,3 +179,47 @@ test("the source index includes evidence from both prospect reviews and the pick
         assert.ok(sources.get(file)?.includes(source), file);
     }
 });
+
+test("committee ranks match each pinned board and preserve published gaps", () => {
+    for (const year of [2026, 2027, 2028]) {
+        const board = rows(`prospects/board-${year}.tsv`);
+        const entrants = people.filter(({prospect}) => prospect?.draftYear === year)
+            .sort((a, b) => a.prospect.scoutingRank - b.prospect.scoutingRank);
+        assert.equal(entrants.length, board.length);
+        let previous = 0;
+        for (const [index, [rank, slug, published]] of board.entries()) {
+            const entry = entrants[index];
+            assert.equal(Number(rank), index + 1, slug);
+            assert.equal(entry.slug, slug);
+            assert.equal(entry.prospect.scoutingRank, Number(rank), slug);
+            assert.ok(Number.isInteger(Number(published)) && Number(published) > previous, slug);
+            const external = year === 2028
+                ? entry.prospect.scoutingNotes.match(/UltimateNBA No\. (\d+)\b/)?.[1]
+                : rank;
+            assert.equal(published, external, slug);
+            previous = Number(published);
+        }
+    }
+});
+
+test("draft profiles keep sourced eligibility, jersey zero and secondary positions", () => {
+    for (const [slug, date] of [
+        ["king-gibson", "2007-11-09"], ["marcis-ponder", "2007-07-20"], ["ahmed-nur", "2008-08-21"],
+        ["jeremy-jenkins", "2009-03-23"], ["bryson-howard", "2008-08-12"], ["caleb-holt", "2007-11-26"],
+        ["ryan-hampton", "2008-05-09"],
+    ]) {
+        assert.equal(bySlug.get(slug).player.birthDate, date, slug);
+    }
+    for (const [slug, primary, secondary] of [
+        ["jakyi-miles", "SG", "PG"], ["michael-ruzic", "PF", "C"],
+        ["ryan-hampton", "SF", "SG"], ["rj-moore", "SF", "SG"],
+    ]) {
+        const {player} = bySlug.get(slug);
+        assert.deepEqual([player.position, player.secondaryPosition], [primary, secondary], slug);
+    }
+    assert.equal(bySlug.get("cherif-millogo").player.jerseyNumber, "0");
+    assert.equal(bySlug.get("kevin-savage-iii").player.name, "Kevin Savage III");
+    assert.equal(bySlug.get("mathias-alessanco").player.college, null);
+    assert.equal(bySlug.get("nate-bittle").player.weightLbs, 250);
+    assert.match(bySlug.get("rueben-chinyelu").prospect.scoutingNotes, /first 10 games.*9\.2 RPG/);
+});
