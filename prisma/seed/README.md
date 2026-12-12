@@ -249,6 +249,11 @@ restrictions and bids during play.
 
 ## Reference sources
 
+For opening height and weight, the index replaces rolling NBA game notes with the
+2025–26 roster tables. The [Bulls roster](https://www.basketball-reference.com/teams/CHI/2026.html)
+lists Josh Giddey at 6 ft 7 in and 214 lb. The [Wizards roster](https://www.basketball-reference.com/teams/WAS/2026.html)
+lists Will Riley at 6 ft 9 in and 180 lb and Tristan Vukčević at 7 ft and 220 lb.
+
 LeBron's profile, totals, advanced stats, and base salary are sourced below. His opening
 Lakers assignment follows the Character Guide. [NBA player profile](https://www.nba.com/stats/player/2544),
 [LakerStats regular-season totals](https://www.lakerstats.com/player-stats-bio/?pname=lebron_james),

@@ -5,6 +5,10 @@ import {readUtf8} from "./inputs.mjs";
 import {pathToFileURL} from "node:url";
 
 const pools = ["players", "free-agents", "prospects", "draft-picks"];
+const seasonRosters = new Map([
+    ["https://www.nba.com/gamenotes/bulls.pdf?tid=1732254249398", "https://www.basketball-reference.com/teams/CHI/2026.html"],
+    ["https://www.nba.com/gamenotes/wizards.pdf", "https://www.basketball-reference.com/teams/WAS/2026.html"],
+]);
 const shared = [
     ["draft-rank/2026", "https://www.rookiescale.com/2026-consensus-board/",
         "https://github.com/levonalexanian/utmun2027-nba-sim/pull/9"],
@@ -46,7 +50,7 @@ function citedSources(directory) {
             let url = match.replace(/[,.;]+$/, "");
             let balance = url.split(")").length - url.split("(").length;
             while (balance-- > 0 && url.endsWith(")")) url = url.slice(0, -1);
-            return url;
+            return seasonRosters.get(url) ?? url;
         });
         return {urls: [...new Set(urls)].sort(), notes};
     };
