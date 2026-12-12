@@ -63,3 +63,18 @@ test("Ronald Holland II's Detroit minutes use the NBA season total rounded once"
     const season = stats.find((row) => row.seasonYear === 2025 && row.teamCode === "DET");
     assert.equal(season.minutes, Math.round(1550.4483333333333));
 });
+
+test("two-way earnings stop the day before the standard contract starts", () => {
+    const conversions = {
+        "bryce-mcgowens": [122, 710_927],
+        "jd-davison": [168, 82_030],
+        "ron-harper-jr": [165, 123_045],
+        "ryan-nembhard": [130, 321_875],
+        "sidy-cissoko": [122, 686_243],
+        "spencer-jones": [121, 623_967],
+        "tolu-smith": [168, 70_638],
+    };
+    for (const [slug, [days, base]] of Object.entries(conversions)) {
+        assert.equal(player(slug).salary2025Usd, Math.round(636_435 * days / 174) + base, slug);
+    }
+});

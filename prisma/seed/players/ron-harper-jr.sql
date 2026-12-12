@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'ron-harper-jr', 1631199, 'Ron Harper Jr.', 'SF', 'SG',
     77, 233, '2000-04-12', 'USA', 'Rutgers', 'Rutgers',
-    NULL, NULL, 4, '13', 123045
+    NULL, NULL, 4, '13', 726561
 );
 
 INSERT INTO "HistoricalSeasonStat" (
