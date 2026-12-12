@@ -79,3 +79,13 @@ test("reports failed credential erasure and clears saved access after a failed r
   await page.reload();
   await expect(page.getByLabel("Access token")).toBeFocused();
 });
+
+test("explains a delayed team selector", async ({ page }) => {
+  let resume!: () => void;
+  const held = new Promise<void>((resolve) => { resume = resolve; });
+  await page.route("**/api/teams", async (route) => { await held; await route.continue(); });
+  await unlock(page, "/office/rosters");
+  await expect(page.getByText("Loading teams…")).toBeVisible();
+  resume();
+  await expect(page.getByRole("combobox", { name: "Team" })).toBeVisible();
+});

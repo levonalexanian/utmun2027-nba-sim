@@ -5,7 +5,7 @@ import { ErrorPanel } from "../ui/ui";
 
 export function TeamOptions({ teams, children }: { teams: ReturnType<typeof useTeams>; children: ReactNode }) {
   return <>
-    {teams.loading && !teams.data && <p role="status" className="text-muted">Loading teams…</p>}
+    {!teams.error && !teams.data && <p role="status" className="text-muted">Loading teams…</p>}
     {teams.error && <ErrorPanel error={teams.error} retry={teams.retry} />}
     {teams.data && !teams.error && children}
   </>;
@@ -17,9 +17,7 @@ export function OfficeTeamSelect({ filter, ...props }: Omit<ComponentProps<typeo
   return <TeamOptions teams={teams}><TeamSelect {...props} names={names} /></TeamOptions>;
 }
 
-export function searchText(value: string) {
-  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
-}
+export { foldSlug as searchText } from "../ui/player-search";
 
 export function sentence(value: string) {
   return value.endsWith(".") ? value : value + ".";
