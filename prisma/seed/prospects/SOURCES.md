@@ -4,6 +4,8 @@
 - [2027 board](board-2027.tsv) pins the December 6, 2026 composite. NCAA and FIBA lines for ongoing competitions use the first specified number of appearances in the December 11, 2026 data capture. [Spreadsheet Sports](https://spreadsheetsports.com/draft/2027/)
 - [2028 board](board-2028.tsv) orders the 64 reviewed entrants by the December 11, 2026 UltimateNBA ranks, preserving the class membership and omitting the earlier committee classes. The Ultimate Big Board December 10 ranks remain supplemental scouting evidence. [UltimateNBA](https://www.ultimatenba.com/en/draft/prospects/2028/) · [Ultimate Big Board](https://ultimatebigboard.com/nba/2028/)
 
+Caleb Holt’s birth date follows [FIBA’s U16 registration](https://www.fiba.basketball/en/history/225-fiba-u16-americup/208533/players) on November 26, 2007. [RealGM](https://basketball.realgm.com/player/Caleb-Holt/Summary/199618) lists November 25.
+
 ## 2028 eligibility review
 
 The NBA age floor is 19 by December 31 of the draft year, so 2028 entrants must have been born by December 31, 2009. For players subject to the US high-school timing rule, at least one NBA season must elapse after graduation or the graduation of their class. The table distinguishes sourced birth years or age evidence from provisional board eligibility. Unknown birth dates remain empty in SQL. Reclassification is recorded where corroborated. A prospect's recruiting class is separate from the committee draft year. Xavier Young remains outside the 2028 pool because reporting places his earliest draft in 2029. [NBA CBA eligibility summary](https://cms.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf#page=24) · [Young’s recruitment and eligibility](https://www.espn.com/mens-college-basketball/story/_/id/50336401/lsu-lands-5-star-center-xavier-young-class-2027)
@@ -28,7 +30,7 @@ The NBA age floor is 19 by December 31 of the draft year, so 2028 entrants must 
 | darius-wabbington | [2008](https://www.fiba.basketball/en/players/410530-darius-wabbington) | [2027](https://commitodds.com/players/darius-wabbington-2027-basketball/) |
 | reese-alston | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
 | nathan-soliman | [2009](https://www.ultimatenba.com/en/players/nathan-soliman/) | [International club](https://www.ultimatenba.com/en/players/nathan-soliman/) |
-| king-gibson | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/king-gibson/) | [2027](https://commitodds.com/players/king-gibson-2027-basketball/) |
+| king-gibson | [2007-11-09](https://basketball.realgm.com/player/King-Gibson/Summary/217057) | [2027](https://commitodds.com/players/king-gibson-2027-basketball/) |
 | jordan-page | [2009](https://www.fiba.basketball/es/events/fiba-u16-americup-2025/teams/usa/392510-jordan-page) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
 | zion-green | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/zion-green/) | [2027](https://commitodds.com/players/zion-green-2027-basketball/) |
 | messi-yangala | [2009](https://www.ultimatenba.com/en/players/messi-yangala/) | [International club](https://www.ultimatenba.com/en/players/messi-yangala/) |
@@ -37,7 +39,7 @@ The NBA age floor is 19 by December 31 of the draft year, so 2028 entrants must 
 | fabian-kayser | [2009](https://www.fiba.basketball/en/players/339801-fabian-kayser) | [International club](https://www.ultimatenba.com/en/players/fabian-kayser/) |
 | malachi-jordan | [2008](https://www.fiba.basketball/en/players/416453-malachi-jordan) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
 | nasir-anderson | [2009](https://www.fiba.basketball/en/events/fiba-u16-americup-2025/teams/usa/392245-nasir-anderson) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
-| ahmed-nur | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/ahmed-nur/) | [2027](https://commitodds.com/players/ahmed-nur-2027-basketball/) |
+| ahmed-nur | [2008-08-21](https://scoutbasketball.com/player/ahmed-nur) | [2027](https://commitodds.com/players/ahmed-nur-2027-basketball/) |
 | deron-rippey-jr | [2007](https://www.ultimatenba.com/en/players/deron-rippey-jr/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144476/deron-rippey-jr) |
 | jarvis-hayes-jr | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/jarvis-hayes-2028/) | [2027](https://georgiadogs.com/news/2026/11/12/mens-basketball-jarvis-hayes-jr-inks-with-georgia) |
 | kager-knueppel | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
@@ -49,31 +51,31 @@ The NBA age floor is 19 by December 31 of the draft year, so 2028 entrants must 
 | paul-osaruyi | [2008](https://www.fiba.basketball/en/players/342852-paul-osaruyi) | [2027](https://commitodds.com/players/paul-osaruyi-2027-basketball/) |
 | chase-branham | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
 | jalen-davis | [2008](https://basketball.realgm.com/highschool/teams/141/Bremerton-High-School-WA) | [2027](https://commitodds.com/players/jalen-davis-2027-basketball/) |
-| marcis-ponder | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/marcus-ponder/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144573/marcis-ponder) |
-| bryson-howard | [2008](https://www.athletedom.com/database/basketball/players/bryson-howard-350152) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5287512/bryson-howard) |
+| marcis-ponder | [2007-07-20](https://basketball.realgm.com/player/Marcis-Ponder/Bio/220360) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144573/marcis-ponder) |
+| bryson-howard | [2008-08-12](https://www.athletedom.com/database/basketball/players/bryson-howard-350152) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5287512/bryson-howard) |
 | kevin-savage | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
-| ryan-hampton | [18 in 2026](https://basketball.realgm.com/player/Ryan-Hampton/Bio/224048) | [2027](https://commitodds.com/players/ryan-hampton-2027-basketball/) |
+| ryan-hampton | [2008-05-09](https://basketball.realgm.com/player/Ryan-Hampton/Bio/224048) | [2027](https://commitodds.com/players/ryan-hampton-2027-basketball/) |
 | killyan-toure | [2006](https://www.ultimatenba.com/en/players/killyan-toure/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/_/id/5248302/killyan-toure) |
 | dawson-battie | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
 | lincoln-cosby | [2008](https://mgoblue.com/documents/download/2026/12/10/20261210-bkm-notes-northwestern.pdf#page=27) | [2026 (reclassified from 2027)](https://umhoops.com/2026/02/10/five-star-wing-lincoln-cosby-commits-to-to-michigan/) |
 | sebastian-williams-adams | [2006](https://www.ultimatenba.com/en/players/sebastian-williams-adams/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5095154/sebastian-williams-adams) |
 | scottie-adkinson | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
 | tajh-ariza | [2008](https://basketball.realgm.com/player/Tajh-Ariza/Bio/209769) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5142714/tajh-ariza) |
-| jakyi-miles | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/jakyi-miles/) | [2027 (reclassified from 2028)](https://arizonasports.com/ncaa/arizona-state/asu-basketball/asu-basketball-lands-4-star-recruit-local-prospect-jakyi-miles) |
+| jakyi-miles | [16 on September 12, 2025](https://storage.googleapis.com/usab-com-prod/upload/2025/10/09/e608b9ec-92f0-4ffe-a42a-6b95a0e604df.pdf#page=1) | [2027 (reclassified from 2028)](https://arizonasports.com/ncaa/arizona-state/asu-basketball/asu-basketball-lands-4-star-recruit-local-prospect-jakyi-miles) |
 | toni-bryant | [2006](https://www.ultimatenba.com/en/players/tony-bryant/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5144572/toni-bryant) |
-| devin-cleveland | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/devin-cleveland/) | [2027](https://commitodds.com/players/devin-cleveland-2027-basketball/) |
+| devin-cleveland | [17 on March 23, 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/04/02/5cfaf9a0-3053-46fa-990f-8a9f286d1f52.pdf#page=1) | [2027](https://commitodds.com/players/devin-cleveland-2027-basketball/) |
 | egor-amosov | [2008](https://www.ultimatenba.com/en/players/egor-amosov/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/gamelog/_/id/5455875/egor-amosov) |
 | oneal-delancy | [2007](https://basketball.realgm.com/player/ONeal-Delancy/Bio/234697) | [2027](https://commitodds.com/players/oneal-delancy-2027-basketball/) |
 | micah-gordon | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/micah-gordon/) | [2027](https://commitodds.com/players/micah-gordon-2027-basketball/) |
 | mathias-alessanco | [2008](https://www.ultimatenba.com/en/players/mathias-vazquez/) | [In college by 2026](https://www.espn.com/mens-college-basketball/player/_/id/5455517/mathias-alessanco) |
 | dylan-jones | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/dylan-jones/) | [2027](https://commitodds.com/players/dylan-jones-2027-basketball/) |
-| kam-mercer | [2009](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027 (reclassified from 2028)](https://gobearcats.com/news/2026/11/19/bearcats-ink-kam-mercer-for-2027-28) |
+| kam-mercer | [2009-08-11](https://www.fiba.basketball/en/players/392247-kameron-mercer) | [2027 (reclassified from 2028)](https://gobearcats.com/news/2026/11/19/bearcats-ink-kam-mercer-for-2027-28) |
 | aaron-britt-jr | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/aaron-britt/) | [2027](https://www.on3.com/rivals/aaron-britt-jr-249037/) |
 | rj-moore | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/rj-moore/) | [2027](https://commitodds.com/players/rj-moore-2027-basketball/) |
 | jlon-lyons | [18 in October 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) | [2027](https://storage.googleapis.com/usab-com-prod/upload/2026/09/24/de9430f4-c32c-4142-acd2-63acac30e918.pdf) |
-| josh-leonard | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/josh-leonard/) | [2027](https://www.on3.com/high-school/wilson-florence-sc-5609/?sport=basketball) |
+| josh-leonard | [17 on March 23, 2026](https://storage.googleapis.com/usab-com-prod/upload/2026/04/02/5cfaf9a0-3053-46fa-990f-8a9f286d1f52.pdf#page=1) | [2027](https://www.on3.com/high-school/wilson-florence-sc-5609/?sport=basketball) |
 | tyrone-jamison-jr | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/tyrone-jamison/) | [2027](https://baylorbears.com/news/2026/11/18/mens-basketball-mbb-signs-tyrone-jamison-jr-in-class-of-2027) |
-| jeremy-jenkins | [Board projection, age unavailable](https://www.ultimatenba.com/en/players/jeremy-jenkins/) | [2027](https://www.on3.com/high-school/riviera-preparatory-school-miami-fl-8824/basketball/roster/) |
+| jeremy-jenkins | [2009-03-23](https://basketball.realgm.com/player/Jeremy-Jenkins/Summary/227043) | [2027](https://www.on3.com/high-school/riviera-preparatory-school-miami-fl-8824/basketball/roster/) |
 
 ## 2026 player sources
 

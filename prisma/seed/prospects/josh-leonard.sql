@@ -17,6 +17,7 @@ VALUES (
     'Returned to Wilson High School in November 2026 after playing at IMG Academy.
 Ultimate Big Board No. 24 (December 10, 2026), https://ultimatebigboard.com/nba/2028/players/josh-leonard/
 https://commitodds.com/players/josh-leonard-2027-basketball/
+https://storage.googleapis.com/usab-com-prod/upload/2026/04/02/5cfaf9a0-3053-46fa-990f-8a9f286d1f52.pdf#page=1
 UltimateNBA No. 68 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/
 https://www.on3.com/teams/south-carolina-gamecocks/news/south-carolina-basketball-recruiting-josh-leonard-transfer-2/'
 );
