@@ -79,8 +79,8 @@ Seeds 7 and 8 play for the seventh seed. The loser hosts the winner of 9 versus
 10 for the eighth seed. The bracket follows the schema's fixed series slots.
 Series end at four wins, with the higher seed hosting games 1, 2, 5 and 7 as
 needed. The engine schedules the next round once every series in the preceding
-round has a winner. The public bracket reveals a downstream matchup after both
-of its contributing series are revealed.
+round has a winner. The public bracket shows the next round only after
+the Office reveals every series in the preceding round.
 
 For later drafts, the committee draws four of the 16 non-playoff franchises
 without replacement. Non-play-in teams get three tickets, with the three
