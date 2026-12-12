@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
 const themeStorageKey = "league-theme";
@@ -35,6 +35,13 @@ export function useTheme(publicSurface: boolean) {
   const [explicit, setExplicit] = useState(savedTheme);
   const system = useSyncExternalStore(publicSurface && !explicit ? subscribeToSystem : ignoreSystem, systemTheme);
   const theme = explicit ?? system;
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === themeStorageKey || event.key === null) setExplicit(savedTheme());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = publicSurface ? theme : "dark";
   }, [publicSurface, theme]);
