@@ -13,11 +13,13 @@ describe("Scorebug primitives", () => {
     render(<TeamChip abbr="constructor" />);
     expect(screen.getByText("constructor").style.getPropertyValue("--team-primary")).toBe("");
     function luminance(hex: string) {
-      const rgb = hex.slice(1).match(/../g)!.map((value) => {
+      const channels = hex.slice(1).match(/../g) ?? [];
+      const [r, g, b] = channels.map((value) => {
         const input = Number.parseInt(value, 16) / 255;
         return input <= .04045 ? input / 12.92 : ((input + .055) / 1.055) ** 2.4;
       });
-      return .2126 * rgb[0]! + .7152 * rgb[1]! + .0722 * rgb[2]!;
+      if (r === undefined || g === undefined || b === undefined) throw new Error("Invalid palette color: " + hex);
+      return .2126 * r + .7152 * g + .0722 * b;
     }
     const abbreviations = regular.teams.teams.map(({ abbreviation }) => abbreviation);
     expect(new Set(abbreviations).size).toBe(32);
@@ -25,8 +27,10 @@ describe("Scorebug primitives", () => {
     for (const [abbr, palette] of Object.entries(teams)) {
       expect(teamColor(abbr)).toBe(palette);
       const { primary, onPrimary } = palette;
-      const [dark, light] = [luminance(primary), luminance(onPrimary)].sort((a, b) => a - b);
-      expect((light! + .05) / (dark! + .05), abbr).toBeGreaterThanOrEqual(4.5);
+      const foreground = luminance(onPrimary);
+      const background = luminance(primary);
+      const ratio = (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
+      expect(ratio, abbr).toBeGreaterThanOrEqual(4.5);
     }
   });
 

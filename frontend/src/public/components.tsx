@@ -59,9 +59,9 @@ export function StandingTable({ caption, rows, names, compact = false, cutoff = 
   ];
   if (!compact) columns.push(
     { id: "streak", label: "Strk", cell: ({ streak }) => <Streak value={streak} /> },
-    { id: "home", label: "Home", numeric: true, cell: (row) => `${row.homeWins}–${row.homeLosses}` },
-    { id: "away", label: "Away", numeric: true, cell: (row) => `${row.awayWins}–${row.awayLosses}` },
-    { id: "last10", label: "L10", numeric: true, cell: (row) => `${row.lastTenWins}–${row.lastTenLosses}` },
+    { id: "home", label: "Home", numeric: true, cell: (row) => `${String(row.homeWins)}–${String(row.homeLosses)}` },
+    { id: "away", label: "Away", numeric: true, cell: (row) => `${String(row.awayWins)}–${String(row.awayLosses)}` },
+    { id: "last10", label: "L10", numeric: true, cell: (row) => `${String(row.lastTenWins)}–${String(row.lastTenLosses)}` },
   );
   return rows.length ? <>
     <div className="standings-table-shell"><DataTable rows={rows} columns={columns} caption={caption} rowKey={(row) => row.team}
@@ -75,9 +75,9 @@ export function scorePresentation(game: Game) {
     return { final: false as const, status: "Scheduled", label: `${game.awayTeam} at ${game.homeTeam}. Scheduled` };
   }
   const overtime = game.overtimePeriods;
-  const status = overtime > 0 ? `Final · ${overtime > 1 ? overtime : ""}OT` : "Final";
-  const spoken = overtime === 1 ? " in overtime" : overtime > 1 ? ` in ${overtime} overtimes` : "";
-  return { final: true as const, status, label: `${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}. Final${spoken}` };
+  const status = overtime > 0 ? `Final · ${String(overtime > 1 ? overtime : "")}OT` : "Final";
+  const spoken = overtime === 1 ? " in overtime" : overtime > 1 ? ` in ${String(overtime)} overtimes` : "";
+  return { final: true as const, status, label: `${game.awayTeam} ${String(game.awayScore)}, ${game.homeTeam} ${String(game.homeScore)}. Final${spoken}` };
 }
 
 export function releasedResults(games: Game[]) {
@@ -95,7 +95,7 @@ export function ScoreRows({ game, records, presentation = scorePresentation(game
       const won = score !== null && other !== null && score > other;
       return <div key={team} className="score-row">
         <TeamChip abbr={team} size={28} />
-        <span className="text-muted score-side">{standing ? `${standing.wins}–${standing.losses}` : index === 0 ? "Away" : "Home"}</span>
+        <span className="text-muted score-side">{standing ? `${String(standing.wins)}–${String(standing.losses)}` : index === 0 ? "Away" : "Home"}</span>
         {final && <span className={`score ${won ? "text-text" : "text-muted"}`}>{score}</span>}
       </div>;
     })}
@@ -151,14 +151,14 @@ export function CapMeter({ cap, abbr }: { cap: Cap; abbr: string }) {
       if (entry) setWidth(entry.contentRect.width);
     });
     observer.observe(bar.current);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); };
   }, []);
   const scale = Math.max(1, cap.limit, cap.used);
   const segmented = width >= scale * 6;
   const fill = 100 * Math.min(cap.used, cap.limit) / scale;
   return <div className="grid gap-2" style={{ "--team-primary": teamColor(abbr)?.primary } as CSSProperties}>
     <div className="flex flex-wrap justify-between gap-2">
-      <span><b>{cap.used} / {cap.limit}</b> <span className={cap.room < 0 ? "text-loss" : "text-muted"}>· {cap.room < 0 ? `${-cap.room} over` : `${cap.room} room`}</span></span>
+      <span><b>{cap.used} / {cap.limit}</b> <span className={cap.room < 0 ? "text-loss" : "text-muted"}>· {cap.room < 0 ? `${String(-cap.room)} over` : `${String(cap.room)} room`}</span></span>
       <span className="text-muted">Roster <b className="text-text">{cap.rosterCount}/{cap.rosterMax}</b></span>
     </div>
     <div ref={bar} className={`cap-bar ${segmented ? "cap-segmented" : ""} ${cap.room < 0 ? "cap-over" : ""}`} style={{
@@ -245,7 +245,7 @@ export function TeamSelect({ names, value, onChange, error, retry, label = "Team
   return <div className="min-w-0">
     <label className="form-label">
       <span>{label}</span>
-      <select className="field" value={value} onChange={(event) => onChange(event.target.value)}>
+      <select className="field" value={value} onChange={(event) => { onChange(event.target.value); }}>
         <option value="">{all}</option>
         {value && !Object.hasOwn(names, value) && <option value={value}>{value}</option>}
         {Object.entries(names).sort((a, b) => a[1].localeCompare(b[1])).map(([abbr, name]) => <option key={abbr} value={abbr}>{abbr} · {name}</option>)}

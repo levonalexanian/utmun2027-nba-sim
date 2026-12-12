@@ -14,17 +14,18 @@ function savedTheme(): Theme | undefined {
 }
 
 function systemTheme(): Theme {
-  return window.matchMedia?.(preference).matches ? "light" : "dark";
+  return typeof window.matchMedia === "function" && window.matchMedia(preference).matches ? "light" : "dark";
 }
 
 function subscribeToSystem(update: () => void) {
-  const media = window.matchMedia?.(preference);
-  media?.addEventListener("change", update);
-  return () => media?.removeEventListener("change", update);
+  if (typeof window.matchMedia !== "function") return ignoreSystem();
+  const media = window.matchMedia(preference);
+  media.addEventListener("change", update);
+  return () => { media.removeEventListener("change", update); };
 }
 
 function ignoreSystem() {
-  return () => {};
+  return () => undefined;
 }
 
 export function initializeTheme(publicSurface: boolean) {
@@ -40,7 +41,7 @@ export function useTheme(publicSurface: boolean) {
       if (event.key === themeStorageKey || event.key === null) setExplicit(savedTheme());
     }
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    return () => { window.removeEventListener("storage", sync); };
   }, []);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = publicSurface ? theme : "dark";

@@ -133,7 +133,7 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
   await record(page, "/games/49", {
     ...box,
     away: { ...box.away, lines: Array.from({ length: 32 }, (_, index) =>
-      ({ ...box.away.lines[index % box.away.lines.length], playerSlug: `player-${index}`, isStarter: index < 5 })) },
+      ({ ...box.away.lines[index % box.away.lines.length], playerSlug: `player-${String(index)}`, isStarter: index < 5 })) },
   });
   await record(page, "/popularity", { value: 53, nextOffset: null, history: [
     { id: 1, seasonYear: 2026, previousValue: 50, newValue: 53, createdAt: "2026-12-11T12:00:00Z", reason: "A".repeat(1000) },
@@ -143,7 +143,8 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
   const table = page.getByRole("region", { name: `${box.away.team} box score`, exact: true });
   await expect(table).toBeVisible();
   const position = await table.evaluate((element) => {
-    const heading = element.querySelector("thead th")!;
+    const heading = element.querySelector("thead th");
+    if (!heading) throw new Error("Expected a box score header.");
     (element as HTMLElement).focus();
     const before = heading.getBoundingClientRect();
     element.scrollTo(160, 160);
@@ -233,7 +234,7 @@ test("uses the stage default before applying a team and reads historical standin
   await record(page, "/teams", regular.teams);
   await page.goto(`/schedule?team=${game.homeTeam}&stage=PLAYOFFS&season=2026`);
   await expect(page.getByRole("spinbutton", { name: "Day" })).toHaveValue("150");
-  const tile = page.getByRole("link", { name: new RegExp(`^${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}\\. Final`) });
+  const tile = page.getByRole("link", { name: new RegExp(`^${game.awayTeam} ${String(game.awayScore)}, ${game.homeTeam} ${String(game.homeScore)}\\. Final`) });
   await expect(tile).toBeVisible();
   await expect(tile.getByText(/^[0-9]+–[0-9]+$/)).toHaveCount(2);
   await expect(page.getByText(/2026–27 · Matchups/)).toBeVisible();

@@ -38,10 +38,10 @@ export function ResultsPage({ title, offset, count, nextOffset, change, children
     <h2 className="text-[24px]" tabIndex={-1} ref={heading}>{title}</h2>
     {children}
     {nextOffset !== undefined && (offset > 0 || validNext !== null) && <div className="cluster">
-      {offset > 0 && count === 0 ? <button className="action" type="button" onClick={() => goTo(0)}>First page</button> : <>
-        <button className="action" type="button" disabled={!offset} onClick={() => goTo(Math.max(0, offset - pageSize))}>Previous</button>
+      {offset > 0 && count === 0 ? <button className="action" type="button" onClick={() => { goTo(0); }}>First page</button> : <>
+        <button className="action" type="button" disabled={!offset} onClick={() => { goTo(Math.max(0, offset - pageSize)); }}>Previous</button>
         <span className="text-muted text-sm">{offset + 1}–{offset + count}</span>
-        <button className="action" type="button" disabled={validNext === null} onClick={() => validNext !== null && goTo(validNext)}>Next</button>
+        <button className="action" type="button" disabled={validNext === null} onClick={() => { if (validNext !== null) goTo(validNext); }}>Next</button>
       </>}
     </div>}
   </section>;

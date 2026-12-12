@@ -8,7 +8,7 @@ import { playerSearchError } from "./player-search";
 
 it("recovers a failed player page through the header without changing paths", async () => {
   const user = userEvent.setup();
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.spyOn(api, "players").mockResolvedValueOnce({} as Awaited<ReturnType<typeof api.players>>);
   render(<MemoryRouter initialEntries={["/players?q=bad"]}><App /></MemoryRouter>);
   await screen.findByText("Page unavailable");

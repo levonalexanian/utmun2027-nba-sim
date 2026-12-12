@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import { gameStages as stages } from "../api/types";
@@ -30,8 +30,8 @@ export function StandingsPage() {
   return <>
     <PageTitle title="Standings" detail={query.data && `${seasonLabel(query.data.seasonYear)} regular season`} actions={
       <div className="cluster" role="group" aria-label="Standings view">
-        <button className="action" type="button" aria-pressed={view === "conference"} onClick={() => setView("conference")}>Conference</button>
-        <button className="action" type="button" aria-pressed={view === "division"} onClick={() => setView("division")}>Division</button>
+        <button className="action" type="button" aria-pressed={view === "conference"} onClick={() => { setView("conference"); }}>Conference</button>
+        <button className="action" type="button" aria-pressed={view === "division"} onClick={() => { setView("division"); }}>Division</button>
       </div>
     } />
     <QueryView query={query} rows={12}>{({ conferences, divisions }) => <>
@@ -160,8 +160,8 @@ type GameTotals = Totals & { plusMinus: number };
 const statColumns = [
   ["MIN", (line) => decimal(line.minutes)], ["PTS", (line) => line.points], ["REB", (line) => line.rebounds],
   ["AST", (line) => line.assists], ["STL", (line) => line.steals], ["BLK", (line) => line.blocks],
-  ["TOV", (line) => line.turnovers], ["FG", (line) => `${line.fieldGoalsMade}-${line.fieldGoalsAttempted}`],
-  ["3PT", (line) => `${line.threesMade}-${line.threesAttempted}`], ["FT", (line) => `${line.freeThrowsMade}-${line.freeThrowsAttempted}`],
+  ["TOV", (line) => line.turnovers], ["FG", (line) => `${String(line.fieldGoalsMade)}-${String(line.fieldGoalsAttempted)}`],
+  ["3PT", (line) => `${String(line.threesMade)}-${String(line.threesAttempted)}`], ["FT", (line) => `${String(line.freeThrowsMade)}-${String(line.freeThrowsAttempted)}`],
   ["PF", (line) => line.fouls],
   ["+/−", (line) => <span className={line.plusMinus > 0 ? "text-win" : line.plusMinus < 0 ? "text-loss" : ""}>{signed(line.plusMinus)}</span>],
 ] satisfies [string, (line: GameTotals) => React.ReactNode][];
@@ -173,7 +173,7 @@ function statsCells(line: GameTotals) {
 function BoxScore({ box, margin }: { box: Box; margin: number }) {
   const groups = [["Starters", box.lines.filter((line) => line.isStarter)], ["Bench", box.lines.filter((line) => !line.isStarter)]] satisfies [string, Line[]][];
   return <Panel title={`${box.team} box score`}>
-    <div className="table-scroll table-scroll-long" role="region" aria-label={`${box.team} box score`} tabIndex={0}>
+    <ScrollRegion className="table-scroll table-scroll-long" label={`${box.team} box score`}>
       <table className="stats-table">
         <caption className="sr-only">{box.team} player stats and team totals</caption>
         <thead><tr><th scope="col" className="pinned">Player</th>
@@ -188,7 +188,7 @@ function BoxScore({ box, margin }: { box: Box; margin: number }) {
         </tbody>)}
         {box.totals && <tfoot><tr className="font-semibold"><th scope="row" className="pinned">Team totals</th>{statsCells({ ...box.totals, plusMinus: margin })}</tr></tfoot>}
       </table>
-    </div>
+    </ScrollRegion>
   </Panel>;
 }
 

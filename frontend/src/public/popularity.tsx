@@ -14,9 +14,9 @@ export function PopularityMeter({ data }: { data: Popularity }) {
       {latest && <PopularityDelta value={latest.newValue - latest.previousValue} />}
     </div>
     <div className="popularity-track" role="meter" aria-label="League popularity" aria-valuenow={data.value} aria-valuemin={0} aria-valuemax={100}
-      aria-valuetext={latest ? `${data.value} out of 100, previous ${latest.previousValue}` : `${data.value} out of 100`}>
-      <span style={{ width: `${data.value}%` }} />
-      {latest && <i style={{ left: `${Math.max(0, Math.min(100, latest.previousValue))}%` }} />}
+      aria-valuetext={latest ? `${String(data.value)} out of 100, previous ${String(latest.previousValue)}` : `${String(data.value)} out of 100`}>
+      <span style={{ width: `${String(data.value)}%` }} />
+      {latest && <i style={{ left: `${String(Math.max(0, Math.min(100, latest.previousValue)))}%` }} />}
     </div>
     <p className="free-text popularity-reason">{latest?.reason ?? "No popularity changes recorded this season."}</p>
   </div>;
@@ -32,7 +32,7 @@ export function PopularityChart({ data }: { data: Popularity }) {
   return <div className="popularity-chart" role="img" aria-label={`Popularity moved from ${first.previousValue} to ${latest.newValue} across ${history.length} ${history.length === 1 ? "update" : "updates"}.`}>
     <div className="popularity-axis" aria-hidden="true">{[100, 75, 50, 25, 0].map((value) => <span key={value}>{value}</span>)}</div>
     <svg viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
-      {[0, 50, 100, 150, 200].map((y) => <path key={y} d={`M0 ${y}H600`} vectorEffect="non-scaling-stroke" />)}
+      {[0, 50, 100, 150, 200].map((y) => <path key={y} d={`M0 ${String(y)}H600`} vectorEffect="non-scaling-stroke" />)}
       <polyline points={points.map((point) => point.join(",")).join(" ")} fill="none" vectorEffect="non-scaling-stroke" />
     </svg>
   </div>;

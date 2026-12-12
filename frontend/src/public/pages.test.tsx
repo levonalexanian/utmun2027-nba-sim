@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -61,7 +62,9 @@ describe("delegate pages", () => {
     expect(west.getAttribute("aria-selected")).toBe("false");
     expect(west.tabIndex).toBe(-1);
     for (const tab of [east, west]) {
-      expect(document.getElementById(tab.getAttribute("aria-controls")!)?.getAttribute("aria-labelledby")).toBe(tab.id);
+      const controls = tab.getAttribute("aria-controls");
+      assert(controls, "The tab should name the panel it controls.");
+      expect(document.getElementById(controls)?.getAttribute("aria-labelledby")).toBe(tab.id);
     }
     east.focus();
     await user.keyboard("{ArrowLeft}");
@@ -85,7 +88,7 @@ describe("delegate pages", () => {
     await user.click(screen.getByRole("link", { name: "Jayson Tatum" }));
     expect(await screen.findByRole("heading", { name: "Jayson Tatum" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Season history" })).toBeTruthy();
-    await waitFor(() => expect(document.title).toBe("Jayson Tatum · The League"));
+    await waitFor(() => { expect(document.title).toBe("Jayson Tatum · The League"); });
   });
 
   it("shows one matchup and announces its winner after the series is revealed", () => {
@@ -97,7 +100,9 @@ describe("delegate pages", () => {
     const view = render(<Bracket projector series={[series]} />);
     const card = screen.getByRole("article", { name: "BOS versus TOR" });
     function row(team: string) {
-      return within(within(card).getByText(team, { exact: true }).closest<HTMLElement>(".series-team")!);
+      const element = within(card).getByText(team, { exact: true }).closest<HTMLElement>(".series-team");
+      assert(element, "Expected a bracket entry for " + team);
+      return within(element);
     }
     expect(row("BOS").getByText("1", { selector: "strong" })).toBeTruthy();
     expect(row("TOR").getByText("0", { selector: "strong" })).toBeTruthy();
@@ -160,7 +165,7 @@ describe("delegate pages", () => {
 
   it("commits a trimmed search, clears its offset, and rejects an oversized UTF-8 term", async () => {
     const player = regular.playerProfiles["jayson-tatum"].player;
-    const players = vi.spyOn(api, "players").mockImplementation(async (query) => ({
+    const players = vi.spyOn(api, "players").mockImplementation((query) => Promise.resolve({
       players: query?.q === "Jayson" ? [{ ...player, openingSalaryCost: player.salaryCost, activeSalaryCost: player.salaryCost }] : [], nextOffset: null,
     }));
     open("/players?offset=9999");

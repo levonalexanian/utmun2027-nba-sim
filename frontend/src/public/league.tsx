@@ -6,7 +6,7 @@ import { useQuery } from "../api/use-query";
 import { fraction, seasonLabel, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { useLeagueStatus } from "../ui/status";
-import { Empty, PageTitle, Panel, TeamChip, usePageTitle } from "../ui/ui";
+import { Empty, PageTitle, Panel, ScrollRegion, TeamChip, usePageTitle } from "../ui/ui";
 import { PlayerLink, ScoreTile, StandingTable, TeamLink, TeamSelect, TransactionFeed, publicPoll, releasedResults, transactionKinds } from "./components";
 import { conferenceLabel, maxOffset, pageSize, parseInteger, useStandings, recordsByTeam, useLatestResults, useTeamNames, withFilters, withPageFilter } from "./data";
 import { ResultsPage, usePageFocus } from "./pagination";
@@ -27,7 +27,7 @@ function LeaderList({ data, compact = false }: { data: Leaders; compact?: boolea
       <PlayerLink className="leader-name" name={player.name} slug={player.slug}><TeamChip abbr={player.team} size={20} /><span>{player.name}</span></PlayerLink>
       {!compact && <span className="text-muted">{games} GP</span>}
       <div className="leader-value">
-        <span aria-hidden="true" style={{ width: `${Math.max(0, 100 * value / maximum)}%` }} />
+        <span aria-hidden="true" style={{ width: `${String(Math.max(0, 100 * value / maximum))}%` }} />
         <strong className="score">{data.stat.endsWith("PCT") ? fraction(value) : value.toFixed(1)}</strong>
       </div>
     </li>)}
@@ -40,9 +40,9 @@ export function LeadersPage() {
   const stat = (Object.hasOwn(leaderStatLabels, key) ? key : "PTS") as LeaderStat;
   const query = useQuery(apiUrl("/leaders", { stat, limit: 20 }), (signal) => api.leaders({ stat, limit: 20 }, signal), publicPoll);
   return <>
-    <PageTitle title="League leaders" detail={query.data ? `Top 20 · Minimum ${query.data.minGames} games` : "Top 20 qualified players by statistic."} />
+    <PageTitle title="League leaders" detail={query.data ? `Top 20 · Minimum ${String(query.data.minGames)} games` : "Top 20 qualified players by statistic."} />
     <div className="cluster" role="group" aria-label="Leaderboard statistic">
-      {Object.entries(leaderStatLabels).map(([metric, name]) => <button type="button" className="action" aria-pressed={metric === stat} key={metric} onClick={() => setParams({ stat: metric })}>{name}</button>)}
+      {Object.entries(leaderStatLabels).map(([metric, name]) => <button type="button" className="action" aria-pressed={metric === stat} key={metric} onClick={() => { setParams({ stat: metric }); }}>{name}</button>)}
     </div>
     <QueryView query={query}>{(data) => <Panel title={leaderStatLabels[stat]}><LeaderList data={data} /></Panel>}</QueryView>
   </>;
@@ -141,13 +141,13 @@ export function TransactionsPage() {
       </select></label>
     </div>
     <ResultsPage title="League activity" offset={offset} count={query.data?.transactions.length ?? 0} nextOffset={query.data?.nextOffset}
-      change={(page) => change("offset", page)}>
+      change={(page) => { change("offset", page); }}>
       <div className="panel"><QueryView query={query}>{({ transactions }) => {
         if (transactions.length || (!offset && !team && !kind)) return <TransactionFeed entries={transactions} />;
         return <div className="panel-pad">
           <p className="text-muted">{offset ? "This page has no transactions." : "No transactions match these filters."}</p>
           {(team || kind) && <button className="action mt-3" type="button"
-            onClick={() => setParams(withFilters(params, { team: undefined, kind: undefined, offset: undefined }))}>Clear filters</button>}
+            onClick={() => { setParams(withFilters(params, { team: undefined, kind: undefined, offset: undefined })); }}>Clear filters</button>}
         </div>;
       }}</QueryView></div>
     </ResultsPage>
@@ -208,15 +208,15 @@ export function HomePage() {
     <section className="grid gap-3">
       <div className="home-section-link">
         <div className="cluster"><h2 className="text-[32px]">Latest results</h2>{results.data?.day != null && <span className="badge">Day {results.data.day}</span>}</div>
-        <Link className="action" to={results.data?.day != null ? `/schedule?day=${results.data.day}&season=${results.data.seasonYear}` : "/schedule"}>Full schedule <span aria-hidden="true">↗</span></Link>
+        <Link className="action" to={results.data?.day != null ? `/schedule?day=${String(results.data.day)}&season=${String(results.data.seasonYear)}` : "/schedule"}>Full schedule <span aria-hidden="true">↗</span></Link>
       </div>
       <QueryView query={results}>{({ games }) => {
         const finals = releasedResults(games);
         return finals.length ? <>
         {finals.length > 6 && <p className="text-sm text-muted">Showing 6 of {finals.length} results.</p>}
-        <div className="results-rail" role="region" aria-label="Latest results" tabIndex={0}>
+        <ScrollRegion className="results-rail" label="Latest results">
           {finals.slice(0, 6).map((game) => <ScoreTile key={game.id} game={game} records={records} />)}
-        </div>
+        </ScrollRegion>
       </> : <div className="panel"><Empty>Final scores appear after the first games are released.</Empty></div>;
       }}</QueryView>
     </section>

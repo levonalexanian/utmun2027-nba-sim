@@ -29,8 +29,8 @@ const Office = lazy(async () => {
 });
 const Screen = lazy(() => import("./screen/routes"));
 
-type BoundaryProps = { title: string; route: string; children: ReactNode };
-type BoundaryState = { failed: boolean; route: string };
+interface BoundaryProps { title: string; route: string; children: ReactNode }
+interface BoundaryState { failed: boolean; route: string }
 
 class PageBoundary extends Component<BoundaryProps, BoundaryState> {
   state = { failed: false, route: this.props.route };
@@ -47,7 +47,7 @@ class PageBoundary extends Component<BoundaryProps, BoundaryState> {
     if (!this.state.failed) return this.props.children;
     return <section role="alert" className="stack">
       <PageTitle title={`${this.props.title} unavailable`} detail="The page could not be loaded." />
-      <button type="button" className="action w-fit" onClick={() => window.location.reload()}>Reload page</button>
+      <button type="button" className="action w-fit" onClick={() => { window.location.reload(); }}>Reload page</button>
     </section>;
   }
 }

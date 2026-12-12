@@ -54,7 +54,7 @@ const rosterColumns = (maximum?: number): TableColumn<RosterPlayer>[] => [
   { id: "player", label: "Player", pinned: true, rowHeader: true, cell: (p) => <PlayerLink slug={p.slug} name={p.name} />, sort: (p) => p.name },
   { id: "position", label: "Pos", cell: (p) => positionsFor(p) },
   { id: "role", label: "Role", cell: (p) => p.isStarter ? "Starter" : "Bench" },
-  { id: "cost", label: "Cost", numeric: true, cell: (p) => maximum && maximum !== 4 ? `${p.salaryCost} / ${maximum}` : <SalaryPips cost={p.salaryCost} />, sort: (p) => p.salaryCost },
+  { id: "cost", label: "Cost", numeric: true, cell: (p) => maximum && maximum !== 4 ? `${String(p.salaryCost)} / ${String(maximum)}` : <SalaryPips cost={p.salaryCost} />, sort: (p) => p.salaryCost },
   { id: "minutes", label: "Min target", numeric: true, cell: (p) => p.targetMinutes ?? missing, sort: (p) => p.targetMinutes },
   { id: "overall", label: "OVR", numeric: true, cell: (p) => p.overall ?? missing, sort: (p) => p.overall },
   { id: "status", label: "Status", cell: (p) => p.injured ? <span className="text-loss">Injured</span> : missing },
@@ -144,7 +144,7 @@ export function PlayersPage() {
       ownCommit.current = value;
       setParams((previous) => withFilters(previous, { q: value, offset: undefined }), { replace: true });
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); };
   }, [draft, invalid, raw, setParams]);
 
   function change(key: string, value: string | number) {
@@ -196,7 +196,7 @@ const seasonColumns: TableColumn<SeasonRow>[] = [
   { id: "team", label: "Team", cell: (stats) => stats.teamCode },
   { id: "gp", label: "GP", numeric: true, cell: (stats) => stats.games },
   { id: "minutes", label: "MPG", numeric: true, cell: (stats) => perGame(stats, "minutes") },
-  ...portraitTotals.map(([label, key]) => ({ id: key, label: `${label[0]}PG`, numeric: true, cell: (stats: SeasonRow) => perGame(stats, key) })),
+  ...portraitTotals.map(([label, key]) => ({ id: key, label: `${label.charAt(0)}PG`, numeric: true, cell: (stats: SeasonRow) => perGame(stats, key) })),
   { id: "fg", label: "FG%", numeric: true, cell: fieldGoalRate },
 ];
 
@@ -243,7 +243,7 @@ export function PlayerPage() {
           <Panel title="Season history">{rows.length ? <DataTable caption="Season statistics" columns={seasonColumns} rows={rows} rowKey={(row) => `${row.simulated}:${row.seasonYear}:${row.teamCode}`} /> :
             <HistoryReason reason={bio.noHistoryReason} />}</Panel>
           <Panel title="Simulation game log" actions={<span className="eyebrow">Latest 25 games of the current season</span>}>{gameLog.length ? <DataTable caption="Simulation game log" rows={gameLog} rowKey={({ game }) => game.id} columns={[
-            { id: "game", label: "Game", pinned: true, rowHeader: true, cell: ({ game }) => <Link to={`/games/${game.id}`}>Day {game.day} · {game.awayTeam} at {game.homeTeam}</Link> },
+            { id: "game", label: "Game", pinned: true, rowHeader: true, cell: ({ game }) => <Link to={`/games/${String(game.id)}`}>Day {game.day} · {game.awayTeam} at {game.homeTeam}</Link> },
             { id: "team", label: "Team", cell: ({ team }) => team ?? missing },
             { id: "minutes", label: "MIN", numeric: true, cell: ({ line }) => line.dnpReason ? `DNP · ${line.dnpReason}` : decimal(line.minutes) },
             { id: "points", label: "PTS", numeric: true, cell: ({ line }) => line.dnpReason ? missing : line.points },

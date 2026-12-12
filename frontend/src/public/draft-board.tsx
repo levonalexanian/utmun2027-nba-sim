@@ -40,7 +40,7 @@ export function DraftBoard({ draft, selected }: { draft: Draft; selected?: numbe
   return <>
     {[1, 2].map((round) => {
       const picks = visible.filter((pick) => pick.round === round);
-      return <Panel title={`Round ${round}`} key={round}>
+      return <Panel title={`Round ${String(round)}`} key={round}>
         {picks.length ? <ol className="draft-grid">{picks.map((pick) => {
           const current = pick.id === draft.onTheClock;
           return <li className={`draft-cell ${current || selected === pick.id ? "draft-current" : ""}`} key={pick.id}>

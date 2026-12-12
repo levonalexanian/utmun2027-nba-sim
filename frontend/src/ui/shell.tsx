@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate, useNavigationType } from "react-router";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import { Link, NavigationType, NavLink, useLocation, useNavigate, useNavigationType } from "react-router";
 import { desktopQuery } from "./media";
 import { StatusProvider } from "./status";
 import { playerSearchError } from "./player-search";
@@ -17,20 +17,21 @@ function Search({ initial, desktop = false }: { initial: string; desktop?: boole
   const navigate = useNavigate();
   const [error, setError] = useState<string>();
   const feedback = useId();
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value = String(new FormData(event.currentTarget).get("q") ?? "").trim();
+    const field = new FormData(event.currentTarget).get("q");
+    const value = typeof field === "string" ? field.trim() : "";
     const message = playerSearchError(value);
     if (message) {
       setError(message);
       return;
     }
-    navigate(value ? `/players?${new URLSearchParams({ q: value })}` : "/players");
+    void navigate(value ? `/players?${new URLSearchParams({ q: value })}` : "/players");
   }
   return <form onSubmit={submit} role="search" className="grid min-w-0 gap-2">
     <div className="flex min-w-0 items-center gap-2">
       <input className="field" type="search" name="q" aria-label="Search players" placeholder="Search players"
-        defaultValue={initial} aria-invalid={!!error} aria-describedby={error ? feedback : undefined} onChange={() => setError(undefined)} />
+        defaultValue={initial} aria-invalid={!!error} aria-describedby={error ? feedback : undefined} onChange={() => { setError(undefined); }} />
       {!desktop && <button className="action" type="submit">Search</button>}
     </div>
     {error && <span id={feedback} role="alert">{error}</span>}
@@ -58,7 +59,7 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
     const strip = document.querySelector(".status-strip");
     if (!strip || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty("--strip-height", strip.getBoundingClientRect().height + "px"));
+    const observer = new ResizeObserver(() => { root.style.setProperty("--strip-height", String(strip.getBoundingClientRect().height) + "px"); });
     observer.observe(strip);
     return () => {
       observer.disconnect();
@@ -77,7 +78,7 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
     previousPath.current = location.pathname;
     if (fromDrawer) sheet.current?.close();
     if (!changedPage && !fromDrawer) return;
-    if (navigation !== "POP") {
+    if (navigation !== NavigationType.Pop) {
       window.scrollTo(0, 0);
       main.current?.focus({ preventScroll: true });
     }
@@ -88,7 +89,7 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
       if (event.matches && sheet.current?.open) sheet.current.close();
     }
     desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
+    return () => { desktop.removeEventListener("change", closeOnDesktop); };
   }, []);
   const close = () => sheet.current?.close();
   const modeLabel = theme.theme === "dark" ? "Light mode" : "Dark mode";
