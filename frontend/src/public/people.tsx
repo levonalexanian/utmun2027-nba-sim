@@ -223,6 +223,7 @@ export function PlayerPage() {
     ].sort((a, b) => b.seasonYear - a.seasonYear || Number(b.simulated) - Number(a.simulated) ||
       Number(b.teamCode === "TOT") - Number(a.teamCode === "TOT"));
     const cardStats = rows.find((row) => row.games > 0);
+    const draftYear = player.prospect ? bio.draftClassYear ?? bio.draftYear : bio.draftYear;
     return <>
       <div className="player-profile-layout">
         <div className="stack content-start">
@@ -232,7 +233,7 @@ export function PlayerPage() {
             <dt>Country</dt><dd>{bio.country ?? missing}</dd>
             <dt>College</dt><dd>{bio.college ?? missing}</dd>
             <dt>Pre-NBA team or school</dt><dd>{bio.previousTeam ?? missing}</dd>
-            <dt>{player.prospect ? "Draft class" : "Draft"}</dt><dd>{bio.draftYear ?? missing}{bio.draftPickNumber && ` · #${bio.draftPickNumber}`}</dd>
+            <dt>{player.prospect ? "Draft class" : "Draft"}</dt><dd>{draftYear ?? missing}{bio.draftPickNumber && ` · #${bio.draftPickNumber}`}</dd>
             <dt>Salary cost</dt><dd>{contract?.salaryCost ?? player.salaryCost}</dd>
             <dt>Overall rating</dt><dd>{ratings?.overall ?? missing}</dd>
           </dl></Panel>

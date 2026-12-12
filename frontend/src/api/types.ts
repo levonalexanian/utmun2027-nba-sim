@@ -54,7 +54,7 @@ export type RosterPlayer = PlayerCard & { rotationOrder: number | null; isStarte
 export type Bio = {
   birthDate: string | null; heightInches: number | null; weightLbs: number | null; country: string | null;
   college: string | null; previousTeam: string | null; draftYear: number | null; draftPickNumber: number | null;
-  yearsPro: number; salary2025Usd: number | null; noHistoryReason: string | null;
+  draftClassYear?: number | null; yearsPro: number; salary2025Usd: number | null; noHistoryReason: string | null;
 };
 type Ratings = {
   basis: "NBA_STATS" | "PROJECTION"; overall: number; offense: number; defense: number;

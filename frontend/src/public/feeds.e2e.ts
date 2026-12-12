@@ -123,6 +123,7 @@ test.describe("drafted player details", () => {
     expect(undo.ok()).toBe(true);
     await page.reload();
     await expect(page.getByText("Draft class", exact)).toBeVisible();
+    await expect(page.getByText("2026", exact)).toBeVisible();
     await expect(page.getByText("2026 · #1", exact)).toHaveCount(0);
     await expect(page.getByText("Prospect", exact)).toBeVisible();
   });

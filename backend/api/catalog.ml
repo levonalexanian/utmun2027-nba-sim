@@ -252,6 +252,7 @@ let bio_fields =
     "previousTeam";
     "draftYear";
     "draftPickNumber";
+    "draftClassYear";
     "yearsPro";
     "salary2025Usd";
     "noHistoryReason";
@@ -312,8 +313,9 @@ let profile db req =
     one db bio_fields
       {sql|
       SELECT p.birthDate, p.heightInches, p.weightLbs, p.country, p.college, p.previousTeam,
-        COALESCE(pick.draftYear,dp.draftYear,p.draftYear) AS draftYear,
+        COALESCE(pick.draftYear,p.draftYear) AS draftYear,
         COALESCE(pick.pickNumber,p.draftPickNumber) AS draftPickNumber,
+        dp.draftYear AS draftClassYear,
         p.yearsPro, p.salary2025Usd, p.noHistoryReason
       FROM Player p LEFT JOIN DraftProspect dp ON dp.playerId=p.id
       LEFT JOIN DraftPick pick ON pick.selectedProspectId=dp.id AND pick.status='USED'
