@@ -39,8 +39,10 @@ let player_columns =
                SELECT 1 FROM BoxScoreLine missed CROSS JOIN Game hidden ON hidden.id=missed.gameId
                WHERE missed.playerId=p.id AND hidden.seasonId=i.seasonId AND hidden.revealedAt IS NULL
                  AND hidden.status='FINAL' AND missed.dnpReason=i.description
-                 AND unixepoch(hidden.playedAt) >= CASE WHEN typeof(i.createdAt)='integer'
-                   THEN i.createdAt/1000 ELSE unixepoch(i.createdAt) END
+                 AND hidden.playedAt >= CASE WHEN typeof(i.createdAt)='integer'
+                   THEN i.createdAt ELSE |sql}
+  ^ Engine.Game_sql.milliseconds "i.createdAt"
+  ^ {sql| END
              )
              WHEN ig.revealedAt IS NULL THEN 0
              ELSE i.gamesOut > (
