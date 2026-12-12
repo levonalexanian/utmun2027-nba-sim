@@ -472,6 +472,30 @@ describe("Rollback previews", () => {
 });
 
 describe("Roster corrections", () => {
+  it("uses the league limits at the individual and total rotation boundaries", async () => {
+    const team = recording.teamProfiles.BOS;
+    const fallback = publicRead.getMockImplementation()!;
+    publicRead.mockImplementation((path, options) => path === "/teams/BOS" ? {
+      ...team, cap: { ...team.cap, maxStarters: 5, regulationMinutes: 48 },
+      roster: team.roster.map((p, i) => ({ ...p, targetMinutes: i < 5 ? 48 : null })),
+    } : fallback(path, options));
+    admin.mockImplementation((path, options) => path === "/admin/overview" ? overview : unexpected(path, options));
+    const user = open("/office/rosters");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
+    const minutes = await screen.findAllByRole("spinbutton", { name: /target minutes/ }) as HTMLInputElement[];
+    expect(minutes[0].checkValidity()).toBe(true);
+    await user.clear(minutes[0]);
+    await user.type(minutes[0], "49");
+    expect(minutes[0].checkValidity()).toBe(false);
+    expect(disabled(get("Save rotation"))).toBe(true);
+    await user.clear(minutes[0]);
+    await user.type(minutes[0], "47");
+    await user.type(minutes[5], "1");
+    expect(disabled(get("Save rotation"))).toBe(false);
+    await user.type(minutes[6], "1");
+    expect(disabled(get("Save rotation"))).toBe(true);
+  });
+
   it("sends only the changed contract term and keeps the form on rejection", async () => {
     const team = recording.teamProfiles.BOS;
     const tatum = recording.playerProfiles["jayson-tatum"];
