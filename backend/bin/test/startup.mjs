@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -127,7 +128,16 @@ async function testRejectedMigrations() {
   writeMigration(fixture, "01_first", initial);
   const noSchema = () => database(candidate, (db) => {
     assert.deepEqual(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all(), []);
-  });
+  }, { readOnly: true });
+
+  writeMigration(fixture, "02_second", "SELECT 1;\0SELECT 2;");
+  await failedStartup(candidate, overrides, /apply 02_second: SQL contains a NUL byte/);
+  noSchema();
+
+  writeMigration(fixture, "02_second",
+    "CREATE TRIGGER tail AFTER INSERT ON Parent BEGIN SELECT 1; \uFEFFEND; COMMIT; INSERT INTO Missing VALUES (1);");
+  await failedStartup(candidate, overrides, /apply 02_second: top-level COMMIT is not allowed/);
+  noSchema();
 
   writeMigration(fixture, "02_second", "CREATE TABLE Uncommitted (id); INSERT INTO Missing VALUES (1);");
   await failedStartup(candidate, overrides, /apply 02_second:.*no such table: Missing/);
@@ -137,10 +147,11 @@ async function testRejectedMigrations() {
   await failedStartup(candidate, overrides, /Child row 2 references missing parent in Parent/);
   noSchema();
 
-  for (const control of ["BEGIN", "COMMIT", "END", "ROLLBACK", "ROLLBACK TRANSACTION"]) {
+  for (const control of ["BEGIN", "COMMIT", "END", "ROLLBACK", "ROLLBACK TRANSACTION", "ROLLBACK TRANSACTION app"]) {
     writeMigration(fixture, "02_second",
       "CREATE TABLE Uncommitted (id); -- ignore;\n/* skipped */ \uFEFF " + control.toLowerCase());
-    await failedStartup(candidate, overrides, new RegExp("top-level " + control.split(" ")[0] + " is not allowed"));
+    const verb = control === "END" ? "COMMIT" : control.split(" ")[0];
+    await failedStartup(candidate, overrides, new RegExp(`apply 02_second: top-level ${verb} is not allowed`));
     noSchema();
   }
 
@@ -151,26 +162,51 @@ async function testRejectedMigrations() {
 
   writeMigration(fixture, "01_first", initial);
   writeMigration(fixture, "02_second", [
+    "\uFEFFCREATE TRIGGER bom AFTER INSERT ON Parent BEGIN SELECT 1; SELECT 2; END;",
     "SAVEPOINT nested;",
+    "INSERT INTO Parent VALUES (98);",
+    'ROLLBACK TRANSACTION "app name" TO SAVEPOINT nested;',
     "INSERT INTO Parent VALUES (99);",
     "ROLLBACK TRANSACTION TO SAVEPOINT nested;",
     "INSERT INTO Parent VALUES (2);",
     "RELEASE nested;",
   ].join("\n"));
+  const started = Date.now();
   await withApp(candidate, overrides, async () => {});
+  const finished = Date.now();
   database(candidate, (db) => {
     assert.deepEqual(migrationHistory(db), ["01_first", "02_second"]);
     assert.equal(db.prepare("SELECT label FROM Events").get().label, "child; COMMIT;");
     assert.deepEqual(db.prepare("SELECT id FROM Parent ORDER BY id").all().map(({ id }) => id), [1, 2]);
     const entries = db.prepare(
-      "SELECT id, typeof(started_at) AS started, typeof(finished_at) AS finished FROM _prisma_migrations",
+      `SELECT *, typeof(started_at) AS startType, typeof(finished_at) AS finishType FROM _prisma_migrations`,
     ).all();
-    for (const { id, started, finished } of entries) {
+    for (const entry of entries) {
+      const { id, migration_name, checksum, started_at, finished_at } = entry;
       assert.match(id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
-      assert.equal(started, "integer");
-      assert.equal(finished, "integer");
+      assert.equal(entry.startType, "integer");
+      assert.equal(entry.finishType, "integer");
+      assert.ok(started <= started_at && started_at <= finished_at && finished_at <= finished);
+      assert.equal(entry.applied_steps_count, 1);
+      const sql = readFileSync(join(fixture, migration_name, "migration.sql"));
+      assert.equal(checksum, createHash("sha256").update(sql).digest("hex"));
     }
   });
+
+  const state = () => database(candidate, (db) =>
+    ["sqlite_schema", "_prisma_migrations", "Parent", "Child", "Events"].map((table) =>
+      db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()), { readOnly: true });
+  const original = state();
+  writeMigration(fixture, "03_change", "ALTER TABLE Events ADD COLUMN extra; UPDATE Events SET label='changed';");
+  writeMigration(fixture, "04_fail", "INSERT INTO Missing VALUES (1)");
+  await failedStartup(candidate, overrides, /apply 04_fail:.*no such table: Missing/);
+  assert.deepEqual(state(), original);
+  for (const name of ["03_change", "04_fail"]) rmSync(join(fixture, name), { recursive: true });
+
+  const older = join(scratch, "older");
+  writeMigration(older, "01_first", initial);
+  await failedStartup(candidate, { MIGRATIONS_DIR: older }, /02_second, which this build does not have/);
+  assert.deepEqual(state(), original);
 
   writeMigration(fixture, "01_first", initial + "\n-- changed");
   await failedStartup(candidate, overrides, /01_first changed after the database applied it/);

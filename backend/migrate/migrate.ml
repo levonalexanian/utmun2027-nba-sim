@@ -258,79 +258,18 @@ let check_foreign_keys db =
             (Sqlite3.column_text stmt 2)
       | rc -> bad_rc db operation rc)
 
-external sql_complete : string -> bool = "nba_migration_sql_complete"
-
-let sql_keyword sql =
-  let length = String.length sql in
-  let starts_at offset prefix =
-    let width = String.length prefix in
-    offset + width <= length && String.sub sql offset width = prefix
-  in
-  let rec skip offset =
-    if offset = length then offset
-    else
-      match sql.[offset] with
-      | ' ' | '\t' | '\n' | '\r' | '\012' | ';' -> skip (offset + 1)
-      | '-' when starts_at offset "--" -> (
-          match String.index_from_opt sql (offset + 2) '\n' with
-          | Some next -> skip (next + 1)
-          | None -> length)
-      | '/' when starts_at offset "/*" -> skip_comment (offset + 2)
-      | '\239' when starts_at offset "\239\187\191" -> skip (offset + 3)
-      | _ -> offset
-  and skip_comment offset =
-    if offset = length then length
-    else if starts_at offset "*/" then skip (offset + 2)
-    else skip_comment (offset + 1)
-  in
-  let rec end_of_word offset =
-    if offset = length then offset
-    else
-      match sql.[offset] with
-      | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '$' | '\128' .. '\255' ->
-          end_of_word (offset + 1)
-      | _ -> offset
-  in
-  fun offset ->
-    let start = skip offset in
-    let next = end_of_word start in
-    (String.sub sql start (next - start) |> String.uppercase_ascii, next)
+external migration_exec : Sqlite3.db -> string -> string = "nba_migration_exec"
 
 let apply_migration db migration ~id =
   let operation = "apply " ^ migration.name in
-  let sql = migration.sql in
-  let execute statement =
-    let keyword = sql_keyword statement in
-    let outside_transaction word =
-      fail "%s: top-level %s is not allowed" operation word
-    in
-    (match keyword 0 with
-    | (("BEGIN" | "COMMIT" | "END") as word), _ -> outside_transaction word
-    | "ROLLBACK", next ->
-        let word, next = keyword next in
-        let word = if word = "TRANSACTION" then fst (keyword next) else word in
-        if word <> "TO" then outside_transaction "ROLLBACK"
-    | _ -> ());
-    exec db operation statement
-  in
-  if String.contains sql '\000' then
+  if String.contains migration.sql '\000' then
     fail "%s: SQL contains a NUL byte" operation;
-  let rec statements start offset =
-    match String.index_from_opt sql offset ';' with
-    | Some ending ->
-        let next = ending + 1 in
-        let statement = String.sub sql start (next - start) in
-        if sql_complete statement then (
-          execute statement;
-          statements next next)
-        else statements start next
-    | None ->
-        if start < String.length sql then
-          execute (String.sub sql start (String.length sql - start))
-  in
   let scope = Printf.sprintf {|"migration_%s"|} id in
   exec db operation ("SAVEPOINT " ^ scope);
-  statements 0 0;
+  (match migration_exec db migration.sql with
+  | "" -> ()
+  | verb -> fail "%s: top-level %s is not allowed" operation verb
+  | exception Failure message -> fail "%s: %s" operation message);
   exec db operation ("RELEASE " ^ scope)
 
 let transaction db run =
