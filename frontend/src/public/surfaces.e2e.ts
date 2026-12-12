@@ -135,7 +135,7 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
       ({ ...box.away.lines[index % box.away.lines.length], playerSlug: `player-${index}`, isStarter: index < 5 })) },
   });
   await record(page, "/popularity", { value: 53, nextOffset: null, history: [
-    { id: 1, previousValue: 50, newValue: 53, createdAt: "2026-12-11T12:00:00Z", reason: "A".repeat(1000) },
+    { id: 1, seasonYear: 2026, previousValue: 50, newValue: 53, createdAt: "2026-12-11T12:00:00Z", reason: "A".repeat(1000) },
   ] });
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/games/49");
