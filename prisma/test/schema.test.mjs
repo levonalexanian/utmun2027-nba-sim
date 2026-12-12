@@ -24,7 +24,7 @@ test("every Prisma enum matches the migrated column checks and the engine audit 
     }
     assert.deepEqual(checked, new Set(enums.keys()));
     const engine = readFileSync(new URL("../../backend/engine/audit_kind.ml", import.meta.url), "utf8");
-    const kinds = Array.from(engine.matchAll(/\(\w+, "([A-Z_]+)"\)/g), ([, kind]) => kind);
+    const kinds = Array.from(engine.matchAll(/^\s*\| \w+ -> "([A-Z_]+)"$/gm), ([, kind]) => kind);
     assert.deepEqual(kinds.sort(), enums.get("TransactionKind"));
 });
 
