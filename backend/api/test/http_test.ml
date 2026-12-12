@@ -10,7 +10,7 @@ let () =
   now := 107;
   (try
      Http.limit buckets "192.0.2.10";
-     failwith "The eleventh request exceeded its budget"
+     failwith "Limiter accepted an eleventh request in the same window"
    with Error.Api error ->
      assert (error.status = `Too_Many_Requests);
      assert (List.assoc "Retry-After" error.headers = "3"));
@@ -102,3 +102,121 @@ let () =
                assert (time = `String "2026-12-12T15:00:00.004Z"))
          in
          Pool.drain pool))
+
+let limited work =
+  match work () with
+  | exception Error.Api error ->
+      assert (error.status = `Too_Many_Requests);
+      assert (List.assoc "Retry-After" error.headers = "3")
+  | _ -> failwith "Exceeded budget without a rate limit"
+
+let () =
+  let now = ref 107 in
+  let clock (b : Http.buckets) = { b with now = (fun () -> !now) } in
+  let request method_ peer ip =
+    let req =
+      Dream.request ~method_
+        ~headers:
+          [ ("Authorization", "Bearer example"); ("CF-Connecting-IP", ip) ]
+        ""
+    in
+    Dream.set_client req (peer ^ ":5000");
+    req
+  in
+  let ip = "192.0.2.10" in
+  let local = request `GET "127.0.0.1" ip in
+  let env =
+    [ "TRUST_CLOUDFLARE"; "ADMIN_TOKEN"; "APP_ENV"; "CREDENTIALS_DIRECTORY" ]
+    |> List.map (fun k -> (k, Option.value ~default:"" (Sys.getenv_opt k)))
+  in
+  Fun.protect
+    ~finally:(fun () -> List.iter (fun (k, v) -> Unix.putenv k v) env)
+    (fun () ->
+      Unix.putenv "TRUST_CLOUDFLARE" "0";
+      assert (Http.client local = "127.0.0.1");
+      Unix.putenv "TRUST_CLOUDFLARE" "1";
+      assert (Http.client local = ip);
+      assert (Http.client (request `GET "127.0.0.1" "invalid") = "127.0.0.1");
+      assert (Http.client (request `GET "192.0.2.11" ip) = "192.0.2.11");
+      Unix.putenv "CREDENTIALS_DIRECTORY" "";
+      Unix.putenv "ADMIN_TOKEN" "example";
+      Unix.putenv "APP_ENV" "development";
+      let auth = Http.auth ~bind_address:"127.0.0.1" in
+      let auth =
+        {
+          auth with
+          reads = clock auth.reads;
+          writes = clock auth.writes;
+          failures = clock auth.failures;
+        }
+      in
+      let read () = Http.authorize auth local in
+      let write () = Http.authorize auth (request `POST "127.0.0.1" ip) in
+      for _ = 1 to 240 do
+        read ()
+      done;
+      limited read;
+      for _ = 1 to 90 do
+        write ()
+      done;
+      limited write;
+      List.iter
+        (fun meth ->
+          Http.authorize auth (request meth "127.0.0.1" "192.0.2.12"))
+        [ `GET; `POST ];
+      now := 110;
+      read ();
+      write ())
+
+let drained (cache : Http.cache) =
+  assert (cache.active = 0 && cache.fills = 0);
+  assert (
+    Hashtbl.length cache.pending = 0 && Hashtbl.length cache.pending_by_ip = 0)
+
+let () =
+  List.iter
+    (fun old_first ->
+      let cache = Http.cache () in
+      let read f = Http.cached cache "ip" ("key", []) f in
+      let old, finish_old = Lwt.wait () and fresh, finish_fresh = Lwt.wait () in
+      let first = read (fun () -> old) in
+      Http.invalidate cache;
+      let second = read (fun () -> fresh) in
+      let finish_old () = Lwt.wakeup finish_old (`Int 1) in
+      let finish_fresh () = Lwt.wakeup finish_fresh (`Int 2) in
+      if old_first then finish_old () else finish_fresh ();
+      let hit () = read (fun () -> failwith "lost fresh fill") in
+      let third = hit () in
+      if old_first then finish_fresh () else finish_old ();
+      assert ((Lwt_main.run first).body = "1");
+      List.iter
+        (fun read -> assert ((Lwt_main.run read).Http.body = "2"))
+        [ second; third; hit () ];
+      drained cache)
+    [ true; false ]
+
+let () =
+  let cache = Http.cache () in
+  let read key f = Http.cached cache "ip" (key, []) f in
+  let pending, finish = Lwt.wait () in
+  for i = 1 to 128 do
+    Lwt.cancel (read (string_of_int i) (fun () -> pending))
+  done;
+  assert (cache.active = 0 && cache.fills = 128);
+  (match Lwt.state (read "extra" (fun () -> pending)) with
+  | Lwt.Fail (Error.Api error) -> assert (error.status = `Too_Many_Requests)
+  | _ -> failwith "Producer limit not enforced");
+  Lwt.wakeup finish `Null;
+  drained cache;
+  let failed, reject = Lwt.wait () in
+  let first = read "extra" (fun () -> failed) in
+  let second = read "extra" (fun () -> assert false) in
+  Lwt.wakeup_exn reject Exit;
+  List.iter
+    (fun waiter -> assert (Lwt.state waiter = Lwt.Fail Exit))
+    [ first; second ];
+  drained cache;
+  let retry = Lwt_main.run (read "extra" (fun () -> Lwt.return (`Int 3))) in
+  assert (retry.body = "3");
+  assert (Lwt_main.run (read "extra" (fun () -> assert false)) = retry);
+  drained cache
