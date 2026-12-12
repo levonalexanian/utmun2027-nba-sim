@@ -343,14 +343,25 @@ let settings_values season body =
   let keys = [ "salaryCap"; "maxIndividualSalary"; "rosterMin"; "rosterMax" ] in
   let body =
     Input.object_ ~allow_actor:true
-      ("expectedSeasonYear" :: "reason" :: "confirmation" :: keys)
+      ("expectedSeasonYear" :: "expectedSettings" :: "reason" :: "confirmation"
+     :: keys)
       "body" body
   in
   let reason = Input.require "reason" Input.note body in
-  if
-    Input.require "expectedSeasonYear" Input.int_field body
-    <> season.League.year
-  then Error.conflict "The active season changed. Review the current settings.";
+  let current = League.settings season in
+  if Input.require "expectedSeasonYear" Input.int_field body <> season.year then
+    Error.conflict ~code:"STALE_SETTINGS"
+      "The active season changed. Review the new season limits.";
+  (match Input.patch "expectedSettings" (Input.object_ keys) body with
+  | Input.Absent -> ()
+  | Input.Null -> Error.invalid "Expected settings must be an object."
+  | Input.Value expected ->
+      List.iter
+        (fun (key, value) ->
+          if Input.int_field key value <> League.integer key current then
+            Error.conflict ~code:"STALE_SETTINGS"
+              "League limits changed. Review the current values.")
+        (Json.fields expected));
   if not (List.exists (fun key -> Json.has key body) keys) then
     Error.invalid "Supply at least one setting.";
   if Json.has "salaryCap" body || Json.has "maxIndividualSalary" body then

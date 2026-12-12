@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { Bio, Cap, Game, PlayerCard as Player, SeasonStats, Standing, Transaction } from "../api/types";
+import type { AuditKind, Bio, Cap, Game, PlayerCard as Player, SeasonStats, Standing, Transaction } from "../api/types";
 import { teamColor } from "../teams";
 import { decimal, fraction, missing, seasonLabel } from "../ui/format";
 import { DataTable, Empty, TeamChip, type TableColumn } from "../ui/ui";
@@ -114,7 +114,7 @@ export function ScoreGrid({ games, records, empty = "No games are scheduled for 
   return games.length ? <div className="score-grid">{games.map((game) => <ScoreTile key={game.id} game={game} records={records} />)}</div> : <Empty>{empty}</Empty>;
 }
 
-export const transactionKinds: Record<string, readonly [tag: string, filter: string]> = {
+export const transactionKinds: Partial<Record<AuditKind, readonly [tag: string, filter: string]>> = {
   TRADE_APPROVED: ["Trade", "Approved trades"], TRADE_REVERTED: ["Trade", "Reverted trades"],
   FREE_AGENT_SIGNED: ["Sign", "Signings"], FREE_AGENT_LISTED: ["Free agency", "Free-agent listings"],
   PLAYER_RELEASED: ["Release", "Player releases"], DRAFT_SELECTION: ["Draft", "Draft selections"],
@@ -128,7 +128,7 @@ export const transactionKinds: Record<string, readonly [tag: string, filter: str
 export function TransactionFeed({ entries }: { entries: Transaction[] }) {
   return entries.length ? <ul className="divide-y divide-line">
     {entries.map((entry) => <li key={entry.id} className="transaction-row">
-      <span className="badge uppercase">{Object.hasOwn(transactionKinds, entry.kind) ? transactionKinds[entry.kind][0] : "League"}</span>
+      <span className="badge uppercase">{transactionKinds[entry.kind]?.[0] ?? "League"}</span>
       <div className="flex flex-wrap gap-1">{entry.teams.map((abbr) => <TeamLink key={abbr} abbr={abbr} />)}</div>
       <div className="transaction-summary">{entry.summary}
         {entry.playerSlug && <PlayerLink className="transaction-player underline" slug={entry.playerSlug} />}

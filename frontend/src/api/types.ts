@@ -1,5 +1,16 @@
-export type Phase = "EXPANSION_DRAFT" | "DRAFT_LOTTERY" | "DRAFT" | "FREE_AGENCY"
-  | "OFFSEASON" | "REGULAR_SEASON" | "PLAY_IN" | "PLAYOFFS" | "COMPLETE";
+export const phaseOrder = ["EXPANSION_DRAFT", "OFFSEASON", "DRAFT_LOTTERY", "DRAFT", "FREE_AGENCY", "REGULAR_SEASON", "PLAY_IN", "PLAYOFFS", "COMPLETE"] as const;
+
+export type Phase = typeof phaseOrder[number];
+export const auditKinds = [
+  "TRADE_APPROVED", "TRADE_PENDING", "TRADE_REJECTED", "TRADE_REVERTED",
+  "FREE_AGENT_SIGNED", "FREE_AGENT_LISTED", "FREE_AGENT_BID", "FREE_AGENT_CLOSED", "PLAYER_RELEASED",
+  "DRAFT_SELECTION", "DRAFT_PICK_RESOLVED", "DRAFT_PICK_PASSED", "DRAFT_RESET", "DRAFT_LOTTERY",
+  "EXPANSION_SELECTION", "ROSTER_EDIT", "CONTRACT_EDIT", "TACTICS_EDIT", "STAFF_EDIT",
+  "SETTINGS_EDIT", "PHASE_CHANGE", "POSTSEASON_REVEAL", "SNAPSHOT_CREATED", "SIM_RUN",
+  "INJURY_EDIT", "POPULARITY_EDIT", "ROLLBACK",
+] as const;
+
+export type AuditKind = typeof auditKinds[number];
 export type Conference = "EAST" | "WEST";
 export type Status = {
   seasonYear: number; phase: Phase; simDay: number; popularity: number; tradeDeadlinePassed: boolean;
@@ -85,9 +96,13 @@ export type Draft = {
     teams: { team: string; weight: number }[]; slots: { pickNumber: number; team: string }[] };
   picks: Pick[]; onTheClock: number | null; prospects: Prospect[];
 };
+export type OfficeDraft = Draft & {
+  actions: { id: number; auditId: number; kind: AuditKind }[];
+  caps: Record<string, Cap>;
+};
 export type Prospect = { id: number; scoutingRank: number; scoutingNotes: string | null; player: PlayerCard };
 export type FreeAgent = { id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard; allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null };
-export type Transaction = { id: number; kind: string; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string };
+export type Transaction = { id: number; kind: AuditKind; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string };
 export type PopularityChange = { id: number; seasonYear: number; previousValue: number; newValue: number; reason: string; createdAt: string };
 export type Popularity = { value: number; history: PopularityChange[]; nextOffset: number | null };
 export const leaderStats = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG_PCT", "THREE_PCT", "FT_PCT"] as const;

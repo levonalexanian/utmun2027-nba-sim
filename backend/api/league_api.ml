@@ -92,7 +92,7 @@ let admin_routes office =
   let put = change `PUT in
   let patch = change `PATCH in
   [
-    get "/overview" [] (fun db _ -> Office.overview db);
+    get "/overview" [] (fun db _ -> Office.overview office db);
     preview "/simulate/preview" Simulation.preview;
     post "/simulate" (Simulation.launch office jobs);
     register `GET "/simulate/:id" [] (fun req ->
@@ -130,7 +130,7 @@ let admin_routes office =
     create "/expansion/picks" Expansion.select;
     mutate "/expansion/picks/undo" Expansion.undo;
     get "/draft" []
-      (with_season (fun db season _ -> Draft_office.admin db season));
+      (with_season (fun db season _ -> Draft_office.board db season));
     mutate "/lottery/run" Draft_office.run_lottery;
     mutate "/lottery/reveal" Draft_office.reveal_lottery;
     put "/draft/order" Draft_office.initial_order;
@@ -156,7 +156,9 @@ let admin_routes office =
       (with_season (fun _ season _ -> Lwt.return (League.settings season)));
     patch "/settings" Team_office.settings;
     mutate "/popularity" Team_office.popularity;
-    get "/audit" [ "kind"; "team"; "limit"; "offset" ] Feed.audit;
+    get "/audit"
+      [ "kind"; "team"; "limit"; "offset" ]
+      (Feed.audit ~recoverable:(Office.recoverable office));
     get "/snapshots" [ "limit"; "offset" ] (Office.snapshots office);
     post "/snapshots" (Office.manual_snapshot office);
     register `GET "/snapshots/:id" [ "limit"; "offset" ] (fun req ->

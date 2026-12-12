@@ -1,10 +1,12 @@
 import { ApiError, invalidResponse, isRecord, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
-  Audit, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, AuditKind, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeDraft, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, SimulationSelection, SnapshotPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
 } from "./types";
+
+import { phaseOrder } from "./types";
 
 const key = encodeURIComponent;
 
@@ -13,7 +15,7 @@ type SeasonalPage = Pagination & { season?: number };
 type ScheduleQuery = SeasonalPage & { day?: number; team?: string; stage?: string };
 type PlayerQuery = Pagination & { q?: string; team?: string; position?: string; pool?: string };
 type LeaderQuery = { stat?: LeaderStat; season?: number; limit?: number };
-type TransactionQuery = Pagination & { team?: string; kind?: string };
+type TransactionQuery = Pagination & { team?: string; kind?: AuditKind | "" };
 type TradeQuery = Pagination & { status?: Trade["status"] | "" };
 
 function optionalText(value: string | null | undefined) {
@@ -35,10 +37,7 @@ function nullableInteger(value: unknown) {
 function validStatus(value: unknown): value is Status {
   return isRecord(value) && Number.isSafeInteger(value.seasonYear) && Number.isSafeInteger(value.simDay)
     && Number.isSafeInteger(value.popularity) && typeof value.tradeDeadlinePassed === "boolean"
-    && typeof value.phase === "string" && [
-      "EXPANSION_DRAFT", "DRAFT_LOTTERY", "DRAFT", "FREE_AGENCY", "OFFSEASON",
-      "REGULAR_SEASON", "PLAY_IN", "PLAYOFFS", "COMPLETE",
-    ].includes(value.phase);
+    && phaseOrder.some((phase) => value.phase === phase);
 }
 
 function validSchedule(value: unknown): value is Schedule {
@@ -65,7 +64,21 @@ function checked<T>(value: T, valid: (value: unknown) => boolean): T {
   return value;
 }
 
-export function createClient(request: Transport) {
+export function createClient(transport: Transport) {
+  async function request<T>(path: string, options: RequestOptions) {
+    if (options.signal) return transport<T>(path, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException("The request timed out.", "TimeoutError")), 30_000);
+    try {
+      return await Promise.race([
+        transport<T>(path, { ...options, signal: controller.signal }),
+        new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason))),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function get<T>(path: string, query?: Query, signal?: AbortSignal) {
     return request<T>(path, { query, signal });
   }
@@ -166,14 +179,17 @@ export function createClient(request: Transport) {
         coinToss: () => write<Expansion>("/expansion/coin-toss"),
         expansionPick: (playerSlug: string, team: string) => write<Expansion>("/expansion/picks", { playerSlug, team }),
         undoExpansionPick: (expectedPickId: number) => write<Expansion>("/expansion/picks/undo", { expectedPickId }),
-        draft: (signal?: AbortSignal) => admin<Draft>("/draft", { signal }),
-        runLottery: () => write<Draft>("/lottery/run"),
+        draft: (signal?: AbortSignal) => admin<OfficeDraft>("/draft", { signal }),
+        runLottery: (expectedSeasonYear: number) => write<Draft>("/lottery/run", { expectedSeasonYear }),
         revealLottery: (expectedSeasonYear: number, expectedRevealedCount: number) => write<Draft>("/lottery/reveal", { count: 1, expectedSeasonYear, expectedRevealedCount }),
         draftOrder: (expansionPicks: { team: string; round: number; pickNumber: number }[]) => write<Draft>("/draft/order", { expansionPicks }, "PUT"),
         resolvePick: (id: number, body: PickRuling) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
-        draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string) => write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam }),
-        undoDraftPick: () => write<Draft>("/draft/picks/undo"),
-        resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
+        draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string, expectedPickNumber: number) =>
+          write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam, expectedPickNumber }),
+        undoDraftPick: (expectedSeasonYear: number, expectedAuditId: number) =>
+          write<Draft>("/draft/picks/undo", { expectedSeasonYear, expectedAuditId }),
+        resetDraft: (confirmation: string, expectedSeasonYear: number, expectedAuditIds: number[]) =>
+          write<Draft>("/draft/reset", { confirmation, expectedSeasonYear, expectedAuditIds }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
         freeAgentCandidates: (signal?: AbortSignal) => admin<{ players: { slug: string; name: string }[] }>("/free-agent-candidates", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
@@ -189,19 +205,19 @@ export function createClient(request: Transport) {
         tactics: (team: string, body: Tactics, expected: Tactics | null) => write<Tactics>(`/teams/${key(team)}/tactics`, { ...body, expected }, "PUT"),
         staff: (team: string, { role, ...body }: Staff, expected: Staff | null) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, { ...body, expected }, "PUT"),
         settings: (signal?: AbortSignal) => admin<Settings>("/settings", { signal }),
-        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { expectedSeasonYear: number; confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
+        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { confirmation?: string; reason: string; expectedSeasonYear: number; expectedSettings: Partial<Omit<Settings, "seasonYear">> }) => write<Settings>("/settings", body, "PATCH"),
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
-        audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
+        audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: (Audit & { recoverable: boolean })[]; latestId: number; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
-        saveSnapshot: (reason: string) => write<Audit>("/snapshots", { reason }),
-        rollback: (id: number, confirmation: string, reason: string, revision: number) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision }),
+        saveSnapshot: (reason: string, actorNote?: string) => write<Audit>("/snapshots", { reason, actorNote: optionalText(actorNote) }),
+        rollback: (id: number, confirmation: string, reason: string, revision: number, actorNote?: string) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision, actorNote: optionalText(actorNote) }),
         undo: (id: number) => write<Status>(`/audit/${id}/undo`),
       };
     },
   };
 }
 
-export type PickRuling = { reason: string } & (
+export type PickRuling = { reason: string; expectedPickNumber: number | null; expectedOwnerTeam: string | null } & (
   | { expectedStatus: "UNRESOLVED"; status: "AVAILABLE"; ownerTeam: string }
   | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
   | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }

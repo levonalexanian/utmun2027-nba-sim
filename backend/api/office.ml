@@ -394,7 +394,15 @@ let change_request ?(status = `OK) office handler req body =
          let* () = prune office req in
          Http.json ~status (write_result audit_id change.result)))
 
-let overview db =
+let recovery_path office = function
+  | `String key when valid_key key ->
+      let path = checkpoint_path office key in
+      if snapshot_exists path then Some path else None
+  | _ -> None
+
+let recoverable office file = Option.is_some (recovery_path office file)
+
+let overview office db =
   let* season = League.current db in
   let* pending_trades =
     scalar_int db
@@ -410,7 +418,7 @@ let overview db =
       [ int season.id ]
   in
   let+ audit =
-    Feed.entries ~admin:true db
+    Feed.audit_entries ~recoverable:(recoverable office) db
       (Feed.audit_visibility None ^ " ORDER BY x.id DESC LIMIT 10")
       []
   in
@@ -424,12 +432,6 @@ let overview db =
           match last_run with entry :: _ -> entry | [] -> null );
         ("audit", list audit);
       ])
-
-let recovery_path office = function
-  | `String key when valid_key key ->
-      let path = checkpoint_path office key in
-      if snapshot_exists path then Some path else None
-  | _ -> None
 
 let snapshot_extras = [ ("snapshotFile", "x.snapshotFile") ]
 let omit key item = Json.obj (List.remove_assoc key (Json.fields item))
@@ -792,15 +794,10 @@ let rollback office req body ~undo =
                in
                let* () =
                  if undo then (
-                   let+ latest =
-                     scalar_int db
-                       ("SELECT COALESCE(MAX(id),0) AS value FROM \
-                         LeagueTransaction x WHERE " ^ Audit_sql.reversible "x"
-                       )
-                       []
-                   in
+                   let+ latest = Feed.latest_change db in
                    if latest <> entry_id then
-                     Error.conflict "Only the latest change can be undone.")
+                     Error.conflict ~code:"STALE_UNDO"
+                       "Only the latest change can be undone.")
                  else Lwt.return_unit
                in
                without_lost_snapshot office (fun rescue_key ->

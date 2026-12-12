@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { OfficeApi } from "../api/client";
-import type { Audit, SnapshotPreview } from "../api/types";
+import { isRecord } from "../api/transport";
+import { maxOffset, parseInteger, withFilters, withPageFilter } from "../public/data";
+import { auditKinds, type Audit, type SnapshotPreview } from "../api/types";
 import { missing, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { OfficeTeamSelect } from "./fields";
-import { useOfficeAction, useOfficeQuery } from "./context";
+import { ActorNote, actorNoteTooLong, asError, useOfficeAction, useOfficeQuery } from "./context";
 
 function time(createdAt: string) {
   const parsed = new Date(createdAt);
@@ -20,7 +22,7 @@ function fieldLabel(key: string) {
 type FieldChange = { field: string; before: unknown; after: unknown };
 
 function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  return isRecord(value) ? value : undefined;
 }
 
 function collection(rows: unknown[], identity: string) {
@@ -59,7 +61,7 @@ function AuditValue({ value }: { value: unknown }) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.length ? <details>
     <summary>{value.length} {value.length === 1 ? "item" : "items"}</summary>
-    <ol className="audit-items">{value.map((item, index) => <li key={index}><AuditValue value={item} /></li>)}</ol>
+    <ol className="audit-items" tabIndex={0} aria-label="Recorded items">{value.map((item, index) => <li key={index}><AuditValue value={item} /></li>)}</ol>
   </details> : "None";
   if (typeof value === "object") return <dl>{Object.entries(value).map(([key, value]) =>
     <div key={key}><dt>{fieldLabel(key)}</dt><dd><AuditValue value={value} /></dd></div>)}</dl>;
@@ -77,101 +79,131 @@ function AuditDiff({ before, after }: { before: unknown; after: unknown }) {
   </table> : <p className="mb-2 text-muted">No field changes recorded.</p>;
 }
 
-export function AuditRows({ entries, actions }: { entries: Audit[]; actions?: (entry: Audit) => React.ReactNode }) {
+function subject(entry: Audit) {
+  return [`#${entry.id}`, ...entry.teams, entry.playerSlug, entry.revertsId && `Reverts #${entry.revertsId}`,
+    entry.rolledBackById && `Rolled back by #${entry.rolledBackById}`].filter(Boolean).join(" · ");
+}
+
+function EntryDetails({ entry, impact = false }: { entry: Audit; impact?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <details className="audit-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary><span className="font-semibold">{subject(entry)}</span>
+      {impact && ` · ${time(entry.createdAt)} · ${words(entry.kind)}`}
+      <span className="audit-summary">{entry.summary}</span>
+    </summary>
+    {open && <AuditDiff before={entry.before} after={entry.after} />}
+  </details>;
+}
+
+export function AuditRows<T extends Audit>({ entries, actions }: { entries: T[]; actions?: (entry: T) => React.ReactNode }) {
   return entries.length ? <DataTable caption="League Office changes" rows={entries} rowKey={(entry) => entry.id} columns={[
     { id: "time", label: "Time", cell: (entry) => <time dateTime={entry.createdAt}>{time(entry.createdAt)}</time> },
     { id: "kind", label: "Action", cell: (entry) => <span className="badge">{words(entry.kind)}</span> },
-    { id: "summary", label: "Summary", cell: (entry) => <details className="audit-details">
-      <summary>{entry.summary}{entry.rolledBackById !== null && " · Rolled back"}</summary>
-      <AuditDiff before={entry.before} after={entry.after} />
-    </details> },
-    { id: "note", label: "Actor note", cell: (entry) => entry.actorNote ?? missing },
+    { id: "summary", label: "Summary", rowHeader: true, cell: (entry) => <EntryDetails entry={entry} /> },
+    { id: "note", label: "Actor note", cell: (entry) => <div className="audit-note">{entry.actorNote ?? missing}</div> },
     ...(actions ? [{ id: "recovery", label: "Recovery", cell: actions }] : []),
   ]} /> : <Empty>Audit entries appear after the first League Office action.</Empty>;
 }
 
-const kinds = [
-  "TRADE_APPROVED", "TRADE_PENDING", "TRADE_REJECTED", "TRADE_REVERTED",
-  "FREE_AGENT_SIGNED", "FREE_AGENT_LISTED", "FREE_AGENT_BID", "FREE_AGENT_CLOSED", "PLAYER_RELEASED",
-  "DRAFT_SELECTION", "DRAFT_PICK_RESOLVED", "DRAFT_PICK_PASSED", "DRAFT_RESET", "DRAFT_LOTTERY",
-  "EXPANSION_SELECTION", "ROSTER_EDIT", "CONTRACT_EDIT", "TACTICS_EDIT", "STAFF_EDIT",
-  "SETTINGS_EDIT", "PHASE_CHANGE", "POSTSEASON_REVEAL", "SNAPSHOT_CREATED", "SIM_RUN",
-  "INJURY_EDIT", "POPULARITY_EDIT", "ROLLBACK",
-].sort();
-
-function readOffset(raw: string | null) {
-  const offset = raw && /^\d+$/.test(raw) ? Number(raw) : 0;
-  return offset <= 100_000 ? offset : 0;
-}
+const kinds = [...auditKinds].sort();
+const pageSize = 30;
 
 async function readImpact(api: OfficeApi, id: number, signal?: AbortSignal) {
   const preview = await api.snapshot(id, signal);
+  signal?.throwIfAborted();
   if (preview.snapshot.recoverable !== true) throw new Error("This checkpoint is unavailable.");
-  if (preview.nextOffset !== null) throw new Error("The complete rollback impact is unavailable.");
+  if (!Number.isSafeInteger(preview.revision) || preview.nextOffset !== null) throw new Error("The complete rollback impact is unavailable.");
   return preview;
-}
-
-async function latestUndoable(api: OfficeApi, signal: AbortSignal) {
-  let offset = 0;
-  for (;;) {
-    const page = await api.audit({ limit: 100, offset }, signal);
-    const latest = page.entries.find((entry) => entry.rolledBackById === null && entry.kind !== "SNAPSHOT_CREATED");
-    if (latest) {
-      if (!latest.hasSnapshot) return null;
-      const point = await api.snapshot(latest.id, signal);
-      return point.snapshot.recoverable ? latest.id : null;
-    }
-    if (page.nextOffset === null || page.nextOffset > 100_000) return null;
-    offset = page.nextOffset;
-  }
 }
 
 function ImpactList({ label, entries }: { label: string; entries: Audit[] }) {
   return <div>
     <p className="font-semibold">{label} · {entries.length}</p>
-    {!!entries.length && <ul className="ml-5 list-disc">{entries.map((entry) => <li key={entry.id}>{entry.summary}</li>)}</ul>}
+    {!!entries.length && <ul aria-label={label} className="divide-y divide-line">{entries.map((entry) => <li key={entry.id}><EntryDetails entry={entry} impact /></li>)}</ul>}
   </div>;
 }
 
 function impactIds(preview: SnapshotPreview) {
-  return JSON.stringify([preview.affectedEntries.map(({ id }) => id), preview.reactivatedEntries.map(({ id }) => id)]);
+  return JSON.stringify([preview.revision, preview.affectedEntries.map(({ id }) => id), preview.reactivatedEntries.map(({ id }) => id)]);
 }
 
 export function AuditPage() {
   const [params, setParams] = useSearchParams();
   const team = params.get("team") ?? "";
   const requestedKind = params.get("kind") ?? "";
-  const kind = kinds.includes(requestedKind) ? requestedKind : "";
-  const offset = readOffset(params.get("offset"));
+  const kind = kinds.find((item) => item === requestedKind) ?? "";
+  const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
+  const [actorNote, setActorNote] = useState("");
   const [reason, setReason] = useState("");
+  const [previewError, setPreviewError] = useState<Error>();
+  const [previewing, setPreviewing] = useState<number>();
+  const request = useRef<AbortController>(null);
+  const drafts = useRef(new Map<number, { reason: string; actorNote?: string }>());
   const action = useOfficeAction();
-  const query = useOfficeQuery(`audit:${team}:${kind}:${offset}`, (signal) => action.api.audit({ team, kind, offset, limit: 30 }, signal), 0, "audit");
-  const latest = useOfficeQuery("audit-latest", (signal) => latestUndoable(action.api, signal), 0, "audit");
-  const latestId = latest.error || latest.refreshing ? null : latest.data;
+  const key = `audit:${team}:${kind}:${offset}`;
+  const query = useOfficeQuery(key, (signal) => action.api.audit({ team, kind, offset, limit: pageSize }, signal), 15_000, "audit");
+  const results = useRef<HTMLDivElement>(null);
+  const paging = useRef(false);
+  useEffect(() => {
+    if (paging.current && (query.data || query.error)) {
+      paging.current = false;
+      results.current?.focus();
+    }
+  }, [query.data, query.error]);
+  useEffect(() => {
+    setPreviewing(undefined);
+    setPreviewError(undefined);
+    return () => request.current?.abort();
+  }, [key]);
+  useEffect(() => {
+    window.addEventListener("focus", query.retry);
+    return () => window.removeEventListener("focus", query.retry);
+  }, [query.retry]);
 
   function change(key: string, value: string | number) {
-    const next = new URLSearchParams(params);
-    if (key !== "offset") next.delete("offset");
-    if (value) next.set(key, String(value)); else next.delete(key);
-    setParams(next);
+    paging.current = key === "offset";
+    setParams(withPageFilter(params, key, value));
   }
 
-  async function rollback(id: number) {
-    const preview = await action.perform(() => readImpact(action.api, id));
-    if (!preview) return;
-    await action.run(async ({ reason }) => {
-      const current = await readImpact(action.api, id);
-      if (current.revision !== preview.revision || impactIds(current) !== impactIds(preview)) throw new Error("The rollback impact changed. Open the preview again to review the changes.");
-      return action.api.rollback(id, "ROLLBACK", reason, preview.revision);
-    }, "Snapshot restored.", {
-      title: "Roll back to this snapshot?", phrase: "ROLLBACK", label: "Roll back", danger: true,
-      reason: { label: "Rollback reason" },
-      detail: preview.snapshot.summary,
-      content: <div className="office-scroll-list grid gap-3">
-        <ImpactList label="Changes to discard" entries={preview.affectedEntries} />
-        <ImpactList label="Changes to reactivate" entries={preview.reactivatedEntries} />
-      </div>,
-    }, "all");
+  async function rollback(id: number, origin: HTMLButtonElement) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
+    setPreviewError(undefined);
+    setPreviewing(id);
+    try {
+      const preview = await readImpact(action.api, id, signal);
+      setPreviewing(undefined);
+      if (document.activeElement === document.body) origin.focus();
+      const approval = await action.confirm({
+        title: "Roll back to this snapshot?", phrase: "ROLLBACK", label: "Roll back", danger: true,
+        signal: controller.signal, reason: { label: "Rollback reason", initial: drafts.current.get(id)?.reason },
+        actorNote: drafts.current.get(id)?.actorNote ?? "",
+        detail: `${subject(preview.snapshot)} · ${preview.snapshot.summary}`,
+        content: <div role="region" aria-label="Rollback impact" tabIndex={0} className="office-scroll-list grid gap-3">
+          <ImpactList label="Changes to discard" entries={preview.affectedEntries} />
+          <ImpactList label="Changes to reactivate" entries={preview.reactivatedEntries} />
+        </div>,
+      });
+      if (!approval.approved || controller.signal.aborted) {
+        drafts.current.delete(id);
+        return;
+      }
+      drafts.current.set(id, approval);
+      await action.run(async () => {
+        const current = await readImpact(action.api, id, AbortSignal.timeout(30_000));
+        if (impactIds(current) !== impactIds(preview)) throw new Error("The rollback impact changed. Open the preview again to review the changes.");
+        const result = await action.api.rollback(id, "ROLLBACK", approval.reason, preview.revision, approval.actorNote);
+        drafts.current.delete(id);
+        action.simulation.dismiss();
+        return result;
+      }, "Snapshot restored.", undefined, "all");
+    } catch (cause) {
+      if (!controller.signal.aborted) setPreviewError(asError(cause));
+    } finally {
+      if (request.current === controller) setPreviewing(undefined);
+    }
   }
   return <>
     <PageTitle title="Audit log" detail="Inspect League Office actions and restore a recovery snapshot." />
@@ -182,27 +214,44 @@ export function AuditPage() {
       </select></label>
     </div>
     {action.error && <ErrorPanel error={action.error} />}
-    {latest.error && <ErrorPanel error={latest.error} retry={latest.retry} />}
-    <Panel title="Changes">
-      <OfficeQueryView query={query}>{({ entries, nextOffset }) => <>
-        <AuditRows entries={entries} actions={(entry) => query.error || query.refreshing || latest.refreshing ? missing : entry.rolledBackById === null && entry.hasSnapshot && entry.id === latestId ?
-          <button className="action" type="button" disabled={action.busy} onClick={() => void action.undo(entry.id, {
-            title: "Undo the latest change?", detail: entry.summary, label: "Undo",
-          })}>Undo</button> : entry.hasSnapshot && entry.rolledBackById === null ?
-          <button className="action danger" type="button" disabled={action.busy} onClick={() => void rollback(entry.id)}>Roll back to here</button> : missing} />
-        {(offset > 0 || nextOffset !== null) && <div className="cluster panel-pad">
-          {offset > 0 && !entries.length && <button className="action" type="button" onClick={() => change("offset", 0)}>First page</button>}
-          <button className="action" type="button" disabled={!offset} onClick={() => change("offset", Math.max(0, offset - 30))}>Previous entries</button>
-          <button className="action" type="button" disabled={nextOffset === null} onClick={() => change("offset", nextOffset ?? 0)}>Next entries</button>
-        </div>}
-      </>}</OfficeQueryView>
-    </Panel>
+    {previewError && <ErrorPanel error={previewError} />}
+    <div ref={results} className="min-w-0" role="region" aria-label={`Audit results starting at entry ${offset + 1}`} tabIndex={-1}>
+      <Panel title="Changes">
+        <OfficeQueryView query={query}>{({ entries, latestId, nextOffset }) => <>
+          {!entries.length && (offset || team || kind) ? <Empty>
+            {offset ? "There are no entries on this page." : "No entries match these filters."}
+            {(team || kind) && <button className="action ml-3" onClick={() =>
+              setParams(withFilters(params, { team: undefined, kind: undefined, offset: undefined }))}>Clear filters</button>}
+          </Empty> : <AuditRows entries={entries} actions={(entry) => {
+            if (!entry.hasSnapshot || query.error || query.refreshing) return missing;
+            if (!entry.recoverable || !Number.isSafeInteger(latestId)) return "Unavailable";
+            if (entry.id === latestId) return <button className="action" type="button" disabled={action.busy}
+              aria-label={`Undo change #${entry.id}`} onClick={() => void action.undo(entry.id, {
+                title: "Undo the latest change?", detail: `${subject(entry)} · ${entry.summary}`, label: "Undo",
+              })}>Undo</button>;
+            return <button className="action danger" type="button" disabled={action.busy}
+              aria-label={`Roll back to here · #${entry.id}`} aria-busy={previewing === entry.id}
+              onClick={(event) => void rollback(entry.id, event.currentTarget)}>{previewing === entry.id ? "Loading preview…" : "Roll back to here"}</button>;
+          }} />}
+          {(offset > 0 || nextOffset !== null) && <div className="cluster panel-pad">
+            {offset > 0 && !entries.length && <button className="action" type="button" onClick={() => change("offset", 0)}>First page</button>}
+            <button className="action" type="button" disabled={!offset} onClick={() => change("offset", Math.max(0, offset - pageSize))}>Previous entries</button>
+            <button className="action" type="button" disabled={nextOffset === null || nextOffset <= offset || nextOffset > maxOffset} onClick={() => change("offset", nextOffset ?? 0)}>Next entries</button>
+          </div>}
+        </>}</OfficeQueryView>
+      </Panel>
+    </div>
     <Panel title="Manual snapshot"><form className="panel-pad flex flex-wrap items-end gap-3" onSubmit={async (event) => {
       event.preventDefault();
-      if (await action.run(() => action.api.saveSnapshot(reason.trim()), "Snapshot saved.")) setReason("");
+      if (actorNoteTooLong(actorNote)) return;
+      if (await action.run(() => action.api.saveSnapshot(reason.trim(), actorNote), "Snapshot saved.")) {
+        setReason("");
+        setActorNote("");
+      }
     }}>
       <label className="form-label min-w-56">Reason<input className="field" required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-      <button className="action" type="submit" disabled={action.busy || !reason.trim()}>Save snapshot</button>
+      <fieldset disabled={action.busy}><ActorNote value={actorNote} change={setActorNote} /></fieldset>
+      <button className="action" type="submit" disabled={action.busy || !reason.trim() || actorNoteTooLong(actorNote)}>Save snapshot</button>
     </form></Panel>
   </>;
 }

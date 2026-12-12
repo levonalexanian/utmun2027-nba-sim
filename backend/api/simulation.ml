@@ -709,7 +709,7 @@ let validate_advance season body =
     || Some season.phase <> Engine.Phase.of_string expected
   then
     Error.conflict ~code:"INVALID_PHASE"
-      "The current phase changed. Refresh the dashboard."
+      "The current season or phase changed. Refresh the dashboard."
 
 let advance db season _req body =
   validate_advance season body;

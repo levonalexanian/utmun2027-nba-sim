@@ -70,19 +70,36 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
   useLayoutEffect(() => {
     const container = root.current;
     const strip = container?.querySelector(".status-strip");
-    const header = container?.querySelector(".office-header");
+    const header = container?.querySelector(".office-top");
     if (!container || !strip || !header) return;
+    const reveal = () => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement) || !field.matches(":focus-visible") || !field.closest(".office-main, .office-rail")) return;
+      const top = header.getBoundingClientRect().bottom + 6;
+      const bounds = field.getBoundingClientRect();
+      const verdict = field.closest(".office-main")?.querySelector(".trade-verdict");
+      const verdictTop = verdict && !verdict.contains(field) ? verdict.getBoundingClientRect().top : window.innerHeight;
+      const bottom = Math.min(window.innerHeight, verdictTop) - 6;
+      if (bounds.height > bottom - top) return;
+      if (bounds.top < top) window.scrollBy(0, bounds.top - top);
+      else if (bounds.bottom > bottom) window.scrollBy(0, bounds.bottom - bottom);
+    };
     const position = () => {
       const stripHeight = strip.getBoundingClientRect().height;
       container.style.setProperty("--office-strip-height", `${stripHeight}px`);
       container.style.setProperty("--office-top-height", `${stripHeight + header.getBoundingClientRect().height}px`);
+      reveal();
     };
     position();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(position);
     observer.observe(strip);
     observer.observe(header);
-    return () => observer.disconnect();
+    container.addEventListener("focusin", reveal);
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("focusin", reveal);
+    };
   }, [signedIn]);
 
   const header = <OfficeHeader live={!fixtureMode} lock={office ? lock : undefined} />;
@@ -148,6 +165,14 @@ function TokenGate({ unlocked, initialError, unsafeStorage }: {
   </main>;
 }
 
+export const OfficeShortcuts = createContext(false);
+
+export function ignoreShortcut(event: KeyboardEvent) {
+  return event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing || event.repeat ||
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]:not(#office-main)"));
+}
+
 const OverviewContext = createContext<ReturnType<typeof useOfficeQuery<Overview>> | null>(null);
 
 export function useOverview() {
@@ -181,9 +206,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
   useEffect(() => {
     if (!shortcuts) return;
     function keyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing || event.repeat ||
-        document.querySelector("dialog[open]") ||
-        (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]:not(#office-main)"))) {
+      if (ignoreShortcut(event)) {
         lastG.current = 0;
         return;
       }
@@ -236,7 +259,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
           Keyboard shortcuts
         </label>
       </aside>
-      <main id="office-main" className="office-main stack" tabIndex={-1}><OverviewContext.Provider value={overview}>{children}</OverviewContext.Provider></main>
+      <main id="office-main" className="office-main stack" tabIndex={-1}><OverviewContext.Provider value={overview}><OfficeShortcuts.Provider value={shortcuts}>{children}</OfficeShortcuts.Provider></OverviewContext.Provider></main>
     </div>
   </>;
 }

@@ -275,7 +275,7 @@ async function snapshotAndRollback(office: Page, delegate: Page, projector: Page
   await shot(projector, "07-playoffs-first-reveal");
 
   await office.goto("/office/audit");
-  await button(office.getByRole("row").filter({ hasText: reason }), "Roll back to here").click();
+  await button(office.getByRole("row").filter({ hasText: reason }), `Roll back to here · #${checkpoint.auditId}`).click();
   await expect(office.getByRole("dialog").getByText("Revealed postseason results.")).toBeVisible();
   await officeResponse(office, `/snapshots/${checkpoint.auditId}/rollback`, () => confirm(office, "Roll back", "ROLLBACK",
     ["Rollback reason", "Replay the first Conference playoff game"]));

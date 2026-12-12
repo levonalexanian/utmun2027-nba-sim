@@ -42,7 +42,7 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
     const entries = regular.transactions.slice(0, 30).map(entry => ({
       ...entry, rolledBackById: null, revertsId: null, hasSnapshot: false, actorNote: null, before: null, after: null,
     }));
-    await record(page, "admin/audit", { entries, nextOffset: null });
+    await record(page, "admin/audit", { entries, latestId: entries[0].id, nextOffset: null });
     await page.goto("/office/audit");
     const table = page.getByRole("region", { name: "League Office changes" });
     await expect(table.locator("tbody tr")).toHaveCount(30);
@@ -75,7 +75,7 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
     const game = { ...regular.gameDetails["49"].game, day: 212, stage: "PLAYOFFS", revealed: false };
     await record(page, "status", status);
     await record(page, "admin/playoffs", { seasonYear: 2026, games: [game] });
-    await record(page, "admin/simulate/preview", { mode: "NEXT_GAME", gameCount: 0, fromDay: 213, toDay: 213 });
+    await record(page, "admin/simulate/preview", { mode: "NEXT_GAME", planVersion: "a".repeat(64), gameCount: 0, fromDay: 213, toDay: 213, upperBound: false });
     await record(page, "admin/simulate/4", {
       id: 4, status: "RUNNING", gameCount: 10, completedGames: 0, completedBatches: 0, upperBound: true,
       fromDay: 213, toDay: 220, mode: "FINISH_PLAYOFFS", gameIds: [],
