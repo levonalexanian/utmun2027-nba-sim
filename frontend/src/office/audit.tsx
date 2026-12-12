@@ -8,7 +8,7 @@ import { missing, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { OfficeTeamSelect } from "./fields";
-import { asError, useOfficeAction, useOfficeQuery } from "./context";
+import { ActorNote, actorNoteTooLong, asError, useOfficeAction, useOfficeQuery } from "./context";
 
 function time(createdAt: string) {
   const parsed = new Date(createdAt);
@@ -133,11 +133,12 @@ export function AuditPage() {
   const requestedKind = params.get("kind") ?? "";
   const kind = kinds.find((item) => item === requestedKind) ?? "";
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
+  const [actorNote, setActorNote] = useState("");
   const [reason, setReason] = useState("");
   const [previewError, setPreviewError] = useState<Error>();
   const [previewing, setPreviewing] = useState<number>();
   const request = useRef<AbortController>(null);
-  const drafts = useRef(new Map<number, string>());
+  const drafts = useRef(new Map<number, { reason: string; actorNote?: string }>());
   const action = useOfficeAction();
   const key = `audit:${team}:${kind}:${offset}`;
   const query = useOfficeQuery(key, (signal) => action.api.audit({ team, kind, offset, limit: pageSize }, signal), 15_000, "audit");
@@ -177,7 +178,8 @@ export function AuditPage() {
       if (document.activeElement === document.body) origin.focus();
       const approval = await action.confirm({
         title: "Roll back to this snapshot?", phrase: "ROLLBACK", label: "Roll back", danger: true,
-        signal: controller.signal, reason: { label: "Rollback reason", initial: drafts.current.get(id) },
+        signal: controller.signal, reason: { label: "Rollback reason", initial: drafts.current.get(id)?.reason },
+        actorNote: drafts.current.get(id)?.actorNote ?? "",
         detail: `${subject(preview.snapshot)} · ${preview.snapshot.summary}`,
         content: <div role="region" aria-label="Rollback impact" tabIndex={0} className="office-scroll-list grid gap-3">
           <ImpactList label="Changes to discard" entries={preview.affectedEntries} />
@@ -188,11 +190,11 @@ export function AuditPage() {
         drafts.current.delete(id);
         return;
       }
-      drafts.current.set(id, approval.reason);
+      drafts.current.set(id, approval);
       await action.run(async () => {
         const current = await readImpact(action.api, id, AbortSignal.timeout(30_000));
         if (impactIds(current) !== impactIds(preview)) throw new Error("The rollback impact changed. Open the preview again to review the changes.");
-        const result = await action.api.rollback(id, "ROLLBACK", approval.reason, preview.revision);
+        const result = await action.api.rollback(id, "ROLLBACK", approval.reason, preview.revision, approval.actorNote);
         drafts.current.delete(id);
         action.simulation.dismiss();
         return result;
@@ -241,10 +243,15 @@ export function AuditPage() {
     </div>
     <Panel title="Manual snapshot"><form className="panel-pad flex flex-wrap items-end gap-3" onSubmit={async (event) => {
       event.preventDefault();
-      if (await action.run(() => action.api.saveSnapshot(reason.trim()), "Snapshot saved.")) setReason("");
+      if (actorNoteTooLong(actorNote)) return;
+      if (await action.run(() => action.api.saveSnapshot(reason.trim(), actorNote), "Snapshot saved.")) {
+        setReason("");
+        setActorNote("");
+      }
     }}>
       <label className="form-label min-w-56">Reason<input className="field" required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-      <button className="action" type="submit" disabled={action.busy || !reason.trim()}>Save snapshot</button>
+      <fieldset disabled={action.busy}><ActorNote value={actorNote} change={setActorNote} /></fieldset>
+      <button className="action" type="submit" disabled={action.busy || !reason.trim() || actorNoteTooLong(actorNote)}>Save snapshot</button>
     </form></Panel>
   </>;
 }

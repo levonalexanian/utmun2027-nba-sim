@@ -209,8 +209,8 @@ export function createClient(transport: Transport) {
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: (Audit & { recoverable: boolean })[]; latestId: number; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
-        saveSnapshot: (reason: string) => write<Audit>("/snapshots", { reason }),
-        rollback: (id: number, confirmation: string, reason: string, revision: number) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision }),
+        saveSnapshot: (reason: string, actorNote?: string) => write<Audit>("/snapshots", { reason, actorNote: optionalText(actorNote) }),
+        rollback: (id: number, confirmation: string, reason: string, revision: number, actorNote?: string) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision, actorNote: optionalText(actorNote) }),
         undo: (id: number) => write<Status>(`/audit/${id}/undo`),
       };
     },

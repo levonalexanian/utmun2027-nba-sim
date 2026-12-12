@@ -619,7 +619,12 @@ describe("Rollback previews", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(screen.getByRole("link", { name: "Audit Log" }));
     await user.type(await screen.findByLabelText("Reason"), "Checkpoint");
+    const note = screen.getByLabelText(/Private actor note/);
+    fireEvent.change(note, { target: { value: "é".repeat(151) } });
+    expect(disabled(get("Save snapshot"))).toBe(true);
+    fireEvent.change(note, { target: { value: "Office only" } });
     await user.click(get("Save snapshot"));
+    expect(calls("/admin/snapshots", "POST")[0]?.body).toEqual({ reason: "Checkpoint", actorNote: "Office only" });
     await user.click(screen.getByRole("link", { name: "Dashboard" }));
     reject(new Error("Disk unavailable"));
     expect((await screen.findByRole("alert")).textContent).toContain("Save snapshot failed. Disk unavailable");

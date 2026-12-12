@@ -16,8 +16,9 @@ type Confirmation = {
   danger?: boolean;
   reason?: { label: string; initial?: string };
   signal?: AbortSignal;
+  actorNote?: string;
 };
-type Approval = { approved: true; reason: string };
+type Approval = { approved: true; reason: string; actorNote?: string };
 type ConfirmationResult = Approval | { approved: false };
 type Resource = "overview" | "audit" | "settings" | "popularity" | "teams" | "contracts" | "trades" |
   "trade-validation" | "expansion" | "draft" | "free-agency" | "playoffs" | "simulation";
@@ -70,6 +71,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   const [versions, setVersions] = useState<OfficeContextValue["versions"]>({});
   const [pending, setPending] = useState<Confirmation>();
   const [typed, setTyped] = useState("");
+  const [actorNote, setActorNote] = useState("");
   const [reason, setReason] = useState("");
   const [toast, setToast] = useState<Toast>();
   const [toastError, setToastError] = useState<Error>();
@@ -116,13 +118,14 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
         resolve(result);
       };
       setTyped("");
+      setActorNote(options.actorNote ?? "");
       setReason(options.reason?.initial ?? "");
       setPending(options);
     });
   }
   function finish(approved: boolean) {
     dialog.current?.close();
-    resolver.current?.(approved ? { approved, reason: reason.trim() } : { approved });
+    resolver.current?.(approved ? { approved, reason: reason.trim(), actorNote: actorNote.trim() } : { approved });
     resolver.current = null;
     setPending(undefined);
   }
@@ -234,6 +237,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     job, result: simulationResult, missing: simulationMissing, error: jobQuery.error,
     retry: jobQuery.retry, dismiss: dismissSimulation,
   };
+  const noteTooLong = actorNoteTooLong(actorNote);
   const reasonTooLong = pending?.reason && new TextEncoder().encode(reason.trim()).length > 1000;
   return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, undoChange, report }}>
     <div className="office-top">
@@ -258,7 +262,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
       onCancel={(event) => { event.preventDefault(); finish(false); }}>
       {pending && <form className="stack" onSubmit={(event) => {
         event.preventDefault();
-        if ((!pending.phrase || typed === pending.phrase) && (!pending.reason || (reason.trim() && !reasonTooLong))) finish(true);
+        if (!noteTooLong && (!pending.phrase || typed === pending.phrase) && (!pending.reason || (reason.trim() && !reasonTooLong))) finish(true);
       }}>
         <div className="grid gap-3">
           <h2 id="confirm-title" className="text-[32px]">{pending.title}</h2>
@@ -271,15 +275,30 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
         {pending.reason && <label className="form-label">{pending.reason.label}
           <input className="field" aria-invalid={Boolean(reasonTooLong)} value={reason} onChange={(event) => setReason(event.target.value)} required />
         </label>}
+        {pending.actorNote !== undefined && <ActorNote value={actorNote} change={setActorNote} />}
         {reasonTooLong && <p role="alert" className="text-loss">Keep the reason within 1,000 bytes.</p>}
         <div className="cluster justify-end">
           <button className="action" ref={cancel} type="button" onClick={() => finish(false)}>Cancel</button>
           <button className={`action ${pending.danger ? "danger" : "primary"}`} type="submit"
-            disabled={Boolean(reasonTooLong || (pending.phrase && typed !== pending.phrase) || (pending.reason && !reason.trim()))}>{pending.label ?? "Confirm"}</button>
+            disabled={Boolean(noteTooLong || reasonTooLong || (pending.phrase && typed !== pending.phrase) || (pending.reason && !reason.trim()))}>{pending.label ?? "Confirm"}</button>
         </div>
       </form>}
     </dialog>
   </Context.Provider>;
+}
+
+export function actorNoteTooLong(value: string) {
+  return new TextEncoder().encode(value.trim()).length > 300;
+}
+
+export function ActorNote({ value, change }: { value: string; change: (value: string) => void }) {
+  const invalid = actorNoteTooLong(value);
+  return <div>
+    <label className="form-label">Private actor note (optional)
+      <input className="field" value={value} aria-invalid={invalid} onChange={(event) => change(event.target.value)} />
+    </label>
+    {invalid && <p role="alert" className="text-loss">Keep the private note within 300 bytes.</p>}
+  </div>;
 }
 
 export function asError(cause: unknown) {
@@ -319,7 +338,7 @@ export function useOfficeAction(...resources: Resource[]) {
     } catch (cause) {
       const error = asError(cause);
       if (error instanceof ApiError && error.code === "STALE_DRAFT") office.refresh(["draft"]);
-      if (signal.aborted) office.report(new Error(`${confirmation?.label ?? origin?.textContent ?? "Office action"} failed. ${error.message}`));
+      if (signal.aborted) office.report(new Error(`${confirmation?.label ?? (origin instanceof HTMLButtonElement ? origin.textContent : "Office action")} failed. ${error.message}`));
       else setError(error);
     }
     return undefined;
