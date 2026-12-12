@@ -2,7 +2,17 @@ import {existsSync, readFileSync, readdirSync} from "node:fs";
 import {basename, join} from "node:path";
 
 const seedDir = import.meta.dirname;
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function readUtf8(path) {
+    const bytes = readFileSync(path);
+    try {
+        return new TextDecoder("utf-8", {fatal: true}).decode(bytes);
+    } catch (cause) {
+        throw new Error(`${path}: invalid UTF-8`, {cause});
+    }
+}
+
+const slugPattern = /^(?=.{1,80}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const teamPattern = /^[A-Z]{3}$/;
 const personGroups = ["players", "prospects", "free-agents"];
 
@@ -23,7 +33,7 @@ const columns = {
             "noHistoryReason"], {nullable: true}),
         ...fields("integer", ["nbaPlayerId", "heightInches", "weightLbs", "draftYear", "draftPickNumber",
             "salary2025Usd"], {nullable: true}),
-        yearsPro: {type: "integer", min: 0, defaultValue: 0},
+        yearsPro: {type: "integer", min: 0},
     },
     HistoricalSeasonStat: {
         teamCode: {type: "text", required: true},
@@ -59,6 +69,8 @@ export function historyTotals(rows, report) {
 
         const [total = splits[0]] = aggregates;
         for (const row of entries) {
+            report(row.teamCode === "TOT" || row.games <= 82, `${year} ${row.teamCode} exceeds 82 games`);
+            report(row.minutes <= 48 * row.games, `${year} ${row.teamCode} exceeds regulation minutes; verify overtime against box scores`);
             const tsAttempts = row.fieldGoalsAttempted + 0.44 * row.freeThrowsAttempted;
             const ts = tsAttempts ? row.points / (2 * tsAttempts) : null;
             const efg = row.fieldGoalsAttempted ? (row.fieldGoalsMade + 0.5 * row.threesMade) / row.fieldGoalsAttempted : null;
@@ -94,7 +106,7 @@ export function sameHistory(actual, expected) {
 }
 
 export function openingRosters(file = join(seedDir, "opening-rosters.tsv")) {
-    const [header, ...lines] = readFileSync(file, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
+    const [header, ...lines] = readUtf8(file).replace(/\r?\n$/, "").split(/\r?\n/);
     const expected = new Map();
     const rotations = new Map();
     if (header !== "team\tslug\trotationOrder") throw new Error("Invalid opening-rosters.tsv header");
@@ -118,13 +130,13 @@ export function openingRosters(file = join(seedDir, "opening-rosters.tsv")) {
 }
 
 export function readLiteralInserts(file, allowedTables, directory = seedDir) {
-    const input = readFileSync(join(directory, file), "utf8");
+    const input = readUtf8(join(directory, file));
     const gap = /(?:\s+|--[^\n]*|\/\*[\s\S]*?\*\/)+/y;
     const token = /'(?:''|[^'])*'|"[A-Za-z][A-Za-z0-9]*"|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z][A-Za-z0-9]*|[(),;]/y;
     let cursor = 0;
     let found;
-    const fail = (message) => {
-        const line = input.slice(0, cursor).split("\n").length;
+    const fail = (message, offset = cursor) => {
+        const line = input.slice(0, offset).split("\n").length;
         throw new Error(`${file}:${line}: ${message}`);
     };
     const advance = () => {
@@ -190,20 +202,20 @@ export function readLiteralInserts(file, allowedTables, directory = seedDir) {
         if (required.some((key) => !keys.includes(key))) fail(`${table} requires ${required.join(", ")}`);
         expect("VALUES");
         for (;;) {
-            const values = list(value);
+            const values = list(() => ({offset: cursor, raw: found, literal: value()}));
             if (values.length !== keys.length) fail(`${table} has a different number of columns and values`);
-            const row = Object.fromEntries(Object.entries(definitions).map(([key, {defaultValue}]) => [key, defaultValue ?? null]));
+            const row = Object.fromEntries(Object.keys(definitions).map((key) => [key, null]));
             keys.forEach((key, index) => {
                 const {type, nullable, min} = definitions[key];
-                const literal = values[index];
+                const {offset, raw, literal} = values[index];
                 const valid = literal === null ? nullable : {
                     text: typeof literal === "string",
-                    integer: Number.isSafeInteger(literal),
+                    integer: /^[+-]?\d+$/.test(raw) && Number.isSafeInteger(literal),
                     number: Number.isFinite(literal),
                 }[type];
                 if (!valid || (literal !== null && min !== undefined && literal < min)) {
-                    const expected = type === "text" ? "a quoted string" : min === 0 ? "a nonnegative integer" : `a ${type}`;
-                    fail(`${table}.${key} requires ${expected}${nullable ? " or NULL" : ""}`);
+                    const expected = type === "text" ? "a quoted string" : min === 0 ? "a nonnegative integer" : type === "integer" ? "an integer" : "a number";
+                    fail(`${table}.${key} requires ${expected}${nullable ? " or NULL" : ""}`, offset);
                 }
                 row[key] = literal;
             });
@@ -234,10 +246,19 @@ function readPerson(group, name, slug, directory, legacyTeams) {
     if (tables.get("Player").length !== 1 || player.slug !== slug) {
         throw new Error(`${file}: expected exactly one Player row with slug '${slug}'`);
     }
+    if (!player.name.trim()) throw new Error(`${file}: player name must not be blank`);
     const prospects = tables.get("DraftProspect");
     if (prospects && prospects.length !== 1) throw new Error(`${file}: expected exactly one DraftProspect row`);
     if (prospects && player.draftPickNumber !== null) {
         throw new Error(`${file}: Player.draftPickNumber must be NULL for prospects`);
+    }
+    if (prospects) {
+        const {draftYear} = prospects[0];
+        player.draftYear ??= draftYear;
+        if (player.draftYear !== draftYear) throw new Error(`${file}: Player.draftYear differs from prospect class`);
+        if (player.birthDate && Number(player.birthDate.slice(0, 4)) > draftYear - 19) {
+            throw new Error(`${file}: prospect must turn 19 by the end of the draft year`);
+        }
     }
     const stats = tables.get("HistoricalSeasonStat");
     const keys = new Set(stats.map((row) => JSON.stringify([row.seasonYear, row.teamCode])));
@@ -248,6 +269,16 @@ function readPerson(group, name, slug, directory, legacyTeams) {
     const totals = historyTotals(stats, (valid, message) => {
         if (!valid) throw new Error(`${file}: ${message}`);
     });
+    if (player.draftYear !== null && player.draftYear > totals[0]?.seasonYear) {
+        throw new Error(`${file}: draft year follows first NBA season`);
+    }
+    if (player.yearsPro !== null && player.yearsPro < totals.length) {
+        throw new Error(`${file}: yearsPro below seasons with appearances`);
+    }
+    if (player.draftYear !== null && player.yearsPro > totals.length + Math.max(0, historyYears[0] - player.draftYear)) {
+        throw new Error(`${file}: yearsPro exceeds possible seasons with appearances`);
+    }
+    player.yearsPro ??= 0;
     return {file, slug, group, player, stats, totals, prospect: prospects?.[0]};
 }
 
@@ -287,6 +318,10 @@ export function seedInputs(rosters, legacyTeams, expansionTeams, team, directory
             }
             if (ownerTeam !== null && !legacyTeams.has(ownerTeam) && !expansionTeams.has(ownerTeam)) {
                 throw new Error(`${file}: unknown owning team ${ownerTeam}`);
+            }
+            if (status === "FORFEITED" && ownerTeam !== null) throw new Error(`${file}: opening forfeitures cannot have owners`);
+            if (expansion && (ownerTeam !== original || status !== "AVAILABLE")) {
+                throw new Error(`${file}: expansion picks must open available and self-owned`);
             }
             if (draftYear === 2026 && !expansion) {
                 if (!Number.isInteger(originalPickNumber) || originalPickNumber < 1 + 30 * (round - 1)
