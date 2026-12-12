@@ -437,3 +437,19 @@ rehearsal("Reject a stale rollback and explain discarded edits in its audit", as
   assert.equal(entry.before.actions[0].summary, "Another operator");
   assert.equal(entry.after.popularity, 50);
 });
+
+rehearsal("Team pages separate ownerless future rights from tradable holdings", async ({ database, get }) => {
+  const rights = database(db => db.prepare(`
+    SELECT d.id,t.abbreviation AS team,d.protectionNotes FROM DraftPick d JOIN Team t ON t.id=d.originalTeamId
+    WHERE d.ownerTeamId IS NULL AND d.status='UNRESOLVED' AND d.draftYear>2028
+  `).all());
+  assert.ok(rights.length);
+  for (const { id, team, protectionNotes } of rights) {
+    const { picks, unassignedPicks } = await get("/teams/" + team);
+    assert.ok(!picks.some(p => p.id === id));
+    const pick = unassignedPicks.find(p => p.id === id);
+    assert.equal(pick.originalTeam, team);
+    assert.equal(pick.ownerTeam, null);
+    assert.equal(pick.protectionNotes, protectionNotes);
+  }
+}, { synthetic: false });

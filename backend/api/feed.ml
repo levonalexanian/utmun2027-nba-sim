@@ -175,6 +175,12 @@ let team_page standings db req =
     Catalog.picks db "d.ownerTeamId = ? AND d.draftYear >= ?"
       [ int id; int season.year ]
   in
+  let* unassigned =
+    Catalog.picks db
+      "d.originalTeamId = ? AND d.ownerTeamId IS NULL AND d.draftYear >= ? AND \
+       d.status='UNRESOLVED'"
+      [ int id; int season.year ]
+  in
   let* tactics = Catalog.tactics db id in
   let* staff = Catalog.staff db id in
   let* games =
@@ -193,6 +199,7 @@ let team_page standings db req =
         ("cap", League.cap_json season (List.assoc id caps));
         ("roster", list roster);
         ("picks", list picks);
+        ("unassignedPicks", list unassigned);
         ("tactics", option Fun.id tactics);
         ("staff", list staff);
         ("recentGames", list games);

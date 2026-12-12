@@ -41,7 +41,7 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 | `/api/schedule` | `season?, day?, team?, stage?, limit?, offset?` | `{seasonYear, day: number \| null, games: Game[], nextOffset}` |
 | `/api/games/:id` | | `{game: Game, home: Box, away: Box, injuries: Injury[]}` |
 | `/api/teams` | | `{teams: (Team & {wins: number})[]}` |
-| `/api/teams/:team` | | `{team: Team, standing: Standing, cap: Cap, roster: RosterPlayer[], picks: Pick[], tactics: Tactics \| null, staff: Staff[], recentGames: Game[], transactions: Transaction[]}` |
+| `/api/teams/:team` | | `{team: Team, standing: Standing, cap: Cap, roster: RosterPlayer[], picks: Pick[], unassignedPicks: Pick[], tactics: Tactics \| null, staff: Staff[], recentGames: Game[], transactions: Transaction[]}` |
 | `/api/players` | `q?, team?, position?, pool?, limit?, offset?` | `{players: PlayerCard[], nextOffset}` |
 | `/api/players/:slug` | `season?` for the game log and current-season row | `{player: PlayerCard, bio: Bio, ratings: Ratings \| null, contract: Contract \| null, historicalStats: HistoricalStats[], currentSeasonStats: SeasonStats \| null, seasonStats: SeasonStats[], gameLog: {game: Game, team: string, line: Line}[]}` |
 | `/api/leaders` | `season?, stat?, limit?` | `{seasonYear, stat, minGames, leaders: {rank, player: PlayerCard, games, value: number}[]}` |
@@ -146,7 +146,7 @@ type PopularityChange = {id: number; seasonYear: number; previousValue: number;
   newValue: number; reason: string; createdAt: string};
 ```
 
-In `Pick`, `originalPickNumber` comes from the published draft order and is normally null for later classes. `pickNumber` is the committee position and can be masked during the current lottery.
+Team pages separate holdings in `picks` from `unassignedPicks`, which lists unresolved rights with no owner by original team, including years without a draft class. In `Pick`, `originalPickNumber` comes from the published draft order and is normally null for later classes. `pickNumber` is the committee position and can be masked during the current lottery.
 
 **`GET /api/status`**
 
