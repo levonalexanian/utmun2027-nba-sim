@@ -744,3 +744,9 @@ describe("Office refreshes", () => {
     expect(calls("/admin/audit/50/undo", "POST")).toHaveLength(1);
   });
 });
+
+it("shows the Office fallback on direct navigation to an unknown tool", async () => {
+  open("/office/unknown");
+  await screen.findByRole("heading", { name: "Office page unavailable" });
+  expect(screen.getByRole("navigation", { name: "League Office" })).toBeTruthy();
+});
