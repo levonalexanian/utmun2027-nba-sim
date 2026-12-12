@@ -161,7 +161,7 @@ rehearsal("Lock, pick and undo preserve a feasible expansion board", async ({ ge
     UPDATE PlayerContract SET salaryCost=2 WHERE playerId IN (SELECT playerId FROM RosterSpot
       JOIN Team ON Team.id=teamId WHERE abbreviation='ATL' AND rotationOrder>8);
   `));
-  const limits = (values, status) => write("/settings", { confirmation: "CAPS", reason: "Test expansion", ...values }, status, "PATCH");
+  const limits = (values, status) => write("/settings", { expectedSeasonYear: 2026, confirmation: "CAPS", reason: "Test expansion", ...values }, status, "PATCH");
   await limits({ maxIndividualSalary: 1 });
   assert.deepEqual((await write("/expansion/lock", {}, 409)).error.details.teams, ["ATL"]);
   assert.ok(!(await board()).available.some(p => p.team === "ATL"));
@@ -182,7 +182,7 @@ rehearsal("Lock, pick and undo preserve a feasible expansion board", async ({ ge
   draft = await board();
   assert.equal(draft.picks.length, 1);
   while (draft.picks.length < 24) draft = (await pick(draft, draft.available.find(p => p.salaryCost === 1), 201)).data;
-  await limits({ salaryCap: 11 });
+  await limits({ salaryCap: 11, rosterMin: 11 });
   await write("/expansion/picks/undo", { expectedPickId: draft.picks.at(-1).id }, 409);
   assert.equal((await board()).picks.length, 24);
 });
@@ -198,7 +198,7 @@ rehearsal("Draft selections, undo and unsigned classes follow the live player po
   const profile = () => get("/players/" + slug);
   const pool = async name => (await get("/players?q=" + slug + "&pool=" + name)).players.some(p => p.slug === slug);
   assert.ok(await pool("PROSPECT"));
-  await write("/draft/picks/" + draft.onTheClock + "/select", { prospectId });
+  await write("/draft/picks/" + draft.onTheClock + "/select", { prospectId, expectedOwnerTeam: "SEA" });
   assert.ok(await pool("ROSTER"));
   assert.equal(await pool("PROSPECT"), false);
   const { bio } = await profile();
@@ -208,7 +208,7 @@ rehearsal("Draft selections, undo and unsigned classes follow the live player po
   assert.equal((await profile()).bio.draftYear, null);
   assert.equal((await profile()).bio.draftPickNumber, null);
   assert.ok(await pool("PROSPECT"));
-  await write("/draft/picks/" + draft.onTheClock, { status: "FORFEITED", reason: "Pass" }, 200, "PATCH");
+  await write("/draft/picks/" + draft.onTheClock, { status: "FORFEITED", expectedStatus: "AVAILABLE", expectedOwnerTeam: "SEA", reason: "Pass" }, 200, "PATCH");
   database(db => db.exec(`
     UPDATE DraftPick SET status='FORFEITED' WHERE draftYear=2027;
     UPDATE DraftProspect SET draftYear=2028 WHERE draftYear=2027 AND scoutingRank=64;
@@ -221,23 +221,23 @@ rehearsal("Draft selections, undo and unsigned classes follow the live player po
   await write("/free-agents", { playerSlug: "api-fixture-prospect-2026-1" }, 201);
   const agent = (await write("/free-agents", { playerSlug: slug }, 201)).data;
   assert.ok(await pool("FREE_AGENT"));
-  const bid = (await write("/free-agents/" + agent.id + "/bids", { team: "SEA", salaryCost: 1 }, 201)).data;
+  const bid = (await write("/free-agents/" + agent.id + "/bids", { expectedBidRound: 1, team: "SEA", salaryCost: 1 }, 201)).data;
   const path = "/free-agents/" + agent.id;
-  const competing = (await write(path + "/bids", { team: "LVJ", salaryCost: 1 }, 201)).data;
+  const competing = (await write(path + "/bids", { expectedBidRound: 1, team: "LVJ", salaryCost: 1 }, 201)).data;
   const rejected = await write(path + "/reject", { bidId: competing.id, reason: "Declined" });
   assert.equal(rejected.data.status, "REJECTED");
   assert.ok(rejected.data.decidedAt);
   assert.equal(rejected.data.valid, false);
   await write(path + "/reject", { bidId: competing.id }, 409);
   await write(path + "/award", { bidId: competing.id }, 409);
-  assert.equal((await write(path + "/bids", { team: "LVJ", salaryCost: 2 }, 201)).data.attempt, 2);
+  assert.equal((await write(path + "/bids", { expectedBidRound: 1, team: "LVJ", salaryCost: 2 }, 201)).data.attempt, 2);
   assert.equal((await get("/admin/free-agents")).freeAgents.find(a => a.id === agent.id)
     .bids.find(b => b.id === bid.id).status, "PENDING");
   assert.ok(!(await get("/transactions")).transactions.some(t => t.id === rejected.auditId));
   await write(path + "/award", { bidId: bid.id });
   assert.ok(await pool("ROSTER"));
   assert.equal(await pool("FREE_AGENT"), false);
-  await write("/players/" + slug + "/release", { reason: "Reopen" });
+  await write("/players/" + slug + "/release", { fromTeam: "SEA", reason: "Reopen" });
   assert.ok(await pool("FREE_AGENT"));
 });
 
@@ -351,9 +351,9 @@ rehearsal("Validate complete trades and refuse stale approvals and replaced cont
   assert.equal(pendingPick.data.assets[0].originalTeam, "BOS");
   assert.ok(!JSON.stringify(publicItems).includes("private"));
   assert.equal((await get("/admin/audit?team=BOS")).entries.length, 3);
-  const release = await write("/players/" + outgoing.playerSlug + "/release", { reason: "Contract expired" });
+  const release = await write("/players/" + outgoing.playerSlug + "/release", { fromTeam: outgoing.toTeam, reason: "Contract expired" });
   const listing = "/free-agents/" + release.data.id;
-  const bid = await write(listing + "/bids", { team: "LAL", salaryCost: 4 }, 201);
+  const bid = await write(listing + "/bids", { expectedBidRound: 1, team: "LAL", salaryCost: 4 }, 201);
   const signing = await write(listing + "/award", { bidId: bid.data.id });
   const failed = await write("/trades/" + approved.data.id + "/revert", { reason: "Correct" }, 409);
   assert.equal(failed.error.code, "TRADE_DEPENDENCY");
@@ -396,7 +396,7 @@ rehearsal("Prune only expired references and undo partial restores atomically", 
   const unrelated = join(snapshots, "a".repeat(32) + ".db");
   writeFileSync(unrelated, "other database");
   utimesSync(unrelated, 1, 1);
-  const change = await write("/settings", { salaryCap: 47, confirmation: "CAPS", reason: "Trial" }, 200, "PATCH");
+  const change = await write("/settings", { expectedSeasonYear: 2026, salaryCap: 47, confirmation: "CAPS", reason: "Trial" }, 200, "PATCH");
   assert.ok(existsSync(unrelated));
   const files = readdirSync(snapshots);
   const audit = await get("/admin/audit");
