@@ -145,7 +145,7 @@ export function SchedulePage() {
 
 type Records = ReturnType<typeof recordsByTeam> | undefined;
 
-function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: string; team: string; records: Records }) {
+function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: Game["stage"]; team: string; records: Records }) {
   const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
   return <QueryView query={query}>{({ games }) => <Matchups games={games} records={records} />}</QueryView>;
 }

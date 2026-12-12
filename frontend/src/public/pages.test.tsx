@@ -208,7 +208,7 @@ it("shows only one retry for a failed popularity page", async () => {
 
 it("labels an exhausted open bidding window", async () => {
   vi.spyOn(api, "status").mockResolvedValue({ ...regular.status, phase: "FREE_AGENCY" });
-  vi.spyOn(api, "freeAgents").mockResolvedValue({ seasonYear: 2027, freeAgents: [] });
+  vi.spyOn(api, "freeAgents").mockResolvedValue({ seasonYear: 2027, maxIndividualSalary: 4, freeAgents: [] });
   open("/free-agents");
   expect(await screen.findByText("Bids are open.")).toBeTruthy();
   expect(await screen.findByText(/No available players remain/)).toBeTruthy();

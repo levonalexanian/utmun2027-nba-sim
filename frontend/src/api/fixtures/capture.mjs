@@ -135,9 +135,12 @@ const draft = {
 };
 const selection = await select(true);
 assert.equal(selection.playerSlug, draft.player.player.slug);
+const selectedPlayer = await read("/players/aj-dybantsa");
+assert.equal(selectedPlayer.bio.draftYear, selection.year);
+assert.equal(selectedPlayer.bio.draftPickNumber, selection.pickNumber);
 const openingDraft = {
   ...draft,
-  firstPick: { selection, onTheClock: board.onTheClock, player: await read("/players/aj-dybantsa") },
+  firstPick: { selection, onTheClock: board.onTheClock, player: selectedPlayer },
 };
 while (board.onTheClock !== null) await select(false);
 await advance("DRAFT");

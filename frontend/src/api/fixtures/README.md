@@ -6,12 +6,12 @@ The regular season recording covers days 1–8, the catalog, all ten leaderboard
 
 Use the sanitized `day-214.db` from the project archive at `../local/conversations/01a26af8-f552-7130-b51e-2f006df4ce38/`. Ask the maintainer for that file if the local archive is unavailable. The checkpoint has no snapshot references. The capture checks the released 2026 Milwaukee–Clippers final before changing the separate opening league. Use fresh scratch copies for each run.
 
-From the repository root, run the following in Bash with two unused loopback ports.
+Run this from the repository root in Bash with two unused loopback ports. Set `TMPDIR` to your project-level scratch directory first.
 
 ```bash
 (
   set -eu
-  scratch=$(mktemp -d /tmp/nba-record.XXXXXXXX)
+  scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to the project scratch directory}/nba-record.XXXXXXXX")
   cp ../local/conversations/01a26af8-f552-7130-b51e-2f006df4ce38/day-214.db "$scratch/playoffs.db"
   echo "041289ae30d646fbb14f26c8aff203234315831a615f11c65f67dbfeceb15cc7  $scratch/playoffs.db" | sha256sum -c -
   make build-backend
