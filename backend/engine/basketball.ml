@@ -70,7 +70,7 @@ type team_state = {
   form : float;
   home_advantage : float;
   mutable score : int;
-  mutable team_fouls : int;
+  mutable stint : player_state list;
 }
 
 type on_court_lineup = {
@@ -81,29 +81,28 @@ type on_court_lineup = {
   rebounding : float;
 }
 
-let rating (player : player) dimension development tactics =
-  let bonus =
-    if development = tactics.development then
-      1. +. (float (clamp 0 10 tactics.development_staff) *. 0.2)
-    else 0.
-  in
-  float (clamp 1 99 (dimension player.rating)) +. bonus
-
 let create_player calibration tactics (player : player) =
+  let rating standardize plan value =
+    let base = standardize (float (clamp 1 99 value)) in
+    let bonus =
+      0.04 +. (0.008 *. float (clamp 0 10 tactics.development_staff))
+    in
+    let share =
+      if tactics.development = General then 0.25
+      else if tactics.development = plan then 1.
+      else 0.
+    in
+    clamp (-4.) 4. (base +. (share *. bonus))
+  in
   {
     player;
     offense = calibration.offense_z (float (clamp 1 99 player.rating.offense));
-    defense =
-      calibration.defense_z (rating player (fun r -> r.defense) Defense tactics);
-    shooting =
-      calibration.shooting_z
-        (rating player (fun r -> r.shooting) Shooting tactics);
+    defense = rating calibration.defense_z Defense player.rating.defense;
+    shooting = rating calibration.shooting_z Shooting player.rating.shooting;
     playmaking =
-      calibration.playmaking_z
-        (rating player (fun r -> r.playmaking) Playmaking tactics);
+      rating calibration.playmaking_z Playmaking player.rating.playmaking;
     rebounding =
-      calibration.rebounding_z
-        (rating player (fun r -> r.rebounding) Rebounding tactics);
+      rating calibration.rebounding_z Rebounding player.rating.rebounding;
     remaining_ticks = 0;
     started = false;
     appeared = false;
@@ -162,37 +161,36 @@ let choose_rotation weights roster =
   preferred @ List.take (max 0 (lineup_size - List.length preferred)) marked_out
 
 let plan_minutes defaults rotation =
-  List.iter
-    (fun player -> player.remaining_ticks <- ticks_per_minute)
-    (List.take lineup_size rotation);
   let weights =
     List.mapi
       (fun index state ->
-        let default =
-          if index < Array.length defaults then defaults.(index) else 6
+        let opening = index < lineup_size in
+        if opening then state.remaining_ticks <- ticks_per_minute;
+        let limit =
+          if opening then regulation_minutes else regulation_minutes - 1
         in
-        let target =
-          match state.player.target_minutes with
-          | Some minutes when minutes > 0 -> minutes
-          | _ -> default
-        in
-        (state, float (clamp 1 regulation_minutes target)))
+        match state.player.target_minutes with
+        | Some minutes when minutes > 0 ->
+            (state, min limit minutes, true, limit)
+        | _ -> (state, defaults.(index), false, limit))
       rotation
   in
-  let priority (state, weight) =
-    if state.remaining_ticks = regulation_ticks then neg_infinity
-    else
-      weight /. ((float state.remaining_ticks /. float ticks_per_minute) +. 0.5)
+  let priority (state, weight, explicit, limit) =
+    let minutes = state.remaining_ticks / ticks_per_minute in
+    let tier =
+      if minutes >= limit then 0
+      else if not explicit then 2
+      else if minutes < weight then 3
+      else 1
+    in
+    (tier, float weight /. (float minutes +. 0.5))
   in
   for _ = 1 to (regulation_minutes - 1) * lineup_size do
-    let selected, _ =
-      match weights with
-      | [] -> assert false
-      | first :: rest ->
-          List.fold_left
-            (fun best candidate ->
-              if priority candidate > priority best then candidate else best)
-            first rest
+    let selected, _, _, _ =
+      List.fold_left
+        (fun best candidate ->
+          if priority candidate > priority best then candidate else best)
+        (List.hd weights) (List.tl weights)
     in
     selected.remaining_ticks <- selected.remaining_ticks + ticks_per_minute
   done
@@ -204,7 +202,14 @@ let create_team calibration rng stage ~home (lineup : lineup) =
   in
   let weights = rotation_weights stage in
   let rotation = choose_rotation weights roster in
-  if List.length rotation < lineup_size then
+  let invalid_target (player : player) =
+    Option.fold ~none:false
+      ~some:(fun minutes -> minutes < 0 || minutes > regulation_minutes)
+      player.target_minutes
+  in
+  if List.exists invalid_target lineup.players then
+    Error "Target minutes must be between 0 and 48"
+  else if List.length rotation < lineup_size then
     Error
       (Printf.sprintf "Team %d has fewer than five healthy players"
          lineup.team_id)
@@ -212,16 +217,7 @@ let create_team calibration rng stage ~home (lineup : lineup) =
     plan_minutes weights rotation;
     let form = (Random_stream.unit_float rng -. 0.5) *. 0.03 in
     let home_advantage = if home then 0.009 else -0.005 in
-    Ok
-      {
-        lineup;
-        roster;
-        rotation;
-        form;
-        home_advantage;
-        score = 0;
-        team_fouls = 0;
-      })
+    Ok { lineup; roster; rotation; form; home_advantage; score = 0; stint = [] })
 
 let mean field players =
   List.fold_left (fun sum player -> sum +. field player) 0. players
@@ -236,59 +232,79 @@ let enter_court team_state active =
     rebounding = mean (fun (state : player_state) -> state.rebounding) active;
   }
 
-let available_rotation team_state =
-  let healthy =
-    List.filter
-      (fun state -> Option.is_none state.player.injury)
-      team_state.roster
-  in
-  let eligible = List.filter (fun state -> state.fouls < 6) healthy in
-  let rotation =
-    List.filter (fun state -> state.fouls < 6) team_state.rotation
-  in
-  let reserves =
-    List.filter
-      (fun state -> not (List.memq state team_state.rotation))
-      eligible
-  in
-  let playable, rested =
-    List.partition
-      (fun player -> player.player.target_minutes <> Some 0)
-      reserves
-  in
-  let emergency = List.filter (fun player -> player.fouls >= 6) healthy in
-  rotation
-  @ List.take
-      (max 0 (lineup_size - List.length rotation))
-      (playable @ rested @ emergency)
+let eligible player = player.fouls < 6
+
+let available_rotation team =
+  let rotation = List.filter eligible team.rotation in
+  let needed = lineup_size - List.length rotation in
+  if needed <= 0 then rotation
+  else
+    let reserves, emergency =
+      List.filter
+        (fun state ->
+          Option.is_none state.player.injury && not (List.memq state rotation))
+        team.roster
+      |> List.partition eligible
+    in
+    let playable, rested =
+      List.partition
+        (fun state -> state.player.target_minutes <> Some 0)
+        reserves
+    in
+    rotation @ List.take needed (playable @ rested @ emergency)
+
+let best_five priority rotation =
+  List.stable_sort (fun a b -> compare (priority b) (priority a)) rotation
+  |> List.take lineup_size
 
 let put_on_court team ~minute ~overtime =
-  let opening = minute = 0 && not overtime in
   let rotation = available_rotation team in
-  let clock = regulation_ticks - (minute * ticks_per_minute) in
-  let priority player =
-    if overtime then (player.fouls < 6, false, player.ticks)
-    else
-      (player.fouls < 6, player.remaining_ticks >= clock, player.remaining_ticks)
-  in
   let active =
-    if opening then List.take lineup_size rotation
+    if overtime then best_five (fun player -> player.ticks) rotation
+    else if minute = 0 then (
+      let opening = List.take lineup_size rotation in
+      List.iter (fun player -> player.started <- true) opening;
+      opening)
     else
-      List.stable_sort (fun a b -> compare (priority b) (priority a)) rotation
-      |> List.take lineup_size
+      let clock = regulation_ticks - (minute * ticks_per_minute) in
+      let closers =
+        best_five (fun player -> player.ticks + player.remaining_ticks) rotation
+      in
+      let reserve =
+        List.fold_left
+          (fun n player ->
+            min n
+              (if List.memq player closers then player.remaining_ticks
+               else clock - player.remaining_ticks))
+          (4 * ticks_per_minute) rotation
+        |> max 0
+      in
+      let priority player =
+        let remaining =
+          player.remaining_ticks
+          - if List.memq player closers then reserve else 0
+        in
+        if clock = reserve then (List.memq player closers, false, false, 0)
+        else
+          ( remaining >= clock - reserve,
+            remaining > 0,
+            minute mod 4 <> 0 && List.memq player team.stint,
+            remaining )
+      in
+      best_five priority rotation
   in
-  if opening then List.iter (fun player -> player.started <- true) active;
+  team.stint <- active;
   enter_court team active
 
 let replace_disqualified current =
-  if List.for_all (fun player -> player.fouls < 6) current.active then current
+  if List.for_all eligible current.active then current
   else
-    let active = List.filter (fun player -> player.fouls < 6) current.active in
-    let priority player = (player.fouls < 6, player.remaining_ticks) in
+    let active = List.filter eligible current.active in
     let replacements =
       available_rotation current.team_state
       |> List.filter (fun player -> not (List.memq player active))
-      |> List.stable_sort (fun a b -> compare (priority b) (priority a))
+      |> List.stable_sort (fun a b ->
+          Int.compare b.remaining_ticks a.remaining_ticks)
     in
     enter_court current.team_state
       (active @ List.take (lineup_size - List.length active) replacements)
@@ -394,11 +410,7 @@ let free_throws rng offense defense shooter attempts =
   (not !last_made) && rebound rng offense defense
 
 let foul rng on_court_lineup =
-  let team = on_court_lineup.team_state in
-  team.team_fouls <- team.team_fouls + 1;
-  let eligible =
-    List.filter (fun state -> state.fouls < 6) on_court_lineup.active
-  in
+  let eligible = List.filter eligible on_court_lineup.active in
   match eligible with
   | [] -> ()
   | _ ->

@@ -145,7 +145,7 @@ clean: ## Remove build outputs
 
 .PHONY: check-prisma validate-db-path require-prisma
 validate-db-path:
-	@[[ "$$DB_PATH" == /* && "$$DB_PATH" != *[?#%]* ]] || { echo 'Use an absolute DB_PATH without URL delimiters (?, #, %).' >&2; exit 1; }
+	@[[ "$$DB_PATH" == /* && "$$DB_PATH" != *[?#%]* ]] || { echo 'Use an absolute DB_PATH without URL delimiters (question marks, #, %).' >&2; exit 1; }
 
 require-prisma:
 	@test -x prisma/node_modules/.bin/prisma || { echo 'Run make install-prisma first.' >&2; exit 1; }

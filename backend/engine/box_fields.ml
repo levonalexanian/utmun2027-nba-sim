@@ -51,8 +51,23 @@ let parameter_type =
     fields
     (custom ~encode:(fun _ -> Ok ()) ~decode:write_only unit)
 
-let insert =
+let rec parameters count =
+  let open Caqti_type in
+  if count = 0 then
+    custom
+      ~encode:(function [] -> Ok () | _ -> Error "Extra box score")
+      ~decode:write_only unit
+  else
+    custom
+      ~encode:(function
+        | [] -> Error "Missing box score" | row :: rest -> Ok (row, rest))
+      ~decode:write_only
+      (t2 parameter_type (parameters (count - 1)))
+
+let insert count =
   let names = List.map (fun (Field (name, _, _)) -> name) fields in
   let values = List.map (fun _ -> "?") fields in
-  Printf.sprintf "INSERT INTO BoxScoreLine (%s) VALUES (%s)"
-    (String.concat "," names) (String.concat "," values)
+  let row = "(" ^ String.concat "," values ^ ")" in
+  Printf.sprintf "INSERT INTO BoxScoreLine (%s) VALUES %s"
+    (String.concat "," names)
+    (String.concat "," (List.init count (fun _ -> row)))

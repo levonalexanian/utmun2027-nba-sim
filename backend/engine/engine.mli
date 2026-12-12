@@ -51,7 +51,6 @@ end
 module Game_sql : sig
   val milliseconds : string -> string
   val now : string
-  val regular_final : string -> string
   val published_final : string -> string
   val published_regular : string -> string
 
@@ -65,7 +64,6 @@ module Draft_rules : sig
   val rounds : int
   val picks : int
   val lottery_slots : int
-  val weighted_slots : int
   val round_for_pick : int -> int
   val pick_number : round:int -> position:int -> int
 end
@@ -179,8 +177,6 @@ module Game : sig
     nutrition : int;
     morale : float;
   }
-
-  val neutral_tactics : tactics
 
   module Lineup : sig
     type t = { team_id : int; players : player list; tactics : tactics }
@@ -309,6 +305,7 @@ end
 module Lottery : sig
   type lottery_team = {
     team_id : int;
+    abbr : string;
     conference : conference;
     conference_seed : int;
     playoff_seed : int option;
@@ -317,7 +314,10 @@ module Lottery : sig
   type lottery_pick = { team_id : int; slot : int; weight : int }
 
   val lottery :
-    seed:int64 -> lottery_team list -> (lottery_pick list, string) result
+    year:int ->
+    seed:int64 ->
+    worst_first:lottery_team list ->
+    (lottery_pick list, string) result
 end
 
 module Db : sig

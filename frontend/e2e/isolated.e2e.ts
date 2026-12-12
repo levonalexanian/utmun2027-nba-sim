@@ -4,27 +4,30 @@ import type { ApiProblem, Audit, Bid, Draft, FreeAgent, Schedule, SimulationJob,
 import { advance, button, confirm, exact, officeResponse, panel, publicRead } from "./office";
 import { lottery } from "./offseason";
 import { seedSeason, test, unlock } from "./scenario";
-import { finishedJob, simulate, startSimulation } from "./season";
+import { finishedJob, release, simulate, startSimulation } from "./season";
 
 test.describe("lottery disclosure", () => {
   test.use({
     seed: { apply: (db) => {
-      seedSeason(db, "OFFSEASON");
+      simulationSeed.apply(db);
+      seedSeason(db, "DRAFT");
       db.exec(`
-        UPDATE SimSeason SET phase='COMPLETE' WHERE startYear=2026;
-        WITH ranks AS (
-          SELECT id, ROW_NUMBER() OVER (PARTITION BY conference ORDER BY abbreviation) AS seed FROM Team
-        )
-        INSERT INTO SeasonTeam (seasonId, teamId, conferenceSeed, playoffSeed)
-        SELECT s.id, ranks.id, ranks.seed, CASE WHEN ranks.seed <= 8 THEN ranks.seed END
-        FROM ranks JOIN SimSeason s ON s.startYear=2026 WHERE 1
-        ON CONFLICT (seasonId, teamId) DO UPDATE SET conferenceSeed=excluded.conferenceSeed, playoffSeed=excluded.playoffSeed;
+        UPDATE SimSeason SET phase='OFFSEASON' WHERE startYear=2027;
+        UPDATE DraftPick SET status='FORFEITED' WHERE draftYear=2026;
       `);
     } },
   });
 
   test("reveals each slot to an already-open projector", async ({ page: office, browser }) => {
     await unlock(office);
+    await advance(office, 2026, "Regular season");
+    await simulate(office, "To end of season", { games: 1312 });
+    await advance(office, 2026, "Play in");
+    await release(office, (await simulate(office, "Finish round", { games: 6 })).gameIds);
+    await advance(office, 2026, "Playoffs");
+    await release(office, (await simulate(office, "Finish playoffs")).gameIds);
+    await advance(office, 2026, "Complete");
+    await advance(office, 2027, "Offseason");
     const audience = await browser.newContext();
     try {
       await lottery(office, await audience.newPage(), await audience.newPage(), 2027);

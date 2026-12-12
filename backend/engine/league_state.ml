@@ -34,23 +34,22 @@ module Bracket = struct
   type t = { series : entry list; games : game list }
 end
 
-let standings ?conference db ~season_id =
+let public_standings db season_id project =
   transaction db (fun () ->
       let* season = season db season_id in
       let* teams = teams db in
       let* scores = regular_finals db ~revealed_only:true season in
-      ok (Rankings.standings ?conference teams scores))
+      ok (project teams scores))
+
+let standings ?conference db ~season_id =
+  public_standings db season_id (Rankings.standings ?conference)
 
 let conference_standings db ~season_id conferences =
-  transaction db (fun () ->
-      let* season = season db season_id in
-      let* teams = teams db in
-      let* scores = regular_finals db ~revealed_only:true season in
-      ok
-        (List.map
-           (fun conference ->
-             (conference, Rankings.standings ~conference teams scores))
-           conferences))
+  public_standings db season_id (fun teams scores ->
+      List.map
+        (fun conference ->
+          (conference, Rankings.standings ~conference teams scores))
+        conferences)
 
 let seeds db ~season_id =
   let* _ = season db season_id in
@@ -64,8 +63,8 @@ let seeds db ~season_id =
 let game_seed (season : season) key =
   Random_stream.derive ~start_year:season.year ~season_seed:season.seed key
 
-let require_regular_schedule db (season : season) count =
-  if count <> Schedule.game_count then
+let require_regular_schedule db (season : season) game_count =
+  if game_count <> Schedule.game_count then
     conflict "The regular-season schedule is incomplete"
   else
     let* teams = teams db in
@@ -73,10 +72,12 @@ let require_regular_schedule db (season : season) count =
     let meetings = Hashtbl.create (List.length matchups) in
     let home_games = Hashtbl.create Schedule.team_count
     and away_games = Hashtbl.create Schedule.team_count in
-    let count table key =
+    let count_for_key table key =
       Option.value (Hashtbl.find_opt table key) ~default:0
     in
-    let add table key n = Hashtbl.replace table key (count table key + n) in
+    let add table key n =
+      Hashtbl.replace table key (count_for_key table key + n)
+    in
     List.iter
       (fun (home, away, games) ->
         add home_games home games;
@@ -84,17 +85,17 @@ let require_regular_schedule db (season : season) count =
         add meetings (home, away) games)
       matchups;
     let valid_team (team : team) =
-      count home_games team.id = Schedule.games_per_team / 2
-      && count away_games team.id = Schedule.games_per_team / 2
+      count_for_key home_games team.id = Schedule.games_per_team / 2
+      && count_for_key away_games team.id = Schedule.games_per_team / 2
       && List.for_all
            (fun (opponent : team) ->
              Schedule.valid_venues team opponent
-               ~home:(count meetings (team.id, opponent.id))
-               ~away:(count meetings (opponent.id, team.id)))
+               ~home:(count_for_key meetings (team.id, opponent.id))
+               ~away:(count_for_key meetings (opponent.id, team.id)))
            teams
     in
     if List.length teams = Schedule.team_count && List.for_all valid_team teams
-    then ok ()
+    then ok teams
     else
       conflict "The regular-season schedule has inconsistent matchups or venues"
 
@@ -103,7 +104,7 @@ let prepare_regular_season db ~season_id =
       let* season = season db season_id in
       let* count, last_day, _ = stage_bounds db season Regular_season in
       if count <> 0 then
-        let* () = require_regular_schedule db season count in
+        let* _ = require_regular_schedule db season count in
         ok last_day
       else
         let* teams = teams db in
@@ -126,9 +127,9 @@ let prepare_regular_season db ~season_id =
 
 let require_regular_complete db (season : season) =
   let* count, last_day, _ = stage_bounds db season Regular_season in
-  let* () = require_regular_schedule db season count in
+  let* teams = require_regular_schedule db season count in
   let* pending = find db Q.regular_pending season.id in
-  if pending = 0 && season.regular_day >= last_day then ok ()
+  if pending = 0 && season.regular_day >= last_day then ok (teams, last_day)
   else conflict "Finish the regular season before the play-in"
 
 let insert_play_in db season ~day (game : postseason_game) =
@@ -157,9 +158,7 @@ let from_database = function
   | Ok value -> ok value
   | Error reason -> conflict reason
 
-let play_in_openings db season =
-  let* teams = teams db in
-  let* scores = regular_finals db season in
+let play_in_openings teams scores =
   let east = Rankings.standings ~conference:East teams scores
   and west = Rankings.standings ~conference:West teams scores in
   let opening conference rows =
@@ -171,6 +170,15 @@ let play_in_openings db season =
   let* first_west = opening West west in
   ok (east @ west, first_east @ first_west)
 
+let feeders_visible graph revealed slot =
+  match List.assoc_opt slot graph with
+  | None -> true
+  | Some (left, right) -> revealed left && revealed right
+
+let play_in_complete games =
+  List.length games = Postseason.play_in_games
+  && List.for_all (fun game -> Option.is_some (winner game)) games
+
 let validate_play_in openings games =
   let winners = play_in_winners games in
   let decider conference =
@@ -179,9 +187,15 @@ let validate_play_in openings games =
   let* east = decider East in
   let* west = decider West in
   let expected = openings @ Option.to_list east @ Option.to_list west in
+  let revealed slot =
+    List.exists (fun (g : game) -> g.slot = Some slot && g.revealed) games
+  in
   let dated game =
     match game.slot with
-    | Some slot -> Postseason.play_in_day slot = game.day
+    | Some slot ->
+        Postseason.play_in_day slot = game.day
+        && ((not game.revealed)
+           || feeders_visible Postseason.play_in_feeders revealed slot)
     | None -> false
   in
   if
@@ -192,8 +206,7 @@ let validate_play_in openings games =
   else
     conflict "The existing play-in bracket has missing or inconsistent matchups"
 
-let validate_conference_seeds db (season : season) standings =
-  let* stored = collect db Q.seeds season.id in
+let validate_conference_seeds stored standings =
   let expected =
     List.map (fun (row : standing) -> (row.team.id, Some row.rank)) standings
     |> List.sort compare
@@ -204,16 +217,36 @@ let validate_conference_seeds db (season : season) standings =
   if actual = expected then ok ()
   else conflict "Stored conference seeds disagree with the final standings"
 
+type postseason_state = {
+  regular_length : int;
+  league : standing list;
+  standings : standing list;
+  stored : (int * int option * int option) list;
+  play_in : game list;
+}
+
+let load_postseason db season ~initialize =
+  let* teams, regular_length = require_regular_complete db season in
+  let* scores = regular_finals db season in
+  let* standings, openings = play_in_openings teams scores in
+  let* play_in = games db season Play_in in
+  let* stored = collect db Q.seeds season.id in
+  let* () =
+    if initialize && play_in = [] then ok ()
+    else
+      let* () = validate_conference_seeds stored standings in
+      validate_play_in openings play_in
+  in
+  let league = Rankings.standings teams scores in
+  ok ({ regular_length; league; standings; stored; play_in }, openings)
+
 let prepare_play_in db ~season_id =
   transaction db (fun () ->
       let* season = season db season_id in
-      let* () = require_regular_complete db season in
-      let* games = games db season Play_in in
-      let* standings, openings = play_in_openings db season in
-      if games <> [] then
-        let* () = validate_conference_seeds db season standings in
-        validate_play_in openings games
+      let* state, openings = load_postseason db season ~initialize:true in
+      if state.play_in <> [] then ok ()
       else
+        let standings = state.standings in
         let* () =
           iter
             (fun row ->
@@ -246,34 +279,37 @@ let advance_play_in db season =
   let* () = maybe_insert East in
   maybe_insert West
 
-let playoff_seeds conference teams seeds =
-  List.filter_map
-    (fun (team : team) ->
-      if team.conference <> conference then None
-      else
-        List.find_map
-          (fun (id, _, playoff) ->
-            if team.id = id then Option.map (fun seed -> (seed, id)) playoff
-            else None)
-          seeds)
-    teams
-  |> List.sort compare
-  |> fun ranks ->
-  if List.map fst ranks = List.init 8 (( + ) 1) then ok (List.map snd ranks)
+let qualification state ~initialize =
+  if not (play_in_complete state.play_in) then
+    conflict "Finish all play-in games before opening the playoffs"
   else
-    conflict
-      "Playoff seeds must contain ranks 1 to 8 exactly once in each conference"
-
-let next_bracket db season ~winners =
-  let* teams = teams db in
-  let* scores = regular_finals db season in
-  let* seeds = collect db Q.seeds (season : season).id in
-  let* east = playoff_seeds East teams seeds in
-  let* west = playoff_seeds West teams seeds in
-  let league_order =
-    Rankings.standings teams scores |> List.map (fun row -> row.team.id)
-  in
-  from_database (Postseason.bracket ~east ~west ~league_order ~winners)
+    let winners = play_in_winners state.play_in in
+    let conference_seeds conference =
+      let seventh, eighth = Postseason.qualifying_slots conference in
+      let direct =
+        List.filter_map
+          (fun (row : standing) ->
+            if row.team.conference = conference && row.rank <= 6 then
+              Some row.team.id
+            else None)
+          state.standings
+      in
+      direct @ [ List.assoc seventh winners; List.assoc eighth winners ]
+    in
+    let east = conference_seeds East and west = conference_seeds West in
+    let ranked = List.mapi (fun i id -> (id, i + 1)) in
+    let assignments = ranked east @ ranked west in
+    let matches (id, _, seed) = seed = List.assoc_opt id assignments in
+    if
+      (initialize && List.for_all (fun (_, _, seed) -> seed = None) state.stored)
+      || List.for_all matches state.stored
+    then
+      let league_order = List.map (fun row -> row.team.id) state.league in
+      let bracket ~winners =
+        from_database (Postseason.bracket ~east ~west ~league_order ~winners)
+      in
+      ok (assignments, bracket)
+    else conflict "Playoff seeds disagree with the standings or play-in winners"
 
 let bracket_entries series =
   List.map
@@ -348,11 +384,9 @@ let series_winners rows =
     (fun row -> Option.map (fun id -> (row.series.slot, id)) row.winner)
     rows
 
-let validate_playoffs db season series playoff_games =
-  let* possible = next_bracket db season ~winners:(series_winners series) in
-  let rounds =
-    [ First_round; Conference_semifinals; Conference_finals; Finals ]
-  in
+let validate_playoffs bracket series playoff_games =
+  let* possible = bracket ~winners:(series_winners series) in
+  let rounds = List.map fst Postseason.round_series in
   let rec required = function
     | [] -> []
     | round :: later ->
@@ -372,6 +406,25 @@ let validate_playoffs db season series playoff_games =
     List.filter (fun game -> game.series_id = Some id) playoff_games
     |> List.sort (fun a b -> compare a.number b.number)
   in
+  let rec opening_day day = function
+    | [] -> []
+    | round :: later ->
+        let last_day =
+          List.fold_left
+            (fun latest row ->
+              if row.series.round <> round then latest
+              else
+                List.fold_left
+                  (fun latest (game : game) -> max latest game.day)
+                  latest (ordered_games row.row_id))
+            day series
+        in
+        (round, day) :: opening_day (last_day + Postseason.series_spacing) later
+  in
+  let starts = opening_day 1 rounds in
+  let revealed slot =
+    List.exists (fun row -> row.series.slot = slot && row.revealed) series
+  in
   let valid_series row =
     let rec validate number previous_day higher lower hidden = function
       | [] ->
@@ -383,7 +436,7 @@ let validate_playoffs db season series playoff_games =
       | game :: rest -> (
           number <= Postseason.series_games
           && game.number = Some number
-          && (number = 1 || game.day = previous_day + Postseason.series_spacing)
+          && game.day = previous_day + Postseason.series_spacing
           && series_venues row.series number = (game.home, game.away)
           && ((not game.revealed) || not hidden)
           && max higher lower < Postseason.wins_to_clinch
@@ -403,10 +456,14 @@ let validate_playoffs db season series playoff_games =
     in
     let games = ordered_games row.row_id in
     games <> []
-    && ((not row.revealed)
-       || Option.is_some row.winner
-          && List.for_all (fun (game : game) -> game.revealed) games)
-    && validate 1 0 0 0 false games
+    && row.revealed
+       = (Option.is_some row.winner
+         && List.for_all (fun (game : game) -> game.revealed) games)
+    && ((not (List.exists (fun (game : game) -> game.revealed) games))
+       || feeders_visible Postseason.playoff_feeders revealed row.series.slot)
+    && validate 1
+         (List.assoc row.series.round starts - Postseason.series_spacing)
+         0 0 false games
   in
   if
     List.sort compare (List.map (fun row -> row.series) series)
@@ -426,55 +483,17 @@ let prepare_playoffs db ~season_id =
       let* season = season db season_id in
       let* existing = list_series db season in
       let* playoff_games = games db season Playoffs in
-      let* play_in = games db season Play_in in
-      let* standings, openings = play_in_openings db season in
-      let* () = validate_conference_seeds db season standings in
-      let* () = validate_play_in openings play_in in
-      if
-        List.length play_in <> Postseason.play_in_games
-        || List.exists (fun game -> Option.is_none (winner game)) play_in
-      then conflict "Finish all play-in games before opening the playoffs"
-      else if existing <> [] || playoff_games <> [] then
-        validate_playoffs db season existing playoff_games
+      let* state, _ = load_postseason db season ~initialize:false in
+      let initialize = existing = [] && playoff_games = [] in
+      let* assignments, bracket = qualification state ~initialize in
+      if not initialize then validate_playoffs bracket existing playoff_games
       else
-        let* teams = teams db in
-        let* seeds = collect db Q.seeds season_id in
-        let winners = play_in_winners play_in in
-        let seed_conference conference =
-          let prefix = Postseason.prefix conference in
-          match
-            ( List.assoc_opt (prefix ^ "7-8") winners,
-              List.assoc_opt (prefix ^ "8-SEED") winners )
-          with
-          | Some seven, Some eight ->
-              let direct =
-                List.filter_map
-                  (fun (id, seed, _) ->
-                    match seed with
-                    | Some seed
-                      when seed <= 6
-                           && List.exists
-                                (fun (team : team) ->
-                                  team.id = id && team.conference = conference)
-                                teams ->
-                        Some (seed, id)
-                    | _ -> None)
-                  seeds
-              in
-              if
-                List.sort Int.compare (List.map fst direct)
-                <> [ 1; 2; 3; 4; 5; 6 ]
-              then conflict "The conference standings have not been seeded"
-              else
-                iter
-                  (fun (rank, id) ->
-                    exec db Q.playoff_seed (rank, season_id, id))
-                  (direct @ [ (7, seven); (8, eight) ])
-          | _ -> conflict "Finish all play-in games before opening the playoffs"
+        let* () =
+          iter
+            (fun (id, rank) -> exec db Q.playoff_seed (rank, season_id, id))
+            assignments
         in
-        let* () = seed_conference East in
-        let* () = seed_conference West in
-        let* matchups = next_bracket db season ~winners:[] in
+        let* matchups = bracket ~winners:[] in
         iter (open_series db season ~day:1) matchups)
 
 let round_won series round =
@@ -482,7 +501,7 @@ let round_won series round =
     (fun row -> row.series.round <> round || Option.is_some row.winner)
     series
 
-let advance_playoffs db (season : season) (game : game) =
+let advance_playoffs db (season : season) bracket (game : game) =
   let* series = list_series db season in
   match
     ( List.find_opt (fun row -> Some row.row_id = game.series_id) series,
@@ -522,9 +541,7 @@ let advance_playoffs db (season : season) (game : game) =
           || current.series.round = Finals
         then ok ()
         else
-          let* matchups =
-            next_bracket db season ~winners:(series_winners series)
-          in
+          let* matchups = bracket ~winners:(series_winners series) in
           let next =
             List.filter
               (fun (matchup : series) ->

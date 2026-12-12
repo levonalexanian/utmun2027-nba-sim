@@ -2,6 +2,7 @@ type conference = East | West
 type stage = Regular_season | Play_in | Playoffs
 type round = First_round | Conference_semifinals | Conference_finals | Finals
 
+let team_count = 32
 let conference_names = [ (East, "EAST"); (West, "WEST") ]
 
 let stage_names =
@@ -161,19 +162,6 @@ module Game_types = struct
     box_scores : box_score list;
     injuries : injury list;
   }
-
-  let neutral_tactics =
-    {
-      pace = 0;
-      three_point_emphasis = 0;
-      defensive_focus = Balanced;
-      load_management = 0;
-      development = General;
-      coaching = 5;
-      development_staff = 5;
-      nutrition = 5;
-      morale = 0.;
-    }
 end
 
 module Standings_types = struct
@@ -214,6 +202,7 @@ end
 module Lottery_types = struct
   type lottery_team = {
     team_id : int;
+    abbr : string;
     conference : conference;
     conference_seed : int;
     playoff_seed : int option;

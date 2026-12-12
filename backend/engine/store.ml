@@ -195,9 +195,11 @@ module Q = struct
 
   let finish_game =
     (t5 int int int bool int ->? int)
-      {|UPDATE Game SET status = 'FINAL', homeScore = ?, awayScore = ?, overtimePeriods = ?,
-        playedAt = CURRENT_TIMESTAMP, revealedAt = CASE WHEN ? THEN CURRENT_TIMESTAMP END
+      (Printf.sprintf
+         {|UPDATE Game SET status = 'FINAL', homeScore = ?, awayScore = ?, overtimePeriods = ?,
+        playedAt = %s, revealedAt = CASE WHEN ? THEN %s END
         WHERE id = ? AND status = 'SCHEDULED' RETURNING id|}
+         Game_sql.now Game_sql.now)
 
   let advance_regular =
     (t3 int bool int ->. unit)
@@ -233,13 +235,13 @@ module Q = struct
       "UPDATE PlayoffSeries SET winnerTeamId = ? WHERE id = ?"
 
   let tactics =
-    (t3 int int int ->! t9 int int string int string int int int bool)
+    (t2 int int ->! t9 int int string int string int int int bool)
       {|SELECT COALESCE(t.pace, 0), COALESCE(t.threePointEmphasis, 0),
           COALESCE(t.defensiveFocus, 'BALANCED'), COALESCE(t.loadManagement, 0),
           COALESCE(t.developmentPlan, 'BALANCED'), COALESCE(coach.quality, 5),
           COALESCE(dev.quality, 5), COALESCE(nutrition.quality, 5),
           EXISTS (SELECT 1 FROM DraftPick d WHERE d.ownerTeamId = team.id AND d.draftYear = ?
-            AND d.status = 'USED' AND d.moraleBoost = 1 AND ? <= 20)
+            AND d.status = 'USED' AND d.moraleBoost = 1)
         FROM Team team
         LEFT JOIN TeamTactics t ON t.teamId = team.id
         LEFT JOIN TeamStaff coach ON coach.teamId = team.id AND coach.role = 'HEAD_COACH'
@@ -261,6 +263,23 @@ module Q = struct
             ORDER BY s.playerId|}
       )
 
+  let recent_games =
+    List.map
+      (fun (stage, name) ->
+        let offset =
+          Game_sql.stage_offset
+            ~stage:("'" ^ name ^ "'")
+            ~regular_length:"p.regular_length"
+            ~play_in_length:"p.play_in_length"
+        in
+        Printf.sprintf
+          {|SELECT g.id FROM params p CROSS JOIN Game g
+          WHERE g.seasonId=p.season_id AND g.stage='%s' AND g.status='FINAL'
+          AND g.day BETWEEN p.calendar_day-2-(%s) AND p.calendar_day-1-(%s)|}
+          (stage_sql stage) offset offset)
+      stage_names
+    |> String.concat " UNION ALL "
+
   let roster =
     (t5 int int int int int
     ->* t7 int string (option int) bool (option int) rating_type
@@ -273,13 +292,10 @@ module Q = struct
           (SELECT i.description FROM Injury i
             WHERE i.playerId = spot.playerId AND i.seasonId = params.season_id AND i.gamesRemaining > 0
             ORDER BY i.gamesRemaining DESC, i.id DESC LIMIT 1),
-          COALESCE((SELECT CAST(SUM(b.minutes) AS INTEGER) FROM BoxScoreLine b JOIN Game g ON g.id = b.gameId
-            WHERE b.playerId = spot.playerId AND g.seasonId = params.season_id AND g.status = 'FINAL'
-              AND g.day + |}
-      ^ Game_sql.stage_offset ~stage:"g.stage"
-          ~regular_length:"params.regular_length"
-          ~play_in_length:"params.play_in_length"
-      ^ {| BETWEEN params.calendar_day - 2 AND params.calendar_day - 1), 0)
+          COALESCE((SELECT CAST(SUM(b.minutes) AS INTEGER) FROM BoxScoreLine b
+            WHERE b.playerId = spot.playerId AND b.gameId IN (|}
+     ^ recent_games
+     ^ {|)), 0)
         FROM params JOIN RosterSpot spot ON spot.teamId = params.team_id
         JOIN SimSeason season ON season.id=params.season_id
         JOIN PlayerContract contract ON contract.playerId=spot.playerId AND |}
@@ -289,7 +305,10 @@ module Q = struct
         ORDER BY spot.playerId|}
       )
 
-  let box = (Box_fields.parameter_type ->. unit) Box_fields.insert
+  let box_batches =
+    Array.init 32 (fun i ->
+        let count = i + 1 in
+        lazy ((Box_fields.parameters count ->. unit) (Box_fields.insert count)))
 
   let decrement_injury =
     (t2 int int ->. unit)
@@ -302,9 +321,9 @@ module Q = struct
        gamesRemaining) VALUES (?, ?, ?, ?, ?, ?)"
 
   let lottery =
-    (int ->* t3 int int (option int))
+    (int ->* t3 int (option int) (option int))
       {|SELECT teamId, lotteryOrder, lotteryWeight FROM SeasonTeam
-        WHERE seasonId = ? AND lotteryOrder IS NOT NULL ORDER BY lotteryOrder|}
+        WHERE seasonId = ? AND (lotteryOrder IS NOT NULL OR lotteryWeight IS NOT NULL) ORDER BY lotteryOrder|}
 
   let update_lottery =
     (t4 int int int int ->. unit)
@@ -318,9 +337,12 @@ module Q = struct
        = ?"
 
   let audit_by_snapshot =
-    (string ->? t6 int int string (option string) (option string) (option int))
+    (t2 string string
+    ->? t6 int int string (option string) (option string) (option int))
       {|SELECT id, seasonId, kind, CAST("before" AS TEXT), CAST("after" AS TEXT), rolledBackById
-        FROM LeagueTransaction WHERE snapshotFile = ?|}
+        FROM LeagueTransaction WHERE snapshotFile = ? OR
+        (kind='SIM_RUN' AND snapshotFile IS NULL AND
+          CASE WHEN json_valid("before") THEN json_extract("before",'$.snapshotDigest') END = ?)|}
 
   let audit =
     (t2
@@ -358,33 +380,6 @@ type audit_entry = {
   reverts : int option;
   teams : int list;
 }
-
-let write_audit db entry =
-  let json = Option.map Yojson.Safe.to_string in
-  let* audit_id =
-    find db Q.audit
-      ( ( entry.season_id,
-          Audit_kind.to_string entry.kind,
-          entry.summary,
-          json entry.before,
-          json entry.after,
-          entry.sim_day,
-          entry.public,
-          entry.actor,
-          entry.snapshot ),
-        ( entry.player,
-          entry.trade,
-          entry.pick,
-          entry.bid,
-          entry.expansion,
-          entry.reverts ) )
-  in
-  let* () =
-    iter
-      (fun team -> exec db Q.audit_team (audit_id, team))
-      (List.sort_uniq Int.compare entry.teams)
-  in
-  ok audit_id
 
 exception Transaction_cleanup_failed of string
 
@@ -450,6 +445,34 @@ let transaction ((module Db : Caqti_lwt.CONNECTION) as db) action =
                           cleanup !original_error detail
                       in
                       Lwt.fail (Transaction_cleanup_failed message))))
+
+let write_audit db entry =
+  transaction db (fun () ->
+      let json = Option.map Yojson.Safe.to_string in
+      let* audit_id =
+        find db Q.audit
+          ( ( entry.season_id,
+              Audit_kind.to_string entry.kind,
+              entry.summary,
+              json entry.before,
+              json entry.after,
+              entry.sim_day,
+              entry.public,
+              entry.actor,
+              entry.snapshot ),
+            ( entry.player,
+              entry.trade,
+              entry.pick,
+              entry.bid,
+              entry.expansion,
+              entry.reverts ) )
+      in
+      let* () =
+        iter
+          (fun team -> exec db Q.audit_team (audit_id, team))
+          (List.sort_uniq Int.compare entry.teams)
+      in
+      ok audit_id)
 
 let season db id =
   let* row = find_opt db Q.season id in
@@ -585,6 +608,8 @@ let list_series db (season : season) =
          })
        rows)
 
+let morale_days = 20
+
 let tactics db (season : season) day team_id =
   let* ( pace,
          three_point_emphasis,
@@ -595,7 +620,7 @@ let tactics db (season : season) day team_id =
          development_staff,
          nutrition,
          morale ) =
-    find db Q.tactics (season.year, day, team_id)
+    find db Q.tactics (season.year, team_id)
   in
   ok
     {
@@ -607,7 +632,10 @@ let tactics db (season : season) day team_id =
       coaching;
       development_staff;
       nutrition;
-      morale = (if morale then clamp 0. 1. (float (21 - day) /. 20.) else 0.);
+      morale =
+        (if morale then
+           clamp 0. 1. (float (morale_days + 1 - day) /. float morale_days)
+         else 0.);
     }
 
 let rating
@@ -648,7 +676,16 @@ let lineup db (season : season) ~regular_length ~play_in_length ~calendar_day
   in
   ok { Lineup.team_id; players; tactics }
 
-let write_box db game_id line = exec db Q.box { Box_fields.game_id; line }
+let rec write_boxes db game_id = function
+  | [] -> ok ()
+  | lines ->
+      let count = min (Array.length Q.box_batches) (List.length lines) in
+      let batch =
+        List.take count lines
+        |> List.map (fun line -> { Box_fields.game_id; line })
+      in
+      let* () = exec db (Lazy.force Q.box_batches.(count - 1)) batch in
+      write_boxes db game_id (List.drop count lines)
 
 let simulate db (season : season) stage ~calibration ~regular_length
     ~play_in_length (game : game) =
@@ -677,7 +714,7 @@ let simulate db (season : season) stage ~calibration ~regular_length
     | Some _ -> ok ()
     | None -> conflict (Printf.sprintf "Game %d is no longer scheduled" game.id)
   in
-  let* () = iter (write_box db game.id) result.box_scores in
+  let* () = write_boxes db game.id result.box_scores in
   let* () =
     iter
       (fun (player : player) ->

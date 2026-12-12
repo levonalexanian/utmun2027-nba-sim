@@ -1,5 +1,5 @@
 let opening_year = 2026
-let teams = 32
+let teams = Domain.team_count
 let rounds = 2
 let picks = teams * rounds
 let lottery_slots = 16
