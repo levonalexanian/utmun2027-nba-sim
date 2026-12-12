@@ -70,7 +70,7 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
     await expect(button(office, "Override with reason")).toHaveCount(0);
     await expect(button(office, "Save as pending")).toBeDisabled();
     const response = await office.request.post("/api/admin/trades", {
-      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      headers: { Authorization: "Bearer " + officeToken() },
       data: { participants: teams.map((team) => ({ team, signed: true })), assets },
     });
     expect(response.status()).toBe(409);

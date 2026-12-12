@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { Trade, Write } from "../src/api/types";
-import { button, confirm, officeResponse, panel, shot } from "./office";
+import { button, confirm, officeResponse, panel, shot, officeToken } from "./office";
 import { seedSeason, test, unlock } from "./scenario";
 
 async function teams(page: Page) {
@@ -72,7 +72,7 @@ test.describe("signed agreements", () => {
       const notes = "First line\nhttps://example.org/" + "x".repeat(300);
       await page.getByLabel("Pick protections and JPD notes").fill(notes);
       const { data } = await officeResponse<Write<Trade>>(page, "/trades", () => button(page, "Save as pending").click(), { status: 201 });
-      const route = "/trades/" + data.id;
+      const route = "/trades/" + String(data.id);
       expect(data.status).toBe("PENDING");
       await page.reload();
       await button(page, /#.*Pending/).click();
@@ -125,7 +125,7 @@ test.describe("signed agreements", () => {
     await page.getByLabel("Public override reason").fill("Temporary exception");
     await shot(page, "override");
     const response = await page.request.patch("/api/admin/settings", {
-      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      headers: { Authorization: "Bearer " + officeToken() },
       data: { expectedSeasonYear: 2027, rosterMin: 11, reason: "Change for review" },
     });
     expect(response.status()).toBe(200);

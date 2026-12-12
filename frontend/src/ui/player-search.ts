@@ -9,6 +9,6 @@ export function validPlayerSearch(value: string) {
 
 const transliterations: Record<string, string> = { đ: "d", ø: "o", ł: "l", ß: "ss", ı: "i", æ: "ae", œ: "oe" };
 export function foldSlug(value: string) {
-  return value.normalize("NFKD").toLowerCase().replace(/[đøłßıæœ]/g, (letter) => transliterations[letter]!)
+  return value.normalize("NFKD").toLowerCase().replace(/[đøłßıæœ]/g, (letter) => transliterations[letter] ?? letter)
     .replace(/[.'’\p{Mark}]/gu, "").replace(/[^a-z\d]+/g, "-").replace(/^-|-$/g, "");
 }

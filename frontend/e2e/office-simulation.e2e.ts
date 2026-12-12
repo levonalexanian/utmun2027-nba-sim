@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import type { Game, Overview } from "../src/api/types";
 import { button, confirm, shot } from "./office";
 import { test, unlock } from "./scenario";
+import type { SimulationSelection } from "../src/api/types";
 
 test("binds the preview to a playoff series, refreshes stale plans and releases a prefix", async ({ page }) => {
   const games = [1, 2, 3, 4].map((id): Game => ({
@@ -18,7 +19,7 @@ test("binds the preview to a playoff series, refreshes stale plans and releases 
   await page.route("**/admin/overview", (route) => route.fulfill({ json: overview }));
   await page.route("**/admin/playoffs", (route) => route.fulfill({ json: { seasonYear: 2026, games } }));
   await page.route("**/admin/simulate/preview", (route) => {
-    const { mode, seriesId } = route.request().postDataJSON();
+    const { mode, seriesId } = route.request().postDataJSON() as SimulationSelection;
     return route.fulfill({ json: { mode, fromDay: 175, toDay: 187, gameCount: seriesId === 4 ? 7 : 1, upperBound: true, planVersion: version } });
   });
   await page.route("**/admin/simulate", (route) => {
@@ -27,7 +28,9 @@ test("binds the preview to a playoff series, refreshes stale plans and releases 
   });
   await page.route("**/admin/playoffs/reveal", (route) => {
     released = route.request().postDataJSON();
-    games[0]!.revealed = true;
+    const [first] = games;
+    if (!first) throw new Error("Expected the first playoff game before release.");
+    first.revealed = true;
     return route.fulfill({ json: { data: { revealedGameIds: [1] }, auditId: 14, undoable: true } });
   });
   await unlock(page, "/office/simulate");

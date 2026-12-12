@@ -255,8 +255,8 @@ test.describe("free-agent privacy", () => {
       await card.getByLabel("Bid salary").fill("4");
       await card.getByLabel("Bid note").fill("Scenario offer");
       await expect(button(card, "Record bid")).toBeDisabled();
-      const third = await office.request.post(`/api/admin/free-agents/${unrestricted.id}/bids`, {
-        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      const third = await office.request.post(`/api/admin/free-agents/${String(unrestricted.id)}/bids`, {
+        headers: { Authorization: "Bearer " + officeToken() },
         data: { expectedBidRound: 1, team: "SEA", salaryCost: 4, notes: "Scenario offer" },
       });
       expect(third.status()).toBe(409);

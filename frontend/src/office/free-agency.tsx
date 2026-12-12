@@ -8,20 +8,20 @@ import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/
 import { words, missing } from "../ui/format";
 import { playerSearchError, validPlayerSearch } from "../ui/player-search";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
-import { TeamOptions, searchText } from "./fields";
+import { TeamOptions, searchText, submitAsync } from "./fields";
 
-type FormProps = { refreshing: boolean; names: Record<string, string> };
+interface FormProps { refreshing: boolean; names: Record<string, string> }
 
 function useAgencyQuery<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
   const { data } = useOverview();
-  const revision = data && `${data.status.seasonYear}:${data.status.phase}:${data.audit?.[0]?.id}`;
+  const revision = data && `${String(data.status.seasonYear)}:${data.status.phase}:${String(data.audit[0]?.id ?? "none")}`;
   const previous = useRef(revision);
-  const query = useOfficeQuery(key, read, 0, "free-agency");
+  const { retry, ...query } = useOfficeQuery(key, read, 0, "free-agency");
   useEffect(() => {
-    if (previous.current && previous.current !== revision) query.retry();
+    if (previous.current && previous.current !== revision) retry();
     previous.current = revision;
-  }, [revision, query.retry]);
-  return query;
+  }, [revision, retry]);
+  return { ...query, retry };
 }
 
 function AgentBids({ entry, biddingOpen, maxSalary, refreshing, names }: FormProps & {
@@ -44,15 +44,15 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing, names }: FormPro
   const canBid = !!team && eligible(team) && !!cost && remaining > 0 && outbid;
   const showDecision = available && pending.length > 0;
   function decisions(bid: Bid) {
-    return <div className="cluster">{bid.valid && <button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`}
+    return <div className="cluster">{bid.valid && <button type="button" className="action" aria-describedby={`${bidId}-${String(bid.id)}`}
       disabled={disabled} onClick={() => void action.run(() => action.api.award(entry.id, bid.id, reason.trim()), "Player signed.", {
-        title: `Award ${entry.player.name} to ${bid.team}?`, detail: `Salary cost ${bid.salaryCost}. Remaining bids are closed.`, label: "Award bid",
+        title: `Award ${entry.player.name} to ${bid.team}?`, detail: `Salary cost ${String(bid.salaryCost)}. Remaining bids are closed.`, label: "Award bid",
       })}>Award</button>}
-      <button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`} disabled={disabled}
+      <button type="button" className="action" aria-describedby={`${bidId}-${String(bid.id)}`} disabled={disabled}
         onClick={() => void action.run(() => action.api.rejectBid(entry.id, bid.id, reason.trim()), "Bid rejected.", {
-          title: `Reject ${bid.team} bid ${bid.attempt} for ${entry.player.name}?`, label: "Reject bid",
-          detail: `Salary cost ${bid.salaryCost}. This attempt still counts. Other bids stay open.`,
-        }, ["free-agency"])}>Reject</button><span className="sr-only" id={`${bidId}-${bid.id}`}>{bid.team} bid {bid.attempt}</span></div>;
+          title: `Reject ${bid.team} bid ${String(bid.attempt)} for ${entry.player.name}?`, label: "Reject bid",
+          detail: `Salary cost ${String(bid.salaryCost)}. This attempt still counts. Other bids stay open.`,
+        }, ["free-agency"])}>Reject</button><span className="sr-only" id={`${bidId}-${String(bid.id)}`}>{bid.team} bid {bid.attempt}</span></div>;
   }
   return <Panel title={entry.player.name} actions={<span className="badge">{words(entry.status)}</span>}>
     <div className="panel-pad stack grid-cols-1">
@@ -74,30 +74,30 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing, names }: FormPro
         ...(showDecision ? [{ id: "action", label: "Decision", cell: (bid: Bid) => bid.status === "PENDING" ? decisions(bid) : missing }] : []),
       ]} /></div> : <p className="text-muted">No bids recorded in round {entry.bidRound}.</p>}
       {available && <>
-        {Object.keys(entry.attemptsUsed).length > 0 && <p className="text-muted">Bids left this season · {Object.entries(entry.attemptsUsed).map(([abbr, used]) => `${abbr} ${2 - used}`).join(" · ")}</p>}
-        <form aria-label={`Bid for ${entry.player.name}`} onSubmit={async (event) => {
+        {Object.keys(entry.attemptsUsed).length > 0 && <p className="text-muted">Bids left this season · {Object.entries(entry.attemptsUsed).map(([abbr, used]) => `${abbr} ${String(2 - used)}`).join(" · ")}</p>}
+        <form aria-label={`Bid for ${entry.player.name}`} onSubmit={submitAsync(async (event) => {
           event.preventDefault();
           if (disabled || !canBid) return;
           if (await action.run(() => action.api.bid(entry.id, { expectedBidRound: entry.bidRound, team, salaryCost: Number(cost), notes: notes.trim() }), "Free-agent bid recorded.", undefined, ["free-agency"])) {
             setCost("");
             setNotes("");
           }
-        }}>
+        })}>
           <fieldset className="flex flex-wrap items-end gap-3" disabled={disabled}>
             <TeamSelect names={Object.fromEntries(Object.entries(names).filter(([abbr]) => eligible(abbr)))} value={team} onChange={setTeam} all="Choose a team" />
-            <label className="form-label">Bid salary<input className="field w-28" type="number" min={1} max={maxSalary} required value={cost} onChange={(event) => setCost(event.target.value)} /></label>
-            <label className="form-label flex-1 min-w-36">Bid note<input className="field" value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+            <label className="form-label">Bid salary<input className="field w-28" type="number" min={1} max={maxSalary} required value={cost} onChange={(event) => { setCost(event.target.value); }} /></label>
+            <label className="form-label flex-1 min-w-36">Bid note<input className="field" value={notes} onChange={(event) => { setNotes(event.target.value); }} /></label>
             <button className="action primary" aria-describedby={bidId} disabled={!canBid}>Record bid</button>
           </fieldset>
           {!outbid && remaining > 0 && <p className="text-muted">A higher competing offer is required before a rebid.</p>}
           {team && <p className="mt-2 text-muted" role={remaining ? "status" : "alert"}>{remaining ?
-            `${team} has ${remaining} ${remaining === 1 ? "bid" : "bids"} left this season.` : "This team already used both bids for this player."}</p>}
+            `${team} has ${String(remaining)} ${remaining === 1 ? "bid" : "bids"} left this season.` : "This team already used both bids for this player."}</p>}
         </form>
         <div role="group" aria-label={`Decision for ${entry.player.name}`} className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
-          <label className="form-label flex-1 min-w-36">Decision reason<input className="field" disabled={disabled} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+          <label className="form-label flex-1 min-w-36">Decision reason<input className="field" disabled={disabled} value={reason} onChange={(event) => { setReason(event.target.value); }} /></label>
           <button className="action danger" aria-describedby={bidId} type="button" disabled={disabled} onClick={() => void action.run(
             () => action.api.closeFreeAgent(entry.id, reason.trim(), entry.bidRound), "Listing closed.", { title: `Close ${entry.player.name} without signing?`,
-              detail: `${pending.length} pending ${pending.length === 1 ? "bid" : "bids"} will be withdrawn.`,
+              detail: `${String(pending.length)} pending ${pending.length === 1 ? "bid" : "bids"} will be withdrawn.`,
               content: reason.trim() && <p className="free-text">{reason.trim()}</p>, label: "Close listing", danger: true },
             ["free-agency"],
           )}>Close without signing</button>
@@ -120,7 +120,7 @@ function AnnouncePlayer({ refreshing, names }: FormProps) {
     searchText(player.name).includes(searchText(term)) || player.slug.includes(searchText(term))) ?? [];
   const player = matches.find((player) => player.slug === slug);
   return <Panel title="Announce a free agent">
-    <form className="panel-pad" onSubmit={async (event) => {
+    <form className="panel-pad" onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (!player || candidates.error || candidates.refreshing || refreshing || action.busy) return;
       if (await action.run(() => action.api.listFreeAgent({ playerSlug: player.slug, allowedTeams: allowed, notes: notes.trim() }),
@@ -129,7 +129,7 @@ function AnnouncePlayer({ refreshing, names }: FormProps) {
           content: notes.trim() && <p className="free-text">Public listing note · {notes.trim()}</p> })) {
         setSearch(""); setSlug(""); setAllowed([]); setNotes("");
       }
-    }}>
+    })}>
       <fieldset className="stack" disabled={action.busy || refreshing}>
         {action.error && <ErrorPanel error={action.error} />}
         <label className="form-label">Search eligible players<input className="field" type="search" maxLength={80} value={search} onChange={(event) => {
@@ -138,15 +138,15 @@ function AnnouncePlayer({ refreshing, names }: FormProps) {
         }} /></label>
         {!validTerm && <p role="alert" className="text-loss">{playerSearchError(term)}</p>}
         {validTerm && term.length >= 2 && <OfficeQueryView query={candidates}>{() => matches.length ?
-          <label className="form-label">Player<select className="field" value={slug} onChange={(event) => setSlug(event.target.value)} required>
+          <label className="form-label">Player<select className="field" value={slug} onChange={(event) => { setSlug(event.target.value); }} required>
             <option value="">Choose a player</option>
             {matches.map((player) => <option value={player.slug} key={player.slug}>{player.name}</option>)}
           </select></label> : <p className="text-muted">No eligible players matched. Try a more specific name.</p>}</OfficeQueryView>}
-        <label className="form-label">Public listing note<input className="field" value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+        <label className="form-label">Public listing note<input className="field" value={notes} onChange={(event) => { setNotes(event.target.value); }} /></label>
         <TeamSelect names={Object.fromEntries(Object.entries(names).filter(([team]) => !allowed.includes(team)))} value="" label="Add an eligible team"
           onChange={(team) => { if (team) setAllowed([...allowed, team]); }} all="Unrestricted unless teams are added" />
         {!!allowed.length && <div className="cluster">{allowed.map((team) =>
-          <button key={team} type="button" className="action" onClick={() => setAllowed(allowed.filter((item) => item !== team))}>Remove {team}</button>)}</div>}
+          <button key={team} type="button" className="action" onClick={() => { setAllowed(allowed.filter((item) => item !== team)); }}>Remove {team}</button>)}</div>}
         <button className="action justify-self-start" disabled={!player || candidates.refreshing || Boolean(candidates.error)}>Publish listing</button>
       </fieldset>
     </form>
@@ -176,11 +176,11 @@ export function FreeAgencyPage() {
         {canAnnounce && <TeamOptions teams={teams}>{null}</TeamOptions>}
         {canAnnounce && settings.error && <ErrorPanel error={settings.error} retry={settings.retry} />}
         {canAnnounce ? <div>
-          <button type="button" className="action" aria-expanded={!!announcing} onClick={() => setAnnouncing(!announcing)}>{preseason ? "Announce or replace a free-agent listing" : "Announce a free agent"}</button>
+          <button type="button" className="action" aria-expanded={!!announcing} onClick={() => { setAnnouncing(!announcing); }}>{preseason ? "Announce or replace a free-agent listing" : "Announce a free agent"}</button>
           {announcing !== undefined && <div hidden={!announcing}><AnnouncePlayer key={seasonYear} names={teams.names} refreshing={refreshing} /></div>}
-        </div> : status && status.seasonYear === seasonYear && <p className="text-muted">Free-agent negotiations are closed.</p>}
-        <label className="form-label">Find a free agent<input type="search" className="field" data-office-search value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        {freeAgents.map((entry) => <div hidden={!matches(entry)} className="min-w-0" key={`${seasonYear}:${entry.id}:${entry.bidRound}:${entry.status}:${entry.allowedTeams.join(",")}`}>
+        </div> : status?.seasonYear === seasonYear && <p className="text-muted">Free-agent negotiations are closed.</p>}
+        <label className="form-label">Find a free agent<input type="search" className="field" data-office-search value={search} onChange={(event) => { setSearch(event.target.value); }} /></label>
+        {freeAgents.map((entry) => <div hidden={!matches(entry)} className="min-w-0" key={`${String(seasonYear)}:${String(entry.id)}:${String(entry.bidRound)}:${entry.status}:${entry.allowedTeams.join(",")}`}>
           <AgentBids entry={entry} biddingOpen={open} refreshing={refreshing} names={teams.names} maxSalary={settings.data?.maxIndividualSalary} />
         </div>)}
         {!freeAgents.some(matches) && <Panel><Empty>{search.trim() ? "No free agents match this search." : "Players appear after the League Office opens a listing."}</Empty></Panel>}

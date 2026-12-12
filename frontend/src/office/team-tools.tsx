@@ -1,5 +1,5 @@
 import { useOverview } from "./office-shell";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type SubmitEvent, type ReactNode } from "react";
 import { ApiError } from "../api/transport";
 import { api } from "../api/client";
 import { defensiveFocuses, developmentPlans, staffRoles } from "../api/types";
@@ -7,9 +7,9 @@ import type { Contract, ContractPatch, Rotation, Staff, Status, Tactics, TeamDet
 import { CapMeter } from "../public/components";
 import { words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
-import { Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
+import { Empty, ErrorPanel, PageTitle, Panel, ScrollRegion } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
-import { OfficeTeamSelect } from "./fields";
+import { OfficeTeamSelect, submitAsync } from "./fields";
 
 const rosterPhases: Status["phase"][] = ["OFFSEASON", "FREE_AGENCY", "DRAFT", "REGULAR_SEASON"];
 
@@ -25,10 +25,10 @@ function TeamTool({ title, empty, children }: { title: string; empty: string; ch
   const [team, setTeam] = useState("");
   const { busy } = useOffice();
   const overview = useOverview();
-  const query = useOfficeQuery(`office-team:${overview.data?.status.seasonYear}:${team}`, (signal) => team ? api.team(team, signal) : Promise.resolve(null), 0, "teams");
+  const query = useOfficeQuery(`office-team:${String(overview.data?.status.seasonYear ?? "idle")}:${team}`, (signal) => team ? api.team(team, signal) : Promise.resolve(null), 0, "teams");
   return <>
     <PageTitle title={title} actions={<fieldset disabled={busy}><OfficeTeamSelect value={team} onChange={setTeam} all="Choose a team" /></fieldset>} />
-    <OfficeQueryView query={overview}>{() => <OfficeQueryView query={query}>{(data) => data ? <fieldset className="stack min-w-0" disabled={query.refreshing || overview.refreshing || Boolean(query.error || overview.error)}>{children(data)}</fieldset> : <Panel><Empty>{empty}</Empty></Panel>}</OfficeQueryView>}</OfficeQueryView>
+    <OfficeQueryView query={overview}>{() => <OfficeQueryView query={query}>{(data) => data ? <fieldset className="stack min-w-0" disabled={query.refreshing || overview.refreshing || Boolean(query.error ?? overview.error)}>{children(data)}</fieldset> : <Panel><Empty>{empty}</Empty></Panel>}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }
 
@@ -61,7 +61,7 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
   function update(slug: string, values: Partial<Rotation>) {
     setEdits((old) => ({ ...old, [slug]: { ...old[slug], ...values } }));
   }
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (action.busy || !canRotate || !valid || !changed) return;
     if (await action.run(() => saveTeam(action, () => action.api.rotation(team.abbreviation, rows.map(({ rotation }) => rotation), roster)), "Rotation saved.", {
@@ -71,23 +71,23 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
   return <>
     <Panel title={team.name}><div className="panel-pad"><CapMeter cap={cap} abbr={team.abbreviation} /></div></Panel>
     {action.error && <ErrorPanel error={action.error} />}
-    <Panel title="Rotation">{rows.length > 0 ? <form onSubmit={save}>
+    <Panel title="Rotation">{rows.length > 0 ? <form onSubmit={(event) => { void save(event); }}>
       <fieldset className="min-w-0" disabled={!canRotate || action.busy}>
-        <div className="table-scroll" tabIndex={0} role="region" aria-label="Roster rotation">
+        <ScrollRegion className="table-scroll" label="Roster rotation">
           <table className="stats-table"><caption className="sr-only">Edit roster rotation</caption>
             <thead><tr><th scope="col" className="pinned">Player</th><th scope="col">Position</th><th scope="col">Order</th><th scope="col">Starter</th><th scope="col">Target minutes</th></tr></thead>
             <tbody>{rows.map(({ player, rotation }) => <tr key={player.slug}>
               <th scope="row" className="pinned">{player.name}{player.injured && <span className="badge ml-2">Injured</span>}</th><td>{player.position}</td>
               <td><input className="field rotation-field min-w-24 max-w-24" type="number" min="1" max={cap.rosterMax} value={rotation.rotationOrder ?? ""}
                 aria-label={`${player.name} rotation order`} aria-invalid={rotation.rotationOrder !== null && duplicates.includes(rotation.rotationOrder)}
-                onChange={(event) => update(player.slug, { rotationOrder: event.target.value ? event.target.valueAsNumber : null })} /></td>
+                onChange={(event) => { update(player.slug, { rotationOrder: event.target.value ? event.target.valueAsNumber : null }); }} /></td>
               <td><label className="rotation-starter flex w-11 items-center justify-center"><input type="checkbox" className="accent-accent" checked={rotation.isStarter} aria-label={`${player.name} starter`}
-                onChange={(event) => update(player.slug, { isStarter: event.target.checked })} /></label></td>
+                onChange={(event) => { update(player.slug, { isStarter: event.target.checked }); }} /></label></td>
               <td><input className="field rotation-field min-w-24 max-w-24" type="number" min="0" max={regulationMinutes} value={rotation.targetMinutes ?? ""}
-                aria-label={`${player.name} target minutes`} onChange={(event) => update(player.slug, { targetMinutes: event.target.value ? event.target.valueAsNumber : null })} /></td>
+                aria-label={`${player.name} target minutes`} onChange={(event) => { update(player.slug, { targetMinutes: event.target.value ? event.target.valueAsNumber : null }); }} /></td>
             </tr>)}</tbody>
           </table>
-        </div>
+        </ScrollRegion>
         <div className="panel-pad stack">
           <p className={valid ? "text-muted" : "text-loss"} role="status">
             {starters}/{maxStarters} starters · {minutes}/{totalMinutes} assigned minutes{duplicates.length > 0 && ` · Duplicate orders ${duplicates.join(", ")}`}
@@ -99,10 +99,10 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
       {!canRotate && <p className="panel-pad text-muted">Rotation changes are closed in {words(status.phase).toLowerCase()}.</p>}
     </form> : <Empty>This team has no players under contract.</Empty>}</Panel>
     <Panel title="Contract & roster moves"><div className="panel-pad stack">
-      <label className="form-label">Player<select className="field" disabled={action.busy} value={selected} onChange={(event) => setSelected(event.target.value)}>
+      <label className="form-label">Player<select className="field" disabled={action.busy} value={selected} onChange={(event) => { setSelected(event.target.value); }}>
         <option value="">Choose a player</option>{roster.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
       </select></label>
-      {active && <ContractEditor key={active.slug} player={active} fromTeam={team.abbreviation} league={status} onRelease={() => setSelected("")} />}
+      {active && <ContractEditor key={active.slug} player={active} fromTeam={team.abbreviation} league={status} onRelease={() => { setSelected(""); }} />}
     </div></Panel>
   </>;
 }
@@ -111,8 +111,8 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
   player: TeamDetail["roster"][number]; fromTeam: string; league: Status; onRelease: () => void;
 }) {
   const action = useOfficeAction("teams", "contracts", "free-agency", "trade-validation");
-  const current = useOfficeQuery(`office-contract:${league.seasonYear}:${player.slug}`, (signal) => api.player(player.slug, signal), 0, "contracts");
-  const settings = useOfficeQuery(`contract-settings:${league.seasonYear}`, action.api.settings, 0, "settings");
+  const current = useOfficeQuery(`office-contract:${String(league.seasonYear)}:${player.slug}`, (signal) => api.player(player.slug, signal), 0, "contracts");
+  const settings = useOfficeQuery(`contract-settings:${String(league.seasonYear)}`, action.api.settings, 0, "settings");
   const [salary, setSalary] = useState<string>();
   const [status, setStatus] = useState<Contract["status"]>();
   const [end, setEnd] = useState<string>();
@@ -142,7 +142,22 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
     const minimumYear = Math.max(league.seasonYear, contract?.startSeasonYear ?? league.seasonYear);
     const requiresEnd = finalStatus === "EXPIRING" && editedEnd === null;
     const amend = canAmend && canAct && !requiresEnd && Object.keys(patch).length > 2;
-    return <form onSubmit={async (event) => {
+    async function releasePlayer() {
+      if (await action.run(() => saveTeam(action, async () => {
+        await ensureTeam();
+        return action.api.release(player.slug, reason.trim(), fromTeam);
+      }), "Player released to free agency.", {
+        title: `Release ${player.name}?`, detail: "The player will leave the roster and enter the free-agent pool.", label: "Release player", danger: true,
+      })) onRelease();
+    }
+    async function correctAssignment() {
+      if (await action.run(() => action.api.correctRoster(destination, { playerSlug: player.slug, fromTeam, reason: publicReason.trim() }),
+        "Roster assignment corrected.", {
+          title: `Move ${player.name} to ${destination}?`, detail: "The contract moves with the player. Delegates will see this transaction.",
+          content: <p className="free-text">{player.name} moved from {fromTeam} to {destination}. {publicReason.trim()}</p>, label: "Correct assignment",
+        })) onRelease();
+    }
+    return <form onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (!amend) return;
       if (await action.run(() => saveTeam(action, async () => {
@@ -154,44 +169,31 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
         setStatus(undefined);
         setEnd(undefined);
       }
-    }}>
+    })}>
       <fieldset className="grid gap-3" disabled={action.busy || current.refreshing || Boolean(current.error)}>
         {action.error && <ErrorPanel error={action.error} />}
         <fieldset className="office-form-grid" disabled={!canAmend}>
           <label className="form-label">Salary cost<input className="field" type="number" min={1}
-            max={settings.data && Math.max(initialSalary, settings.data.maxIndividualSalary)} required value={salary ?? initialSalary} onChange={(event) => setSalary(event.target.value)} /></label>
-          <label className="form-label">Status<select className="field" value={finalStatus} onChange={(event) => setStatus(event.target.value as Contract["status"])}>
+            max={settings.data && Math.max(initialSalary, settings.data.maxIndividualSalary)} required value={salary ?? initialSalary} onChange={(event) => { setSalary(event.target.value); }} /></label>
+          <label className="form-label">Status<select className="field" value={finalStatus} onChange={(event) => { setStatus(event.target.value as Contract["status"]); }}>
             <option value="ACTIVE">Active</option><option value="EXPIRING">Expiring</option>
           </select></label>
           <label className="form-label">Final season<input className="field" type="number" min={patch.endSeasonYear === undefined ? undefined : minimumYear}
-            max={9999} value={end ?? initialEnd ?? ""} onChange={(event) => setEnd(event.target.value)} /></label>
+            max={9999} value={end ?? initialEnd ?? ""} onChange={(event) => { setEnd(event.target.value); }} /></label>
         </fieldset>
         {requiresEnd && <p className="text-loss" role="alert">Expiring contracts require a final season.</p>}
-        {(canAmend || canMove) && <label className="form-label">Private reason<input className="field" aria-invalid={tooLong} required value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
+        {(canAmend || canMove) && <label className="form-label">Private reason<input className="field" aria-invalid={tooLong} required value={reason} onChange={(event) => { setReason(event.target.value); }} /></label>}
         {tooLong && <p role="alert" className="text-loss">Private reasons are limited to 1,000 bytes.</p>}
         {!canAmend && <p className="text-muted">Contract amendments are closed in {words(league.phase).toLowerCase()}.</p>}
         <div className="cluster">
           {canAmend && <button className="action primary" type="submit" disabled={!amend}>Amend contract</button>}
-          {canMove && <button className="action danger" type="button" disabled={!canAct} onClick={async () => {
-            if (await action.run(() => saveTeam(action, async () => {
-              await ensureTeam();
-              return action.api.release(player.slug, reason.trim(), fromTeam);
-            }), "Player released to free agency.", {
-              title: `Release ${player.name}?`, detail: "The player will leave the roster and enter the free-agent pool.", label: "Release player", danger: true,
-            })) onRelease();
-          }}>Release player</button>}
+          {canMove && <button className="action danger" type="button" disabled={!canAct} onClick={() => { void releasePlayer(); }}>Release player</button>}
         </div>
         {canMove ? <div className="cluster items-end border-t border-line pt-3">
           <OfficeTeamSelect filter={(team) => team !== fromTeam} value={destination} onChange={setDestination} label="Correct assignment to" all="Choose destination" />
-          <label className="form-label">Public correction reason<input className="field" aria-invalid={publicTooLong} value={publicReason} onChange={(event) => setPublicReason(event.target.value)} /></label>
+          <label className="form-label">Public correction reason<input className="field" aria-invalid={publicTooLong} value={publicReason} onChange={(event) => { setPublicReason(event.target.value); }} /></label>
           {publicTooLong && <p role="alert" className="text-loss">Public reasons are limited to 1,000 bytes.</p>}
-          <button className="action" type="button" disabled={!ready || !publicReason.trim() || publicTooLong || !destination} onClick={async () => {
-            if (await action.run(() => action.api.correctRoster(destination, { playerSlug: player.slug, fromTeam, reason: publicReason.trim() }),
-              "Roster assignment corrected.", {
-                title: `Move ${player.name} to ${destination}?`, detail: "The contract moves with the player. Delegates will see this transaction.",
-                content: <p className="free-text">{player.name} moved from {fromTeam} to {destination}. {publicReason.trim()}</p>, label: "Correct assignment",
-              })) onRelease();
-          }}>Correct assignment</button>
+          <button className="action" type="button" disabled={!ready || !publicReason.trim() || publicTooLong || !destination} onClick={() => { void correctAssignment(); }}>Correct assignment</button>
         </div> : <p className="text-muted">{canAmend ? "The trade deadline has closed roster moves." : "Roster moves are closed in this phase."}</p>}
       </fieldset>
     </form>;
@@ -201,7 +203,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
 export function RostersPage() {
   const overview = useOverview();
   return <TeamTool title="Rosters" empty="Select a team to edit its roster.">{(data) =>
-    overview.data && <RosterEditor key={`${data.team.abbreviation}:${overview.data.status.seasonYear}`} {...data} status={overview.data.status} />}
+    overview.data && <RosterEditor key={`${data.team.abbreviation}:${String(overview.data.status.seasonYear)}`} {...data} status={overview.data.status} />}
   </TeamTool>;
 }
 
@@ -209,7 +211,11 @@ const defaultTactics: Tactics = { pace: 0, threePointEmphasis: 0, defensiveFocus
 const numericFields = [["Pace", "pace", -2], ["3-point emphasis", "threePointEmphasis", -2], ["Load management", "loadManagement", 0]] as const;
 const tacticOptions = [["Defensive focus", "defensiveFocus", defensiveFocuses], ["Development plan", "developmentPlan", developmentPlans]] as const;
 const textSize = (value: string | null) => new TextEncoder().encode(value ?? "").length;
-const optionalText = (value: string | null) => value?.trim() || null;
+function optionalText(value: string | null) {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return trimmed;
+}
 
 function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics | null }) {
   const [edits, setEdits] = useState<Partial<Tactics>>({});
@@ -220,22 +226,22 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics | nul
   const tooLong = textSize(request.notes) > 1000;
   function update<K extends keyof Tactics>(key: K, value: Tactics[K]) { setEdits((old) => ({ ...old, [key]: value })); }
   return <Panel title="Tactics">
-    <form className="panel-pad" onSubmit={async (event) => {
+    <form className="panel-pad" onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (!dirty || tooLong || action.busy) return;
       if (await action.run(() => saveTeam(action, () => action.api.tactics(abbr, request, initial)), "Tactics saved.", { title: `Apply ${abbr} tactics?`, detail: "Tactics notes are public on the team page.", label: "Apply tactics" })) setEdits({});
-    }}>
+    })}>
       <fieldset className="stack" disabled={action.busy}>
         {action.error && <ErrorPanel error={action.error} />}
         <div className="office-form-grid">
           {numericFields.map(([label, key, min]) => <label key={key} className="form-label">{label}
-            <input className="field" type="number" required min={min} max={2} value={Number.isNaN(form[key]) ? "" : form[key]} onChange={(event) => update(key, event.target.valueAsNumber)} /></label>)}
+            <input className="field" type="number" required min={min} max={2} value={Number.isNaN(form[key]) ? "" : form[key]} onChange={(event) => { update(key, event.target.valueAsNumber); }} /></label>)}
           {tacticOptions.map(([label, key, values]) => <label key={key} className="form-label">{label}
-            <select className="field" value={form[key]} onChange={(event) => update(key, event.target.value as Tactics[typeof key])}>
+            <select className="field" value={form[key]} onChange={(event) => { update(key, event.target.value); }}>
               {values.map((value) => <option key={value} value={value}>{words(value)}</option>)}
             </select></label>)}
         </div>
-        <label className="form-label">Tactics notes<textarea className="field" aria-invalid={tooLong} maxLength={1000} value={form.notes ?? ""} onChange={(event) => update("notes", event.target.value)} /></label>
+        <label className="form-label">Tactics notes<textarea className="field" aria-invalid={tooLong} maxLength={1000} value={form.notes ?? ""} onChange={(event) => { update("notes", event.target.value); }} /></label>
         {tooLong && <p className="text-loss" role="alert">Tactics notes are limited to 1,000 bytes.</p>}
         <button className="action primary justify-self-start" type="submit" disabled={!dirty || tooLong}>Save tactics</button>
       </fieldset>
@@ -248,23 +254,23 @@ function StaffEditor({ abbr, role, initial }: { abbr: string; role: typeof staff
   const form = { role, name: null, quality: 5, plan: null, ...initial, ...edits };
   const request = { ...form, name: optionalText(form.name), plan: optionalText(form.plan) };
   const action = useOfficeAction("teams");
-  const dirty = !initial || initial.name !== request.name || initial.quality !== request.quality || initial.plan !== request.plan;
+  const dirty = initial?.name !== request.name || initial.quality !== request.quality || initial.plan !== request.plan;
   const nameTooLong = textSize(request.name) > 100;
   const planTooLong = textSize(request.plan) > 1000;
   return <Panel title={words(role)}>
-    <form className="panel-pad" onSubmit={async (event) => {
+    <form className="panel-pad" onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (!dirty || nameTooLong || planTooLong || action.busy) return;
       if (await action.run(() => saveTeam(action, () => action.api.staff(abbr, request, initial ?? null)), "Staff assignment saved.", { title: `Apply ${abbr} · ${words(role)} assignment?`, detail: "The name and plan are public on the team page.", label: "Apply staff" })) setEdits({});
-    }}>
+    })}>
       <fieldset className="stack" disabled={action.busy}>
         <legend className="sr-only">{abbr} · {words(role)}</legend>
         {action.error && <ErrorPanel error={action.error} />}
         <div className="office-form-grid">
-          <label className="form-label">Staff name<input className="field" aria-invalid={nameTooLong} maxLength={100} value={form.name ?? ""} onChange={(event) => setEdits({ ...edits, name: event.target.value })} /></label>
-          <label className="form-label">Quality<input className="field" type="number" min={0} max={10} required value={Number.isNaN(form.quality) ? "" : form.quality} onChange={(event) => setEdits({ ...edits, quality: event.target.valueAsNumber })} /></label>
+          <label className="form-label">Staff name<input className="field" aria-invalid={nameTooLong} maxLength={100} value={form.name ?? ""} onChange={(event) => { setEdits({ ...edits, name: event.target.value }); }} /></label>
+          <label className="form-label">Quality<input className="field" type="number" min={0} max={10} required value={Number.isNaN(form.quality) ? "" : form.quality} onChange={(event) => { setEdits({ ...edits, quality: event.target.valueAsNumber }); }} /></label>
         </div>
-        <label className="form-label">Plan (public)<textarea className="field" aria-invalid={planTooLong} maxLength={1000} value={form.plan ?? ""} onChange={(event) => setEdits({ ...edits, plan: event.target.value })} /></label>
+        <label className="form-label">Plan (public)<textarea className="field" aria-invalid={planTooLong} maxLength={1000} value={form.plan ?? ""} onChange={(event) => { setEdits({ ...edits, plan: event.target.value }); }} /></label>
         {(nameTooLong || planTooLong) && <p className="text-loss" role="alert">Staff names are limited to 100 bytes and plans to 1,000 bytes.</p>}
         <button className="action justify-self-start" type="submit" disabled={!dirty || nameTooLong || planTooLong} aria-label={`Save staff · ${abbr} ${words(role)}`}>Save staff</button>
       </fieldset>

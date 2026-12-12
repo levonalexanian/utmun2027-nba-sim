@@ -1,13 +1,14 @@
-import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { api, fixtureMode } from "../api/client";
+import { api, fixtureMode, type OfficeApi } from "../api/client";
 import type { Overview } from "../api/types";
 import { StatusProvider } from "../ui/status";
 import { ErrorPanel, usePageTitle } from "../ui/ui";
 import { asError, OfficeProvider, useOffice, useOfficeQuery } from "./context";
 import { readSession, writeSession } from "./session-storage";
 
-export type OfficePage = { path: string; label: string; shortcut?: string };
+export interface OfficePage { path: string; label: string; shortcut?: string }
+interface OfficeSession { api: OfficeApi; controller: AbortController; overview: Overview }
 const tokenStorage = "league-office-access";
 const officePath = (path: string) => path ? `/office/${path}` : "/office";
 
@@ -17,7 +18,7 @@ function OfficeHeader({ live, lock }: { live: boolean; lock: (() => boolean) | u
     <Link to="/office" className="display text-[28px]">League Office</Link>
     {live && <div className="cluster">
       <Link to="/" target="_blank" rel="noopener" className="action">Public site ↗</Link>
-      {lock && <button type="button" className="action" onClick={() => { if (lock()) navigate("/"); }}>Lock and open public site</button>}
+      {lock && <button type="button" className="action" onClick={() => { if (lock()) void navigate("/"); }}>Lock and open public site</button>}
       {lock && <button type="button" className="action" onClick={lock}>Lock</button>}
     </div>}
   </header>;
@@ -25,18 +26,12 @@ function OfficeHeader({ live, lock }: { live: boolean; lock: (() => boolean) | u
 
 export function OfficeShell({ children, pages }: { children: ReactNode; pages: readonly OfficePage[] }) {
   const [restoring, setRestoring] = useState(() => !fixtureMode ? readSession(tokenStorage) : null);
-  const [session, setSession] = useState<{ token: string; controller: AbortController; overview: Overview }>();
+  const [session, setSession] = useState<OfficeSession>();
   const [restoreError, setRestoreError] = useState<Error>();
   const [unsafeStorage, setUnsafeStorage] = useState(false);
-  const active = useRef(session);
+  const active = useRef<OfficeSession>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const signedIn = Boolean(session);
-  const unlock = useCallback((token: string, overview: Overview) => {
-    const next = { token, overview, controller: new AbortController() };
-    active.current = next;
-    setSession(next);
-    writeSession(tokenStorage, token);
-  }, []);
   const lock = useCallback(() => {
     active.current?.controller.abort();
     active.current = undefined;
@@ -46,9 +41,19 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
     setUnsafeStorage(!cleared);
     return cleared;
   }, []);
-  const office = useMemo(() => session ? api.office(session.token, () => {
-    if (active.current === session) lock();
-  }, session.controller.signal) : null, [session, lock]);
+  const unlock = useCallback((token: string, overview: Overview) => {
+    const controller = new AbortController();
+    const next: OfficeSession = {
+      controller,
+      overview,
+      api: api.office(token, () => {
+        if (active.current === next) lock();
+      }, controller.signal),
+    };
+    active.current = next;
+    setSession(next);
+    writeSession(tokenStorage, token);
+  }, [lock]);
   useLayoutEffect(() => () => active.current?.controller.abort(), []);
 
   useEffect(() => {
@@ -58,13 +63,13 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
       if (request.signal.aborted) return;
       unlock(restoring, overview);
       setRestoring(null);
-    }, (cause) => {
+    }, (cause: unknown) => {
       if (request.signal.aborted) return;
       setRestoreError(asError(cause));
       setUnsafeStorage(!writeSession(tokenStorage, null));
       setRestoring(null);
     });
-    return () => request.abort();
+    return () => { request.abort(); };
   }, [restoring, unlock]);
 
   useLayoutEffect(() => {
@@ -86,8 +91,8 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
     };
     const position = () => {
       const stripHeight = strip.getBoundingClientRect().height;
-      container.style.setProperty("--office-strip-height", `${stripHeight}px`);
-      container.style.setProperty("--office-top-height", `${stripHeight + header.getBoundingClientRect().height}px`);
+      container.style.setProperty("--office-strip-height", `${String(stripHeight)}px`);
+      container.style.setProperty("--office-top-height", `${String(stripHeight + header.getBoundingClientRect().height)}px`);
       reveal();
     };
     position();
@@ -102,9 +107,9 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
     };
   }, [signedIn]);
 
-  const header = <OfficeHeader live={!fixtureMode} lock={office ? lock : undefined} />;
+  const header = <OfficeHeader live={!fixtureMode} lock={session ? lock : undefined} />;
   return <div className="office" ref={root}><StatusProvider office>
-    {office && session ? <OfficeProvider api={office} header={header}>
+    {session ? <OfficeProvider api={session.api} header={header}>
       <OfficeLayout pages={pages} initial={session.overview}>{children}</OfficeLayout>
     </OfficeProvider> : <>
       <GateTitle restoring={Boolean(restoring)} />
@@ -134,10 +139,11 @@ function TokenGate({ unlocked, initialError, unsafeStorage }: {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
-    const token = String(new FormData(event.currentTarget).get("token") ?? "").trim();
+    const value = new FormData(event.currentTarget).get("token");
+    const token = typeof value === "string" ? value.trim() : "";
     const request = new AbortController();
     pending.current = request;
     setWaiting(true);
@@ -155,7 +161,7 @@ function TokenGate({ unlocked, initialError, unsafeStorage }: {
     }
   }
   return <main className="office-gate">
-    <form className="panel panel-pad stack" onSubmit={submit}>
+    <form className="panel panel-pad stack" onSubmit={(event) => { void submit(event); }}>
       <div><h1 className="text-[40px]">Staff access</h1><p className="mt-2 text-muted">Enter the League Office access token.</p></div>
       {unsafeStorage && <ErrorPanel error="Could not verify removal of saved access. Close this tab or clear site storage before handing over this device." />}
       {error && <ErrorPanel error={error} />}
@@ -199,7 +205,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
   useLayoutEffect(() => {
     const main = document.getElementById("office-main");
     main?.focus({ preventScroll: true });
-    if (window.innerWidth < 640) main?.scrollIntoView?.();
+    if (window.innerWidth < 640 && typeof main?.scrollIntoView === "function") main.scrollIntoView();
     else window.scrollTo(0, 0);
     lastG.current = 0;
   }, [pathname]);
@@ -220,7 +226,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
         const destination = pages.find(({ shortcut }) => shortcut === event.key.toLowerCase());
         if (destination && Date.now() - lastG.current < 1200) {
           event.preventDefault();
-          navigate(officePath(destination.path));
+          void navigate(officePath(destination.path));
         }
         lastG.current = 0;
       }
@@ -238,16 +244,16 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
         <form role="search" onSubmit={(event) => {
           event.preventDefault();
           if (!results[0]) return;
-          navigate(officePath(results[0].path));
+          void navigate(officePath(results[0].path));
           setSearch("");
         }}>
-          <input ref={railSearch} className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Find office tools" aria-describedby={search.trim() ? "office-search-result" : undefined} placeholder="Find tool" />
+          <input ref={railSearch} className="field" type="search" value={search} onChange={(event) => { setSearch(event.target.value); }} aria-label="Find office tools" aria-describedby={search.trim() ? "office-search-result" : undefined} placeholder="Find tool" />
           {search.trim() && <p id="office-search-result" className="mt-2 text-sm text-muted" role="status">
             {results[0] ? `Enter opens ${results[0].label}.` : "No matching office tools."}
           </p>}
         </form>
         <nav aria-label="League Office">
-          {results.map(({ path, label, shortcut }) => <NavLink onClick={() => setSearch("")} key={path} end={!path} to={officePath(path)}>
+          {results.map(({ path, label, shortcut }) => <NavLink onClick={() => { setSearch(""); }} key={path} end={!path} to={officePath(path)}>
             {label}{shortcuts && shortcut && <kbd className="office-shortcut" aria-hidden="true">G {shortcut.toUpperCase()}</kbd>}
           </NavLink>)}
         </nav>

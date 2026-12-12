@@ -15,10 +15,10 @@ const isPostseason = (phase: Status["phase"]) => phase === "PLAY_IN" || phase ==
 
 function describePreview(preview: SimulationPreview) {
   const { gameCount, fromDay, toDay, upperBound } = preview;
-  if (gameCount === 0) return `Advances the calendar through day ${toDay}. No games are scheduled in this span.`;
-  const games = `${gameCount} ${gameCount === 1 ? "game" : "games"}`;
-  if (upperBound) return `Simulates ${games} at most, from day ${fromDay} through at most day ${toDay}.`;
-  return `Simulates ${games}, days ${fromDay}–${toDay}.`;
+  if (gameCount === 0) return `Advances the calendar through day ${String(toDay)}. No games are scheduled in this span.`;
+  const games = `${String(gameCount)} ${gameCount === 1 ? "game" : "games"}`;
+  if (upperBound) return `Simulates ${games} at most, from day ${String(fromDay)} through at most day ${String(toDay)}.`;
+  return `Simulates ${games}, days ${String(fromDay)}–${String(toDay)}.`;
 }
 
 function SimulationControls({ status, games, gamesReady, onStart }: {
@@ -26,7 +26,7 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
 }) {
   const post = isPostseason(status.phase);
   const modes = status.phase === "PLAY_IN" ? postseason.filter(([mode]) => mode === "NEXT_GAME" || mode === "FINISH_ROUND") : post ? postseason : regular;
-  const [mode, setMode] = useState(modes[0]![0]);
+  const [mode, setMode] = useState<SimulationMode>(post ? "NEXT_GAME" : "DAY");
   const [seriesId, setSeriesId] = useState<number>();
   const action = useOfficeAction();
   const scheduled = games.filter((game) => game.status === "SCHEDULED" && game.stage === status.phase);
@@ -40,7 +40,7 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
   const exhausted = post ? !scheduled.length : status.tradeDeadlinePassed;
   const canPreview = gamesReady && !unavailable && !exhausted;
   const scheduleKey = post ? scheduled.map((game) => game.id).join(",") : status.simDay;
-  const preview = useOfficeQuery(`sim-preview:${status.seasonYear}:${mode}:${scheduleKey}:${target}:${canPreview}`, (signal) =>
+  const preview = useOfficeQuery(`sim-preview:${String(status.seasonYear)}:${mode}:${String(scheduleKey)}:${String(target ?? "next")}:${String(canPreview)}`, (signal) =>
     canPreview ? action.api.simulatePreview(mode, signal, target) : Promise.resolve(null), 0, "simulation");
   const single = mode === "DAY" || mode === "NEXT_GAME";
   const finish = mode === "TO_END_OF_SEASON" || mode === "TO_DEADLINE" || mode === "FINISH_PLAYOFFS";
@@ -73,10 +73,10 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
   return <Panel title={post ? "Postseason controls" : "Regular season controls"}>
     <div className="panel-pad stack">
       <div className="cluster" role="group" aria-label="Simulation span">
-        {modes.map(([value, label]) => <button key={value} type="button" className="action" disabled={action.busy} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
+        {modes.map(([value, label]) => <button key={value} type="button" className="action" disabled={action.busy} aria-pressed={mode === value} onClick={() => { setMode(value); }}>{label}</button>)}
       </div>
       {mode === "FINISH_SERIES" && series.size > 0 && <label className="form-label max-w-72">Series
-        <select className="field" disabled={action.busy} value={unavailable ? "missing" : target ?? ""} onChange={(event) => setSeriesId(Number(event.target.value) || undefined)}>
+        <select className="field" disabled={action.busy} value={unavailable ? "missing" : target ?? ""} onChange={(event) => { setSeriesId(Number(event.target.value) || undefined); }}>
           {unavailable && <option disabled value="missing">Series ended · choose again</option>}
           <option value="">Next scheduled series</option>
           {[...series].map(([id, label]) => <option value={id} key={id}>{label}</option>)}
@@ -103,9 +103,9 @@ function CommittedGames({ job, games }: { job: SimulationJob; games: Game[] }) {
       {job.gameIds.map((id) => {
         const game = gameById.get(id);
         const info = game ?? matchups.get(id);
-        const label = info ? `Day ${info.day} · ${info.awayTeam} at ${info.homeTeam}` : `Game #${id}`;
+        const label = info ? `Day ${String(info.day)} · ${info.awayTeam} at ${info.homeTeam}` : `Game #${String(id)}`;
         return <li key={id} className="cluster min-h-11">
-          {!post || game?.revealed ? <Link className="action" to={`/games/${id}`}>{label}</Link> : <>
+          {!post || game?.revealed ? <Link className="action" to={`/games/${String(id)}`}>{label}</Link> : <>
             <span>{label}</span><span className="badge">{game ? "Awaiting release" : "Release status unavailable"}</span>
           </>}
         </li>;
@@ -158,13 +158,14 @@ function ReleaseResults({ games, ready }: { games: Game[]; ready: boolean }) {
   const pending = games.filter((game) => game.status === "FINAL" && !game.revealed).sort((a, b) => a.day - b.day || a.id - b.id);
   const latest = Math.max(...games.filter((game) => game.status === "FINAL").map((game) => game.day));
   function reveal(batch: Game[], label: string) {
-    const first = batch[0]!;
-    const last = batch.at(-1)!;
-    const span = first.day === last.day ? `day ${first.day}` : `days ${first.day}–${last.day}`;
+    const first = batch[0];
+    const last = batch.at(-1);
+    if (!first || !last) return null;
+    const span = first.day === last.day ? `day ${String(first.day)}` : `days ${String(first.day)}–${String(last.day)}`;
     return <button type="button" className="action primary" disabled={!ready || action.busy || Boolean(action.receipt)} onClick={() => void action.run(
       () => action.api.revealGames(batch.map(({ id }) => id)), "Postseason results revealed.", {
         title: "Reveal postseason results?", label: "Reveal results",
-        detail: `Publish ${batch.length} ${batch.length === 1 ? "game" : "games"} from ${span} on the projector and delegate site, starting with ${first.awayTeam} at ${first.homeTeam}.`,
+        detail: `Publish ${String(batch.length)} ${batch.length === 1 ? "game" : "games"} from ${span} on the projector and delegate site, starting with ${first.awayTeam} at ${first.homeTeam}.`,
       },
     )}>{label}</button>;
   }
@@ -178,7 +179,7 @@ function ReleaseResults({ games, ready }: { games: Game[]; ready: boolean }) {
         </li>)}</ul>
         <div className="cluster">
           {pending.length > 1 && reveal(pending.slice(0, 1), "Reveal next game")}
-          {reveal(pending, `Reveal ${pending.length} ${pending.length === 1 ? "game" : "games"}`)}
+          {reveal(pending, `Reveal ${String(pending.length)} ${pending.length === 1 ? "game" : "games"}`)}
         </div>
       </> : <Empty>Completed postseason games appear here until released.</Empty>}
     </div>
@@ -195,7 +196,7 @@ export function SimulatePage() {
   const post = Boolean(status && isPostseason(status.phase));
   const postJob = result ?? job;
   const needGames = post || postseason.some(([mode]) => mode === postJob?.mode);
-  const playoffs = useOfficeQuery(`office-playoffs:${status?.seasonYear}:${needGames}`, (signal) =>
+  const playoffs = useOfficeQuery(`office-playoffs:${String(status?.seasonYear ?? "idle")}:${String(needGames)}`, (signal) =>
     needGames ? office.api.playoffs(signal) : Promise.resolve(null), needGames ? 5000 : 0, "playoffs");
   const games = playoffs.data?.games ?? noGames;
   const ready = !overview.error && !overview.refreshing && (!post || Boolean(playoffs.data &&
@@ -208,7 +209,7 @@ export function SimulatePage() {
     </div>}
     {needGames && playoffs.error && <ErrorPanel error={playoffs.error} retry={playoffs.retry} />}
     <OfficeQueryView query={overview}>{({ status }) => post || status.phase === "REGULAR_SEASON" ?
-      <SimulationControls key={`${status.seasonYear}:${status.phase}`} status={status} games={games}
+      <SimulationControls key={`${String(status.seasonYear)}:${status.phase}`} status={status} games={games}
         gamesReady={ready}
         onStart={office.track} /> : <Panel title="Simulation controls"><Empty>Simulation controls open when the league reaches the regular season or playoffs.</Empty></Panel>}</OfficeQueryView>
     {post && playoffs.data && <ReleaseResults games={games.filter((game) => game.stage === status?.phase)} ready={ready} />}

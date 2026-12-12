@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
-import { button, panel, shot } from "./office";
+import { button, panel, publicRead, shot, officeToken } from "./office";
 import { test, unlock } from "./scenario";
+import type { TeamDetail } from "../src/api/types";
 
 test.use({ seed: { apply: (db) => {
   db.exec(`INSERT INTO ExpansionProtection(seasonId,teamId,playerId,slot)
@@ -22,8 +23,9 @@ test("keeps unsaved protections across teams and catches concurrent edits", asyn
   await team.selectOption("ATL");
   await expect(rows.nth(8)).toBeChecked();
   await shot(page, "unsaved-protections");
-  const headers = { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN };
-  const playerSlugs = (await (await page.request.get("/api/teams/ATL")).json()).roster.slice(2, 10).map((row: { slug: string }) => row.slug);
+  const headers = { Authorization: "Bearer " + officeToken() };
+  const teamData = await publicRead<TeamDetail>(page, page.url(), "/api/teams/ATL");
+  const playerSlugs = teamData.roster.slice(2, 10).map(({ slug }) => slug);
   const update = (expectedPlayerSlugs?: string[]) => page.request.put("/api/admin/expansion/protections/ATL", { headers, data: { playerSlugs, expectedPlayerSlugs } });
   expect((await update()).status()).toBe(200);
   expect((await update([])).status()).toBe(409);

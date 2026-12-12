@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { button, confirm, officeResponse, shot } from "./office";
+import { button, confirm, officeResponse, shot, officeToken } from "./office";
 import { seedSeason, test, unlock } from "./scenario";
 import type { Rotation, RosterPlayer, Write } from "../src/api/types";
 
@@ -18,7 +18,7 @@ test("validates the whole rotation and keeps tablet controls legible", async ({ 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(await orders.nth(10).evaluate((input) => input.getBoundingClientRect().width)).toBeGreaterThanOrEqual(80);
     await orders.nth(10).scrollIntoViewIfNeeded();
-    await shot(page, "rotation-" + width);
+    await shot(page, "rotation-" + String(width));
   }
   const save = button(page, "Save rotation");
   await orders.first().fill("2");
@@ -42,7 +42,7 @@ test("validates the whole rotation and keeps tablet controls legible", async ({ 
   const original = (await write).postDataJSON() as { players: Rotation[]; expected: Pick<RosterPlayer, "slug" | "rotationOrder" | "isStarter" | "targetMinutes">[] };
   expect(original.players).toHaveLength(15);
   const stale = await page.request.put("/api/admin/teams/BOS/rotation", {
-    headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN }, data: original,
+    headers: { Authorization: "Bearer " + officeToken() }, data: original,
   });
   expect(stale.status()).toBe(409);
 });
@@ -77,7 +77,7 @@ test("reduces a grandfathered salary and separates private notes from public cor
   await expect(page.getByRole("dialog")).toContainText("Approved move");
   await officeResponse(page, "/teams/SEA/roster", () => confirm(page, "Correct assignment"), { method: "PATCH" });
   await expect(player.locator('option[value="jayson-tatum"]')).toHaveCount(0);
-  const headers = { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN };
+  const headers = { Authorization: "Bearer " + officeToken() };
   const data = { fromTeam: "BOS", reason: "Stale request" };
   expect((await page.request.post("/api/admin/players/jayson-tatum/release", { headers, data })).status()).toBe(409);
   expect((await page.request.patch("/api/admin/players/jayson-tatum/contract", { headers, data: { ...data, salaryCost: 2 } })).status()).toBe(409);

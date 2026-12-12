@@ -2,7 +2,7 @@ import { projectorPoll, publicPoll } from "../src/ui/polling";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { ApiProblem, Bid, OfficeFreeAgent, Draft, Expansion, FreeAgent, Pick, Write } from "../src/api/types";
-import { advance, button, confirm, exact, officeGet, officeResponse, panel, phase, publicRead, shot } from "./office";
+import { advance, button, confirm, exact, officeGet, officeResponse, officeToken, panel, phase, publicRead, shot } from "./office";
 
 const openingRosters = new Map<string, string[]>();
 for (const row of readFileSync(new URL("../../prisma/seed/opening-rosters.tsv", import.meta.url), "utf8").trim().split("\n").slice(1)) {
@@ -322,7 +322,7 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   await prepareBid(team, 3, "Keep the rejected offer visible");
   await expect(button(card, "Record bid")).toBeDisabled();
   const third = await office.request.post("/api/admin" + route + "/bids", {
-    headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+    headers: { Authorization: "Bearer " + officeToken() },
     data: { team, expectedBidRound: 1, salaryCost: 3, notes: "Keep the rejected offer visible" },
   });
   expect(third.status()).toBe(409);
