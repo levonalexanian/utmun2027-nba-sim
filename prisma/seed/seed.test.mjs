@@ -3,7 +3,11 @@ import {database} from "../test/fixture.mjs";
 import test from "node:test";
 import {checkSeed} from "./check.mjs";
 import {openingRosters, seedInputs} from "./inputs.mjs";
-import {applySeed} from "./seed.mjs";
+import {applySeed, opening} from "./league.mjs";
+import {spawnSync} from "node:child_process";
+import {mkdtempSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 
 const rosters = openingRosters();
 const legacyTeams = new Set([...rosters.values()].map(({team}) => team));
@@ -11,15 +15,15 @@ const expansionTeams = new Set(["LVJ", "SEA"]);
 const inputs = seedInputs(rosters, legacyTeams, expansionTeams);
 
 function seed(db, records = inputs) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-        applySeed(db, records, rosters);
-        db.exec("COMMIT");
-    } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-    }
+    applySeed(db, records, rosters);
 }
+
+test("the committee starts with the expansion draft and two future offseasons", () => {
+    assert.equal(opening.settings.currentYear, 2026);
+    assert.deepEqual(opening.seasons.map(({startYear, phase}) => [startYear, phase]), [
+        [2026, "EXPANSION_DRAFT"], [2027, "OFFSEASON"], [2028, "OFFSEASON"],
+    ]);
+});
 
 test("repeat seed loads preserve sequences and differing history is rejected atomically", (t) => {
     const db = database(t);
@@ -47,6 +51,9 @@ test("repeat seed loads preserve sequences and differing history is rejected ato
     assert.deepEqual(sequence.all(), before);
 
     assert.throws(() => seed(db, {people: [other, full], picks: []}), /differ from seed; rebuild the scratch DB/);
+    const changed = structuredClone(incomplete);
+    changed.stats[0].fouls++;
+    assert.throws(() => seed(db, {people: [other, changed], picks: []}), /differ from seed/);
     assert.deepEqual(sequence.all(), before);
     assert.deepEqual(db.prepare('SELECT * FROM "Player"').all(), [playerBefore]);
     assert.deepEqual(statsQuery.all(), historyBefore);
@@ -69,6 +76,23 @@ test("full seed check rejects independent changes to the opening state", (t) => 
     const check = () => checkSeed(db, inputs, rosters, legacyTeams, expansionTeams, "full");
     check();
     const cases = [
+        ["UPDATE Team SET gmName='Wrong GM' WHERE abbreviation='BOS'", /team identity/],
+        [`UPDATE Team SET conference=CASE abbreviation WHEN 'BOS' THEN 'WEST' ELSE 'EAST' END,
+            division=CASE abbreviation WHEN 'BOS' THEN 'PACIFIC' ELSE 'ATLANTIC' END WHERE abbreviation IN ('BOS','LAL')`, /team identity/],
+        ["INSERT INTO FreeAgent (seasonId,playerId,status) SELECT 2,playerId,'WITHDRAWN' FROM FreeAgent", /future free-agent/],
+        ["INSERT INTO FreeAgent (seasonId,playerId) VALUES (3,1)", /future free-agent/],
+        ["INSERT INTO Game (seasonId,stage,day,homeTeamId,awayTeamId,seed) VALUES (1,'REGULAR_SEASON',1,1,2,1)", /no opening Game/],
+        ["INSERT INTO Injury (playerId,seasonId,description,gamesOut,gamesRemaining) VALUES (1,1,'Out',3,3)", /no opening Injury/],
+        ["INSERT INTO Trade (seasonId) VALUES (1)", /no opening Trade/],
+        ["INSERT INTO LeagueTransaction (seasonId,kind,notes,simDay) VALUES (1,'ROSTER_EDIT','edited',0)", /no opening LeagueTransaction/],
+        ["INSERT INTO PopularityLog (seasonId,previousValue,newValue,reason) VALUES (1,50,51,'changed')", /no opening PopularityLog/],
+        [`INSERT INTO PlayoffSeries (seasonId,round,slot,higherSeedTeamId,lowerSeedTeamId)
+            VALUES (1,'FINALS','FINALS',1,2)`, /no opening PlayoffSeries/],
+        ["UPDATE DraftPick SET ownerTeamId=1 WHERE originalPickNumber=1", /published 2026/],
+        ["UPDATE DraftProspect SET scoutingRank=99 WHERE draftYear=2026 AND scoutingRank=1", /pinned board/],
+        ...["https://example.org", "No experience", "No experience https://"].map((reason) => [
+            `UPDATE Player SET noHistoryReason='${reason}' WHERE id=(SELECT min(playerId) FROM DraftProspect)`, /sourced noHistoryReason/,
+        ]),
         ["UPDATE LeagueSettings SET rosterMin=0", /opening league settings/],
         ["UPDATE LeagueSettings SET rosterMax=16", /opening league settings/],
         ["UPDATE LeagueSettings SET popularity=0", /opening league settings/],
@@ -101,6 +125,13 @@ test("full seed check rejects independent changes to the opening state", (t) => 
         ["INSERT INTO FreeAgentAllowedTeam VALUES (1, 1)", /round 1 with no notes or bids/],
         ["INSERT INTO FreeAgentBid (freeAgentId,teamId,attempt,salaryCost) VALUES (1,1,1,1)", /round 1 with no notes or bids/],
     ];
+    const max = opening.settings.rosterMax;
+    try {
+        opening.settings.rosterMax = 14;
+        assert.throws(check, /Configured roster limits/);
+    } finally {
+        opening.settings.rosterMax = max;
+    }
     for (const [sql, error] of cases) {
         db.exec("SAVEPOINT corrupt_opening");
         try {
@@ -110,4 +141,29 @@ test("full seed check rejects independent changes to the opening state", (t) => 
             db.exec("ROLLBACK TO corrupt_opening; RELEASE corrupt_opening");
         }
     }
+});
+
+test("team checks scope people by manifest and membership and assets by original team", (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "nba-team-"));
+    t.after(() => rmSync(dir, {recursive: true, force: true}));
+    const path = join(dir, "league.db");
+    const db = database(t, undefined, path);
+    seed(db);
+    const run = (team, mode = "partial") => spawnSync(process.execPath,
+        ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "seed.mjs"), "check"],
+        {encoding: "utf8", env: {...process.env, DB_PATH: path, SEED_CHECK_MODE: mode, TEAM: team}});
+    assert.match(run("LAL").stdout, /15 player files and 1 draft-pick/);
+    assert.match(run("SEA").stdout, /0 player files and 1 draft-pick/);
+    assert.match(run("LAL", "full").stderr, /TEAM can only/);
+    assert.match(run("ZZZ").stderr, /Unknown TEAM/);
+    db.exec("UPDATE DraftPick SET ownerTeamId=1 WHERE originalPickNumber=54");
+    assert.match(run("LAL").stderr, /loaded opening picks differ/);
+    assert.equal(run("GSW").status, 0);
+    db.exec(`UPDATE DraftPick SET ownerTeamId=(SELECT id FROM Team WHERE abbreviation='GSW') WHERE originalPickNumber=54;
+        UPDATE Player SET name='Changed' WHERE slug='lebron-james'`);
+    assert.match(run("LAL").stderr, /loaded bio differs/);
+    assert.equal(run("BOS").status, 0);
+    db.exec(`UPDATE RosterSpot SET teamId=1, rotationOrder=NULL WHERE playerId=(SELECT id FROM Player WHERE slug='lebron-james')`);
+    assert.match(run("LAL").stderr, /expected current assignment/);
+    assert.match(run("BOS").stderr, /no matching seed file/);
 });
