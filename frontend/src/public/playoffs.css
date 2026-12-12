@@ -24,6 +24,7 @@
   .bracket-final-slot::before { content: ""; position: absolute; top: 50%; inset-inline: calc(var(--bracket-gap) / -2); border-top: 1px solid var(--color-rule); }
   .bracket-final .series-card { position: relative; border-color: var(--color-accent); }
   .bracket-projection { --bracket-height: 550px; --bracket-gap: 24px; }
+  .bracket-projection :is(.bracket-round, .bracket-final) > .eyebrow { min-height: 2.2em; }
   .bracket-projection .bracket-side h3 { height: 48px; }
   .bracket-projection .bracket-final { padding-top: 48px; }
 }
