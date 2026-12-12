@@ -339,3 +339,22 @@ test("populated table copies roll back invalid contracts and late failures and p
     assert.deepEqual(rows(), before);
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
+
+test("a selected prospect in a later class receives the same bio year on upgrade as a fresh seed", (t) => {
+    const index = migrations.indexOf("20261212170000_opening_integrity");
+    const db = database(t, migrations.slice(0, index));
+    setupLeague(db);
+    db.exec(`
+        INSERT INTO Player (slug,name,position,openingSalaryCost) VALUES ('rookie','Rookie','C',1);
+        INSERT INTO DraftProspect (playerId,draftYear,scoutingRank) VALUES (2,2027,1);
+        INSERT INTO DraftPick (draftYear,round,originalTeamId,ownerTeamId,pickNumber,status,selectedProspectId)
+            VALUES (2027,1,1,1,1,'USED',1);
+        INSERT INTO Player (id,slug,name,position,openingSalaryCost) VALUES (99,'deleted','Deleted','C',1);
+        DELETE FROM Player WHERE id=99;
+    `);
+    migrate(db, migrations.slice(index));
+    assert.deepEqual(db.prepare("SELECT draftYear FROM Player ORDER BY id").all().map(({draftYear}) => draftYear), [null, 2027]);
+    assert.equal(db.prepare("INSERT INTO Player (slug,name,position,openingSalaryCost) VALUES ('next','Next','C',1)")
+        .run().lastInsertRowid, 100);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
