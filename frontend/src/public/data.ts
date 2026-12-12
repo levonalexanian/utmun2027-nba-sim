@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { api } from "../api/client";
-import { apiUrl, httpTransport, type Query } from "../api/transport";
-import type { Conference, Popularity, Standings } from "../api/types";
+import { apiUrl } from "../api/transport";
+import type { Conference, Standings } from "../api/types";
 import { publicPoll } from "../ui/polling";
 import { useQuery } from "../api/use-query";
 
@@ -16,25 +16,8 @@ export function useTeamNames() {
   return { ...query, names };
 }
 
-const publicHttp = httpTransport();
-
-async function readPublic<T>(path: string, query: Query, signal: AbortSignal) {
-  const transport = import.meta.env.VITE_API_MODE === "mock" ? (await import("../api/mock")).mockTransport : publicHttp;
-  return transport<T>(path, { query, signal });
-}
-
 export function useStandings(season?: number) {
-  const filters = { season };
-  return useQuery(apiUrl("/standings", filters), (signal) =>
-    season === undefined ? api.standings(signal) : readPublic<Standings>("/standings", filters, signal), publicPoll);
-}
-
-export type PopularityPageData = Popularity & {
-  nextOffset: number | null;
-};
-
-export function readPopularity(offset: number, signal: AbortSignal): Promise<PopularityPageData> {
-  return readPublic("/popularity", { offset }, signal);
+  return useQuery(apiUrl("/standings", { season }), (signal) => api.standings(signal, { season }), publicPoll);
 }
 
 export function recordsByTeam(standings?: Standings) {

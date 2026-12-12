@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { Expansion, PlayerCard } from "../api/types";
-import { useTeams } from "../public/competition";
+import { useTeamNames } from "../public/data";
 import { OfficeQueryView } from "./query-view";
 import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
@@ -60,7 +60,7 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
   search: string; setSearch: (search: string) => void;
 }) {
   const action = useOfficeAction("expansion", "teams", "draft", "trade-validation");
-  const teams = useTeams();
+  const teams = useTeamNames();
   const existing = teams.data?.filter((team) => !team.isExpansion) ?? [];
   const losingTeams = new Set(draft.picks.map((pick) => pick.fromTeam));
   const [edits, setEdits] = useState<Record<string, Edit>>({});
@@ -115,7 +115,7 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
     </div>
     {action.error && <ErrorPanel error={action.error} />}
     {active && !draft.protectionsLockedAt && !!incomplete.length && <p className="text-muted">{incomplete.length} {incomplete.length === 1 ? "team still needs" : "teams still need"} to save eight protections.</p>}
-    {!!invalid.length && <div className="cluster" aria-label="Teams that need protection changes">{invalid.map((team) =>
+    {!!invalid.length && <div className="cluster" role="group" aria-label="Teams that need protection changes">{invalid.map((team) =>
       <button key={team} type="button" className="action" onClick={() => setSelectedTeam(team)}>Review {team} protections</button>)}</div>}
     <div className="expansion-layout">
       <Panel title="Protections">

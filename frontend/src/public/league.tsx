@@ -8,12 +8,10 @@ import { QueryView } from "../ui/query-view";
 import { useLeagueStatus } from "../ui/status";
 import { Empty, PageTitle, Panel, TeamChip, usePageTitle } from "../ui/ui";
 import { PlayerLink, ScoreTile, StandingTable, TeamLink, TeamSelect, TransactionFeed, publicPoll, releasedResults, transactionKinds } from "./components";
-import { conferenceLabel, maxOffset, pageSize, parseInteger, readPopularity, recordsByTeam, useLatestResults, useTeamNames, withFilters, withPageFilter } from "./data";
+import { conferenceLabel, maxOffset, pageSize, parseInteger, useStandings, recordsByTeam, useLatestResults, useTeamNames, withFilters, withPageFilter } from "./data";
 import { ResultsPage } from "./pagination";
 import { PopularityChart, PopularityDelta, PopularityMeter } from "./popularity";
 import "./league.css";
-
-export { PopularityMeter } from "./popularity";
 
 const leaderStatLabels: Record<LeaderStat, string> = {
   PTS: "Points per game", REB: "Rebounds per game", AST: "Assists per game", STL: "Steals per game", BLK: "Blocks per game",
@@ -53,7 +51,7 @@ export function PopularityPage() {
   const [params, setParams] = useSearchParams();
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const current = useQuery("/api/popularity", api.popularity, publicPoll);
-  const query = useQuery(apiUrl("/popularity", { offset }), (signal) => readPopularity(offset, signal), publicPoll);
+  const query = useQuery(apiUrl("/popularity", { offset }), (signal) => api.popularity(signal, { offset }), publicPoll);
   return <>
     <PageTitle title="League popularity" detail="The League Office records a reason for every change." />
     <QueryView query={current}>{(data) => <Panel title="Current reading"><div className="panel-pad"><PopularityMeter data={data} /></div></Panel>}</QueryView>
@@ -139,7 +137,7 @@ export function HomePage() {
   const { status } = useLeagueStatus();
   usePageTitle("Home");
   const { names } = useTeamNames();
-  const standings = useQuery("/api/standings", api.standings, publicPoll);
+  const standings = useStandings();
   const results = useLatestResults(publicPoll);
   const transactions = useQuery(apiUrl("/transactions", { limit: 10 }), (signal) => api.transactions({ limit: 10 }, signal), publicPoll);
   const popularity = useQuery("/api/popularity", api.popularity, publicPoll);

@@ -13,8 +13,6 @@ import { PlayerLink, ScoreGrid, StandingTable, TeamSelect, scorePresentation } f
 import { conferenceLabel, parseInteger, recordsByTeam, useStandings, useTeamNames, withFilters } from "./data";
 import "./competition.css";
 
-export { useTeamNames as useTeams } from "./data";
-
 const conferenceTabs = [["EAST", "Eastern"], ["WEST", "Western"]] as const;
 
 export function StandingsPage() {
@@ -22,7 +20,7 @@ export function StandingsPage() {
   const [active, setActive] = useState("EAST");
   const tabsId = useId();
   const desktop = useDesktop();
-  const query = useQuery("/api/standings", api.standings, publicPoll);
+  const query = useStandings();
   const { names } = useTeamNames();
   return <>
     <PageTitle title="Standings" detail={query.data && `${seasonLabel(query.data.seasonYear)} regular season`} actions={
