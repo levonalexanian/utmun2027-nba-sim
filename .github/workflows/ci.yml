@@ -302,28 +302,28 @@ jobs:
         timeout-minutes: 8
         run: mise exec node opam -- make e2e-build
 
-      - name: Run the browser test shard
+      - name: Run the browser shard and conference rehearsal
         timeout-minutes: 12
         env:
-          E2E_SHARD: ${{ matrix.shard }}/3
-          E2E_RESULTS_DIR: ${{ runner.temp }}/nba-playwright/suite
-          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/nba-playwright/suite/blob
-        run: |
-          mkdir -p "$E2E_RESULTS_DIR"
-          mise exec node python opam -- make e2e-run 2>&1 | tee "$E2E_RESULTS_DIR/run.log"
-
-      - name: Rehearse the ${{ matrix.year }} conference day
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12
-        env:
-          E2E_CONFERENCE_YEAR: ${{ matrix.year }}
-          E2E_RESULTS_DIR: ${{ runner.temp }}/nba-playwright/conference
-          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/nba-playwright/conference/blob
-          PLAYWRIGHT_BLOB_OUTPUT_NAME: conference-${{ matrix.year }}.zip
+          BROWSER_SHARD: ${{ matrix.shard }}/3
+          CONFERENCE_YEAR: ${{ matrix.year }}
+          PLAYWRIGHT_RESULTS: ${{ runner.temp }}/nba-playwright
         run: |
           set -o pipefail
-          mkdir -p "$E2E_RESULTS_DIR"
-          mise exec node python opam -- make e2e-run 2>&1 | tee "$E2E_RESULTS_DIR/run.log"
+          suite="$PLAYWRIGHT_RESULTS/suite"
+          conference="$PLAYWRIGHT_RESULTS/conference"
+          mkdir -p "$suite" "$conference"
+          E2E_SHARD="$BROWSER_SHARD" E2E_PORT=18180 E2E_RESULTS_DIR="$suite" PLAYWRIGHT_BLOB_OUTPUT_DIR="$suite/blob" \
+            mise exec node python opam -- make e2e-run 2>&1 | tee "$suite/run.log" &
+          suite_pid=$!
+          E2E_CONFERENCE_YEAR="$CONFERENCE_YEAR" E2E_PORT=18181 E2E_RESULTS_DIR="$conference" \
+            PLAYWRIGHT_BLOB_OUTPUT_DIR="$conference/blob" PLAYWRIGHT_BLOB_OUTPUT_NAME="conference-$CONFERENCE_YEAR.zip" \
+            mise exec node python opam -- make e2e-run 2>&1 | tee "$conference/run.log" &
+          conference_pid=$!
+          result=0
+          wait "$suite_pid" || result=1
+          wait "$conference_pid" || result=1
+          exit "$result"
 
       - name: Upload the shard report and diagnostics
         if: ${{ !cancelled() }}
