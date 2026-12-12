@@ -13,7 +13,7 @@ The UTMUN 2027 NBA Committee simulation serves league state and League Office wo
 
 ## Getting started
 
-`mise.toml` pins the project tools. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev). The same packages are listed in the [workspace setup script](.cursor/install.sh).
+`mise.toml` pins the project tools, including Node.js 26 LTS for the frontend and database tooling. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev). The same packages are listed in the [workspace setup script](.cursor/install.sh).
 
 ```sh
 sudo apt-get update
