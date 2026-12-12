@@ -15,14 +15,15 @@ export function useLeagueStatus() {
   return context;
 }
 
-export function StatusProvider({ children, projector = false }: { children: ReactNode; projector?: boolean }) {
+export function StatusProvider({ children, projector = false, office = false }: { children: ReactNode; projector?: boolean; office?: boolean }) {
   const query = useQuery("/api/status", api.status, projector ? projectorPoll : publicPoll, projector ? projectorPoll / 2 : publicPoll);
+  const publicDay = office && (query.data?.phase === "PLAY_IN" || query.data?.phase === "PLAYOFFS");
   return <StatusContext.Provider value={{ status: query.data, refresh: query.retry }}>
     <div className="status-strip">
       {query.data ? <>
         <span>{seasonLabel(query.data.seasonYear)}</span>
         <span>{words(query.data.phase)}</span>
-        <span>Day {query.data.simDay}</span>
+        <span>{publicDay ? "Public day" : "Day"} {query.data.simDay}</span>
         <span>Pop {query.data.popularity}</span>
         {query.stale && <StaleNotice compact retry={query.retry} />}
       </> : query.error ? <div className="status-notice">
