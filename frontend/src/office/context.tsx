@@ -143,7 +143,8 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     try {
       return await action();
     } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === "TimeoutError")) throw cause;
+      const unknownOutcome = cause instanceof ApiError && cause.code === "WRITE_TIMEOUT";
+      if (!unknownOutcome && !(cause instanceof DOMException && cause.name === "TimeoutError")) throw cause;
       refresh("all");
       const warning = new Error("The request timed out. The change may have been saved. Check the audit log before trying again.");
       report(warning);
