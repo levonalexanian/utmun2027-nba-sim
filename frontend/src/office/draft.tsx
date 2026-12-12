@@ -1,33 +1,37 @@
-import { useOverview } from "./office-shell";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { Draft, Phase, Pick } from "../api/types";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { OfficeShortcuts, ignoreShortcut, useOverview } from "./office-shell";
 import type { PickRuling } from "../api/create-client";
+import { words } from "../ui/format";
+import type { OfficeDraft as Draft, Phase, Pick } from "../api/types";
 import { DraftBoard, LotterySlots, pickOnClock } from "../public/draft-board";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { OfficeTeamSelect, searchText, sentence } from "./fields";
 
+function useDraftAction() {
+  return useOfficeAction("draft", "teams", "trade-validation");
+}
+
 function Lottery({ draft, active }: { draft: Draft; active: boolean }) {
-  const action = useOfficeAction("draft", "teams", "trade-validation");
+  const action = useDraftAction();
+  const shortcuts = useContext(OfficeShortcuts);
   const lottery = draft.lottery;
   const totalWeight = lottery.teams.reduce((sum, item) => sum + item.weight, 0);
   const remaining = lottery.total - lottery.revealedCount;
-  const reveal = () => action.run(() => action.api.revealLottery(draft.year, lottery.revealedCount), "Lottery slot revealed.", undefined, ["draft"]);
+  const reveal = () => action.run(() => action.api.revealLottery(draft.year, lottery.revealedCount), `Lottery slot #${remaining} revealed.`, undefined, ["draft"]);
 
   const revealNext = useEffectEvent(() => { if (!action.busy) void reveal(); });
   useEffect(() => {
-    if (!active || !lottery.ran || remaining <= 0) return;
+    if (!shortcuts || !active || !lottery.ran || remaining <= 0) return;
     function onKey(event: KeyboardEvent) {
-      if (event.code !== "Space" || event.repeat || event.defaultPrevented || event.isComposing || event.altKey ||
-          event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog[open]") ||
-          (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role]"))) return;
+      if (event.code !== "Space" || event.shiftKey || ignoreShortcut(event)) return;
       event.preventDefault();
       revealNext();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [active, lottery.ran, remaining]);
+  }, [shortcuts, active, lottery.ran, remaining]);
 
   return <Panel title="Draft lottery" actions={<span className="eyebrow">{lottery.revealedCount}/{lottery.total} slots revealed</span>}>
     <div className="panel-pad stack">
@@ -43,13 +47,13 @@ function Lottery({ draft, active }: { draft: Draft; active: boolean }) {
         <div className="stack content-start">
           {!lottery.ran && active ? <form className="grid gap-3" onSubmit={(event) => {
             event.preventDefault();
-            void action.run(action.api.runLottery, "Lottery run recorded.", {
+            void action.run(() => action.api.runLottery(draft.year), "Lottery run recorded.", {
               title: "Run the draft lottery?", label: "Run lottery", detail: "The draw uses the season’s seed. The order remains private until each slot is revealed.",
             });
           }}>
             <button className="action primary justify-self-start" disabled={action.busy}>Run lottery</button>
           </form> : active && remaining > 0 && <button className="action primary justify-self-start" type="button" disabled={action.busy} onClick={() => void reveal()}>
-            Reveal pick #{remaining}<span className="sr-only"> lottery slot</span> <kbd aria-hidden="true" className="badge">Space</kbd>
+            Reveal pick #{remaining}<span className="sr-only"> lottery slot</span> {shortcuts && <kbd aria-hidden="true" className="badge">Space</kbd>}
           </button>}
           <div className="panel"><LotterySlots lottery={lottery} /></div>
         </div>
@@ -63,15 +67,19 @@ const expansionSlots = [
 ];
 
 function DraftTools({ draft }: { draft: Draft }) {
-  const action = useOfficeAction("draft", "teams", "trade-validation");
+  const action = useDraftAction();
   const [slots, setSlots] = useState<Record<string, string>>({});
   const pickNumbers = new Map(draft.picks.map((pick) => [`${pick.originalTeam}:${pick.round}`, pick.pickNumber]));
   const displayed = expansionSlots.map((slot) => {
     const key = `${slot.team}:${slot.round}`;
     return { ...slot, key, value: slots[key] ?? pickNumbers.get(key) ?? "" };
   });
-  const decided = draft.picks.some((pick) => pick.status === "USED" || pick.status === "FORFEITED");
-  const actionable = decided || draft.picks.some((pick) => pick.status === "AVAILABLE" && pick.resolutionNotes);
+  const latest = draft.actions[0];
+  const target = latest && draft.picks.find((pick) => pick.id === latest.id);
+  const reset = draft.actions.filter((event) => event.kind !== "DRAFT_PICK_RESOLVED" ||
+    draft.picks.some((pick) => pick.id === event.id && pick.status === "FORFEITED"));
+  const count = (kind: string) => reset.filter((event) => event.kind === kind).length;
+  const overages = Object.entries(draft.caps).filter(([, cap]) => cap.room < 0 || cap.rosterCount > cap.rosterMax);
   const orderLocked = draft.picks.some((pick) => pick.status === "USED" || (pick.status === "FORFEITED" && pick.ownerTeam));
   return <Panel title="Draft controls">
     <div className="panel-pad stack">
@@ -89,26 +97,39 @@ function DraftTools({ draft }: { draft: Draft }) {
         <button className="action justify-self-start" disabled={action.busy}>Save pick order</button>
       </form>}
       <div className="cluster">
-        <button className="action" disabled={action.busy || !actionable} type="button" onClick={() => void action.run(
-          action.api.undoDraftPick, "Last draft action undone.", { title: "Undo the latest draft action?", label: "Undo pick" },
+        <button className="action" disabled={action.busy || !target} aria-describedby={target ? "undo-target" : undefined} type="button" onClick={() => void action.run(
+          () => action.api.undoDraftPick(draft.year, latest.auditId), "Last draft action undone.", {
+            title: "Undo the latest draft action?", label: "Undo pick",
+            detail: `#${latest.auditId} · ${words(latest.kind)} · Pick ${target?.pickNumber ?? latest.id} · ${target?.ownerTeam ?? target?.originalTeam} · ${target?.playerName ?? target?.resolutionNotes ?? ""}`,
+          },
         )}>Undo last pick</button>
-        <button className="action danger" disabled={action.busy || !decided} type="button" onClick={() => void action.run(
-          () => action.api.resetDraft("RESET"), "Draft reset.", { title: "Reset the draft?", phrase: "RESET", label: "Reset draft", danger: true },
+        <button className="action danger" disabled={action.busy || !reset.length} type="button" onClick={() => void action.run(
+          () => action.api.resetDraft("RESET", draft.year, reset.map(({ auditId }) => auditId)), "Draft reset.", {
+            title: "Reset the draft?", phrase: "RESET", label: "Reset draft", danger: true,
+            detail: `Reverse ${count("DRAFT_SELECTION")} selections, ${count("DRAFT_PICK_PASSED")} passes and ${count("DRAFT_PICK_RESOLVED")} forfeitures in ${draft.year}. Keep the assigned order and ownership rulings.`,
+          },
         )}>Reset draft</button>
+        {target && <span id="undo-target" className="text-muted">{words(latest.kind)} · Pick {target.pickNumber ?? latest.id} · #{latest.auditId}</span>}
       </div>
+      {!!overages.length && <div className="text-loss">
+        <p>Resolve before the regular season</p>
+        {overages.map(([team, cap]) => <p key={team}>{team} · Roster {cap.rosterCount}/{cap.rosterMax} · Payroll {cap.used}/{cap.limit}</p>)}
+      </div>}
     </div>
   </Panel>;
 }
 
-function ProspectPicker({ draft, rule }: { draft: Draft; rule: (pick: Pick, trigger: HTMLButtonElement) => void }) {
-  const action = useOfficeAction("draft", "teams", "trade-validation");
+function ProspectPicker({ draft, rule, refocus }: { draft: Draft; refocus: () => void; rule: (pick: Pick, trigger: HTMLButtonElement) => void }) {
+  const action = useDraftAction();
   const [search, setSearch] = useState("");
   const [prospectId, setProspect] = useState<number>();
   const [boost, setBoost] = useState(false);
   const clock = pickOnClock(draft);
-  const prospect = draft.prospects.find(({ id }) => id === prospectId);
+  const cap = clock?.ownerTeam && draft.caps[clock.ownerTeam];
+  const needle = searchText(search);
   const selectable = clock?.status === "AVAILABLE" && Boolean(clock.ownerTeam);
-  const pool = draft.prospects.filter(({ player }) => searchText(player.name).includes(searchText(search)));
+  const pool = draft.prospects.filter(({ player }) => searchText(player.name).includes(needle));
+  const prospect = pool.find(({ id }) => id === prospectId);
   useEffect(() => { if (prospectId !== undefined && !prospect) setProspect(undefined); }, [prospect, prospectId]);
   return <Panel title="Prospect selection" actions={clock && <span className="badge current">{selectable ? `${clock.ownerTeam} on the clock` : "Unresolved pick on the clock"} · Pick {clock.pickNumber}</span>}>
     {!selectable ? <div className="panel-pad stack">
@@ -118,32 +139,37 @@ function ProspectPicker({ draft, rule }: { draft: Draft; rule: (pick: Pick, trig
       </> : <Empty>Prospect selection opens when a team is on the clock.</Empty>}
     </div> : <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
-      if (!clock?.ownerTeam || !prospect || action.busy) return;
+      if (!clock?.ownerTeam || !cap || !prospect || action.busy) return;
       const owner = clock.ownerTeam;
+      const payroll = cap.used + prospect.player.salaryCost;
+      const count = cap.rosterCount + 1;
+      const warning = payroll > cap.limit || count > cap.rosterMax ? " Over limit. Resolve before the regular season." : "";
       const selection = clock.ownerTeam + " selected " + prospect.player.name;
-      const result = await action.run(() => action.api.draftPick(clock.id, prospect.id, boost, owner), sentence(selection), {
-        title: `Select ${prospect.player.name}?`, label: "Confirm pick", detail: `Pick ${clock.pickNumber} · ${clock.ownerTeam}${boost ? " · Morale boost" : ""}`,
-      }, ["draft"]);
+      const result = await action.run(() => action.api.draftPick(clock.id, prospect.id, boost, owner, clock.pickNumber), sentence(selection), {
+        title: `Select ${prospect.player.name}?`, label: "Confirm pick", detail: `Pick ${clock.pickNumber} · ${owner}${boost ? " · Morale boost" : ""} · Cost ${prospect.player.salaryCost} · Payroll ${payroll}/${cap.limit} · Roster ${count}/${cap.rosterMax}.${warning}`,
+      });
       if (result) {
         setProspect(undefined);
         setBoost(false);
+        setSearch("");
+        refocus();
       }
     }}>
       {action.error && <ErrorPanel error={action.error} />}
       <label className="form-label">Find a prospect<input className="field" type="search" data-office-search disabled={action.busy} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
-        if (event.key === "Enter" && !prospect) event.preventDefault();
+        if (event.key === "Enter") event.preventDefault();
       }} /></label>
       {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((item) => <button key={item.id} type="button" className="pool-player"
-        aria-pressed={prospectId === item.id} disabled={action.busy} onClick={() => setProspect(item.id)} onKeyDown={(event) => {
+        aria-describedby={`cost-${item.id}`} aria-pressed={prospectId === item.id} disabled={action.busy} onClick={() => setProspect(item.id)} onKeyDown={(event) => {
           if (event.key === "Enter" && prospect?.id === item.id && clock) {
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();
           }
-        }}><span className="eyebrow">#{item.scoutingRank}</span><span>{item.player.name}</span><span className="badge ml-auto">{item.player.position}</span></button>)}</div> :
+        }}><span className="eyebrow">#{item.scoutingRank}</span><span>{item.player.name}</span><span id={`cost-${item.id}`} className="ml-auto text-muted" aria-hidden="true">Cost {item.player.salaryCost}</span><span className="badge">{item.player.position}</span></button>)}</div> :
         <Empty>There are no remaining prospects matching this search.</Empty>}
       <div className="cluster">
         <label className="action"><input type="checkbox" className="accent-accent" checked={boost} disabled={action.busy} onChange={(event) => setBoost(event.target.checked)} />Morale boost</label>
-        <button className="action primary" disabled={action.busy || !clock || !prospect}>{prospect ? `Select ${prospect.player.name}` : "Select prospect"}</button>
+        <button className="action primary" disabled={action.busy || !clock || !cap || !prospect}>{prospect ? `Select ${prospect.player.name}` : "Select prospect"}</button>
         <button className="action" type="button" disabled={action.busy} onClick={(event) => clock && rule(clock, event.currentTarget)}>Pass pick</button>
       </div>
     </form>}
@@ -151,7 +177,7 @@ function ProspectPicker({ draft, rule }: { draft: Draft; rule: (pick: Pick, trig
 }
 
 function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) => void }) {
-  const action = useOfficeAction("draft", "teams", "trade-validation");
+  const action = useDraftAction();
   const [ownerTeam, setTeam] = useState(pick.ownerTeam ?? "");
   const pass = pick.status === "AVAILABLE";
   const [forfeit, setForfeit] = useState(pass);
@@ -164,31 +190,49 @@ function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) =
       event.preventDefault();
       if (action.busy || !reason.trim() || (!forfeit && !ownerTeam)) return;
       const note = reason.trim();
+      const expected = { expectedOwnerTeam: pick.ownerTeam, expectedPickNumber: pick.pickNumber, reason: note };
+      if (pass && !pick.ownerTeam) return;
       const ruling: PickRuling = pass && pick.ownerTeam
-        ? { expectedStatus: "AVAILABLE", expectedOwnerTeam: pick.ownerTeam, status: "FORFEITED", reason: note }
-        : forfeit ? { expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: note }
-        : { expectedStatus: "UNRESOLVED", status: "AVAILABLE", ownerTeam, reason: note };
+        ? { ...expected, expectedStatus: "AVAILABLE", expectedOwnerTeam: pick.ownerTeam, status: "FORFEITED" }
+        : forfeit ? { ...expected, expectedStatus: "UNRESOLVED", status: "FORFEITED" }
+        : { ...expected, expectedStatus: "UNRESOLVED", status: "AVAILABLE", ownerTeam };
       if (await action.run(() => action.api.resolvePick(pick.id, ruling), pass ? "Draft pick passed." : "Draft pick resolved.", {
+        detail: `Pick ${pick.pickNumber ?? pick.id} · ${pick.originalTeam} · ${pass ? pick.ownerTeam + " passes" : forfeit ? "Forfeit" : "Assign to " + ownerTeam}. Public reason · ${note}`,
         title: pass ? "Pass the on-the-clock pick?" : "Apply this pick ruling?", label,
-      }, ["draft"])) close(true);
+      })) close(true);
     }}>
       {action.error && <ErrorPanel error={action.error} />}
+      <p>Round {pick.round} · {pick.originalTeam} · {pick.protectionNotes ?? "No protection notes."}</p>
       {!pass && <div className="cluster items-end">
         <label className="form-label">Status<select className="field" disabled={action.busy} value={forfeit ? "FORFEITED" : "AVAILABLE"} onChange={(event) => setForfeit(event.target.value === "FORFEITED")}>
           <option value="AVAILABLE">Available</option><option value="FORFEITED">Forfeited</option>
         </select></label>
         {!forfeit && <OfficeTeamSelect label="Owner" value={ownerTeam} onChange={setTeam} all="Choose a team" />}
       </div>}
-      <label className="form-label">Reason<input ref={editor} className="field" required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <p className="text-muted" id="ruling-visibility">The reason will appear in the public transaction feed.</p>
+      <label className="form-label">Reason<input aria-describedby="ruling-visibility" ref={editor} className="field" required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
       <button className="action primary justify-self-start" disabled={action.busy || !reason.trim() || (!forfeit && !ownerTeam)}>{label}</button>
     </form>
   </Panel>;
+}
+
+function pickKey(pick?: Pick) {
+  return pick && [pick.id, pick.status, pick.pickNumber, pick.ownerTeam].join(":");
 }
 
 function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; ready: boolean }) {
   const [editId, setEdit] = useState<number>();
   const trigger = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const { busy } = useOffice();
+  const focusSearch = useRef(false);
+  const clock = pickOnClock(draft);
+  useEffect(() => {
+    if (focusSearch.current && ready && !busy) {
+      focusSearch.current = false;
+      document.querySelector<HTMLInputElement>("[data-office-search]")?.focus();
+    }
+  }, [ready, busy, clock?.id]);
   const active = phase === "DRAFT";
   const unresolved = draft.picks.filter(({ status }) => status === "UNRESOLVED");
   const edit = active ? draft.picks.find((pick) => pick.id === editId &&
@@ -207,11 +251,11 @@ function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; r
     trigger.current = button;
     setEdit(pick.id);
   }
-  return <fieldset className="stack min-w-0" disabled={!ready}>
-    {draft.year !== 2026 && <Lottery draft={draft} active={ready && phase === "DRAFT_LOTTERY"} />}
+  return <fieldset className="stack min-w-0" disabled={!ready || busy}>
+    {draft.year !== 2026 && !active && <Lottery draft={draft} active={ready && phase === "DRAFT_LOTTERY"} />}
     {active && <>
       <DraftTools draft={draft} />
-      <ProspectPicker draft={draft} rule={rule} />
+      <ProspectPicker key={pickKey(clock)} draft={draft} rule={rule} refocus={() => { focusSearch.current = true; }} />
       {!!unresolved.length && <Panel title="Pick rulings"><div className="panel-pad cluster">
         {unresolved.map((pick) => <button key={pick.id} id={`pick-ruling-${pick.id}`} className="action" type="button"
           aria-pressed={pick.id === editId} onClick={(event) => rule(pick, event.currentTarget)}>
@@ -219,11 +263,14 @@ function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; r
         </button>)}
       </div></Panel>}
     </>}
-    {edit && <PickResolution key={`${edit.id}-${edit.status}-${edit.ownerTeam}`} pick={edit} close={(saved) => {
-      setEdit(undefined);
+    {edit && <PickResolution key={pickKey(edit)} pick={edit} close={(saved) => {
+      setEdit((id) => id === edit.id ? undefined : id);
       if (saved) heading.current?.focus();
       else focusBoard();
     }} />}
+    {active && draft.year !== 2026 && <details className="panel panel-pad">
+      <summary>Completed lottery</summary><Lottery draft={draft} active={false} />
+    </details>}
     <h2 ref={heading} tabIndex={-1}>Draft board</h2>
     <DraftBoard draft={draft} selected={edit?.id} />
   </fieldset>;
@@ -233,9 +280,13 @@ export function OfficeDraftPage() {
   const { api } = useOffice();
   const query = useOfficeQuery("office-draft", api.draft, 5000, "draft");
   const overview = useOverview();
+  const mismatch = Boolean(query.data && overview.data && query.data.year !== overview.data.status.seasonYear);
+  useEffect(() => {
+    if (mismatch) { query.retry(); overview.retry(); }
+  }, [mismatch, query.retry, overview.retry]);
   return <>
     <PageTitle title="Draft" detail="Run the draw, reveal lottery slots, and enter selections." />
     <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>
-      <DraftWorkspace key={draft.year} draft={draft} phase={status.phase} ready={!query.error && !overview.error && !query.refreshing && !overview.refreshing} />}</OfficeQueryView>}</OfficeQueryView>
+      mismatch ? <p role="status">Refreshing the draft for the current season…</p> : <DraftWorkspace key={draft.year} draft={draft} phase={status.phase} ready={!query.error && !overview.error && !query.refreshing && !overview.refreshing} />}</OfficeQueryView>}</OfficeQueryView>
   </>;
 }

@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { ApiError, type RequestOptions, type Transport } from "../api/transport";
-import type { Audit, Draft, Pick, SimulationJob, Status, TeamDetail, Trade, TradeRequest, TradeValidation } from "../api/types";
+import type { Audit, OfficeDraft, Pick, SimulationJob, Status, TeamDetail, Trade, TradeRequest, TradeValidation } from "../api/types";
 import recording from "../api/fixtures/regular.json";
 import { createFixtureTransport } from "../api/mock";
 
@@ -378,7 +378,8 @@ function pick(status: Pick["status"]): Pick {
 
 describe("Draft rulings", () => {
   it.each(["AVAILABLE", "UNRESOLVED"] as const)("sends a forfeit without an owner for a %s pick", async (initial) => {
-    let board: Draft = {
+    let board: OfficeDraft = {
+      actions: [], caps: { BOS: recording.teamProfiles.BOS.cap },
       year: 2026, lottery: { ran: false, revealedCount: 0, total: 0, teams: [], slots: [] },
       picks: [pick(initial)], onTheClock: 88, prospects: [],
     };
@@ -386,8 +387,10 @@ describe("Draft rulings", () => {
       if (path === "/admin/overview") return { ...overview, status: { ...status, phase: "DRAFT" } };
       if (path === "/admin/draft") return board;
       if (path === "/admin/draft/picks/88" && options?.method === "PATCH") {
-        const result = { ...pick("FORFEITED"), resolutionNotes: "No valid selection." };
-        board = { ...board, onTheClock: null, picks: [result] };
+        const result: Pick = { ...pick(initial), status: "FORFEITED", resolutionNotes: "No valid selection." };
+        board = { ...board, onTheClock: null, picks: [result], actions: [
+          { auditId: 22, id: 88, kind: initial === "AVAILABLE" ? "DRAFT_PICK_PASSED" : "DRAFT_PICK_RESOLVED" },
+        ] };
         return { data: result, auditId: 22, undoable: true };
       }
       return unexpected(path, options);
@@ -405,10 +408,10 @@ describe("Draft rulings", () => {
     await confirm(user, initial === "AVAILABLE" ? "Pass the on-the-clock pick?" : "Apply this pick ruling?", label);
     await screen.findByText(initial === "AVAILABLE" ? "Draft pick passed." : "Draft pick resolved.");
     expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({
-      status: "FORFEITED", reason: "No valid selection.", expectedStatus: initial,
-      ...(initial === "AVAILABLE" ? { expectedOwnerTeam: "BOS" } : {}),
+      status: "FORFEITED", reason: "No valid selection.", expectedStatus: initial, expectedOwnerTeam: pick(initial).ownerTeam, expectedPickNumber: 1,
     });
     await waitFor(() => expect(disabled(get("Undo last pick"))).toBe(false));
+    expect(Boolean(screen.queryByRole("button", { name: "Save pick order" }))).toBe(initial === "UNRESOLVED");
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Draft board" }));
     expect(screen.queryByRole("heading", { name: "Draft lottery" })).toBeNull();
   });
@@ -820,5 +823,69 @@ describe("League limits", () => {
     await user.type(await screen.findByLabelText(/Type ADVANCE/), "ADVANCE{Enter}");
     expect((await screen.findByRole("alert")).textContent).toContain("Review BOS, LAL");
     expect(calls("/admin/phase/advance", "POST")[0]?.body).toEqual({ confirmation: "ADVANCE", expectedPhase: "DRAFT", expectedSeasonYear: 2026 });
+  });
+});
+
+describe("Draft safeguards", () => {
+  const board: OfficeDraft = {
+    year: 2027, actions: [], caps: { BOS: { ...recording.teamProfiles.BOS.cap, rosterMax: 15, rosterCount: 15, used: 45, limit: 45, room: 0 } },
+    lottery: { ran: true, revealedCount: 0, total: 16, teams: [], slots: [] },
+    picks: [{ ...pick("AVAILABLE"), year: 2027 }], onTheClock: 88,
+    prospects: [{ id: 4, scoutingRank: 1, scoutingNotes: null, player: { ...recording.teamProfiles.BOS.roster[0], name: "Alex", salaryCost: 1 } }],
+  };
+
+  it("honors disabled shortcuts and binds native reveal to the displayed slot", async () => {
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return { ...overview, status: { ...status, seasonYear: 2027, phase: "DRAFT_LOTTERY" } };
+      if (path === "/admin/draft") return board;
+      if (path === "/admin/lottery/reveal" && options?.method === "POST") return { data: board, auditId: 1, undoable: true };
+      return unexpected(path, options);
+    });
+    const user = open("/office/draft");
+    const reveal = await screen.findByRole("button", { name: /Reveal pick #16/ });
+    await user.click(screen.getByLabelText("Keyboard shortcuts"));
+    await user.click(document.body);
+    await user.keyboard(" ");
+    expect(screen.queryByText("Space")).toBeNull();
+    expect(calls("/admin/lottery/reveal", "POST")).toHaveLength(0);
+    reveal.focus();
+    await user.keyboard(" ");
+    expect(calls("/admin/lottery/reveal", "POST").map((call) => call?.body)).toEqual([{ count: 1, expectedRevealedCount: 0, expectedSeasonYear: 2027 }]);
+  });
+
+  it("clears hidden prospects and resets the search and boost when the clock changes", async () => {
+    let draft = board;
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return { ...overview, status: { ...status, seasonYear: 2027, phase: "DRAFT" } };
+      if (path === "/admin/draft") return draft;
+      if (path === "/admin/draft/picks/88" && options?.method === "PATCH") {
+        const passed: Pick = { ...board.picks[0], status: "FORFEITED" };
+        draft = { ...board, onTheClock: 89, picks: [passed, { ...board.picks[0], id: 89, pickNumber: 2 }] };
+        return { data: passed, auditId: 8, undoable: true };
+      }
+      return unexpected(path, options);
+    });
+    const user = open("/office/draft");
+    const search = await screen.findByLabelText("Find a prospect");
+    await user.click(get(/#1\s*Alex/));
+    await user.type(search, "unknown{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(disabled(get("Select prospect"))).toBe(true);
+    await user.clear(search);
+    await user.type(search, "alex");
+    await user.click(get(/#1\s*Alex/));
+    await user.click(screen.getByLabelText("Morale boost"));
+    await user.click(get("Select Alex"));
+    expect((await dialog("Select Alex?")).textContent).toContain("Payroll 46/45 · Roster 16/15. Over limit");
+    await user.click(get("Cancel"));
+    expect(search).toHaveProperty("value", "alex");
+    await user.click(get("Pass pick"));
+    await user.type(panel("Pass pick 1").getByLabelText("Reason"), "No selection");
+    await user.click(panel("Pass pick 1").getByRole("button", { name: "Pass pick" }));
+    await confirm(user, "Pass the on-the-clock pick?", "Pass pick");
+    await screen.findByText("BOS on the clock · Pick 2");
+    expect(screen.getByLabelText("Find a prospect")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Morale boost")).toHaveProperty("checked", false);
+    expect(disabled(get("Select prospect"))).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { ApiError, invalidResponse, isRecord, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
-  Audit, AuditKind, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, AuditKind, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeDraft, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, SimulationSelection, SnapshotPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
@@ -179,14 +179,17 @@ export function createClient(transport: Transport) {
         coinToss: () => write<Expansion>("/expansion/coin-toss"),
         expansionPick: (playerSlug: string, team: string) => write<Expansion>("/expansion/picks", { playerSlug, team }),
         undoExpansionPick: (expectedPickId: number) => write<Expansion>("/expansion/picks/undo", { expectedPickId }),
-        draft: (signal?: AbortSignal) => admin<Draft>("/draft", { signal }),
-        runLottery: () => write<Draft>("/lottery/run"),
+        draft: (signal?: AbortSignal) => admin<OfficeDraft>("/draft", { signal }),
+        runLottery: (expectedSeasonYear: number) => write<Draft>("/lottery/run", { expectedSeasonYear }),
         revealLottery: (expectedSeasonYear: number, expectedRevealedCount: number) => write<Draft>("/lottery/reveal", { count: 1, expectedSeasonYear, expectedRevealedCount }),
         draftOrder: (expansionPicks: { team: string; round: number; pickNumber: number }[]) => write<Draft>("/draft/order", { expansionPicks }, "PUT"),
         resolvePick: (id: number, body: PickRuling) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
-        draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string) => write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam }),
-        undoDraftPick: () => write<Draft>("/draft/picks/undo"),
-        resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
+        draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string, expectedPickNumber: number) =>
+          write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam, expectedPickNumber }),
+        undoDraftPick: (expectedSeasonYear: number, expectedAuditId: number) =>
+          write<Draft>("/draft/picks/undo", { expectedSeasonYear, expectedAuditId }),
+        resetDraft: (confirmation: string, expectedSeasonYear: number, expectedAuditIds: number[]) =>
+          write<Draft>("/draft/reset", { confirmation, expectedSeasonYear, expectedAuditIds }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
         freeAgentCandidates: (signal?: AbortSignal) => admin<{ players: { slug: string; name: string }[] }>("/free-agent-candidates", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
@@ -214,7 +217,7 @@ export function createClient(transport: Transport) {
   };
 }
 
-export type PickRuling = { reason: string } & (
+export type PickRuling = { reason: string; expectedPickNumber: number | null; expectedOwnerTeam: string | null } & (
   | { expectedStatus: "UNRESOLVED"; status: "AVAILABLE"; ownerTeam: string }
   | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
   | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }

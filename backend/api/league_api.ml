@@ -130,7 +130,7 @@ let admin_routes office =
     create "/expansion/picks" Expansion.select;
     mutate "/expansion/picks/undo" Expansion.undo;
     get "/draft" []
-      (with_season (fun db season _ -> Draft_office.admin db season));
+      (with_season (fun db season _ -> Draft_office.board db season));
     mutate "/lottery/run" Draft_office.run_lottery;
     mutate "/lottery/reveal" Draft_office.reveal_lottery;
     put "/draft/order" Draft_office.initial_order;

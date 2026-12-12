@@ -238,7 +238,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, undoChange, report }}>
     <div className="office-top">
       {header}
-      <div className="sr-only" role="status" aria-atomic="true">{toast && `Change #${toast.id}. ${toast.message}`}</div>
+      <div className="sr-only" role="status" aria-atomic="true">{toast && `Change #${toast.id}. ${toast.message}${toast.undoable ? " Undo available." : ""}`}</div>
       {failure && <div className="office-toast"><ErrorPanel error={failure} /><button className="action" onClick={() => report(undefined)}>Dismiss error</button></div>}
       {toast && <div ref={toastElement} className="office-toast" onFocus={() => setToastFocused(true)} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setToastFocused(false);
@@ -318,6 +318,7 @@ export function useOfficeAction(...resources: Resource[]) {
       if (approval.approved && !signal.aborted) return await office.perform(() => action(approval), origin);
     } catch (cause) {
       const error = asError(cause);
+      if (error instanceof ApiError && error.code === "STALE_DRAFT") office.refresh(["draft"]);
       if (signal.aborted) office.report(new Error(`${confirmation?.label ?? origin?.textContent ?? "Office action"} failed. ${error.message}`));
       else setError(error);
     }

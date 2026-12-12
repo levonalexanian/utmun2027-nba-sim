@@ -96,6 +96,10 @@ export type Draft = {
     teams: { team: string; weight: number }[]; slots: { pickNumber: number; team: string }[] };
   picks: Pick[]; onTheClock: number | null; prospects: Prospect[];
 };
+export type OfficeDraft = Draft & {
+  actions: { id: number; auditId: number; kind: AuditKind }[];
+  caps: Record<string, Cap>;
+};
 export type Prospect = { id: number; scoutingRank: number; scoutingNotes: string | null; player: PlayerCard };
 export type FreeAgent = { id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard; allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null };
 export type Transaction = { id: number; kind: AuditKind; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string };

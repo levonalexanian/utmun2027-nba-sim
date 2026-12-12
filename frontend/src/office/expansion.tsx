@@ -1,5 +1,5 @@
 import { useOverview } from "./office-shell";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { Expansion, PlayerCard } from "../api/types";
@@ -80,11 +80,22 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
     details.teams.filter((team): team is string => typeof team === "string") : [];
   const status = draft.completedAt ? "Draft complete" : current ? `${current} on the clock` :
     draft.protectionsLockedAt ? "Awaiting coin toss" : "Recording protections";
-  function select(player: PlayerCard) {
+  const searchField = useRef<HTMLInputElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (refocus.current && !searchField.current?.matches(":disabled")) {
+      refocus.current = false;
+      searchField.current?.focus();
+    }
+  });
+  async function select(player: PlayerCard) {
     if (!active || !current) return;
-    void action.run(() => action.api.expansionPick(player.slug, current), sentence(`${current} selected ${player.name}`), {
+    if (await action.run(() => action.api.expansionPick(player.slug, current), sentence(`${current} selected ${player.name}`), {
       title: `${current} selects ${player.name}?`, detail: `${player.team} cannot lose another player in the expansion draft.`, label: "Confirm pick",
-    });
+    })) {
+      refocus.current = true;
+      setSearch("");
+    }
   }
   return <>
     <div className="panel panel-pad cluster">
@@ -127,7 +138,7 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
       </Panel>
       <Panel title="Available pool">
         <div className="panel-pad grid gap-3">
-          <input className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or team" />
+          <input ref={searchField} disabled={action.busy} className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or team" />
           {!draft.protectionsLockedAt && <p className="text-muted">Provisional pool. Saving protections removes players until the lists are locked.</p>}
           {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player disabled:opacity-100!" key={player.slug}
             disabled={!active || !current || action.busy} onClick={() => select(player)}>

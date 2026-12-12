@@ -61,7 +61,7 @@ function AuditValue({ value }: { value: unknown }) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.length ? <details>
     <summary>{value.length} {value.length === 1 ? "item" : "items"}</summary>
-    <ol className="audit-items">{value.map((item, index) => <li key={index}><AuditValue value={item} /></li>)}</ol>
+    <ol className="audit-items" tabIndex={0} aria-label="Recorded items">{value.map((item, index) => <li key={index}><AuditValue value={item} /></li>)}</ol>
   </details> : "None";
   if (typeof value === "object") return <dl>{Object.entries(value).map(([key, value]) =>
     <div key={key}><dt>{fieldLabel(key)}</dt><dd><AuditValue value={value} /></dd></div>)}</dl>;

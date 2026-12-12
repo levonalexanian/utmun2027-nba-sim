@@ -35,6 +35,50 @@ let completed_picks db season =
     )
     [ int season.League.year ]
 
+let board db season =
+  let* draft = admin db season in
+  let* actions = completed_picks db season in
+  let* caps = League.caps db season in
+  let+ teams =
+    rows db [ "id"; "abbreviation" ] "SELECT id,abbreviation FROM Team" []
+  in
+  let payroll team =
+    ( League.string "abbreviation" team,
+      League.cap_json season (List.assoc (League.integer "id" team) caps) )
+  in
+  let action row =
+    Json.obj
+      (List.map
+         (fun field -> (field, Json.get field row))
+         [ "auditId"; "kind"; "id" ])
+  in
+  Json.extend draft
+    [
+      ("actions", Json.list (List.map action actions));
+      ("caps", Json.obj (List.map payroll teams));
+    ]
+
+let stale () =
+  Error.conflict ~code:"STALE_DRAFT"
+    "The draft changed. Review the updated board."
+
+let draft_body season fields body =
+  let body =
+    Input.object_ ~allow_actor:true ("expectedSeasonYear" :: fields) "body" body
+  in
+  if
+    Input.patch_value "expectedSeasonYear" Input.int_field body
+      season.League.year
+    <> season.year
+  then stale ();
+  body
+
+let check_number body pick =
+  if
+    Json.has "expectedPickNumber" body
+    && Json.get "expectedPickNumber" body <> Json.get "pickNumber" pick
+  then stale ()
+
 let initial_order db season _req body =
   ensure_draft season;
   if season.League.year <> Rules.opening_year then
@@ -180,7 +224,7 @@ let assign_lottery_positions db (season : League.season)
 
 let run_lottery db season _req body =
   League.demand_phase season [ Draft_lottery ];
-  let _ = Input.object_ ~allow_actor:true [] "body" body in
+  let _ = draft_body season [] body in
   let* ran =
     scalar_int db
       "SELECT lotterySeed IS NOT NULL AS value FROM SimSeason WHERE id=?"
@@ -283,7 +327,14 @@ let resolve db season req body =
   ensure_draft season;
   let body =
     Input.object_ ~allow_actor:true
-      [ "status"; "ownerTeam"; "reason"; "expectedStatus"; "expectedOwnerTeam" ]
+      [
+        "status";
+        "ownerTeam";
+        "reason";
+        "expectedStatus";
+        "expectedOwnerTeam";
+        "expectedPickNumber";
+      ]
       "body" body
   in
   let new_status =
@@ -308,6 +359,7 @@ let resolve db season req body =
     resource "That pick does not exist in this or a future draft." results
   in
   let* before = ruling_pick () in
+  check_number body before;
   let status = League.string "status" before in
   if
     League.integer "year" before <> season.year
@@ -327,7 +379,12 @@ let resolve db season req body =
     if pass then (
       check_owner body before;
       require_on_clock db season pick_id)
-    else if status = "UNRESOLVED" then Lwt.return_unit
+    else if status = "UNRESOLVED" then (
+      if
+        Json.has "expectedOwnerTeam" body
+        && Json.get "expectedOwnerTeam" body <> Json.get "ownerTeam" before
+      then stale ();
+      Lwt.return_unit)
     else Error.conflict "Only unresolved picks can be adjudicated."
   in
   let* team =
@@ -373,7 +430,7 @@ let select db season req body =
   ensure_draft season;
   let body =
     Input.object_ ~allow_actor:true
-      [ "prospectId"; "moraleBoost"; "expectedOwnerTeam" ]
+      [ "prospectId"; "moraleBoost"; "expectedOwnerTeam"; "expectedPickNumber" ]
       "body" body
   in
   let prospect = Input.require "prospectId" Input.int_field body in
@@ -387,6 +444,7 @@ let select db season req body =
   if League.string "status" before <> "AVAILABLE" then
     Error.conflict "Resolve this pick before selecting a prospect.";
   check_owner body before;
+  check_number body before;
   let abbr = League.string "ownerTeam" before in
   let* team = League.team_id db abbr in
   let* player =
@@ -621,13 +679,16 @@ let undo_pick db season row =
 
 let undo db season _req body =
   ensure_draft season;
-  let _ = Input.object_ ~allow_actor:true [] "body" body in
+  let body = draft_body season [ "expectedAuditId" ] body in
   let* actions = completed_picks db season in
   let selection =
     match actions with
     | [] -> Error.conflict "No NBA draft pick can be undone."
     | latest :: _ -> latest
   in
+  let latest = League.integer "auditId" selection in
+  if Input.patch_value "expectedAuditId" Input.int_field body latest <> latest
+  then stale ();
   let pick_id = League.integer "id" selection in
   let* before = pick db season pick_id in
   let* () = undo_pick db season selection in
@@ -654,7 +715,7 @@ let undo db season _req body =
 
 let reset_actions db season _req body =
   ensure_draft season;
-  let body = Input.object_ ~allow_actor:true [ "confirmation" ] "body" body in
+  let body = draft_body season [ "confirmation"; "expectedAuditIds" ] body in
   Input.confirmation "RESET" body;
   let* selections = completed_picks db season in
   let selections =
@@ -664,6 +725,13 @@ let reset_actions db season _req body =
         || Json.get "status" (Json.get "after" row) = Json.string "FORFEITED")
       selections
   in
+  let ids = List.map (League.integer "auditId") selections in
+  if
+    Input.patch_value "expectedAuditIds"
+      (Input.an_array Input.int_field)
+      body ids
+    <> ids
+  then stale ();
   if selections = [] then Error.conflict "There are no picks to reset.";
   Lwt.return selections
 

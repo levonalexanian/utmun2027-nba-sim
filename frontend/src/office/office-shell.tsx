@@ -163,6 +163,14 @@ function TokenGate({ unlocked, initialError, unsafeStorage }: {
   </main>;
 }
 
+export const OfficeShortcuts = createContext(false);
+
+export function ignoreShortcut(event: KeyboardEvent) {
+  return event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing || event.repeat ||
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]:not(#office-main)"));
+}
+
 const OverviewContext = createContext<ReturnType<typeof useOfficeQuery<Overview>> | null>(null);
 
 export function useOverview() {
@@ -196,9 +204,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
   useEffect(() => {
     if (!shortcuts) return;
     function keyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing || event.repeat ||
-        document.querySelector("dialog[open]") ||
-        (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]:not(#office-main)"))) {
+      if (ignoreShortcut(event)) {
         lastG.current = 0;
         return;
       }
@@ -251,7 +257,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
           Keyboard shortcuts
         </label>
       </aside>
-      <main id="office-main" className="office-main stack" tabIndex={-1}><OverviewContext.Provider value={overview}>{children}</OverviewContext.Provider></main>
+      <main id="office-main" className="office-main stack" tabIndex={-1}><OverviewContext.Provider value={overview}><OfficeShortcuts.Provider value={shortcuts}>{children}</OfficeShortcuts.Provider></OverviewContext.Provider></main>
     </div>
   </>;
 }
