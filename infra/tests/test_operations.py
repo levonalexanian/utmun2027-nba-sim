@@ -160,19 +160,55 @@ class OperationsTest(unittest.TestCase):
             outputs = {"cloudflare_account_id": "fixture-account", "tunnel_id": "fixture-tunnel",
                        "secret_prefix": "/applied/test", "aws_region": "us-west-2"}
             with patch.dict(os.environ, {"ADMIN_TOKEN_FILE": str(token), "CLOUDFLARE_API_TOKEN": "fixture"}):
-                with patch.object(manage, "aws") as aws, patch.object(manage.urllib.request, "urlopen",
+                with patch.object(manage, "aws") as aws, patch.object(manage.urllib.request.OpenerDirector, "open",
                         return_value=contextlib.nullcontext(io.StringIO('{"success":false,"result":"unused","errors":[{"code":1000}]}'))):
                     with self.assertRaisesRegex(SystemExit, "1000"):
                         manage.set_secrets(outputs)
                     aws.assert_not_called()
                 response = io.StringIO('{"success":true,"result":"connector-fixture"}')
-                with patch.object(manage, "aws") as aws, patch.object(manage.urllib.request, "urlopen",
+                with patch.object(manage, "aws") as aws, patch.object(manage.urllib.request.OpenerDirector, "open",
                         return_value=contextlib.nullcontext(response)) as urlopen:
                     with contextlib.redirect_stdout(io.StringIO()):
                         manage.set_secrets(outputs)
                     self.assertIn("/fixture-account/cfd_tunnel/fixture-tunnel/token", urlopen.call_args.args[0].full_url)
-                    paths = [json.loads(call.kwargs["payload"])["Name"] for call in aws.call_args_list]
-                    self.assertEqual(paths, ["/applied/test/admin-token", "/applied/test/tunnel-token"])
+                    for call, (key, value) in zip(aws.call_args_list, [
+                        ("admin-token", "a" * 32), ("tunnel-token", "connector-fixture"),
+                    ], strict=True):
+                        self.assertEqual(call.args, ("ssm", "put-parameter", "--cli-input-json", "file:///dev/stdin"))
+                        self.assertEqual(call.kwargs["region"], "us-west-2")
+                        self.assertEqual(json.loads(call.kwargs["payload"]), {
+                            "Name": "/applied/test/" + key, "Value": value, "Type": "SecureString", "Overwrite": True,
+                        })
+                requests = []
+                class Handler(http.server.BaseHTTPRequestHandler):
+                    def do_POST(self):
+                        requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                        self.send_response(200)
+                        self.end_headers()
+                        self.wfile.write(b'{"Version":1}')
+                    def do_GET(self):
+                        requests.append(self.path)
+                        self.send_response(302)
+                        self.send_header("Location", "/other")
+                        self.end_headers()
+
+                with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
+                    threading.Thread(target=server.serve_forever, daemon=True).start()
+                    try:
+                        endpoint = f"http://127.0.0.1:{server.server_port}"
+                        with patch.dict(os.environ, AWS_ENDPOINT_URL_SSM=endpoint, AWS_ACCESS_KEY_ID="fixture",
+                                        AWS_SECRET_ACCESS_KEY="fixture", AWS_CONFIG_FILE="/dev/null",
+                                        AWS_SHARED_CREDENTIALS_FILE="/dev/null", NO_PROXY="127.0.0.1"):
+                            os.environ.pop("AWS_PROFILE", None)
+                            os.environ.pop("AWS_DEFAULT_PROFILE", None)
+                            for call in aws.call_args_list:
+                                manage.aws(*call.args, **call.kwargs)
+                        self.assertEqual(requests, [json.loads(call.kwargs["payload"]) for call in aws.call_args_list])
+                        with self.assertRaises(manage.urllib.error.HTTPError):
+                            manage.urllib.request.build_opener(manage.RejectRedirect).open(endpoint + "/token")
+                        self.assertEqual(requests[2:], ["/token"])
+                    finally:
+                        server.shutdown()
 
     def test_invalid_cli_shape_has_no_cloud_dependency(self):
         with patch.object(manage, "verify_account") as verify, patch.object(manage, "terraform_outputs") as outputs:

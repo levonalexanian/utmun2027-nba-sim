@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import base64
 import hashlib
 import json
@@ -39,11 +40,19 @@ class AwsError(Exception):
 def aws(*args, region=None, payload=None, timeout=75):
     region = region or os.environ["TF_VAR_aws_region"]
     try:
-        result = subprocess.run(
-            ["aws", "--no-cli-pager", "--cli-connect-timeout", "5", "--cli-read-timeout", "45",
-             "--region", region, *args],
-            input=payload, text=True, capture_output=True, timeout=timeout,
-        )
+        with contextlib.ExitStack() as stack:
+            stream = None
+            if payload is not None:
+                stream = stack.enter_context(tempfile.TemporaryFile(
+                    mode="w+", dir=Path(os.environ["ADMIN_TOKEN_FILE"]).resolve().parent,
+                ))
+                stream.write(payload)
+                stream.seek(0)
+            result = subprocess.run(
+                ["aws", "--no-cli-pager", "--cli-connect-timeout", "5", "--cli-read-timeout", "45",
+                 "--region", region, *args],
+                stdin=stream, text=True, capture_output=True, timeout=timeout,
+            )
     except subprocess.TimeoutExpired:
         raise AwsError("AWS CLI request timed out.") from None
     if result.returncode:
@@ -65,18 +74,22 @@ def verify_account():
         raise SystemExit("The active AWS account does not match TF_VAR_aws_account_id.")
 
 
+class RejectRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def set_secrets(outputs):
     account = outputs["cloudflare_account_id"]
     tunnel = outputs["tunnel_id"]
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/cfd_tunnel/{tunnel}/token"
-    request = urllib.request.Request(endpoint, headers={
-        "Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"],
-    })
+    request = urllib.request.Request(endpoint)
+    request.add_unredirected_header("Authorization", "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"])
     admin_token = Path(os.environ["ADMIN_TOKEN_FILE"]).read_text().strip()
     if not re.fullmatch(r"[A-Za-z0-9._~-]{32,}", admin_token):
         raise SystemExit("Use an admin token of at least 32 URL-safe characters.")
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.build_opener(RejectRedirect).open(request, timeout=20) as response:
             body = json.load(response)
     except urllib.error.HTTPError as error:
         raise SystemExit(f"Cloudflare rejected the connector token request (HTTP {error.code}).") from None
@@ -96,7 +109,7 @@ def set_secrets(outputs):
             aws("ssm", "put-parameter", "--cli-input-json", "file:///dev/stdin",
                 region=outputs["aws_region"], payload=payload)
         except AwsError:
-            raise SystemExit(f"Parameter Store rejected writing {key}.") from None
+            raise SystemExit(f"Parameter Store rejected writing {key}. Rerun configure-secrets successfully before deploying.") from None
         print(f"Stored {key} in Parameter Store.")
 
 
@@ -106,7 +119,7 @@ def run_on_host(outputs, script):
     run_id = aws("ssm", "send-command", "--instance-ids", instance,
                  "--document-name", "AWS-RunShellScript", "--timeout-seconds", "180",
                  "--parameters", parameters, "--query", "Command.CommandId", "--output", "text", region=region)
-    print(f"SSM command {run_id}", flush=True)
+    print(f"SSM command {run_id} (use only for get-command-invocation)", flush=True)
     args = ("ssm", "get-command-invocation", "--command-id", run_id, "--instance-id", instance, "--output", "json")
     deadline = time.monotonic() + 1100
     pending = {"Pending", "InProgress", "Delayed", "Cancelling"}
@@ -185,9 +198,14 @@ set +a
 """
 
 
+def request_digest(bundle_digest, mode, source, undo_key, expected):
+    fields = [bundle_digest, mode, source, undo_key, expected]
+    return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+
 def deploy(outputs, args):
     bucket, region = outputs["backup_bucket"], outputs["aws_region"]
-    print(f"Deployment ID {args.deploy_id}; expected prior epoch {args.expected or 'any'}.", flush=True)
+    print(f"DEPLOY_ID={args.deploy_id} expected prior epoch {args.expected or 'any'}.", flush=True)
     with tempfile.TemporaryDirectory(prefix="nba-upload-") as scratch:
         work = Path(scratch)
         bundle = work / "bundle.tgz"
@@ -212,7 +230,7 @@ def deploy(outputs, args):
                 aws("s3", "cp", "--only-show-errors", str(archive), f"s3://{bucket}/{undo_key}", region=region)
             aws("s3", "cp", "--only-show-errors", str(candidate), f"s3://{bucket}/{source}", region=region)
         aws("s3", "cp", "--only-show-errors", str(bundle), f"s3://{bucket}/releases/{bundle_digest}.tgz", region=region)
-    request = hashlib.sha256(json.dumps([bundle_digest, args.mode, source, undo_key, args.expected]).encode()).hexdigest()
+    request = request_digest(bundle_digest, args.mode, source, undo_key, args.expected)
     arguments = shlex.join([args.mode, source, undo_key, args.deploy_id, request, args.expected])
     script = host_script(outputs) + f"""
 release=/opt/nba-sim/releases/{bundle_digest}
@@ -292,7 +310,7 @@ def parse_args():
         if args.mode == "replica" and not UUID.fullmatch(args.source):
             parser.error("RESTORE_REPLICA must be a replica epoch UUID.")
         args.expected = os.getenv("EXPECTED_EPOCH") or ""
-        if args.mode in {"snapshot", "replica"} and args.expected != "none" and not UUID.fullmatch(args.expected):
+        if (args.expected or args.mode in {"snapshot", "replica"}) and args.expected != "none" and not UUID.fullmatch(args.expected):
             parser.error("Set EXPECTED_EPOCH to the current replica epoch, or none for an empty origin.")
         args.deploy_id = os.getenv("DEPLOY_ID") or str(uuid.uuid4())
         if not UUID.fullmatch(args.deploy_id):
