@@ -85,7 +85,7 @@ it("runs initial and explicit reads while hidden, respecting Retry-After, and re
   const board = renderHook(() => useQuery("/api/hidden", fetchData, 5_000));
   await advance();
   expect(board.result.current.error?.message).toBe("Wait");
-  act(() => board.result.current.retry());
+  act(() => { board.result.current.retry(); });
   await advance(7_999);
   expect(fetchData).toHaveBeenCalledTimes(1);
   await advance(1);
@@ -94,7 +94,7 @@ it("runs initial and explicit reads while hidden, respecting Retry-After, and re
   expect(fetchData).toHaveBeenCalledTimes(2);
 
   hidden = false;
-  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
   await advance();
   expect(fetchData).toHaveBeenCalledTimes(3);
 });
@@ -105,7 +105,7 @@ it("retries a failed one-shot read in the background without starting a poll", a
   const page = renderHook(() => useQuery("/api/hidden-one-shot", fetchData));
   await advance();
   expect(page.result.current.error?.message).toBe("unavailable");
-  act(() => page.result.current.retry());
+  act(() => { page.result.current.retry(); });
   await advance();
   expect(page.result.current.data).toBe("recovered");
   await advance(60_000);
@@ -125,11 +125,14 @@ it("times out a stalled poll, marks the board stale, then ignores the old result
   expect(board.result.current.error?.message).toMatch(/too long/);
   await advance(15_000);
   expect(board.result.current).toMatchObject({ data: "old scores", stale: true });
-  act(() => board.result.current.retry());
+  act(() => { board.result.current.retry(); });
   await advance(20_000);
   expect(board.result.current).toMatchObject({ data: "new scores", stale: false });
   expect(board.result.current.error).toBeUndefined();
-  await act(() => stalled.resolve("late scores"));
+  await act(async () => {
+    stalled.resolve("late scores");
+    await stalled.promise;
+  });
   expect(board.result.current.data).toBe("new scores");
 });
 
@@ -141,7 +144,8 @@ it("ignores reads aborted on final unsubscribe even after another subscriber loa
   const first = renderHook(() => useQuery("/api/abort-read", fetchData));
   const second = renderHook(() => useQuery("/api/abort-read", fetchData));
   await advance();
-  const [signal] = fetchData.mock.calls[0]!;
+  const signal = fetchData.mock.calls[0]?.[0];
+  if (!signal) throw new Error("Expected an abort signal on the initial request.");
   first.unmount();
   expect(signal.aborted).toBe(false);
   second.unmount();
@@ -149,7 +153,10 @@ it("ignores reads aborted on final unsubscribe even after another subscriber loa
 
   const remount = renderHook(() => useQuery("/api/abort-read", fetchData));
   await advance();
-  await act(() => pending.resolve("aborted"));
+  await act(async () => {
+    pending.resolve("aborted");
+    await pending.promise;
+  });
   expect(remount.result.current.data).toBe("current");
 });
 

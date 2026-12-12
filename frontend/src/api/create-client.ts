@@ -18,7 +18,8 @@ type TransactionQuery = Pagination & { team?: string; kind?: AuditKind | "" };
 type TradeQuery = Pagination & { status?: Trade["status"] | "" };
 
 function optionalText(value: string | null | undefined) {
-  return value?.trim() || undefined;
+  const trimmed = value?.trim();
+  if (trimmed) return trimmed;
 }
 
 export function tradeBody({ participants, assets, notes }: TradeRequest) {
@@ -238,7 +239,7 @@ export function createClient(transport: Transport) {
           snapshot: object({ ...entry, id: (value) => value === id, recoverable: boolean }),
           affectedEntries: list(audit), reactivatedEntries: list(audit), nextOffset: intOrNull,
         });
-        return admin<SnapshotPreview>(validate, `/snapshots/${id}`, { query, signal });
+        return admin<SnapshotPreview>(validate, `/snapshots/${String(id)}`, { query, signal });
       }
       async function snapshot(id: number, signal?: AbortSignal, query?: Pagination): Promise<SnapshotPreview> {
         const preview = await snapshotPage(id, signal, query ?? { limit: 100 });
@@ -277,20 +278,20 @@ export function createClient(transport: Transport) {
         async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; seriesId?: number; planVersion: string; confirmed?: boolean; confirmation?: string }) {
           return admin<SimulationJob>(job, "/simulate", { method: "POST", body: { ...simulationSelection(mode, seriesId), ...confirmation } });
         },
-        job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(job, `/simulate/${id}`, { signal }),
-        cancelJob: (id: number) => admin<SimulationJob>(job, `/simulate/${id}/cancel`, { method: "POST" }),
+        job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(job, `/simulate/${String(id)}`, { signal }),
+        cancelJob: (id: number) => admin<SimulationJob>(job, `/simulate/${String(id)}/cancel`, { method: "POST" }),
         playoffs: (signal?: AbortSignal) => admin<{ seasonYear: number; games: Game[] }>(object({ seasonYear: integer, games }), "/playoffs", { signal }),
         revealGames: (gameIds: number[]) => write<{ revealedGameIds: number[] }>(object({ revealedGameIds: list(id) }), "/playoffs/reveal", { gameIds }),
         phase: (body: { confirmation: string; expectedPhase: Status["phase"]; expectedSeasonYear: number }) => write<Status>(validStatus, "/phase/advance", body),
         trades: (query?: TradeQuery, signal?: AbortSignal) => admin<{ trades: Trade[]; nextOffset: number | null }>(tradePage, "/trades", { query, signal }),
-        trade: (id: number, signal?: AbortSignal) => admin<Trade>(object(trade), `/trades/${id}`, { signal }),
+        trade: (id: number, signal?: AbortSignal) => admin<Trade>(object(trade), `/trades/${String(id)}`, { signal }),
         validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>(tradeValidation, "/trades/validate", { method: "POST", body: tradeBody(body), signal }),
         proposeTrade: (body: TradeRequest) => write<Trade>(object(trade), "/trades", tradeBody(body)),
         approveNewTrade: (body: TradeRequest, overrideReason?: string, validationVersion?: string) =>
           write<Trade & { checklist: TradeAsset[] }>(object({ ...trade, checklist: assets }), "/trades/approve", { ...tradeBody(body), overrideReason, validationVersion }),
-        approveTrade: (id: number, signatures: string[], overrideReason?: string, validationVersion?: string) => write<Trade & { checklist: TradeAsset[] }>(object({ ...trade, checklist: assets }), `/trades/${id}/approve`, { signatures, overrideReason, validationVersion }),
-        rejectTrade: (id: number, reason: string) => write<Trade>(object(trade), `/trades/${id}/reject`, { reason: optionalText(reason) }),
-        revertTrade: (id: number, reason: string) => write<Trade>(object(trade), `/trades/${id}/revert`, { reason }),
+        approveTrade: (id: number, signatures: string[], overrideReason?: string, validationVersion?: string) => write<Trade & { checklist: TradeAsset[] }>(object({ ...trade, checklist: assets }), `/trades/${String(id)}/approve`, { signatures, overrideReason, validationVersion }),
+        rejectTrade: (id: number, reason: string) => write<Trade>(object(trade), `/trades/${String(id)}/reject`, { reason: optionalText(reason) }),
+        revertTrade: (id: number, reason: string) => write<Trade>(object(trade), `/trades/${String(id)}/revert`, { reason }),
         expansion: (signal?: AbortSignal) => admin<Expansion>(expansion, "/expansion", { signal }),
         protections: (team: string, playerSlugs: string[], expectedPlayerSlugs: string[]) => write<Expansion>(expansion, `/expansion/protections/${key(team)}`, { playerSlugs, expectedPlayerSlugs }, "PUT"),
         lockExpansion: () => write<Expansion>(expansion, "/expansion/lock"),
@@ -301,9 +302,9 @@ export function createClient(transport: Transport) {
         runLottery: (expectedSeasonYear: number) => write<Draft>(draft, "/lottery/run", { expectedSeasonYear }),
         revealLottery: (expectedSeasonYear: number, expectedRevealedCount: number) => write<Draft>(draft, "/lottery/reveal", { count: 1, expectedSeasonYear, expectedRevealedCount }),
         draftOrder: (expansionPicks: { team: string; round: number; pickNumber: number }[]) => write<Draft>(draft, "/draft/order", { expansionPicks }, "PUT"),
-        resolvePick: (id: number, body: PickRuling) => write<Pick>(pick, `/draft/picks/${id}`, body, "PATCH"),
+        resolvePick: (id: number, body: PickRuling) => write<Pick>(pick, `/draft/picks/${String(id)}`, body, "PATCH"),
         draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string, expectedPickNumber: number) =>
-          write<Draft>(draft, `/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam, expectedPickNumber }),
+          write<Draft>(draft, `/draft/picks/${String(id)}/select`, { prospectId, moraleBoost, expectedOwnerTeam, expectedPickNumber }),
         undoDraftPick: (expectedSeasonYear: number, expectedAuditId: number) =>
           write<Draft>(draft, "/draft/picks/undo", { expectedSeasonYear, expectedAuditId }),
         resetDraft: (confirmation: string, expectedSeasonYear: number, expectedAuditIds: number[]) =>
@@ -311,10 +312,10 @@ export function createClient(transport: Transport) {
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>(officeAgents, "/free-agents", { signal }),
         freeAgentCandidates: (signal?: AbortSignal) => admin<{ players: { slug: string; name: string }[] }>(object({ players: list(object({ slug: string, name: string })) }), "/free-agent-candidates", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>(object(freeAgent), "/free-agents", { ...body, notes: optionalText(body.notes) }),
-        bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(bid, `/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
-        rejectBid: (id: number, bidId: number, reason: string) => write<Bid>(bid, `/free-agents/${id}/reject`, { bidId, reason: optionalText(reason) }),
-        award: (id: number, bidId: number, reason: string) => write<FreeAgent>(object(freeAgent), `/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
-        closeFreeAgent: (id: number, reason: string, expectedBidRound: number) => write<FreeAgent>(object(freeAgent), `/free-agents/${id}/close`, { expectedBidRound, reason: optionalText(reason) }),
+        bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(bid, `/free-agents/${String(id)}/bids`, { ...body, notes: optionalText(body.notes) }),
+        rejectBid: (id: number, bidId: number, reason: string) => write<Bid>(bid, `/free-agents/${String(id)}/reject`, { bidId, reason: optionalText(reason) }),
+        award: (id: number, bidId: number, reason: string) => write<FreeAgent>(object(freeAgent), `/free-agents/${String(id)}/award`, { bidId, reason: optionalText(reason) }),
+        closeFreeAgent: (id: number, reason: string, expectedBidRound: number) => write<FreeAgent>(object(freeAgent), `/free-agents/${String(id)}/close`, { expectedBidRound, reason: optionalText(reason) }),
         release: (slug: string, reason: string, fromTeam: string) => write<FreeAgent>(object(freeAgent), `/players/${key(slug)}/release`, { reason, fromTeam }),
         rotation: (team: string, players: Rotation[], currentRoster: RosterPlayer[]) => write<RosterPlayer[]>(roster, `/teams/${key(team)}/rotation`, { players, expected: currentRoster.map(({ slug, rotationOrder, isStarter, targetMinutes }) => ({ slug, rotationOrder, isStarter, targetMinutes })) }, "PUT"),
         correctRoster: (team: string, body: { playerSlug: string; fromTeam: string; reason: string }) =>
@@ -334,8 +335,8 @@ export function createClient(transport: Transport) {
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: (Audit & { recoverable: boolean })[]; latestId: number; nextOffset: number | null }>(auditPage, "/audit", { query, signal }),
         snapshot,
         saveSnapshot: (reason: string, actorNote?: string) => write<Audit>(audit, "/snapshots", { reason, actorNote: optionalText(actorNote) }),
-        rollback: (id: number, confirmation: string, reason: string, revision: number, actorNote?: string) => write<Status>(validStatus, `/snapshots/${id}/rollback`, { confirmation, reason, revision, actorNote: optionalText(actorNote) }),
-        undo: (id: number) => write<Status>(validStatus, `/audit/${id}/undo`),
+        rollback: (id: number, confirmation: string, reason: string, revision: number, actorNote?: string) => write<Status>(validStatus, `/snapshots/${String(id)}/rollback`, { confirmation, reason, revision, actorNote: optionalText(actorNote) }),
+        undo: (id: number) => write<Status>(validStatus, `/audit/${String(id)}/undo`),
       };
     },
   };

@@ -9,6 +9,13 @@ const job: SimulationJob = {
   completedGames: 0, completedBatches: 0, gameIds: [], auditId: null, stage: null, injuries: null, completion: null, error: null,
 };
 
+function jsonRequestBody(options?: RequestInit) {
+  const body = options?.body;
+  if (typeof body !== "string") throw new Error("Expected a serialized JSON request body.");
+  const payload: unknown = JSON.parse(body);
+  return payload;
+}
+
 describe("league HTTP client", () => {
   it("uses browser revalidation and decodes changed responses independently for each URL", async () => {
     const first = { seasonYear: 2026, day: 41, games: [], nextOffset: null };
@@ -46,9 +53,10 @@ describe("league HTTP client", () => {
     expect(write?.[1]).toMatchObject({ method: "POST", cache: "no-store" });
     expect(new Headers(write?.[1]?.headers).get("Authorization")).toBe("Bearer office-test");
     expect(new Headers(write?.[1]?.headers).get("Content-Type")).toBe("application/json");
-    expect(JSON.parse(String(write?.[1]?.body))).toEqual({ confirmation: "ROLLBACK", reason: "Incorrect draft configuration", revision: 30 });
+    expect(jsonRequestBody(write?.[1])).toEqual({ confirmation: "ROLLBACK", reason: "Incorrect draft configuration", revision: 30 });
     expect(read?.[0]).toBe("/api/admin/simulate/8");
-    expect(read?.[1]).toMatchObject({ method: "GET", cache: "no-store", body: undefined });
+    expect(read?.[1]).toMatchObject({ method: "GET", cache: "no-store" });
+    expect(read?.[1]?.body).toBeUndefined();
     expect(new Headers(read?.[1]?.headers).get("Authorization")).toBe("Bearer office-test");
     expect(new Headers(read?.[1]?.headers).get("Content-Type")).toBeNull();
   });

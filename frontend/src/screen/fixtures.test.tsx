@@ -2,11 +2,11 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 import App from "../App";
-import type { createFixtureTransport } from "../api/mock";
+import type { FixturePhase } from "../api/mock";
 import type { Transport } from "../api/transport";
 import type { Schedule } from "../api/types";
 
-const scenario = vi.hoisted(() => ({ phase: "regular" as Parameters<typeof createFixtureTransport>[0], hide: false }));
+const scenario = vi.hoisted((): { phase: FixturePhase; hide: boolean } => ({ phase: "regular", hide: false }));
 
 vi.mock("../api/client", async () => {
   const { createClient } = await import("../api/create-client");

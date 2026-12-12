@@ -8,7 +8,7 @@ import regularData from "./fixtures/regular.json";
 import draftData from "./fixtures/draft.json";
 import playoffsData from "./fixtures/playoffs.json";
 
-type Recording = {
+interface Recording {
   status: Status;
   teams: { teams: (Team & { wins: number })[] };
   standings?: Standings;
@@ -23,7 +23,7 @@ type Recording = {
   playerProfiles?: Record<string, PlayerDetail>;
   teamProfiles?: Record<string, TeamDetail>;
   transactions?: Transaction[];
-};
+}
 
 type DraftRecording = Required<Pick<Recording, "status" | "teams" | "draft">> & {
   player: PlayerDetail;
@@ -67,6 +67,7 @@ const clock = {
   playerProfiles: { [player.player.slug]: { ...player, bio: { ...player.bio, draftPickNumber: selection.pickNumber } } },
 };
 const phases = { regular, draft, "on-the-clock": clock, playoffs } satisfies Record<string, Recording>;
+export type FixturePhase = keyof typeof phases;
 
 function unavailable(): never {
   throw new ApiError("This view is outside the recorded demo.", 404, "NOT_FOUND");
@@ -81,7 +82,7 @@ function integer(query: Query, key: string, min: number, max: number) {
   if (value === undefined) return undefined;
   if (!/^\d+$/.test(String(value)) || !Number.isSafeInteger(Number(value))) invalid(key, key + " must be an integer.");
   const number = Number(value);
-  if (number < min || number > max) invalid(key, `${key} must be between ${min} and ${max}.`);
+  if (number < min || number > max) invalid(key, `${key} must be between ${String(min)} and ${String(max)}.`);
   return number;
 }
 
@@ -107,7 +108,7 @@ function readPlayers(players: PlayerCard[], query: Query) {
     (!name || player.name.toLowerCase().includes(name.toLowerCase()) || slug !== "" && (player.slug.includes(slug) || foldSlug(player.name).includes(slug))) &&
     (!query.team || player.team === query.team) &&
     (!query.position || [player.position, player.secondaryPosition].includes(String(query.position))) &&
-    (!query.pool || query.pool === "ROSTER" && player.team || query.pool === "FREE_AGENT" && player.freeAgent || query.pool === "PROSPECT" && player.prospect));
+    (!query.pool || query.pool === "ROSTER" && Boolean(player.team) || query.pool === "FREE_AGENT" && player.freeAgent || query.pool === "PROSPECT" && player.prospect));
   const { items, nextOffset } = page(matches, query);
   return { players: items, nextOffset };
 }
@@ -223,6 +224,15 @@ export function createFixtureTransport(phase: keyof typeof phases): Transport {
 
 let activeFixture: Transport | undefined;
 export const mockTransport: Transport = (path, options) => {
-  activeFixture ??= createFixtureTransport(import.meta.env.VITE_FIXTURE_PHASE || "regular");
+  if (!activeFixture) {
+    const configured: unknown = import.meta.env.VITE_FIXTURE_PHASE;
+    const phase = configured === undefined || configured === "" ? "regular" : configured;
+    if (!isFixturePhase(phase)) throw new Error("Unrecognized fixture phase.");
+    activeFixture = createFixtureTransport(phase);
+  }
   return activeFixture(path, options);
 };
+
+function isFixturePhase(phase: unknown): phase is FixturePhase {
+  return typeof phase === "string" && Object.hasOwn(phases, phase);
+}

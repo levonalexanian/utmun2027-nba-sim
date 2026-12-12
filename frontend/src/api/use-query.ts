@@ -3,7 +3,7 @@ import { ApiError } from "./transport";
 
 type Result<T> = { data?: T; error?: Error; stale: boolean; loading: boolean };
 type FetchData<T> = (signal: AbortSignal) => Promise<T>;
-type Listener<T> = { notify: () => void; fetchData: FetchData<T>; interval: number; firstDelay: number };
+interface Listener<T> { notify: () => void; fetchData: FetchData<T>; interval: number; firstDelay: number }
 
 const empty = { stale: false, loading: false };
 const requestTimeout = 15_000;

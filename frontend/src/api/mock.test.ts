@@ -124,10 +124,10 @@ it("uses the corresponding opening prospect and rostered profile in each draft s
 it("serves phase-specific standings and box scores for showcase game links", async () => {
   const postseason = createClient(createFixtureTransport("playoffs"));
   const board = await postseason.playoffs();
-  expect((await postseason.standings()).conferences[0]?.teams[0]).toEqual(expect.objectContaining({
-    wins: expect.any(Number), losses: expect.any(Number),
-  }));
-  const first = (await postseason.standings()).conferences[0]!.teams[0]!;
+  const first = (await postseason.standings()).conferences[0]?.teams[0];
+  if (!first) throw new Error("The postseason fixture needs at least one team in the standings.");
+  expect(first.wins).toBeTypeOf("number");
+  expect(first.losses).toBeTypeOf("number");
   expect(first.wins + first.losses).toBe(82);
   async function check(api: typeof demo, games: Game[]) {
     expect(games.length).toBeGreaterThan(0);

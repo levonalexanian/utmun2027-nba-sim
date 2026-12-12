@@ -29,8 +29,8 @@ function useLotteryReveal(year: number, slots: LotterySlot[]) {
   const current = reveal.queue[0];
   useEffect(() => {
     if (!current) return;
-    const timer = window.setTimeout(() => setReveal((previous) => ({ ...previous, queue: previous.queue.slice(1) })), revealDwellMs);
-    return () => window.clearTimeout(timer);
+    const timer = window.setTimeout(() => { setReveal((previous) => ({ ...previous, queue: previous.queue.slice(1) })); }, revealDwellMs);
+    return () => { window.clearTimeout(timer); };
   }, [current]);
   return { current, displayed: slots.slice(0, slots.length - Math.max(0, reveal.queue.length - 1)) };
 }
@@ -40,7 +40,7 @@ type RevealProps = { onPlaying?: (playing: boolean) => void };
 export function ScreenDraft({ onPlaying }: RevealProps) {
   const query = useQuery("screen/draft", api.draft, projectorPoll);
   return <>
-    <ScreenTitle title="Draft night" detail={query.data ? `${query.data.year} draft` : undefined} />
+    <ScreenTitle title="Draft night" detail={query.data ? `${String(query.data.year)} draft` : undefined} />
     <QueryView query={query}>{(draft) => <DraftDisplay draft={draft} onPlaying={onPlaying} />}</QueryView>
   </>;
 }
@@ -94,7 +94,7 @@ function DraftDisplay({ draft, onPlaying }: { draft: Draft } & RevealProps) {
 export function ScreenResults() {
   const query = useQuery("screen/results", (signal) => api.schedule({ limit: 100 }, signal), projectorPoll);
   return <>
-    <ScreenTitle title="Final scores" detail={query.data?.day != null ? `Day ${query.data.day}` : undefined} />
+    <ScreenTitle title="Final scores" detail={query.data?.day != null ? `Day ${String(query.data.day)}` : undefined} />
     <QueryView query={query}>{({ games }) => {
       const finals = games.map((game) => ({ game, score: scorePresentation(game) })).filter(({ score }) => score.final).slice(0, 32);
       const rows = Math.ceil(finals.length / 4);

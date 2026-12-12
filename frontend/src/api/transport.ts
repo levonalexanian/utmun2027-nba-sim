@@ -1,14 +1,14 @@
 import type { ApiProblem } from "./types";
 
 export type Query = Record<string, string | number | undefined>;
-export type RequestOptions = {
+export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH";
   body?: unknown;
   query?: Query | undefined;
   token?: string;
   signal?: AbortSignal | undefined;
   validate?: (value: unknown) => boolean;
-};
+}
 export type Transport = <T>(path: string, options?: RequestOptions) => Promise<T>;
 
 export class ApiError extends Error {
