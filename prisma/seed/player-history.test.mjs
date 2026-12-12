@@ -32,3 +32,16 @@ test("Smith's durability includes both seasons before his NBA debut", () => {
     const {player, stats} = openingPlayer("malachi-smith");
     assert.equal(playerRatings(player, stats).durability, 40);
 });
+
+test("multi-team seasons retain independently rounded NBA totals and Basketball Reference splits", () => {
+    for (const [slug, year, minutes] of [
+        ["kelly-olynyk", 2023, {TOT: 1759, TOR: 740, UTA: 1019}],
+        ["keon-ellis", 2025, {TOT: 1479, SAC: 758, CLE: 720}],
+        ["kobe-brown", 2025, {TOT: 962, LAC: 295, IND: 668}],
+        ["marvin-bagley-iii", 2024, {TOT: 265, WAS: 166, MEM: 99}],
+        ["mason-plumlee", 2022, {TOT: 2053, CHA: 1597, LAC: 457}],
+    ]) {
+        const rows = openingPlayer(slug).stats.filter((row) => row.seasonYear === year);
+        assert.deepEqual(Object.fromEntries(rows.map((row) => [row.teamCode, row.minutes])), minutes, slug);
+    }
+});
