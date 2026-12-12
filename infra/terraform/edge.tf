@@ -1,5 +1,11 @@
 data "cloudflare_zone" "app" {
   zone_id = var.cloudflare_zone_id
+  lifecycle {
+    postcondition {
+      condition     = self.account.id == var.cloudflare_account_id && self.status == "active" && !self.paused
+      error_message = "The tunnel account must own an active, unpaused zone."
+    }
+  }
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "app" {

@@ -8,7 +8,7 @@ TF_ENV := source "$(INFRA_ENV)";
 TF_PLAN ?= $(abspath ../local/secrets/$(notdir $(CURDIR))-nba-infra.tfplan)
 TF_STATE_PLAN ?= $(abspath ../local/secrets/$(notdir $(CURDIR))-nba-state-bootstrap.tfplan)
 TF_REQUIRE_STATE := : "$${TF_VAR_aws_account_id:?}" "$${TF_STATE_BUCKET:?}" "$${TF_STATE_REGION:?}" "$${TF_STATE_KEY:?}";
-TF_BOOTSTRAP_VARS := -var="bucket=$$TF_STATE_BUCKET" -var="region=$$TF_STATE_REGION" -var="aws_account_id=$$TF_VAR_aws_account_id"
+TF_BOOTSTRAP_VARS := -var="state_key=$$TF_STATE_KEY" -var="bucket=$$TF_STATE_BUCKET" -var="region=$$TF_STATE_REGION" -var="aws_account_id=$$TF_VAR_aws_account_id"
 ARTIFACT_DIR ?= $(abspath ../local/$(if $(CODEX_THREAD_ID),conversations/$(CODEX_THREAD_ID),releases))
 BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-$(if $(PLATFORM),$(notdir $(PLATFORM)),arm64).tar.gz
 BACKUP ?= latest
@@ -132,7 +132,9 @@ engine-db-smoke: ## Run the engine SQLite smoke suite
 engine-calibration: ## Run an engine season with the real rosters
 	cd backend && $(OPAM) dune exec engine/test/calibration_test.exe -- "$(CURDIR)/prisma"
 
-check-terraform: tf-validate ## Validate Terraform and run TFLint
+check-terraform: tf-validate ## Validate Terraform, lint and test both stacks
+	$(TF_STATE) test
+	$(TF) test
 
 fmt: ## Format the backend and the Terraform
 	cd backend && { $(OPAM) dune fmt || $(OPAM) dune build @fmt; }

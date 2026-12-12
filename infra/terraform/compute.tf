@@ -41,6 +41,18 @@ resource "aws_iam_instance_profile" "app" {
   role = aws_iam_role.app.name
 }
 
+data "aws_ec2_instance_type_offerings" "app" {
+  location_type = "availability-zone"
+  filter {
+    name   = "location"
+    values = [aws_subnet.app.availability_zone]
+  }
+  filter {
+    name   = "instance-type"
+    values = [var.instance_type]
+  }
+}
+
 resource "aws_instance" "app" {
   ami                         = data.aws_ssm_parameter.al2023_arm64.value
   instance_type               = var.instance_type
@@ -83,6 +95,10 @@ resource "aws_instance" "app" {
   lifecycle {
     # A new AMI release must not replace the running instance on the next apply.
     ignore_changes = [ami, user_data]
+    precondition {
+      condition     = contains(data.aws_ec2_instance_type_offerings.app.instance_types, var.instance_type)
+      error_message = "The selected instance type is unavailable in this Availability Zone."
+    }
   }
 }
 
@@ -99,7 +115,8 @@ resource "aws_ebs_volume" "sqlite" {
 }
 
 resource "aws_volume_attachment" "sqlite" {
-  device_name = "/dev/sdf"
-  volume_id   = aws_ebs_volume.sqlite.id
-  instance_id = aws_instance.app.id
+  stop_instance_before_detaching = true
+  device_name                    = "/dev/sdf"
+  volume_id                      = aws_ebs_volume.sqlite.id
+  instance_id                    = aws_instance.app.id
 }
