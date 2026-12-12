@@ -81,7 +81,7 @@ for (const { abbreviation } of existing.slice(0, 24)) {
   expansion = (await admin("/expansion/picks", { playerSlug: slug, team: expansion.onTheClock })).data;
 }
 await advance("EXPANSION_DRAFT");
-await admin("/settings", { rosterMax: 28, reason: "Opening draft rehearsal" }, "PATCH");
+await admin("/settings", { expectedSeasonYear: 2026, rosterMax: 28, reason: "Opening draft rehearsal" }, "PATCH");
 let board = (await admin("/draft/order", { expansionPicks: slots }, "PUT")).data;
 async function select(first) {
   const pick = board.picks.find(({ id }) => id === board.onTheClock);

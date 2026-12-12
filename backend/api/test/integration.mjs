@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import { prepare, withDatabase, fixturePlayers } from "./fixture.mjs";
 import { serve } from "./http.mjs";
+import { teamEdits, oversizedRoster } from "./team-edits.mjs";
 
 const seedPath = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
@@ -177,10 +178,10 @@ async function publicAndRecovery(context) {
     [settings.salaryCap, settings.maxIndividualSalary, settings.rosterMin, settings.rosterMax],
     [45, 4, 12, 15],
   );
-  await write("/settings", { salaryCap: 46, reason: "Rehearsal cap" }, 400, "PATCH");
-  const invalid = await write("/settings", { rosterMax: null, reason: "Null setting" }, 400, "PATCH");
+  await write("/settings", { expectedSeasonYear: 2026, salaryCap: 46, reason: "Rehearsal cap" }, 400, "PATCH");
+  const invalid = await write("/settings", { expectedSeasonYear: 2026, rosterMax: null, reason: "Null setting" }, 400, "PATCH");
   assert.equal(invalid.error.details.field, "rosterMax");
-  await write("/settings", { rosterMax: settings.rosterMax, reason: "Unchanged setting" }, 409, "PATCH");
+  await write("/settings", { expectedSeasonYear: 2026, rosterMax: settings.rosterMax, reason: "Unchanged setting" }, 409, "PATCH");
   assert.deepEqual((await admin("/snapshots")).snapshots, []);
   assert.equal(existsSync(snapshotDir), false);
   writeFileSync(snapshotDir, "obstruct checkpoint");
@@ -193,7 +194,7 @@ async function publicAndRecovery(context) {
   assert.equal(boundary.value.data.newValue, 56);
   await write(`/audit/${boundary.value.auditId}/undo`);
   assert.equal((await get("/status")).popularity, 50);
-  const capChange = await write("/settings", {
+  const capChange = await write("/settings", { expectedSeasonYear: 2026,
     salaryCap: 46, reason: "Rehearsal cap", confirmation: "CAPS",
   }, 200, "PATCH");
   assert.equal(capChange.undoable, true);
@@ -204,7 +205,7 @@ async function publicAndRecovery(context) {
   await write("/snapshots", { reason: "Keep Undo across a manual snapshot" }, 201);
   await write(`/audit/${temporary.auditId}/undo`);
   assert.equal((await get("/status")).popularity, 50);
-  const toSkip = await write("/settings", {
+  const toSkip = await write("/settings", { expectedSeasonYear: 2026,
     salaryCap: 46, reason: "Older checkpoint", confirmation: "CAPS",
   }, 200, "PATCH");
   const snap = await write("/snapshots", { reason: "Before test adjustment" }, 201);
@@ -430,7 +431,7 @@ async function draftAndTrades(context) {
   assert.equal((await pick(first.id, 9999999, false, 400)).error.details.field, "prospectId");
   const firstSlug = board.prospects[0].player.slug;
   database((db) => db.prepare("UPDATE Player SET openingSalaryCost=4 WHERE slug=?").run(firstSlug));
-  const max = await write("/settings", {
+  const max = await write("/settings", { expectedSeasonYear: 2026,
     maxIndividualSalary: 3, confirmation: "CAPS", reason: "Lower the rookie limit",
   }, 200, "PATCH");
   await pick(first.id, firstProspect, true, 409);
@@ -438,6 +439,8 @@ async function draftAndTrades(context) {
   const beforeRookieTrade = await write("/snapshots", { reason: "Before round-trip rookie trade" }, 201);
   await pick(first.id, firstProspect, true);
   const recipient = first.originalTeam === "SEA" ? "LVJ" : "SEA";
+  await write(`/players/${firstSlug}/contract`, { fromTeam: first.originalTeam, reason: "Reason alone" }, 400, "PATCH");
+  await write(`/players/${firstSlug}/contract`, { fromTeam: first.originalTeam, salaryCost: 4, reason: "No change" }, 409, "PATCH");
   const movedRookie = await write("/trades/approve", {
     participants: [first.originalTeam, recipient].map((team) => ({ team, signed: true })),
     assets: [{ playerSlug: firstSlug, fromTeam: first.originalTeam, toTeam: recipient }],
@@ -449,7 +452,7 @@ async function draftAndTrades(context) {
   });
   const selected = await pick(first.id, firstProspect, true);
   const beforeAmendment = await write("/snapshots", { reason: "Before rookie extension" }, 201);
-  await write(`/players/${firstSlug}/contract`, { status: "EXPIRING", endSeasonYear: 2027, reason: "Extend rookie" }, 200, "PATCH");
+  await write(`/players/${firstSlug}/contract`, { fromTeam: first.originalTeam, status: "EXPIRING", endSeasonYear: 2027, reason: "Extend rookie" }, 200, "PATCH");
   await write("/draft/picks/undo", {}, 409);
   await write("/draft/reset", { confirmation: "RESET" }, 409);
   assert.equal((await get(`/players/${firstSlug}`)).contract.endSeasonYear, 2027);
@@ -492,15 +495,24 @@ async function draftAndTrades(context) {
   for (const team of (await get("/teams")).teams) {
     const { roster } = await get(`/teams/${team.abbreviation}`);
     for (const player of roster.slice(14)) {
-      await write(`/players/${player.slug}/release`, { reason: "Set the opening roster" });
+      await write(`/players/${player.slug}/release`, { fromTeam: team.abbreviation, reason: "Set the opening roster" });
     }
   }
   const { roster: [bos] } = await get("/teams/BOS");
   const { roster: [lal] } = await get("/teams/LAL");
   const { roster: [nyk] } = await get("/teams/NYK");
-  await write("/teams/BOS/roster", {
-    playerSlug: lal.slug, fromTeam: "LAL", reason: "Fixture roster correction",
-  }, 200, "PATCH");
+  const correction = { playerSlug: lal.slug, fromTeam: "LAL", reason: "Fixture roster correction" };
+  assert.equal((await write("/teams/LAL/roster", correction, 400, "PATCH")).error.details.field, "fromTeam");
+  await write("/teams/BOS/roster", correction, 200, "PATCH");
+  for (const operation of ["release", "contract"]) {
+    const stale = await write(`/players/${lal.slug}/${operation}`, {
+      fromTeam: "LAL", reason: "Stale roster", ...(operation === "contract" ? { salaryCost: 2 } : {}),
+    }, 409, operation === "contract" ? "PATCH" : "POST");
+    assert.equal(stale.error.details.field, "fromTeam");
+  }
+  const edit = (await admin("/audit?kind=ROSTER_EDIT")).entries[0];
+  assert.deepEqual(edit.before.rosterSpot, { teamId: (await get("/teams/LAL")).team.id, rotationOrder: 1, isStarter: true, targetMinutes: 30 });
+  assert.deepEqual(edit.after.rosterSpot, { teamId: (await get("/teams/BOS")).team.id, rotationOrder: null, isStarter: false, targetMinutes: null });
   await write("/teams/BOS/roster",
     { playerSlug: lal.slug, fromTeam: "LAL", reason: "Stale source roster" }, 409, "PATCH");
   await write("/teams/LAL/roster", {
@@ -618,7 +630,7 @@ async function realLimits(context) {
     if (payroll === 45) break;
     const newCost = Math.min(4, player.salaryCost + 45 - payroll);
     if (newCost === player.salaryCost) continue;
-    await write(`/players/${player.slug}/contract`, {
+    await write(`/players/${player.slug}/contract`, { fromTeam: "BOS",
       salaryCost: newCost, reason: "Set a payroll at the seeded cap",
     }, 200, "PATCH");
     payroll += newCost - player.salaryCost;
@@ -649,7 +661,7 @@ async function realLimits(context) {
   await write(`/trades/${pending.id}/revert`, { reason: "Restore the test rosters" });
 
   const outgoing = bos.reduce((a, b) => a.salaryCost <= b.salaryCost ? a : b);
-  const overCap = await write("/settings", {
+  const overCap = await write("/settings", { expectedSeasonYear: 2026,
     salaryCap: 44 - outgoing.salaryCost, confirmation: "CAPS", reason: "Exercise a cap reduction",
   }, 200, "PATCH");
   const shedding = await write("/trades/validate", {
@@ -659,7 +671,7 @@ async function realLimits(context) {
   assert.ok(!shedding.issues.some((issue) => issue.team === "BOS" && issue.code === "CAP_EXCEEDED"));
   await write(`/audit/${overCap.auditId}/undo`);
 
-  const max = await write("/settings", {
+  const max = await write("/settings", { expectedSeasonYear: 2026,
     maxIndividualSalary: 3, confirmation: "CAPS", reason: "Exercise the individual limit",
   }, 200, "PATCH");
   const maxSalary = await write("/trades/validate", {
@@ -675,19 +687,24 @@ async function editTeams(context) {
   const rotation = roster.map((p, i) => ({
     playerSlug: p.slug, rotationOrder: i + 1, isStarter: i < 5, targetMinutes: i < 5 ? 30 : null,
   }));
+  rotation[0].rotationOrder = 2;
+  rotation[1].rotationOrder = 1;
+  rotation[1].targetMinutes = 37;
   const updated = await write("/teams/LAL/rotation", { players: rotation }, 200, "PUT");
-  assert.equal(updated.data[0].targetMinutes, 30);
+  assert.equal(updated.data[0].targetMinutes, 37);
+  assert.equal(updated.data[0].slug, roster[1].slug);
+  assert.deepEqual((await get("/teams/LAL")).roster, updated.data);
   database((db) => db.prepare(`
     UPDATE PlayerContract SET startSeasonYear=2028 WHERE playerId=(SELECT id FROM Player WHERE slug=?)
   `).run(roster[0].slug));
   const beforeStart = await write(`/players/${roster[0].slug}/contract`,
-    { endSeasonYear: 2027, reason: "Before contract starts" }, 400, "PATCH");
+    { fromTeam: "LAL", endSeasonYear: 2027, reason: "Before contract starts" }, 400, "PATCH");
   assert.equal(beforeStart.error.details.field, "endSeasonYear");
   database((db) => db.prepare(`
     UPDATE PlayerContract SET startSeasonYear=2026 WHERE playerId=(SELECT id FROM Player WHERE slug=?)
   `).run(roster[0].slug));
   const amended = await write(`/players/${roster[0].slug}/contract`,
-    { status: "EXPIRING", endSeasonYear: 2026, reason: "Fixture contract renewal" }, 200, "PATCH");
+    { fromTeam: "LAL", status: "EXPIRING", endSeasonYear: 2026, reason: "Fixture contract renewal" }, 200, "PATCH");
   assert.equal(amended.data.endSeasonYear, 2026);
   const tactics = { pace: 1, threePointEmphasis: 2, defensiveFocus: "PERIMETER",
     loadManagement: 1, developmentPlan: "SHOOTING", notes: "Shoot more" };
@@ -725,7 +742,7 @@ async function freeAgency(context) {
   const signing = await write(`/free-agents/${listed.id}/award`, { bidId: bid.id });
   assert.equal(signing.data.salaryCost, 3);
   assert.equal((await get(`/players/${fixturePlayers[2]}`)).player.team, "SEA");
-  const released = await write(`/players/${fixturePlayers[2]}/release`, { reason: "Fixture release" });
+  const released = await write(`/players/${fixturePlayers[2]}/release`, { fromTeam: "SEA", reason: "Fixture release" });
   assert.equal(released.data.status, "AVAILABLE");
   assert.equal(released.data.id, listed.id);
   const reopened = (await admin("/free-agents")).freeAgents.find((a) => a.id === released.data.id);
@@ -863,8 +880,8 @@ async function engineFlow(context, proposal, expiredSlug) {
   await write("/trades", postseasonTrade, 409);
   await write(`/trades/${late.id}/approve`, { overrideReason: "Play-in deadline exception" }, 409);
   const team = await get("/teams/LAL");
-  await write("/teams/LAL/rotation", { players: team.roster.map((p) => ({
-    playerSlug: p.slug, rotationOrder: p.rotationOrder, isStarter: p.isStarter, targetMinutes: p.targetMinutes,
+  await write("/teams/LAL/rotation", { players: team.roster.map((p,i) => ({
+    playerSlug: p.slug, rotationOrder: p.rotationOrder, isStarter: p.isStarter, targetMinutes: i === 0 ? 31 : p.targetMinutes,
   })) }, 200, "PUT");
 
   const injured = database((db) => {
@@ -967,6 +984,8 @@ async function engineFlow(context, proposal, expiredSlug) {
   const draft = await get("/draft?season=2027");
   assert.equal(draft.picks.find((pick) => pick.id === postseasonAsset.pickId).ownerTeam, postseasonAsset.fromTeam);
   assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
+  await write("/settings", { expectedSeasonYear: 2026, rosterMax: 17, reason: "Late vote" }, 409, "PATCH");
+  assert.equal((await admin("/settings")).rosterMax, 15);
   assert.equal((await get(`/players/${expiredSlug}`)).contract, null);
   const carried = (await get("/free-agents?season=2027")).freeAgents;
   for (const slug of [fixturePlayers[0], fixturePlayers[1], expiredSlug]) {
@@ -1170,7 +1189,7 @@ await test("Protect playable lineups even when an override or roster correction 
     const issue = denied.error.details.issues.find((issue) => issue.code === "LINEUP_UNAVAILABLE");
     assert.equal(issue.team, "BOS");
     assert.equal(issue.overridable, false);
-    assert.equal((await write(`/players/${bos[0].slug}/release`, { reason: "Test release" }, 409)).error.code, "LINEUP_UNAVAILABLE");
+    assert.equal((await write(`/players/${bos[0].slug}/release`, { fromTeam: "BOS", reason: "Test release" }, 409)).error.code, "LINEUP_UNAVAILABLE");
     const corrected = await write("/teams/SEA/roster",
       { fromTeam: "BOS", playerSlug: bos[0].slug, reason: "Test correction" }, 409, "PATCH");
     assert.equal(corrected.error.code, "LINEUP_UNAVAILABLE");
@@ -1238,7 +1257,7 @@ await test("Reject infeasible expansion settings and trade submissions", async (
     const denial = await write("/trades", proposal, 409);
     assert.deepEqual(denial.error.details, preview);
     assert.ok(preview.issues.some(({ code }) => code === "INVALID_PHASE"));
-    const settings = (body) => write("/settings", { reason: "Expansion limits", ...body }, 409, "PATCH");
+    const settings = (body) => write("/settings", { expectedSeasonYear: 2026, reason: "Expansion limits", ...body }, 409, "PATCH");
     assert.equal((await settings({ rosterMax: 11, rosterMin: 11 })).error.code, "EXPANSION_INFEASIBLE");
     assert.equal((await settings({ salaryCap: 11, confirmation: "CAPS" })).error.code, "EXPANSION_INFEASIBLE");
     database((db) => db.exec("UPDATE PlayerContract SET salaryCost=2"));
@@ -1283,12 +1302,15 @@ await test("Separate roster cap charges from inactive contracts and preserve gra
     assert.equal(player.activeSalaryCost, null);
     assert.equal(player.openingSalaryCost, 1);
     assert.equal((await get(`/players/${player.slug}`)).contract.salaryCost, 3);
-    const updated = await write(`/players/${player.slug}/contract`, {
+    const updated = await write(`/players/${player.slug}/contract`, { fromTeam: "BOS",
       salaryCost: 3, endSeasonYear: 2027, status: "EXPIRING", reason: "Renew existing salary",
     }, 200, "PATCH");
     assert.equal(updated.data.salaryCost, 3);
     assert.equal(updated.data.endSeasonYear, 2027);
-    const denied = await write("/settings", { rosterMax: 14, reason: "Protect rotation slots" }, 409, "PATCH");
+    for (const endSeasonYear of [2028, null]) {
+      await write(`/players/${player.slug}/contract`, { fromTeam: "BOS", endSeasonYear, status: "ACTIVE", reason: "Extend above limit" }, 409, "PATCH");
+    }
+    const denied = await write("/settings", { expectedSeasonYear: 2026, rosterMax: 14, reason: "Protect rotation slots" }, 409, "PATCH");
     assert.equal(denied.error.code, "ROTATION_LIMIT");
   });
 });
@@ -1336,3 +1358,6 @@ await test("Rehearse draft, trades, regular season, postseason and rollover over
     await engineFlow(context, proposal, expiredSlug);
   });
 });
+
+await test("Validate team changes atomically and reject stale or redundant edits", () => runCase(teamEdits));
+await test("Allow a complete temporary over-limit roster", () => runCase(oversizedRoster));

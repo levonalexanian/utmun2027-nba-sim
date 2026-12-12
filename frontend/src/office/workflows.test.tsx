@@ -507,8 +507,8 @@ describe("Roster corrections", () => {
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
     await screen.findByText("Contract amended.");
     expect(calls("/admin/players/jayson-tatum/contract", "PATCH").map((call) => call?.body)).toEqual([
-      { endSeasonYear: 2027, reason: "Correct the paper contract." },
-      { endSeasonYear: 2027, reason: "Correct the paper contract." },
+      { fromTeam: "BOS", endSeasonYear: 2027, reason: "Correct the paper contract." },
+      { fromTeam: "BOS", endSeasonYear: 2027, reason: "Correct the paper contract." },
     ]);
   });
 });
@@ -578,7 +578,7 @@ describe("Office write coordination", () => {
     expect(within(await dialog("Change league limits?")).queryByText(/Type CAPS/)).toBeNull();
     await confirm(user, "Change league limits?", "Save limits");
     await screen.findByText("League settings updated.");
-    expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ rosterMin: 10, reason: "Committee vote.", confirmation: undefined });
+    expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ expectedSeasonYear: 2026, rosterMin: 10, reason: "Committee vote.", confirmation: undefined });
   });
 });
 

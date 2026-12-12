@@ -365,7 +365,9 @@ let close db season req body =
 
 let release db season req body =
   League.demand_roster_move season;
-  let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
+  let body =
+    Input.object_ ~allow_actor:true [ "reason"; "fromTeam" ] "body" body
+  in
   let reason = Input.require "reason" Input.note body in
   let* card = Catalog.player db (Input.param_slug req) in
   let player_id = League.integer "id" card in
@@ -374,8 +376,9 @@ let release db season req body =
     | `String abbr -> abbr
     | _ -> Error.conflict "The player is not on a roster."
   in
+  League.check_source body team;
   let* team_id = League.team_id db team in
-  let* caps = League.caps db season in
+  let* caps = League.caps ~team:team_id db season in
   let count, _ = List.assoc team_id caps in
   League.require_source_minimum ~allow_offseason_departure:true season count
     team;

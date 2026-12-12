@@ -177,15 +177,15 @@ export function createClient(request: Transport) {
         bid: (id: number, body: { team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
         award: (id: number, bidId: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
         closeFreeAgent: (id: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/close`, { reason: optionalText(reason) }),
-        release: (slug: string, reason: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason }),
-        rotation: (team: string, players: Rotation[]) => write<RosterPlayer[]>(`/teams/${key(team)}/rotation`, { players }, "PUT"),
+        release: (slug: string, reason: string, fromTeam: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason, fromTeam }),
+        rotation: (team: string, players: Rotation[], roster: RosterPlayer[]) => write<RosterPlayer[]>(`/teams/${key(team)}/rotation`, { players, expected: roster.map(({ slug, rotationOrder, isStarter, targetMinutes }) => ({ slug, rotationOrder, isStarter, targetMinutes })) }, "PUT"),
         correctRoster: (team: string, body: { playerSlug: string; fromTeam: string; reason: string }) =>
           write<RosterPlayer[]>(`/teams/${key(team)}/roster`, body, "PATCH"),
         contract: (slug: string, body: ContractPatch) => write<Contract>(`/players/${key(slug)}/contract`, body, "PATCH"),
-        tactics: (team: string, body: Tactics) => write<Tactics>(`/teams/${key(team)}/tactics`, body, "PUT"),
-        staff: (team: string, { role, ...body }: Staff) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, body, "PUT"),
+        tactics: (team: string, body: Tactics, expected: Tactics | null) => write<Tactics>(`/teams/${key(team)}/tactics`, { ...body, expected }, "PUT"),
+        staff: (team: string, { role, ...body }: Staff, expected: Staff | null) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, { ...body, expected }, "PUT"),
         settings: (signal?: AbortSignal) => admin<Settings>("/settings", { signal }),
-        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
+        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { expectedSeasonYear: number; confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
@@ -197,5 +197,5 @@ export function createClient(request: Transport) {
   };
 }
 
-type ContractPatch = { status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
+type ContractPatch = { fromTeam: string; status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;

@@ -171,7 +171,7 @@ assert_failure rollout "$release" snapshot "$bad_key" '' "$(epoch)"
 rollout "$release" snapshot "$source_key" '' "$(epoch)"
 [[ -f $scratch/run/tunnel && -s $scratch/run/blocked-trial-writes ]]
 popularity 50
-mutation=$(admin /settings '{"salaryCap":46,"reason":"Preserved through keep release","confirmation":"CAPS"}' PATCH | audit_id)
+mutation=$(admin /settings '{"expectedSeasonYear":2026,"salaryCap":46,"reason":"Preserved through keep release","confirmation":"CAPS"}' PATCH | audit_id)
 cp -R "$release" "$good"
 rollout "$good" keep
 curl -fsS -H "Authorization: Bearer $token" "$origin/api/admin/settings" |
