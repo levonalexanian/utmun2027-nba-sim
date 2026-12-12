@@ -2,15 +2,16 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test as base, type Page } from "@playwright/test";
-import { button } from "./office";
+import { button, officeToken } from "./office";
 
 type Seed = (db: DatabaseSync) => void;
-type Scenario = { database: string; prepare: (seed: Seed) => Promise<string> };
+interface Scenario { database: string; prepare: () => Promise<string> }
 
 export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
-  seed: [{ apply: () => {} }, { option: true }],
-  scenario: async ({}, use, testInfo) => {
-    const root = process.env.E2E_RUN_DIR!;
+  seed: [{ apply: () => undefined }, { option: true }],
+  scenario: async ({ seed }, use, testInfo) => {
+    const root = process.env.E2E_RUN_DIR;
+    if (!root) throw new Error("The browser suite requires a scratch directory.");
     const repo = join(import.meta.dirname, "../..");
     const directory = await mkdtemp(join(root, "scenario-"));
     const database = join(directory, "league.db");
@@ -20,11 +21,11 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
     try {
       await use({
         database,
-        async prepare(seed) {
+        async prepare() {
           await copyFile(join(root, "opening.db"), database);
           const db = new DatabaseSync(database);
           try {
-            seed(db);
+            seed.apply(db);
           } finally {
             db.close();
           }
@@ -53,8 +54,8 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
       }
     }
   },
-  baseURL: async ({ scenario, seed }, use) => {
-    await use(await scenario.prepare(seed.apply));
+  baseURL: async ({ scenario }, use) => {
+    await use(await scenario.prepare());
   },
 });
 
@@ -67,7 +68,7 @@ export function seedSeason(db: DatabaseSync, phase: "OFFSEASON" | "DRAFT" | "FRE
 
 export async function unlock(page: Page, route = "/office") {
   await page.goto(route);
-  await page.getByLabel("Access token").fill(process.env.E2E_ADMIN_TOKEN!);
+  await page.getByLabel("Access token").fill(officeToken());
   await button(page, "Unlock League Office").click();
   await expect(button(page, "Lock")).toBeVisible();
 }

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect, type Page } from "@playwright/test";
 import type { ApiProblem, Audit, Game, GameDetail, Playoffs, Schedule, Settings, SimulationJob, Standings, TeamDetail, Trade, TradeAsset, Write } from "../src/api/types";
 import { publicPoll } from "../src/ui/polling";
@@ -32,7 +33,7 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
     await expect(button(office, "Add third team")).toHaveCount(0);
   }
   for (const [index, team] of teams.entries()) {
-    await office.getByRole("combobox", { name: "Team " + (index + 1), ...exact }).selectOption(team);
+    await office.getByRole("combobox", { name: "Team " + String((index + 1)), ...exact }).selectOption(team);
   }
   for (const { fromTeam, toTeam, name } of transfers) {
     const column = panel(office, fromTeam);
@@ -43,7 +44,8 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
   if (scenario === "three-team") {
     const url = "/teams/BOS";
     const before = await publicRead<TeamDetail>(delegate, url, "/api" + url);
-    const pick = before.picks.find(({ year, round, originalTeam }) => year === 2027 && round === 1 && originalTeam === "BOS")!;
+    const pick = before.picks.find(({ year, round, originalTeam }) => year === 2027 && round === 1 && originalTeam === "BOS");
+    assert(pick, "Boston should control its 2027 first-round pick before the trade.");
     expect(pick.status).toBe("AVAILABLE");
     const column = panel(office, "BOS");
     await column.getByText(/^Draft picks ·/).click();
@@ -167,13 +169,14 @@ export async function readJob(office: Page, id: number) {
 }
 
 export async function finishedJob(office: Page, mode: Mode, id: number) {
-  let result: SimulationJob | undefined;
+  const poll: { result?: SimulationJob } = {};
   await expect.poll(async () => {
     result = await readJob(office, id);
     return result.status;
-  }, { message: `Simulation ${mode} job ${id} should finish`, timeout: 100_000 }).not.toBe("RUNNING");
+  }, { message: `Simulation ${mode} job ${String(id)} should finish`, timeout: 100_000 }).not.toBe("RUNNING");
   await expect(panel(office, "Simulation result")).toBeVisible();
-  return result!;
+  assert(poll.result, "The simulation should return a job result.");
+  return poll.result;
 }
 
 export async function simulate(office: Page, mode: Mode, options: { games?: number; seriesId?: number } = {}) {
@@ -188,7 +191,7 @@ export async function simulate(office: Page, mode: Mode, options: { games?: numb
 }
 
 export async function release(office: Page, ids: number[]) {
-  await button(office, "Reveal " + ids.length + (ids.length === 1 ? " game" : " games")).click();
+  await button(office, "Reveal " + String(ids.length) + (ids.length === 1 ? " game" : " games")).click();
   const { data } = await officeResponse<Write<{ revealedGameIds: number[] }>>(office, "/playoffs/reveal",
     () => confirm(office, "Reveal results"));
   expect([...data.revealedGameIds].sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
@@ -272,7 +275,7 @@ function lastGame(job: SimulationJob) {
 }
 
 async function verifyGame(delegate: Page, id: number, revealed: boolean) {
-  const detail = await publicRead<GameDetail>(delegate, "/games/" + id, "/api/games/" + id);
+  const detail = await publicRead<GameDetail>(delegate, "/games/" + String(id), "/api/games/" + String(id));
   const { game, home, away, injuries } = detail;
   if (revealed) {
     expect(game).toMatchObject({ status: "FINAL", revealed: true });
@@ -389,9 +392,12 @@ async function snapshotAndRollback(office: Page, delegate: Page, projector: Page
     [String(scored.higherSeedWins), String(scored.lowerSeedWins)], { timeout: publicPoll + 5000 });
   const revealed = await verifyGame(delegate, id, true);
   const matchup = projector.getByRole("article", { name: new RegExp("^(?=.*" + hidden.homeTeam + ")(?=.*" + hidden.awayTeam + ")") });
-  const higherSeed = (await matchup.getAttribute("aria-label"))!.split(" versus ")[0];
+  const label = await matchup.getAttribute("aria-label");
+  assert(label, "Expected the projector matchup to have an accessible name.");
+  const [higherSeed] = label.split(" versus ");
   const { game: final } = revealed;
-  const winner = final.homeScore! > final.awayScore! ? final.homeTeam : final.awayTeam;
+  assert(final.homeScore !== null && final.awayScore !== null, "Expected both final scores after the reveal.");
+  const winner = final.homeScore > final.awayScore ? final.homeTeam : final.awayTeam;
   await expect(matchup.locator("strong")).toHaveText(winner === higherSeed ? ["1", "0"] : ["0", "1"]);
   await shot(projector, "07-playoffs-first-reveal");
 

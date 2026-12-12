@@ -4,6 +4,12 @@ import { expect, test, type Locator, type Page, type Response } from "@playwrigh
 
 export const exact = { exact: true };
 
+export function officeToken() {
+  const token = process.env.E2E_ADMIN_TOKEN;
+  if (!token) throw new Error("The browser suite requires a League Office test token.");
+  return token;
+}
+
 export function button(page: Page | Locator, name: string | RegExp) {
   return page.getByRole("button", { name, ...exact });
 }
@@ -88,9 +94,9 @@ export async function advance(page: Page, year: number, name: string) {
 export async function publicRead<T>(page: Page, url: string, apiPath: string): Promise<T> {
   const response = await page.context().request.get(apiPath);
   if (response.status() !== 200) {
-    throw new Error(`GET ${apiPath} returned ${response.status()}: ${(await response.text()).slice(0, 500)}`);
+    throw new Error(`GET ${apiPath} returned ${String(response.status())}: ${(await response.text()).slice(0, 500)}`);
   }
   const current = page.url();
   if (current === "about:blank" || new URL(url, current).href !== current) await page.goto(url);
-  return response.json();
+  return await response.json() as T;
 }

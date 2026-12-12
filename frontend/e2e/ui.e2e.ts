@@ -14,7 +14,8 @@ async function ready(page: Page, path: string, selector: string) {
 
 async function visibleFocus(page: Page) {
   await expect.poll(() => page.evaluate(() => {
-    const el = document.activeElement!;
+    const el = document.activeElement;
+    if (!el) return false;
     const rect = el.getBoundingClientRect();
     return [rect.left + 3, rect.right - 3].every(x =>
       [rect.top + 3, rect.bottom - 3].every(y => el.contains(document.elementFromPoint(x, y))));
@@ -48,7 +49,7 @@ test("syncs theme changes and resets search errors and values on navigation", as
   await Promise.all([page.goto("/players?q=Jayson"), other.goto("/teams")]);
   await page.getByRole("button", { name: "Light mode" }).click();
   await expect(other.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => { localStorage.clear(); });
   await expect(other.locator("html")).toHaveAttribute("data-theme", "dark");
   await other.close();
   const search = page.locator(".nav-search input");
@@ -79,7 +80,7 @@ test("locks the page behind More and ignores modified navigation", async ({ page
   await page.setViewportSize({ width: 390, height: 700 });
   await ready(page, "/teams", ".team-directory-row");
   const more = page.getByRole("button", { name: "More", exact: true });
-  await page.evaluate(() => scrollTo(0, 250));
+  await page.evaluate(() => { scrollTo(0, 250); });
   await more.click();
   await page.mouse.move(160, 330);
   await page.mouse.wheel(0, 600);
@@ -119,7 +120,8 @@ test("keeps the full player card and popularity plot inside their panels", async
   for (const width of [390, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.locator(".popularity-chart").evaluate(chart => {
-      const svg = chart.querySelector("svg")!.getBoundingClientRect();
+      const svg = chart.querySelector("svg")?.getBoundingClientRect();
+      if (!svg) return false;
       const bounds = chart.getBoundingClientRect();
       return svg.top >= bounds.top && svg.bottom <= bounds.bottom;
     })).toBe(true);
@@ -136,14 +138,22 @@ test("keeps final records readable and moves the selection underline in forced c
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(tables).toHaveCount(1);
   const table = tables.first();
-  expect(await table.evaluate(el => el.querySelector("thead th:nth-child(7)")!.getBoundingClientRect().right <= el.getBoundingClientRect().right)).toBe(true);
+  expect(await table.evaluate(el => {
+    const header = el.querySelector("thead th:nth-child(7)");
+    return header !== null && header.getBoundingClientRect().right <= el.getBoundingClientRect().right;
+  })).toBe(true);
   await table.evaluate(el => {
     el.scrollLeft = el.scrollWidth;
-    el.querySelector("tbody tr:last-child")!.scrollIntoView({ block: "end" });
+    const row = el.querySelector("tbody tr:last-child");
+    if (!row) throw new Error("Expected a final standings row.");
+    row.scrollIntoView({ block: "end" });
   });
-  await expect.poll(() => table.evaluate(el => el.scrollLeft > 0 && el.scrollHeight === el.clientHeight &&
-    Math.abs(el.querySelector("thead th")!.getBoundingClientRect().top -
-      document.querySelector(".status-strip")!.getBoundingClientRect().bottom) < 1)).toBe(true);
+  await expect.poll(() => table.evaluate(el => {
+    const header = el.querySelector("thead th");
+    const strip = document.querySelector(".status-strip");
+    return header !== null && strip !== null && el.scrollLeft > 0 && el.scrollHeight === el.clientHeight &&
+      Math.abs(header.getBoundingClientRect().top - strip.getBoundingClientRect().bottom) < 1;
+  })).toBe(true);
   await page.emulateMedia({ forcedColors: "active" });
   const east = page.getByRole("tab", { name: "Eastern" });
   const west = page.getByRole("tab", { name: "Western" });
@@ -197,8 +207,9 @@ test("maintains meter and placeholder contrast in both themes", async ({ page })
   for (const theme of ["dark", "light"]) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const ratios = await page.locator(".cap-bar").evaluate((bar, palette) => {
-      const canvas = document.createElement("canvas").getContext("2d")!;
-      function luminance(color: string) {
+      const canvas = document.createElement("canvas").getContext("2d");
+      if (!canvas) throw new Error("Expected a 2D canvas for CSS color measurements.");
+      const luminance = (color: string) => {
         canvas.fillStyle = color;
         canvas.fillRect(0, 0, 1, 1);
         const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
@@ -208,19 +219,21 @@ test("maintains meter and placeholder contrast in both themes", async ({ page })
           return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
         }
         return .2126 * linearize(r) + .7152 * linearize(g) + .0722 * linearize(b);
-      }
+      };
       function contrast(a: string, b: string) {
         const left = luminance(a);
         const right = luminance(b);
         return (Math.max(left, right) + .05) / (Math.min(left, right) + .05);
       }
-      const input = document.querySelector(".nav-search input")!;
+      const input = document.querySelector(".nav-search input");
+      if (!input) throw new Error("Expected the desktop search input.");
       const placeholder = getComputedStyle(input, "::placeholder");
       const field = contrast(getComputedStyle(input).backgroundColor, placeholder.color);
       const fills = Object.entries(palette).map(([key, team]) => {
         (bar as HTMLElement).style.setProperty("--team-primary", team.primary);
         const style = getComputedStyle(bar);
-        const fill = style.backgroundImage.match(/color\(srgb [^)]+\)|rgb\([^)]+\)/)![0];
+        const fill = /color\(srgb [^)]+\)|rgb\([^)]+\)/.exec(style.backgroundImage)?.[0];
+        if (!fill) throw new Error("Expected a cap fill color for " + key);
         return { key, ratio: contrast(fill, style.getPropertyValue("--color-raised")) };
       });
       return { field, opacity: placeholder.opacity, fills };
@@ -240,7 +253,8 @@ test("aligns all playoff connectors with the Finals at 720p", async ({ page }, i
   await expect(bracket.locator(".series-card")).toHaveCount(15);
   await info.attach("projector bracket", { body: await page.screenshot(), contentType: "image/png" });
   const offsets = await bracket.evaluate(el => {
-    const final = el.querySelector(".bracket-final-slot")!.getBoundingClientRect();
+    const final = el.querySelector(".bracket-final-slot")?.getBoundingClientRect();
+    if (!final) throw new Error("Expected the Finals slot.");
     return [...el.querySelectorAll(".bracket-slots")].map(round =>
       Math.abs(round.getBoundingClientRect().top - final.top));
   });

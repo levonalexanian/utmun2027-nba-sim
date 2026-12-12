@@ -22,14 +22,14 @@ test("the League Office runs all three conference days with paced public release
       await unlock("invalid-rehearsal-token");
       await expect(office.getByRole("alert")).toContainText("A valid League Office token is required.");
       await expect(button(office, "Advance phase")).toHaveCount(0);
-      await unlock(process.env.E2E_ADMIN_TOKEN!);
+      await unlock(officeToken());
       await expect(button(office, "Advance phase")).toBeVisible();
       await button(office, "Lock").click();
       await expect(office.getByRole("heading", { name: "Staff access" })).toBeVisible();
       await office.reload();
       await expect(office.getByRole("heading", { name: "Staff access" })).toBeVisible();
       await expect(button(office, "Advance phase")).toHaveCount(0);
-      await unlock(process.env.E2E_ADMIN_TOKEN!);
+      await unlock(officeToken());
       await expect(button(office, "Advance phase")).toBeVisible();
       const tab = await office.context().newPage();
       await tab.goto("/office");
@@ -62,16 +62,16 @@ test("the League Office runs all three conference days with paced public release
       () => postseason(office, delegate, projector, 2026));
 
     for (const year of [2027, 2028]) {
-      await test.step(year + " opens a new season and reveals the lottery from 16 down to 1", async () => {
+      await test.step(String(year) + " opens a new season and reveals the lottery from 16 down to 1", async () => {
         await advance(office, year, "Offseason");
-        await shot(office, year + "-offseason-dashboard");
+        await shot(office, String(year) + "-offseason-dashboard");
         await lottery(office, delegate, projector, year);
       });
-      await test.step(year + " drafts all 64 prospects and signs a free agent after two private bids", async () => {
+      await test.step(String(year) + " drafts all 64 prospects and signs a free agent after two private bids", async () => {
         await draft(office, delegate, projector, year);
         await freeAgency(office, delegate, year);
       });
-      await test.step(year + " finishes the regular season, play-in, and Finals",
+      await test.step(String(year) + " finishes the regular season, play-in, and Finals",
         async () => {
           await regularSeason(office, delegate, projector, year);
           await postseason(office, delegate, projector, year);

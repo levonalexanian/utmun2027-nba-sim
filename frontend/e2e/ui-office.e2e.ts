@@ -11,11 +11,13 @@ async function record(page: Page, path: string, json: unknown) {
 async function checkLayout(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-  await shot(page, test.info().project.name + "-" + page.viewportSize()!.width + "-" + name);
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Expected a fixed viewport for the Office layout check.");
+  await shot(page, test.info().project.name + "-" + String(viewport.width) + "-" + name);
 }
 
 for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
-  test(`keeps the Office usable at ${width} × ${height}`, async ({ page }) => {
+  test(`keeps the Office usable at ${String(width)} × ${String(height)}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await unlock(page);
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
@@ -82,7 +84,7 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]] as const)
       fromDay: 213, toDay: 220, mode: "FINISH_PLAYOFFS", gameIds: [],
       auditId: null, stage: null, injuries: null, completion: null, error: null,
     });
-    await page.evaluate(() => sessionStorage.setItem("league-office-simulation-job", "4"));
+    await page.evaluate(() => { sessionStorage.setItem("league-office-simulation-job", "4"); });
     await page.goto("/office/simulate");
     await expect(page.locator(".status-strip")).toContainText("Public day 176");
     await expect(page.getByText(/Simulated through day 212/)).toBeVisible();

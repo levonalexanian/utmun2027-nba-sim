@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { expect } from "@playwright/test";
 import type { ApiProblem, Audit, Bid, Draft, FreeAgent, OfficeFreeAgent, TeamDetail, Transaction, Schedule, SimulationJob, SimulationPreview, Status, Write } from "../src/api/types";
@@ -113,7 +114,7 @@ test("rolls back a reading while public Chromium readers revalidate", async ({ p
     await office.goto("/office/audit");
     await button(office.getByRole("row").filter({ hasText: reason }), `Roll back to here · #${auditId}`).click();
     await expect(office.getByRole("dialog").getByText(/67|Ticket sales rose/)).toBeVisible();
-    await officeResponse(office, `/snapshots/${auditId}/rollback`, () =>
+    await officeResponse(office, `/snapshots/${String(auditId)}/rollback`, () =>
       confirm(office, "Roll back", "ROLLBACK", ["Rollback reason", "Restore the previous reading"]));
     await expect(strip).toContainText(/POP\s+50/i);
     await revalidate();
@@ -123,7 +124,7 @@ test("rolls back a reading while public Chromium readers revalidate", async ({ p
 });
 
 test.describe("draft recovery", () => {
-  test.use({ seed: { apply: (db) => seedSeason(db, "DRAFT") } });
+  test.use({ seed: { apply: (db) => { seedSeason(db, "DRAFT"); } } });
 
   test("undoes and resets an announced selection in front of the projector", async ({ page: office, baseURL, browser }) => {
     await unlock(office, "/office/draft");
@@ -140,13 +141,13 @@ test.describe("draft recovery", () => {
       async function select() {
         await button(office, "#1 AJ Dybantsa SF").click();
         await button(office, "Select AJ Dybantsa").click();
-        const { data } = await officeResponse<Write<Draft>>(office, `/draft/picks/${pick.id}/select`, () => confirm(office, "Confirm pick"));
+        const { data } = await officeResponse<Write<Draft>>(office, `/draft/picks/${String(pick.id)}/select`, () => confirm(office, "Confirm pick"));
         expect(data.picks.find(({ id }) => id === pick.id)?.playerSlug).toBe("aj-dybantsa");
         await expect(projector.getByText("Pick 2 · Round 1", exact)).toBeVisible();
         await expect(projector.getByText("AJ Dybantsa", exact)).toBeVisible();
       }
 
-      await select();
+      await select(pick);
       await button(office, "Undo last pick").click();
       const { data: undone } = await officeResponse<Write<Draft>>(office, "/draft/picks/undo", () => confirm(office, "Undo pick"));
       expect(undone.onTheClock).toBe(pick.id);
@@ -196,8 +197,9 @@ test.describe("free-agent privacy", () => {
       const delegate = await audience.newPage();
       const readListings = () => publicRead<{ freeAgents: FreeAgent[] }>(delegate, "/free-agents", "/api/free-agents");
       const { freeAgents } = await readListings();
-      const unrestricted = freeAgents.find(({ player }) => player.slug === "lonzo-ball")!;
-      const restricted = freeAgents.find(({ player }) => player.slug === "ben-simmons")!;
+      const unrestricted = freeAgents.find(({ player }) => player.slug === "lonzo-ball");
+      const restricted = freeAgents.find(({ player }) => player.slug === "ben-simmons");
+      assert(unrestricted && restricted, "Expected both free-agent fixtures.");
       expect(unrestricted.allowedTeams).toEqual([]);
       expect(restricted.allowedTeams).toEqual(["SEA"]);
 
@@ -206,15 +208,15 @@ test.describe("free-agent privacy", () => {
         await card.getByRole("combobox", { name: "Team", ...exact }).selectOption(team);
         await card.getByLabel("Bid salary").fill(String(amount));
         await card.getByLabel("Bid note").fill("Scenario offer");
-        return officeResponse<T>(office, `/free-agents/${listing.id}/bids`, () => button(card, "Record bid").click(), { status });
+        return officeResponse<T>(office, `/free-agents/${String(listing.id)}/bids`, () => button(card, "Record bid").click(), { status });
       }
       const restrictedTeams = panel(office, restricted.player.name).getByRole("combobox", { name: "Team", ...exact });
       const options = restrictedTeams.locator("option");
       await expect(options).toHaveCount(2);
       await expect(options.nth(0)).toHaveAttribute("value", "");
       await expect(options.nth(1)).toHaveAttribute("value", "SEA");
-      const ineligible = await office.request.post(`/api/admin/free-agents/${restricted.id}/bids`, {
-        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      const ineligible = await office.request.post(`/api/admin/free-agents/${String(restricted.id)}/bids`, {
+        headers: { Authorization: "Bearer " + officeToken() },
         data: { expectedBidRound: 1, team: "BOS", salaryCost: 1, notes: "Scenario offer" },
       });
       expect(ineligible.status()).toBe(409);
