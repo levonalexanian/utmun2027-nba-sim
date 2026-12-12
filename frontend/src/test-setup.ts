@@ -11,8 +11,12 @@ if (typeof HTMLElement.prototype.scrollIntoView !== "function") {
 }
 
 if (typeof HTMLDialogElement.prototype.showModal !== "function") {
-  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
 }
 if (typeof HTMLDialogElement.prototype.close !== "function") {
-  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
 }

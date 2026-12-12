@@ -16,7 +16,10 @@ export default defineConfig({
         bypass(req) {
           if (process.env.DEV_HOST && process.env.DEV_HOST !== "127.0.0.1") {
             const path = req.url?.split("?")[0] ?? "";
-            if (!["GET", "HEAD"].includes(req.method ?? "") || !/^\/api\/(?!admin)[a-z0-9/-]+$/i.test(path)) {
+            if (
+              !["GET", "HEAD"].includes(req.method ?? "") ||
+              !/^\/api\/(?!admin)[a-z0-9/-]+$/i.test(path)
+            ) {
               return false;
             }
           }

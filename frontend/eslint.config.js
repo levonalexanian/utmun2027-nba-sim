@@ -15,9 +15,16 @@ export default defineConfig(
   },
   {
     files: ["**/*.{ts,tsx}"],
-    extends: [js.configs.recommended, tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
+    extends: [
+      js.configs.recommended,
+      tseslint.configs.strictTypeChecked,
+      tseslint.configs.stylisticTypeChecked,
+    ],
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
   },
   {
@@ -29,7 +36,10 @@ export default defineConfig(
     files: ["**/*.tsx"],
     extends: [jsxA11y.flatConfigs.strict],
     rules: {
-      "jsx-a11y/anchor-is-valid": ["error", { components: ["Link", "NavLink"], specialLink: ["to"] }],
+      "jsx-a11y/anchor-is-valid": [
+        "error",
+        { components: ["Link", "NavLink"], specialLink: ["to"] },
+      ],
       "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["tabpanel"] }],
     },
   },

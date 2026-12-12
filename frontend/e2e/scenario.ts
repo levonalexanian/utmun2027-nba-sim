@@ -5,16 +5,24 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { button, officeToken } from "./office";
 
 type Seed = (db: DatabaseSync) => void;
-interface Scenario { database: string; prepare: () => Promise<string> }
+interface Scenario {
+  database: string;
+  prepare: () => Promise<string>;
+}
 interface ServerModule {
-  launchServer: (executable: string, env: NodeJS.ProcessEnv, cwd: string) => Promise<{ origin: string; stop: () => Promise<string> }>;
+  launchServer: (
+    executable: string,
+    env: NodeJS.ProcessEnv,
+    cwd: string,
+  ) => Promise<{ origin: string; stop: () => Promise<string> }>;
 }
 
 export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
   seed: [{ apply: () => undefined }, { option: true }],
   scenario: async ({ seed }, use, testInfo) => {
     const root = process.env.E2E_RUN_DIR;
-    if (!root) throw new Error("The browser suite requires a scratch directory.");
+    if (!root)
+      throw new Error("The browser suite requires a scratch directory.");
     const repo = join(import.meta.dirname, "../..");
     const directory = await mkdtemp(join(root, "scenario-"));
     const database = join(directory, "league.db");
@@ -37,13 +45,24 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
           const env = { ...process.env };
           delete env.PORT;
           const server = await launchServer(
-            join(repo, "backend/_build/default/bin/main.exe"), {
-              ...env, APP_ENV: "production", ADMIN_TOKEN: officeToken(),
-              CREDENTIALS_DIRECTORY: "", BIND_ADDRESS: "127.0.0.1", DB_PATH: database,
-              STATIC_DIR: join(repo, "frontend/dist"), MIGRATIONS_DIR: join(repo, "prisma/migrations"),
-              SNAPSHOT_DIR: join(directory, "snapshots"), REQUEST_LOG: "0",
-            }, repo);
-          stop = async () => { log = await server.stop(); };
+            join(repo, "backend/_build/default/bin/main.exe"),
+            {
+              ...env,
+              APP_ENV: "production",
+              ADMIN_TOKEN: officeToken(),
+              CREDENTIALS_DIRECTORY: "",
+              BIND_ADDRESS: "127.0.0.1",
+              DB_PATH: database,
+              STATIC_DIR: join(repo, "frontend/dist"),
+              MIGRATIONS_DIR: join(repo, "prisma/migrations"),
+              SNAPSHOT_DIR: join(directory, "snapshots"),
+              REQUEST_LOG: "0",
+            },
+            repo,
+          );
+          stop = async () => {
+            log = await server.stop();
+          };
           return server.origin;
         },
       });
@@ -52,7 +71,10 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
         await stop?.();
       } finally {
         if (testInfo.status !== testInfo.expectedStatus) {
-          await testInfo.attach("scratch server", { body: log, contentType: "text/plain" });
+          await testInfo.attach("scratch server", {
+            body: log,
+            contentType: "text/plain",
+          });
         }
       }
     }
@@ -62,10 +84,15 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
   },
 });
 
-export function seedSeason(db: DatabaseSync, phase: "OFFSEASON" | "DRAFT" | "FREE_AGENCY") {
+export function seedSeason(
+  db: DatabaseSync,
+  phase: "OFFSEASON" | "DRAFT" | "FREE_AGENCY",
+) {
   const year = phase === "DRAFT" ? 2026 : 2027;
   db.exec("UPDATE LeagueSettings SET rosterMax=28");
-  db.prepare("UPDATE LeagueSettings SET currentSeasonId=(SELECT id FROM SimSeason WHERE startYear=?)").run(year);
+  db.prepare(
+    "UPDATE LeagueSettings SET currentSeasonId=(SELECT id FROM SimSeason WHERE startYear=?)",
+  ).run(year);
   db.prepare("UPDATE SimSeason SET phase=? WHERE startYear=?").run(phase, year);
 }
 

@@ -11,20 +11,36 @@ export function useTeams() {
 
 export function useTeamNames() {
   const query = useTeams();
-  const names = useMemo(() =>
-    Object.fromEntries(query.data?.map(({ abbreviation, name }) => [abbreviation, name]) ?? []), [query.data]);
+  const names = useMemo(
+    () =>
+      Object.fromEntries(
+        query.data?.map(({ abbreviation, name }) => [abbreviation, name]) ?? [],
+      ),
+    [query.data],
+  );
   return { ...query, names };
 }
 
 export function useStandings(season?: number) {
-  return useQuery(apiUrl("/standings", { season }), (signal) => api.standings(signal, { season }), publicPoll);
+  return useQuery(
+    apiUrl("/standings", { season }),
+    (signal) => api.standings(signal, { season }),
+    publicPoll,
+  );
 }
 
 export function recordsByTeam(standings?: Standings) {
-  return Object.fromEntries(standings?.conferences.flatMap(({ teams }) => teams.map((row) => [row.team, row])) ?? []);
+  return Object.fromEntries(
+    standings?.conferences.flatMap(({ teams }) =>
+      teams.map((row) => [row.team, row]),
+    ) ?? [],
+  );
 }
 
-const conferences = { EAST: "Eastern Conference", WEST: "Western Conference" } satisfies Record<Conference, string>;
+const conferences = {
+  EAST: "Eastern Conference",
+  WEST: "Western Conference",
+} satisfies Record<Conference, string>;
 
 export function conferenceLabel(conference: Conference) {
   return conferences[conference];
@@ -39,7 +55,10 @@ export function parseInteger(value: string | null, min: number, max: number) {
 export const maxOffset = 100_000;
 export const pageSize = 24;
 
-export function withFilters(params: URLSearchParams, changes: Record<string, string | number | undefined>) {
+export function withFilters(
+  params: URLSearchParams,
+  changes: Record<string, string | number | undefined>,
+) {
   const next = new URLSearchParams(params);
   for (const [key, value] of Object.entries(changes)) {
     if (value === undefined || value === "") next.delete(key);
@@ -48,12 +67,20 @@ export function withFilters(params: URLSearchParams, changes: Record<string, str
   return next;
 }
 
-export function withPageFilter(params: URLSearchParams, key: string, value: string | number) {
+export function withPageFilter(
+  params: URLSearchParams,
+  key: string,
+  value: string | number,
+) {
   return withFilters(params, { offset: undefined, [key]: value || undefined });
 }
 
 const resultFilters = { limit: 100 };
 
 export function useLatestResults(interval: number) {
-  return useQuery(apiUrl("/schedule", resultFilters), (signal) => api.schedule(resultFilters, signal), interval);
+  return useQuery(
+    apiUrl("/schedule", resultFilters),
+    (signal) => api.schedule(resultFilters, signal),
+    interval,
+  );
 }
