@@ -56,6 +56,11 @@ Count each separately signed contract once, including equal-value 10-days. Use v
 
 | Slug | Player | 2025–26 components in USD | Sources |
 | --- | --- | --- | --- |
+| aj-lawson | A.J. Lawson | 629,120 for 172 days on a two-way + 27,343 standard from Apr 11 = 656,463 | [Conversion](https://gleague.nba.com/news/raptors-convert-lawson-to-standard-contract) · [Contract](https://www.salaryswish.com/players/aj-lawson) |
+| amari-williams | Amari Williams | 391,371 for 107 days on a two-way + 490,128 standard from Feb 5 = 881,499 | [Conversion](https://maine.gleague.nba.com/news/boston-celtics-sign-amari-williams-02052026) · [Contract](https://www.salaryswish.com/players/amari-williams) |
+| bez-mbeng | Bez Mbeng | 0 from the waived Miami deal + 73,153 each for Utah’s Mar 13 and Mar 23 ten-days and Apr 3 rest-of-season deal = 219,459 | [Contract history](https://www.salaryswish.com/players/bez-mbeng) |
+| bradley-beal | Bradley Beal | 19,383,010 from the Phoenix buyout and stretch in July 2025 + 5,354,000 Clippers base = 24,737,010 | [Buyout and contract](https://www.salaryswish.com/players/bradley-beal) |
+| charles-bassey | Charles Bassey | Five ten-days at 141,463 each (one Memphis, two Philadelphia, two Boston) + 113,171 Golden State = 820,486 | [Contract history](https://www.salaryswish.com/players/charles-bassey) |
 | bryce-mcgowens | Bryce McGowens | 446,236 for 122 days on a two-way + 710,927 standard from Feb 20 = 1,157,163 | [Conversion](https://gleague.nba.com/news/the-new-orleans-pelicans-convert-bryce-mcgowens-to-a-standard-nba-contract) · [Contract](https://www.salaryswish.com/players/bryce-mcgowens) |
 | dalano-banton | Dalano Banton | 141,463 Clippers (Feb 7) + 141,463 Boston (Feb 19) on separate ten-days + 28,293 Boston (Apr 11) = 311,219 | [Contract](https://www.salaryswish.com/players/dalano-banton) |
 | deandre-ayton | Deandre Ayton | 35,550,814 Portland − 10,000,000 buyout concession + 8,104,000 Lakers = 33,654,814 | [Contract](https://www.salaryswish.com/players/deandre-ayton) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/deandre-ayton/1061507/) |

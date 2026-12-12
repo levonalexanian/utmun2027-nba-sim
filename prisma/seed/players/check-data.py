@@ -38,11 +38,27 @@ def check_player_facts(db):
     facts = {
         "jamal-shead": ("birthDate", "2002-07-24"),
         "dangelo-russell": ("jerseyNumber", None),
+        "bez-mbeng": ("salary2025Usd", 3 * 73_153),
+        "blake-wesley": ("salary2025Usd", 4_726_328 - 1_378_870 + 2_378_870),
+        "bradley-beal": ("salary2025Usd", 19_383_010 + 5_354_000),
+        "charles-bassey": ("salary2025Usd", 5 * 141_463 + 113_171),
+        "jalen-green": ("salary2025Usd", 33_333_333),
+        "jordan-clarkson": ("salary2025Usd", 14_285_714 - 3_634_153 + 3_634_153),
+        "killian-hayes": ("salary2025Usd", 2 * 153_330 + 444_658),
+        "kyle-anderson": ("salary2025Usd", 8_300_531 + 898_095),
+        "malachi-smith": ("salary2025Usd", 42_650 + 2 * 73_153 + 65_838),
+        "marcus-smart": ("salary2025Usd", 14_786_855 + 5_134_000),
+        "mason-plumlee": ("salary2025Usd", 3_634_153 + 208_859 + 939_867),
+        "mike-conley": ("salary2025Usd", 10_774_038 - 857_804 + 1_148_727),
+        "nick-smith-jr": ("salary2025Usd", 2_710_680 + 649_632),
         "damian-lillard": ("salary2025Usd", 21_311_053 + 14_104_000),
         "olivier-maxence-prosper": ("salary2025Usd", 1_002_360 + round(636_435 * 134 / 174) + 527_879),
     }
     prorated = {
+        "aj-lawson": (172, 27_343), "amari-williams": (107, 490_128),
         "bryce-mcgowens": (122, 710_927), "jd-davison": (168, 82_030),
+        "kobe-sanders": (109, 475_497), "max-shulga": (145, 212_145),
+        "myron-gardner": (120, 395_029),
         "ryan-nembhard": (130, 321_875), "spencer-jones": (121, 623_967),
     }
     for slug, (days, standard) in prorated.items():

@@ -2,6 +2,7 @@
 -- https://www.nba.com/stats/player/1630639
 -- https://www.salaryswish.com/players/aj-lawson
 -- https://gleague.nba.com/news/timberwolves-sign-a-j-lawson-to-two-way-contract-2
+-- https://gleague.nba.com/news/raptors-convert-lawson-to-standard-contract
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
@@ -11,7 +12,7 @@ INSERT INTO "Player" (
 VALUES (
     'aj-lawson', 1630639, 'A.J. Lawson', 'SG', NULL,
     78, 179, '2000-07-15', 'Canada', 'South Carolina', 'College Park Skyhawks',
-    NULL, NULL, 4, '0', 27343
+    NULL, NULL, 4, '0', 656463
 );
 
 INSERT INTO "HistoricalSeasonStat" (
