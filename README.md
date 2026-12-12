@@ -59,6 +59,6 @@ gh api "repos/{owner}/{repo}/rulesets/$ruleset_id" --jq '{enforcement,target,byp
 
 ## Hosting
 
-The production origin serves the Vite build and API through Cloudflare. Run `make install-terraform` to initialize providers and plugins before running the credential-free `make tf-validate`. For the first deployment, prepare the full opening database and pass it as `RESTORE_DB` with `EXPECTED_EPOCH=none`. Follow the [provisioning runbook](docs/infra.md#provision-and-deploy).
+The production origin serves the Vite build and API through Cloudflare. Run `make install-terraform` to initialize providers and plugins before running the credential-free `make tf-validate`. For the first deployment, prepare the full opening database with private season seeds and pass it as `RESTORE_DB` with `EXPECTED_EPOCH=none` on an empty origin. Follow the [provisioning runbook](docs/infra.md#provision-and-deploy).
 
-For subsequent deployments, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot, and `make restore` downloads and verifies a backup locally. See the [recovery runbook](docs/infra.md#backup-and-recovery).
+For subsequent deployments, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot, and `make restore BACKUP=snapshots/EXACT-KEY.db OUT=/absolute/project/local/secrets/recovered.db` downloads and verifies a chosen backup locally. See the [recovery runbook](docs/infra.md#backup-and-recovery).

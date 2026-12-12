@@ -2,7 +2,7 @@
 
 ## Selected design
 
-Cloudflare Free terminates HTTPS, handles DDoS traffic and opens an outbound Tunnel to `127.0.0.1:8080` on one on-demand `t4g.micro` in Oregon. EC2 has a private IPv4 address for VPC and link-local services and reaches the internet over IPv6. The security group has no ingress and the route table has no IPv4 internet route, NAT or load balancer. SSM Agent and the AWS CLI use dual-stack service endpoints, Litestream uses the S3 dual-stack endpoint, and `cloudflared` connects over IPv6. Browsers can use IPv4 or IPv6 to reach Cloudflare. [AWS SSM over IPv6](https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-server-patching-iPv6-tutorial.html), [Cloudflare Tunnel parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/)
+Cloudflare Free terminates HTTPS and handles DDoS traffic. On the on-demand `t4g.micro` in Oregon, `cloudflared` opens outbound Tunnel connections to Cloudflare over IPv6 on port 7844 and forwards requests to `127.0.0.1:8080`. EC2 has a private IPv4 address for VPC and link-local services and reaches the internet over IPv6. The security group has no ingress and the route table has no IPv4 internet route, NAT or load balancer. SSM Agent and the AWS CLI use dual-stack service endpoints, Litestream uses the S3 dual-stack endpoint, and `cloudflared` connects over IPv6. Browsers can use IPv4 or IPv6 to reach Cloudflare. [AWS SSM over IPv6](https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-server-patching-iPv6-tutorial.html), [Cloudflare Tunnel parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/)
 
 Monthly estimates as of 2026-12-11.
 
@@ -12,7 +12,9 @@ Monthly estimates as of 2026-12-11.
 | IPv6 and Cloudflare Free | $0 for the address, Tunnel, CDN, DDoS mitigation, one rate rule and Bot Fight Mode. Use an existing domain. [Cloudflare WAF](https://developers.cloudflare.com/waf/), [Cloudflare Tunnel pricing](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) |
 | S3 nightly snapshots, releases and replication | At 10 MB/night, 90 days costs about $0.021/month for nightly objects, plus a week of noncurrent versions (about $0.002). Allow $0.10–$0.30 for sparse writes and a few releases. Every 10,000 S3 Standard PUT/LIST requests adds about $0.05. A PUT every five seconds during all 72 conference hours would cost about $0.26 before compaction, GETs and storage. Measure the real request mix and LTX sizes after rehearsal. [S3 pricing](https://aws.amazon.com/s3/pricing/), [Litestream configuration](https://litestream.io/reference/config/) |
 | CloudWatch and transfer | Two custom recovery metrics total ~$0.60/month before free allowances. Three optional standard alarms total ~$0.30/month. Egress uses the shared 100 GB/month allowance. As an upper bound, 100 readers polling a 10 KB response every five seconds for 72 hours would generate ~52 GB with zero cache hits. At an 80% edge hit rate that is ~10 GB at the origin. [CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/), [EC2 transfer pricing](https://aws.amazon.com/ec2/pricing/on-demand/) |
-| **Typical total** | **About $8.20–$8.60/month** before shared transfer overages, surplus CPU and taxes. |
+| **Typical total** | **About $8.20–$8.60/month** before Undo archives, extra rollout snapshots, shared transfer overages, surplus CPU and taxes. |
+
+Add the compressed Undo archive to each database object when budgeting storage. It can include 16 full recovery points plus the latest reversible change by default. For example, a 40 MB archive alongside each 10 MB database makes 90 nightly pairs about 4.5 GB before noncurrent versions. Include manual, predeploy, rollout and failed-candidate pairs under the same retention policy. Measure both objects during rehearsal.
 
 ### Traffic and CPU
 
@@ -24,9 +26,13 @@ T4g micro earns 12 credits/hour across two vCPUs. The zero-credit baseline is 0.
 
 ## Provision and deploy
 
-Use an active Cloudflare Free zone with the domain delegated to it. Use the zone apex or a first-level hostname covered by its Universal SSL certificate. The Free rate rule covers the entire zone, so use a zone dedicated to this app. If you enable Bot Fight Mode, it also covers the entire zone. If the zone already has cache, rate or redirect rules, reconcile or import its existing phase rulesets and preserve their rules before applying. Scope the Cloudflare API token to the tunnel account and zone with Zone Read access and write access for Cloudflare Tunnel, DNS, Cache Settings, Zone WAF, Dynamic URL Redirects and Bot Management. The token also needs to retrieve the connector token. AWS auth uses an existing operator identity. Keep the environment and admin-token file under project-level `local/secrets/` with permissions `0600`. `infra/terraform/.env.example` lists the settings `make` expects.
+Use an active Cloudflare Free zone with the domain delegated to it. Use the zone apex or a first-level hostname covered by its Universal SSL certificate. The Free rate rule covers the entire zone, so use a zone dedicated to this app. If you enable Bot Fight Mode, it also covers the entire zone. If the zone already has cache, rate or redirect rules, reconcile or import its existing phase rulesets and preserve their rules before applying. Scope the Cloudflare API token to the tunnel account and zone with Zone Read access and write access for Cloudflare Tunnel, DNS, Cache Settings, Zone WAF, Dynamic URL Redirects and Bot Management. The token also needs to retrieve the connector token. AWS auth uses an existing operator identity. Keep the environment and admin-token file under project-level `local/secrets/` with permissions `0600`. Copy `infra/terraform/.env.example` to `../local/secrets/nba-infra.env` (or set `INFRA_ENV` to its absolute path). Set `ADMIN_TOKEN_FILE` to an absolute private path. Use a new random token of at least 32 characters matching `[A-Za-z0-9._~-]` throughout, for example by redirecting `openssl rand -hex 32` into a new file under `umask 077`.
 
-For a future authorized provisioning, use the state bootstrap only if the state bucket does not already exist. Review each plan before applying. Run `make install-terraform` to initialize providers and plugins, then run `make tf-validate` to check both modules without cloud credentials. Docker Buildx is used only on the build machine and must be able to run `linux/arm64`. On an x86 Linux machine without native Arm support, select a Buildx `docker-container` builder with its bundled emulation. On that setup, run `docker buildx create --driver docker-container --name nba-arm` once and use `BUILDX_BUILDER=nba-arm make release`. Docker Desktop can build Arm bundles directly.
+Set `TF_VAR_availability_zone` in that file before applying the app stack. If you let the first plan select a zone, pin the selected zone and plan again. For an existing volume, use its current zone. A change to the default subnet zone can force replacement of the protected volume.
+
+After [first enabling versioning](https://docs.aws.amazon.com/AmazonS3/latest/userguide/manage-versioning-examples.html), let it propagate before Terraform writes state or locks. Keep `TF_STATE_KEY` consistent across stacks. Plan files are private and worktree-specific. Run apply in the same worktree that produced the reviewed plan.
+
+Use the state bootstrap only if the state bucket does not already exist. Review each plan before applying. Run `make install-terraform` to initialize providers and plugins, then run `make tf-validate` to check both modules without cloud credentials. Docker Buildx is used only on the build machine and must be able to run `linux/arm64`. On an x86 Linux machine without native Arm support, select a Buildx `docker-container` builder with its bundled emulation. On that setup, run `docker buildx create --driver docker-container --name nba-arm` once and use `BUILDX_BUILDER=nba-arm make release`. Docker Desktop can build Arm bundles directly.
 
 ```sh
 make tf-state-init && make tf-state-plan  # optional state bootstrap
@@ -36,26 +42,56 @@ make tf-init && make tf-plan
 make tf-apply                    # after review
 make configure-secrets
 make release
-session_dir=../local/conversations/nba-initial-deploy
-mkdir -p "$session_dir"
-league_db="$(realpath "$session_dir")/league.db"
-make db-fresh DB_PATH="$league_db" SEED_CHECK_MODE=full
+```
+
+### Initialize a new league
+
+Use a fresh private database only for the first launch. The public fixture seeds make future lottery results reproducible. After validation, replace each season seed once from the OS random source, before any scheduling or draw. Keep the resulting file private and preserve the seeds for retries, upgrades and restores.
+
+```sh
+set -eu
+umask 077
+scratch=$(mktemp -d /tmp/nba-opening.XXXXXXXX)
+make db-fresh DB_PATH="$scratch/fixture.db" SEED_CHECK_MODE=full
+private=$(mktemp -d "$(realpath ../local/secrets)/league.XXXXXXXX")
+league_db="$private/league.db"
+python3 - "$scratch/fixture.db" "$league_db" <<'PYTHON'
+import secrets, sqlite3, sys
+from contextlib import closing
+
+with closing(sqlite3.connect(sys.argv[1])) as fixture, closing(sqlite3.connect(sys.argv[2])) as league:
+    fixture.backup(league)
+    with league:
+        league.create_function("new_seed", 0, lambda: secrets.randbits(53))
+        if league.execute("UPDATE SimSeason SET seed = new_seed()").rowcount != 3:
+            raise SystemExit("Expected three opening seasons")
+PYTHON
 make deploy RESTORE_DB="$league_db" EXPECTED_EPOCH=none
 make backup
 ```
 
-After [first enabling versioning](https://docs.aws.amazon.com/AmazonS3/latest/userguide/manage-versioning-examples.html), let it propagate before Terraform writes state or locks. Keep `TF_STATE_KEY` consistent across stacks. Plan files are private and worktree-specific. Run apply in the same worktree that produced the reviewed plan.
+Use `EXPECTED_EPOCH=none` only on an empty origin. An optional `make deploy INIT_DB=1` smoke launch creates an isolated live dataset with a real epoch and disables the connector. A keep rollout preserves isolation. To go live after the smoke launch, use the seeded `RESTORE_DB` above with `EXPECTED_EPOCH` set to the current isolated epoch.
 
-For an existing deployment under the previous Terraform, capture an admin dump before reviewing any plan that replaces EC2. Apply `stop_instance_before_detaching` in a separate plan before replacing an existing instance. Before a planned replacement of the new origin, stop the tunnel and writer, flush replication, and verify a standalone snapshot through SSM before detaching the EBS volume. Verify the filesystem is unmounted or the instance has stopped before detaching. Verify the copy and send it into the first deploy with `RESTORE_DB` below. For a first deploy, allow time for SSM to register. Use the seeded file shown above for a new league. Use the full seed check for the opening league. `INIT_DB=1` runs an isolated blank database smoke and keeps the connector disabled. For a local x86-64 bundle use `make release PLATFORM=linux/amd64`. If `TF_VAR_alert_email` is set, confirm the SNS subscription and run `make check-alerts` after deployment and again after any address change. This takes a real nightly backup and verifies both CloudWatch heartbeats and alarms.
+### Upgrade and rotate credentials
 
-`make configure-secrets` uses the Cloudflare API to look up the connector token and pipes both tokens into AWS Parameter Store as SecureStrings. They go to systemd credential files on the host. Terraform state, instance user data, SSM command parameters and release archives carry no token values. `TF_VAR_aws_account_id` identifies the state bucket account as well as the application account. Each successful apply publishes the desired host environment and secret prefix. Rollouts apply the environment atomically through SSM. Use `make configure-host` after a config-only apply. For a change that a running service reads at startup, follow that command with a rollout to restart the services. The root-run deployment helper reads only the two named parameters using the instance role. The application itself runs unprivileged with network access limited to loopback. Rotate credentials by running `make configure-secrets` followed by a deploy with the current bundle. If either parameter write fails, rerun the complete synchronization successfully before deploying.
+For an existing deployment under the previous Terraform, capture an admin dump before reviewing any plan that replaces EC2. Rehearse startup on a private copy in a separate directory with the target backend and migrations. Verify 32 teams at `/api/teams`, the expected season at `/api/status`, and the built JS asset. A legacy database containing only team names cannot supply required abbreviations during migration. An empty migrated database also fails readiness. Keep the original origin and dump until a reviewed conversion or an explicitly approved fresh start passes these checks. Apply `stop_instance_before_detaching` in a separate plan before replacing an existing instance. Before a planned replacement of the new origin, stop the tunnel and writer, flush replication, and verify a standalone snapshot through SSM before detaching the EBS volume. Verify the filesystem is unmounted or the instance has stopped before detaching. Verify the copy and send it into the first deploy with `RESTORE_DB` below. For a first deploy, allow time for SSM to register. For a local x86-64 bundle use `make release PLATFORM=linux/amd64`. If `TF_VAR_alert_email` is set, confirm the SNS subscription and run `make check-alerts` after deployment and again after any address change. This takes a real nightly backup and verifies both CloudWatch heartbeats and alarms.
 
-Apply the reviewed Terraform plan once before upgrading an older stack to publish the host settings and install the alarm configuration. For later releases, use `make release && make deploy`. S3 stages the checksummed bundle and SSM installs it without SSH. The rollout pauses the tunnel, stops the writer and flushes Litestream, and snapshots the last database to S3. Migrations run against a clone with a new replication epoch. The rollout verifies the seeded league and its Vite asset, fetches an authenticated loopback dump, and compares a Litestream restore to the candidate database. It uploads a standalone checkpoint and checks the connector’s local readiness. League Office access resumes after the commit record is durable and the active admin credential is loaded. On failure the previous database, release and credentials restart together. Expect a short origin outage during this single-instance rollout. Large database copies, slow downloads or migrations lengthen it. Upgrade the AL2023 packages during a maintenance window using SSM. Terraform uses the latest AMI lookup for deliberate replacement.
+`make configure-secrets` uses the Cloudflare API to look up the connector token and pipes both tokens into AWS Parameter Store as SecureStrings. They go to systemd credential files on the host. Terraform state, instance user data, SSM command parameters and release archives carry no token values. `TF_VAR_aws_account_id` identifies the state bucket account as well as the application account. Each successful apply publishes the desired host environment and secret prefix. Rollouts apply the environment atomically through SSM. Use `make configure-host` after a config-only apply. For a change that a running service reads at startup, follow that command with a rollout to restart the services. The root-run deployment helper reads only the two named parameters using the instance role. The application itself runs unprivileged with network access limited to loopback.
+
+`make configure-secrets` republishes existing values. For rotation, schedule a maintenance window and prepare the current bundle.
+
+1. For admin rotation, generate a new random token into a new private file and update `ADMIN_TOKEN_FILE`. For connector rotation, [rotate the tunnel token at Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/). Disconnect existing replicas too if compromise is suspected.
+2. Run `make configure-secrets` and deploy the current bundle. If either parameter write fails, rerun the complete synchronization successfully before deploying. Changing Parameter Store alone leaves running services on their prior credentials.
+3. Verify connector readiness, successful authentication with the new admin credential and a 401 for the old one after admin rotation. Keep access restricted if cutover fails. Rollback can reactivate an old admin credential, and a revoked connector token can prevent the previous tunnel from reconnecting.
+
+Apply the reviewed Terraform plan once before upgrading an older stack to publish the host settings and install the alarm configuration. For later releases, use `make release && make deploy`. S3 stages the checksummed bundle and SSM installs it without SSH. The rollout pauses the tunnel, stops the writer and flushes Litestream, and snapshots the last database to S3. Migrations run against a clone with a new replication epoch. The rollout verifies the seeded league and its Vite asset, fetches an authenticated loopback dump, and compares a Litestream restore to the candidate database. It uploads a standalone checkpoint and checks the connector’s local readiness. League Office access resumes after the commit record is durable and the active admin credential is loaded. Before the completion receipt is written, recovery attempts to restart the previous dataset, release and credentials if available. After that point it retries the committed candidate. Either path can leave maintenance enabled. Expect a short origin outage during this single-instance rollout. Large database copies, slow downloads or migrations lengthen it. Upgrade the AL2023 packages during a maintenance window using SSM. Terraform uses the latest AMI lookup for deliberate replacement.
 
 First-live checks include SSM registration, Cloudflare Tunnel readiness at `http://127.0.0.1:20241/ready` from the host, repeated browser GETs for `CF-Cache-Status: HIT` on JS and teams within five seconds, conditional teams GET yielding 304, and an authorized admin dump with `Cache-Control: private, no-store`. Run and restore an S3 backup before opening to delegates. If you enable Bot Fight Mode, use an [SSM port-forwarding session](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html) from a workstation with the Session Manager plugin, and run `make db-dump APP_URL=http://127.0.0.1:18080` in a second shell with the origin's admin token.
 
 ```sh
-aws ssm start-session --target "$(terraform -chdir=infra/terraform output -raw instance_id)" \
+source "${INFRA_ENV:-../local/secrets/nba-infra.env}"
+test "$(aws sts get-caller-identity --region "$TF_VAR_aws_region" --query Account --output text)" = "$TF_VAR_aws_account_id" || exit 1
+aws ssm start-session --region "$TF_VAR_aws_region" --target "$(terraform -chdir=infra/terraform output -raw instance_id)" \
   --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["8080"],"localPortNumber":["18080"]}'
 ```
 
@@ -67,11 +103,12 @@ SQLite uses WAL and is stored on its own encrypted, persistent EBS volume. Lites
 
 ```sh
 make backup
-make restore OUT=/absolute/project/local/secrets/recovered.db
-make restore BACKUP=snapshots/EXACT-KEY.db OUT=/absolute/project/local/secrets/older.db
+make restore BACKUP=snapshots/EXACT-KEY.db OUT=/absolute/project/local/secrets/recovered.db
 ```
 
-The default restore writes under `../local/secrets/restores/` and chooses the latest manual, nightly, predeploy or committed checkpoint. Failed, provisional and isolated snapshots require an explicit key. Choose a fresh destination without SQLite sidecars or a prior companion. It verifies the database and its matching `.undo.tar.gz` companion when available. Keep the companion alongside the restored database under the same base name. A replica-only restore clears audit links to unavailable Undo files. Normal updates preserve available Undo files on EBS. To recover onto the host, deploy a bundle containing at least the migrations already present in the snapshot. Use a standalone backup or a closed, checkpointed SQLite file for `RESTORE_DB`. Stop conference writes before a recovery to a prior point in time. Capture the current state if it is still readable.
+The default restore writes under `../local/secrets/restores/` and chooses the latest manual, nightly, predeploy or committed checkpoint. Failed, provisional and isolated snapshots require an explicit key. Choose a fresh destination without SQLite sidecars or a prior companion. For incident recovery, choose an explicit known-good key and verify the league state before deploying. SQLite integrity checks alone cannot establish that a candidate served the conference.
+
+Restore verifies the matching archive when available. Keep `recovered.db.undo.tar.gz` alongside `recovered.db`, including the `.db` in both filenames. Check for the archive before cutover if Undo matters. Replica-only restores, admin dumps and standalone snapshots without companions lose links to unavailable checkpoints. Normal updates preserve available Undo files on EBS. To recover onto the host, deploy a bundle containing at least the migrations already present in the snapshot. Use a standalone backup or a closed, checkpointed SQLite file for `RESTORE_DB`. Stop conference writes before a recovery to a prior point in time. Capture the current state if it is still readable.
 
 ```sh
 make deploy RESTORE_DB=/absolute/project/local/secrets/recovered.db EXPECTED_EPOCH=CURRENT-EPOCH-UUID
@@ -80,9 +117,9 @@ make deploy RESTORE_REPLICA=BACKUP-EPOCH-UUID EXPECTED_EPOCH=CURRENT-EPOCH-UUID
 
 Use the replica epoch reported by the last good deployment if the host or disk is lost. Find epochs in S3 under `replica/` if the deploy log is unavailable. For a rewind of a still-active epoch, first make a backup and restore from a separately downloaded Litestream copy or select a known snapshot. The restored database is cut over as a new epoch, preserving older recovery points. If only the EC2 instance is lost, replace it in the existing AZ and run `make deploy` with the retained volume attached. For a retained-volume boot, the site recovers the league from the existing database. Use `EXPECTED_EPOCH=none` when restoring onto an empty volume.
 
-If SSM polling is interrupted, inspect the SSM command before retrying and use the SSM command ID for `get-command-invocation` and reuse the original `DEPLOY_ID=<uuid>` with the same bundle, restore source and expected epoch. A successful duplicate returns the original epoch. The expected epoch prevents replaying a historical database over a newer deployment. An interrupted first launch requires the original seed, replica, or isolated init option.
+If SSM polling is interrupted, use the printed **SSM command** UUID with `get-command-invocation` to check its status. Wait for termination before retrying. Reuse the separate **Deployment ID** UUID as `DEPLOY_ID` with the same bundle, restore source and expected epoch. A successful duplicate returns the original epoch. The expected epoch prevents replaying a historical database over a newer deployment. An interrupted first launch requires the original seed, replica, or isolated init option.
 
-Inspect failures with `journalctl -u nba-app -u nba-tunnel -u nba-replica -u nba-backup -u nba-replica-probe` through SSM. Use `readlink /var/lib/nba-sim/live` to locate the active dataset. A retained `rollout` record signals an incomplete cutover. On the next deploy, the host recovers the previous site before changing datasets again. If the previous origin cannot restart, the gate stays closed. An explicit verified restore with the recorded prior epoch can replace that rollout. Retention keeps the live and previous datasets and deletes older local generations once their off-instance checkpoint is verified. Unreadable datasets and those without a confirmed checkpoint stay available for investigation.
+Inspect failures with `journalctl -u nba-app -u nba-tunnel -u nba-replica -u nba-backup -u nba-replica-probe` through SSM. Use `readlink /var/lib/nba-sim/live` to locate the active dataset. A retained `rollout` record signals an incomplete cutover. Check `/var/lib/nba-sim/completed/<deployment-id>` on the host. With a receipt the next deploy first attempts to finish restarting the committed candidate. Without one it attempts rollback. If restart fails, keep the gate closed and inspect service logs. For a failed precommit rollback, an explicit verified restore with the prior epoch can replace the incomplete rollout. Retention keeps the live and previous datasets and deletes older local generations once their off-instance checkpoint is verified. Unreadable datasets and those without a confirmed checkpoint stay available for investigation.
 
 ### Expand the retained volume
 
@@ -94,20 +131,20 @@ Stop conference writes and confirm the latest recoverable S3 key or epoch. Recor
 
 Apply the reviewed recovery plan, wait for the new origin to register with SSM, and run `make configure-secrets`. Deploy the verified snapshot or replica with `EXPECTED_EPOCH=none`. Check the public connector and a successful `nba-replica-probe`, then create and independently restore a fresh S3 checkpoint. Retire the old infrastructure only after these checks and after confirming the old volume is no longer needed.
 
-## Local verification
+## Historical local verification
 
-On a Ryzen AI 5 340 x86-64 development machine, the origin ran under a systemd cgroup with a 20% single-core CPU quota and 640 MiB memory ceiling. A disposable WAL database used the rebased league schema, 32 seeded teams and 1,312 fixture games, including 16 unrevealed finals. The app served the built Vite health-screen frontend. Requests went directly to the origin.
+These measurements were first recorded in `bd1abcc`. The exact tested revision and ApacheBench HTTP status breakdown were not recorded. On a Ryzen AI 5 340 x86-64 development machine, the origin ran under a systemd cgroup with a 20% single-core CPU quota and 640 MiB memory ceiling. A disposable WAL database used the rebased league schema, 32 seeded teams and 1,312 fixture games, including 16 unrevealed finals. The app served the built Vite health-screen frontend. Requests went directly to the origin.
 
 | 2026-12-11 test | Result |
 | --- | --- |
 | 25 s mixed workload with 100 clients browsing teams, HTML and JS at ~1 req/s each, plus 60 bot clients at ~4 req/s each | 2,500/2,500 public responses were 200. Public p50/p95/p99 were 4.59/17.97/109.13 ms. 6,000 bot requests produced 2,000 public 200s on query variants, 2,000 unknown-route 404s, 1,970 rate-limited 429s and 30 bad-auth 401s. Origin CPU time was 0.78 s over 25 s, about 0.031 vCPU, and peak cgroup memory was ~28 MiB. |
-| ApacheBench, `ab -k -c 100 -t 15 -n 1000000` against `/api/teams` | 89,519 completed, zero failures, 5,962 req/s, p95 68 ms and p99 76 ms. The server closed HTTP/1.0 connections, so the test also exercised connection churn. |
+| ApacheBench, `ab -k -c 100 -t 15 -n 1000000` against `/api/teams` | 89,519 completions including possible HTTP errors, 5,962 completions/s, p95 68 ms and p99 76 ms. The server closed HTTP/1.0 connections, so the test also exercised connection churn. |
 
 The origin smoke test verified the public win count excluded all 16 unrevealed finals. It also checked ETag revalidation, the static cache headers, both admin rate limits and SQLite integrity of the HTTP dump. Litestream forced a live WAL sync to a local S3-compatible server, restored at transaction 2 and matched all 32 teams including a write after replication started. The x86-64 release bundle also started in an Amazon Linux 2023 container and served the built frontend and API. A local rollout harness exercised first deployment, a normal update, rollback after a migration error, standalone database recovery, and the nightly backup command with a distinct unprivileged app user. The harness did not exercise a League Office checkpoint after cutover. The database and WAL sidecars remained writable by that app user. It used the real backend and Litestream with a local S3-compatible store and simulated SSM, mounts, and systemd.
 
 The CI fixture in `infra/tests/rollout.sh` exercises connector failure, interrupted rollouts, and HTTP rollback across releases and checkpoint restores with the real app, Litestream, and an S3 emulator.
 
-This is a constrained local measurement of the current read endpoints on x86-64. Benchmark Graviton and simulation writes during the conference rehearsal. The AWS and Cloudflare plan was checked locally without provisioning either service. Live endpoint reachability, cache hit rate, backup upload and actual conference data scale require verification on the deployed stack.
+These results cannot establish current successful read capacity. Rehearse on Graviton using the production site, populated box scores, standings, schedule, draft and projector polling, simulation writes and background traffic over shared venue Wi-Fi. Record the revision, status counts (including 429s), successful request rate and latency percentiles by route. The AWS and Cloudflare plan was checked locally without provisioning either service. Live endpoint reachability, cache hit rate, backup upload and actual conference data scale require verification on the deployed stack.
 
 ## Appendix · 2026-12-11 infrastructure audit
 
