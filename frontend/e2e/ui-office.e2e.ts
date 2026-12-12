@@ -54,8 +54,10 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
 
     const status = { ...regular.status, phase: "FREE_AGENCY" };
     await record(page, "admin/overview", { status, pendingTrades: 0, pendingBids: 1, lastSimulation: null, audit: [] });
+    const listing = regular.freeAgents.freeAgents[0];
     const freeAgents = [{
-      ...regular.freeAgents.freeAgents[0], status: "AVAILABLE", bidRound: 1, attemptsUsed: { SEA: 1 }, bids: [{
+      ...listing, player: { ...listing.player, openingSalaryCost: listing.player.salaryCost, activeSalaryCost: null },
+      status: "AVAILABLE", bidRound: 1, attemptsUsed: { SEA: 1 }, bids: [{
         id: 1, team: "SEA", attempt: 1, salaryCost: 1, status: "PENDING", valid: true, capRoomAfter: 32,
         createdAt: "2027-07-01T00:00:00Z", decidedAt: null,
         notes: "The delegate confirmed the proposed salary for this season and requested that staff review the revised paperwork.",
