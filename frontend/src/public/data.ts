@@ -6,7 +6,7 @@ import { publicPoll } from "../ui/polling";
 import { useQuery } from "../api/use-query";
 
 export function useTeams() {
-  return useQuery("/api/teams", api.teams);
+  return useQuery("/api/teams", (signal) => api.teams(signal));
 }
 
 export function useTeamNames() {

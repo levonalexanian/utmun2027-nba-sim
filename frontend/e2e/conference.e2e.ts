@@ -1,11 +1,14 @@
+import assert from "node:assert/strict";
 import { test } from "./scenario";
+import type { ApiProblem } from "../src/api/types";
 import { publicPoll, projectorPoll } from "../src/ui/polling";
 import { expect } from "@playwright/test";
-import { advance, button, phase, shot } from "./office";
+import { advance, button, officeToken, phase, shot } from "./office";
 import { draft, expansion, freeAgency, lottery } from "./offseason";
 import { postseason, regularSeason, setRosterLimit } from "./season";
 
 test("the League Office runs all three conference days with paced public releases", async ({ page: office, browser, baseURL }) => {
+  assert(baseURL, "The conference requires a Playwright base URL.");
   const audience = await browser.newContext({ baseURL });
   const delegate = await audience.newPage();
   const projector = await audience.newPage();
@@ -81,11 +84,12 @@ test("the League Office runs all three conference days with paced public release
     await expect(office.getByText("The conference seasons are complete.")).toBeVisible();
     await expect(button(office, "Advance phase")).toHaveCount(0);
     const extra = await office.request.post("/api/admin/phase/advance", {
-      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      headers: { Authorization: "Bearer " + officeToken() },
       data: { confirmation: "ADVANCE", expectedPhase: "COMPLETE", expectedSeasonYear: 2028 },
     });
     expect(extra.status()).toBe(409);
-    expect((await extra.json()).error).toMatchObject({
+    const { error } = (await extra.json()) as { error: ApiProblem };
+    expect(error).toMatchObject({
       code: "CONFLICT", message: "The committee has completed its final season.",
     });
     expect(await (await office.request.get("/api/status")).json()).toMatchObject({ seasonYear: 2028, phase: "COMPLETE" });

@@ -181,7 +181,7 @@ function TradeEditor({ selected, ready, status, onSaved }: {
   const approve = allSigned && (Boolean(verdict?.valid) || allowOverride);
   const canSave = verdict?.canSubmit;
   const approved = selected?.status === "APPROVED";
-  const blocked = action.busy || !!query.loading;
+  const blocked = action.busy || query.loading;
   function revise(changes: Partial<typeof form>) {
     setOverrideDraft("");
     setForm({ ...form, ...changes, participants: (changes.participants ?? form.participants).map(({ team }) => ({ team, signed: false })) });

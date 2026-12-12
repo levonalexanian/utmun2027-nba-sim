@@ -72,15 +72,15 @@ export async function officeResponse<T>(
 
 export async function officeGet<T>(page: Page, route: string): Promise<T> {
   const response = await page.request.get("/api/admin" + route, {
-    headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+    headers: { Authorization: "Bearer " + officeToken() },
   });
   expect(response.status(), "GET /api/admin" + route).toBe(200);
-  return response.json();
+  return (await response.json()) as T;
 }
 
 export async function phase(page: Page, year: number, name: string, timeout = 10_000) {
   const strip = page.locator(".status-strip");
-  await expect(strip).toContainText(year + "–" + String(year + 1).slice(-2));
+  await expect(strip).toContainText(String(year) + "–" + String(year + 1).slice(-2));
   await expect(strip.getByText(name, exact)).toBeVisible({ timeout });
 }
 

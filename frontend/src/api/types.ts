@@ -31,7 +31,7 @@ export const positions = ["PG", "SG", "SF", "PF", "C"] as const;
 export const playerPools = ["ROSTER", "FREE_AGENT", "PROSPECT"] as const;
 type GameStage = typeof gameStages[number];
 type PlayoffRound = "FIRST_ROUND" | "CONFERENCE_SEMIFINALS" | "CONFERENCE_FINALS" | "FINALS";
-export type Game = {
+export interface Game {
   id: number; seasonYear: number; stage: GameStage; day: number; homeTeam: string; awayTeam: string;
   status: "SCHEDULED" | "FINAL"; homeScore: number | null; awayScore: number | null;
   overtimePeriods: number; revealed: boolean; playInSlot: string | null; seriesId: number | null; seriesGameNumber: number | null;
@@ -76,13 +76,13 @@ export interface PlayerDetail {
   historicalStats: HistoricalStats[]; currentSeasonStats: SeasonStats | null; seasonStats: SeasonStats[];
   gameLog: { game: Game; team: string; line: Line }[];
 };
-export type Cap = { maxIndividualSalary: number; maxStarters: number; regulationMinutes: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
+export interface Cap { maxIndividualSalary: number; maxStarters: number; regulationMinutes: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number }
 export const defensiveFocuses = ["BALANCED", "PERIMETER", "INTERIOR"] as const;
 export const developmentPlans = ["BALANCED", "SHOOTING", "PLAYMAKING", "DEFENSE", "REBOUNDING"] as const;
 export const staffRoles = ["HEAD_COACH", "DEVELOPMENT", "NUTRITION"] as const;
-export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: typeof defensiveFocuses[number]; loadManagement: number; developmentPlan: typeof developmentPlans[number]; notes: string | null };
-export type Staff = { role: typeof staffRoles[number]; name: string | null; quality: number; plan: string | null };
-export type TeamDetail = {
+export interface Tactics { pace: number; threePointEmphasis: number; defensiveFocus: typeof defensiveFocuses[number]; loadManagement: number; developmentPlan: typeof developmentPlans[number]; notes: string | null }
+export interface Staff { role: typeof staffRoles[number]; name: string | null; quality: number; plan: string | null }
+export interface TeamDetail {
   team: Team; standing: Standing; cap: Cap; roster: RosterPlayer[]; picks: Pick[]; unassignedPicks?: Pick[];
   tactics: Tactics | null; staff: Staff[]; recentGames: Game[]; transactions: Transaction[];
 }
@@ -107,12 +107,12 @@ export type OfficeDraft = Draft & {
   actions: { id: number; auditId: number; kind: AuditKind }[];
   caps: Record<string, Cap>;
 };
-export type Prospect = { id: number; scoutingRank: number; scoutingNotes: string | null; player: PlayerCard };
-export type FreeAgent = { id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard; allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null };
-export type FreeAgentList = { maxIndividualSalary: number; seasonYear: number; freeAgents: FreeAgent[] };
-export type Transaction = { id: number; kind: AuditKind; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string };
-export type PopularityChange = { id: number; seasonYear: number; previousValue: number; newValue: number; reason: string; createdAt: string };
-export type Popularity = { value: number; history: PopularityChange[]; nextOffset: number | null };
+export interface Prospect { id: number; scoutingRank: number; scoutingNotes: string | null; player: PlayerCard }
+export interface FreeAgent { id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard; allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null }
+export interface FreeAgentList { maxIndividualSalary: number; seasonYear: number; freeAgents: FreeAgent[] }
+export interface Transaction { id: number; kind: AuditKind; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string }
+export interface PopularityChange { id: number; seasonYear: number; previousValue: number; newValue: number; reason: string; createdAt: string }
+export interface Popularity { value: number; history: PopularityChange[]; nextOffset: number | null }
 export const leaderStats = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG_PCT", "THREE_PCT", "FT_PCT"] as const;
 export type LeaderStat = typeof leaderStats[number];
 export interface Leaders { seasonYear: number; stat: LeaderStat; minGames: number; leaders: { rank: number; player: PlayerCard; games: number; value: number }[] }

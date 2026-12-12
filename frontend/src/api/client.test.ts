@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createClient } from "./create-client";
-import { httpTransport } from "./transport";
+import { type RequestOptions, type Transport, httpTransport } from "./transport";
 import type { SimulationJob, Status } from "./types";
 
 const status: Status = { seasonYear: 2026, phase: "REGULAR_SEASON", simDay: 26, popularity: 60, tradeDeadlinePassed: false };
@@ -76,8 +76,10 @@ describe("league HTTP client", () => {
     await expect(office.simulatePreview(selection, controller.signal)).resolves.toEqual(preview);
     controller.abort();
     expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual(selection);
-    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ ...selection, planVersion: preview.planVersion, confirmed: true });
+    const [previewBody, launchBody] = fetcher.mock.calls.map(([, options]) => options?.body);
+    if (typeof previewBody !== "string" || typeof launchBody !== "string") throw new Error("Expected JSON simulation requests.");
+    expect(JSON.parse(previewBody)).toEqual(selection);
+    expect(JSON.parse(launchBody)).toEqual({ ...selection, planVersion: preview.planVersion, confirmed: true });
     await expect(office.simulatePreview("DAY", undefined, 12)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     await expect(office.simulate({ mode: "WEEK", planVersion: "week", seriesId: 12 })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual(selection);
@@ -85,13 +87,17 @@ describe("league HTTP client", () => {
   });
 
   it("sends ownerless forfeitures and requires a reason and appropriate confirmation for limits", async () => {
-    const request = vi.fn().mockResolvedValue({ data: {}, auditId: 1, undoable: false });
-    const office = createClient(request).office("office-test");
+    const request = vi.fn<(path: string, options?: RequestOptions) => void>();
+    const transport: Transport = <T,>(path: string, options?: RequestOptions) => {
+      request(path, options);
+      return Promise.resolve({ data: {}, auditId: 1, undoable: false } as T);
+    };
+    const office = createClient(transport).office("office-test");
     const pass = { expectedPickNumber: 9, expectedOwnerTeam: null, expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: "Pass this pick" } as const;
     const owner = { expectedPickNumber: 10, expectedOwnerTeam: null, expectedStatus: "UNRESOLVED", status: "AVAILABLE", reason: "Conveyed", ownerTeam: "WAS" } as const;
     await office.resolvePick(1, pass);
     await office.resolvePick(2, owner);
-    expect(request.mock.calls.map(([, options]) => JSON.parse(JSON.stringify(options.body)))).toEqual([pass, owner]);
+    expect(request.mock.calls.map(([, options]) => options?.body)).toEqual([pass, owner]);
     expectTypeOf<{ rosterMax: number; expectedSeasonYear: number }>().not.toExtend<Parameters<typeof office.patchSettings>[0]>();
     expectTypeOf<typeof pass & { ownerTeam: string }>().not.toExtend<Parameters<typeof office.resolvePick>[1]>();
     await expect(office.patchSettings({ expectedSeasonYear: 2026, expectedSettings: { rosterMin: 12, salaryCap: 45 }, reason: "No limit" })).rejects.toMatchObject({ status: 400 });
@@ -224,7 +230,7 @@ describe("response validation and request lifetime", () => {
       await expect(call()).rejects.toMatchObject({ code: "INVALID_RESPONSE", status });
     };
     await invalid(api.standings, { conferences: [null], divisions: [], seasonYear: 2026 });
-    await invalid(api.teams, { teams: [null] });
+    await invalid(() => api.teams(), { teams: [null] });
     await invalid(office.overview, {});
     await invalid(office.overview, { status, pendingTrades: 0, pendingBids: 0, lastSimulation: null, audit: [{}] });
     await invalid(() => office.job(8), { ...job, status: "DONE" });
@@ -274,12 +280,20 @@ describe("response validation and request lifetime", () => {
   it("bounds both login and write body reads and warns about an unknown outcome", async () => {
     vi.useFakeTimers();
     try {
-      const fetcher = vi.fn<typeof fetch>(async (_, options) => {
+      const fetcher = vi.fn<typeof fetch>((_, options) => {
         const response = new Response();
         vi.spyOn(response, "json").mockImplementation(() => new Promise((_, reject) => {
-          options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason));
+          const signal = options?.signal;
+          if (!signal) {
+            reject(new Error("Expected a request cancellation signal."));
+            return;
+          }
+          signal.addEventListener("abort", () => {
+            const cause: unknown = signal.reason;
+            reject(cause instanceof Error ? cause : new Error("Request cancelled."));
+          });
         }));
-        return response;
+        return Promise.resolve(response);
       });
       const office = createClient(httpTransport(fetcher)).office("staff");
       const read = expect(office.overview()).rejects.toMatchObject({ code: "REQUEST_TIMEOUT" });

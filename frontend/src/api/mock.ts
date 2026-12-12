@@ -195,6 +195,7 @@ export function createFixtureTransport(phase: keyof typeof phases): Transport {
         const match = /^\/(teams|players|games)\/([^/]+)$/.exec(path);
         if (!match) return undefined;
         const [, resource, id] = match;
+        if (!id) return undefined;
         const decoded = decodeURIComponent(id);
         if (resource === "teams") {
           if (!/^[A-Z]{2,3}$/.test(decoded)) invalid("team", "A team must be an uppercase abbreviation.");
@@ -205,13 +206,14 @@ export function createFixtureTransport(phase: keyof typeof phases): Transport {
           if (Object.hasOwn(recording.playerProfiles ?? {}, decoded)) return recording.playerProfiles?.[decoded];
           return undefined;
         }
-        const number = integer({ id: decoded }, "id", 1, Number.MAX_SAFE_INTEGER)!;
-        return recording.gameDetails?.[number];
+        const number = integer({ id: decoded }, "id", 1, Number.MAX_SAFE_INTEGER);
+        return number === undefined ? undefined : recording.gameDetails?.[number];
       }
     }
   }
 
   return async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
+    await Promise.resolve();
     options.signal?.throwIfAborted();
     if ((options.method ?? "GET") !== "GET" || options.token !== undefined || options.body !== undefined || path.startsWith("/admin/")) {
       throw new ApiError("The recorded demo only supports public reads.", 405, "FIXTURE_READ_ONLY");

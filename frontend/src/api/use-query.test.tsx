@@ -181,15 +181,15 @@ it.each(["overview", "/api/admin/overview"])("isolates and cancels each private 
   const pending = deferred<string>();
   const load = vi.fn<(signal: AbortSignal) => Promise<string>>().mockReturnValue(pending.promise);
   const first = renderHook(() => useQuery(key, load, 5000));
-  const second = renderHook(() => useQuery(key, async () => "other", 5000));
+  const second = renderHook(() => useQuery(key, () => Promise.resolve("other"), 5000));
   await advance();
   expect(first.result.current.loading).toBe(true);
   expect(second.result.current).toMatchObject({ loading: false, data: "other" });
   first.unmount();
-  expect(load.mock.calls[0][0].aborted).toBe(true);
+  expect(load.mock.calls[0]?.[0].aborted).toBe(true);
   second.unmount();
   expect(vi.getTimerCount()).toBe(0);
-  const fresh = renderHook(() => useQuery(key, async () => "new"));
+  const fresh = renderHook(() => useQuery(key, () => Promise.resolve("new")));
   expect(fresh.result.current.data).toBeUndefined();
   await advance();
   expect(fresh.result.current.data).toBe("new");
@@ -201,13 +201,13 @@ it("reports team loading, flags a failed one-shot revalidation and clears it on 
   const first = renderHook(() => useQuery("/api/teams", load));
   await advance();
   expect(first.result.current.loading).toBe(true);
-  await act(() => teams.resolve("old"));
+  await act(() => { teams.resolve("old"); return teams.promise; });
   expect(first.result.current.loading).toBe(false);
   first.unmount();
   const next = renderHook(() => useQuery("/api/teams", load));
   await advance();
   expect(next.result.current).toMatchObject({ data: "old", stale: true, loading: false });
-  act(() => next.result.current.retry());
+  act(() => { next.result.current.retry(); });
   await advance(60_000);
   expect(next.result.current).toMatchObject({ data: "new", stale: false });
   expect(load).toHaveBeenCalledTimes(3);
@@ -249,11 +249,11 @@ it("staggers recurring and overdue projector reads without restarting on a brief
   const start = Date.now();
   const events: string[] = [];
   for (const key of ["status", "draft"]) {
-    renderHook(() => useQuery("/api/" + key, async () => events.push(key + (Date.now() - start)), 5000, key === "status" ? 2500 : 5000));
+    renderHook(() => useQuery("/api/" + key, () => Promise.resolve(events.push(key + String(Date.now() - start))), 5000, key === "status" ? 2500 : 5000));
   }
   const visibility = (value: boolean) => {
     hidden = value;
-    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
   };
   await advance(1000);
   visibility(true);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { ApiError } from "./transport";
 
-type Result<T> = { data?: T; error?: Error; stale: boolean; loading: boolean };
+interface Result<T> { data?: T; error?: Error; stale: boolean; loading: boolean }
 type FetchData<T> = (signal: AbortSignal) => Promise<T>;
 interface Listener<T> { notify: () => void; fetchData: FetchData<T>; interval: number; firstDelay: number }
 
@@ -171,7 +171,7 @@ function queryFor<T>(key: string) {
       if (!entry) {
         const phase = Math.floor(Math.random() * 500);
         entry = createQuery<T>(() => publicQueries.delete(key), phase);
-        publicQueries.set(key, entry as ReturnType<typeof createQuery<unknown>>);
+        publicQueries.set(key, entry);
       }
       return entry.subscribe(listener);
     },

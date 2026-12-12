@@ -14,7 +14,7 @@ async function listen(server: Server) {
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing TCP address");
-  return "http://127.0.0.1:" + address.port;
+  return "http://127.0.0.1:" + String(address.port);
 }
 
 it("refuses unsafe capture sources before any write and leaves all three recordings intact", async () => {
@@ -22,7 +22,7 @@ it("refuses unsafe capture sources before any write and leaves all three recordi
   let scenario = "";
   const requests: string[] = [];
   const opening = createServer((request, response) => {
-    requests.push(request.method + " " + request.url);
+    if (request.method && request.url) requests.push(request.method + " " + request.url);
     const routes: Record<string, unknown> = {
       "/api/status": { seasonYear: 2026, phase: "EXPANSION_DRAFT", simDay: 0, popularity: 50, tradeDeadlinePassed: false },
       "/api/admin/expansion": {
@@ -31,18 +31,18 @@ it("refuses unsafe capture sources before any write and leaves all three recordi
       },
       "/api/admin/audit?limit=1": { entries: [{ id: 1 }] },
     };
-    response.end(JSON.stringify(routes[request.url!] ?? {}));
+    response.end(JSON.stringify(routes[request.url ?? ""] ?? {}));
   });
   const postseason = createServer((request, response) => {
-    const url = new URL(request.url!, "http://127.0.0.1");
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const [, , key, game] = url.pathname.split("/");
     const routes: Record<string, unknown> = {
       ...playoffs, schedule: Reflect.get(playoffs.schedule, url.searchParams.get("day") ?? "214"),
-      games: Reflect.get(playoffs.gameDetails, game),
+      games: game && Object.hasOwn(playoffs.gameDetails, game) ? Reflect.get(playoffs.gameDetails, game) : undefined,
     };
     if (scenario === "unavailable") response.statusCode = 503;
     if (scenario === "wrong day") routes.status = { ...playoffs.status, simDay: 215 };
-    response.end(JSON.stringify(routes[key]));
+    response.end(JSON.stringify(routes[key ?? ""]));
   });
   try {
     await mkdir(join(root, "fixtures"));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { expect } from "@playwright/test";
 import type { ApiProblem, Audit, Bid, Draft, FreeAgent, OfficeFreeAgent, TeamDetail, Transaction, Schedule, SimulationJob, SimulationPreview, Status, Write } from "../src/api/types";
-import { advance, button, confirm, exact, officeGet, officeResponse, panel, publicRead, shot } from "./office";
+import { advance, button, confirm, exact, officeGet, officeResponse, officeToken, panel, publicRead, shot } from "./office";
 import { lottery, saveOpeningOrder } from "./offseason";
 import { seedSeason, test, unlock } from "./scenario";
 import { finishedJob, readJob, release, simulate, startSimulation } from "./season";
@@ -39,7 +39,7 @@ test.describe("lottery disclosure", () => {
     const reveal = button(office, /^Reveal pick #16 /);
     await expect(reveal).toBeEnabled();
     const competing = await office.request.post("/api/admin/lottery/reveal", {
-      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      headers: { Authorization: "Bearer " + officeToken() },
       data: { count: 1, expectedSeasonYear: 2027, expectedRevealedCount: 0 },
     });
     expect(competing.status()).toBe(200);
@@ -50,6 +50,7 @@ test.describe("lottery disclosure", () => {
   });
 
   test("reveals each slot to an already-open projector", async ({ page: office, baseURL, browser }) => {
+    assert(baseURL, "The conference requires a Playwright base URL.");
     const audience = await browser.newContext({ baseURL });
     try {
       const delegate = await audience.newPage();
@@ -65,6 +66,7 @@ test.describe("lottery disclosure", () => {
 
 test("rolls back a reading while public Chromium readers revalidate", async ({ page: office, baseURL, browser }) => {
   await unlock(office, "/office/audit");
+  assert(baseURL, "The conference requires a Playwright base URL.");
   const audience = await browser.newContext({ baseURL });
   try {
     const projector = await audience.newPage();
@@ -128,26 +130,28 @@ test.describe("draft recovery", () => {
 
   test("undoes and resets an announced selection in front of the projector", async ({ page: office, baseURL, browser }) => {
     await unlock(office, "/office/draft");
+    assert(baseURL, "The conference requires a Playwright base URL.");
     const audience = await browser.newContext({ baseURL });
     try {
       const projector = await audience.newPage();
       const delegate = await audience.newPage();
       const board = await saveOpeningOrder(office);
-      const pick = board.picks.find(({ id }) => id === board.onTheClock)!;
+      const pick = board.picks.find(({ id }) => id === board.onTheClock);
+      assert(pick, "Expected a pick on the clock.");
       await projector.goto("/screen/draft");
       await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
 
       expect(pick.status).toBe("AVAILABLE");
-      async function select() {
+      async function select(pickId: number) {
         await button(office, "#1 AJ Dybantsa SF").click();
         await button(office, "Select AJ Dybantsa").click();
-        const { data } = await officeResponse<Write<Draft>>(office, `/draft/picks/${String(pick.id)}/select`, () => confirm(office, "Confirm pick"));
-        expect(data.picks.find(({ id }) => id === pick.id)?.playerSlug).toBe("aj-dybantsa");
+        const { data } = await officeResponse<Write<Draft>>(office, `/draft/picks/${String(pickId)}/select`, () => confirm(office, "Confirm pick"));
+        expect(data.picks.find(({ id }) => id === pickId)?.playerSlug).toBe("aj-dybantsa");
         await expect(projector.getByText("Pick 2 · Round 1", exact)).toBeVisible();
         await expect(projector.getByText("AJ Dybantsa", exact)).toBeVisible();
       }
 
-      await select(pick);
+      await select(pick.id);
       await button(office, "Undo last pick").click();
       const { data: undone } = await officeResponse<Write<Draft>>(office, "/draft/picks/undo", () => confirm(office, "Undo pick"));
       expect(undone.onTheClock).toBe(pick.id);
@@ -155,7 +159,7 @@ test.describe("draft recovery", () => {
       await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
       await expect(projector.getByText("No selections announced.", exact)).toBeVisible();
 
-      await select();
+      await select(pick.id);
       await button(office, "Reset draft").click();
       const dialog = office.getByRole("dialog", { name: "Reset the draft?" });
       await expect(button(dialog, "Reset draft")).toBeDisabled();
@@ -192,6 +196,7 @@ test.describe("free-agent privacy", () => {
 
   test("keeps bids private and preserves rejected offers without changing prior bids", async ({ page: office, baseURL, browser }) => {
     await unlock(office, "/office/free-agency");
+    assert(baseURL, "The conference requires a Playwright base URL.");
     const audience = await browser.newContext({ baseURL });
     try {
       const delegate = await audience.newPage();
@@ -346,7 +351,7 @@ test.describe("season simulation", () => {
       expect(job.fromDay).toBe(first.toDay + 1);
       expect(job.gameCount).toBeGreaterThan(0);
       expect(await readJob(office, job.id)).toMatchObject({ status: "RUNNING", completedBatches: 0 });
-      const cancellation = await officeResponse<SimulationJob>(office, `/simulate/${job.id}/cancel`,
+      const cancellation = await officeResponse<SimulationJob>(office, `/simulate/${String(job.id)}/cancel`,
         () => button(office, "Cancel after this batch").click());
       expect(cancellation.id).toBe(job.id);
     } finally {
@@ -382,6 +387,7 @@ test.describe("an idle opening day", () => {
       db.close();
     }
     await office.goto("/office/simulate");
+    assert(baseURL, "The conference requires a Playwright base URL.");
     const audience = await browser.newContext({ baseURL });
     try {
       const projector = await audience.newPage();
@@ -403,7 +409,7 @@ test.describe("an idle opening day", () => {
       expect(day.status()).toBe(200);
       const { games } = await day.json() as Schedule;
       expect(games.length).toBeGreaterThan(0);
-      await expect(office.getByText(`Simulates ${games.length} games, days 2–2.`)).toBeVisible();
+      await expect(office.getByText(`Simulates ${String(games.length)} games, days 2–2.`)).toBeVisible();
       const next = await simulate(office, "Day", { games: games.length });
       expect(next).toMatchObject({ fromDay: 2, toDay: 2 });
       await expect(header).toContainText("Day 2");

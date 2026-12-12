@@ -129,7 +129,7 @@ export function PlayersPage() {
   const filters = { q, team, position, pool, offset, limit: pageSize };
 
   useEffect(() => {
-    if ((params.get("position") ?? "") !== (position ?? "") || (params.get("pool") ?? "") !== (pool ?? "")) {
+    if ((params.get("position") ?? undefined) !== position || (params.get("pool") ?? undefined) !== pool) {
       setParams(withFilters(params, { position, pool }), { replace: true });
     }
   }, [params, position, pool, setParams]);
@@ -244,7 +244,7 @@ export function PlayerPage() {
             <HistoryReason reason={bio.noHistoryReason} />}</Panel>
           <Panel title="Simulation game log" actions={<span className="eyebrow">Latest 25 games of the current season</span>}>{gameLog.length ? <DataTable caption="Simulation game log" rows={gameLog} rowKey={({ game }) => game.id} columns={[
             { id: "game", label: "Game", pinned: true, rowHeader: true, cell: ({ game }) => <Link to={`/games/${String(game.id)}`}>Day {game.day} · {game.awayTeam} at {game.homeTeam}</Link> },
-            { id: "team", label: "Team", cell: ({ team }) => team ?? missing },
+            { id: "team", label: "Team", cell: ({ team }) => team },
             { id: "minutes", label: "MIN", numeric: true, cell: ({ line }) => line.dnpReason ? `DNP · ${line.dnpReason}` : decimal(line.minutes) },
             { id: "points", label: "PTS", numeric: true, cell: ({ line }) => line.dnpReason ? missing : line.points },
             { id: "rebounds", label: "REB", numeric: true, cell: ({ line }) => line.dnpReason ? missing : line.rebounds },

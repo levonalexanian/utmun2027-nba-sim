@@ -551,7 +551,7 @@ function auditEntry(): Audit {
 
 describe("Rollback previews", () => {
   const changes = Array.from({ length: 100 }, (_, index) => ({
-    ...auditEntry(), id: 153 - index, summary: index === 0 ? "Later setting discarded" : "Change " + index,
+    ...auditEntry(), id: 153 - index, summary: index === 0 ? "Later setting discarded" : "Change " + String(index),
   }));
   it.each([
     { recoverable: false, nextOffset: null, message: "This checkpoint is unavailable." },

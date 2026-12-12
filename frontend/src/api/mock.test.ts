@@ -32,7 +32,7 @@ it("matches display names and folded slugs and keeps the recorded catalog in liv
   if (!cam) throw new Error("Expected Cam Christie in the recorded catalog.");
   expect(cam.slug).toBe("cameron-christie");
   expect(cam.activeSalaryCost).toBe(cam.salaryCost);
-  for (const [q, slug] of [["herbert-jones", "herb-jones"], ["moritz-wagner", "moe-wagner"]]) {
+  for (const [q, slug] of [["herbert-jones", "herb-jones"], ["moritz-wagner", "moe-wagner"]] as const) {
     await expect(demo.players({ q })).resolves.toMatchObject({ players: [{ slug }] });
   }
   const found = await demo.players({ q: "lonzo-ball", pool: "FREE_AGENT" });
@@ -136,11 +136,12 @@ it("serves phase-specific standings and box scores for showcase game links", asy
       const detail = await api.game(String(game.id));
       expect(detail.game).toEqual(game);
       if (game.revealed) {
+        if (game.homeScore === null || game.awayScore === null) throw new Error("Expected a recorded final score.");
         expect(detail.home.lines.length).toBeGreaterThan(0);
         expect(detail.home.totals?.points).toBe(game.homeScore);
         expect(detail.away.totals?.points).toBe(game.awayScore);
-        expect(detail.home.totals?.plusMinus).toBe(game.homeScore! - game.awayScore!);
-        expect(detail.away.totals?.plusMinus).toBe(game.awayScore! - game.homeScore!);
+        expect(detail.home.totals?.plusMinus).toBe(game.homeScore - game.awayScore);
+        expect(detail.away.totals?.plusMinus).toBe(game.awayScore - game.homeScore);
       } else {
         expect(game).toMatchObject({ status: "SCHEDULED", homeScore: null, awayScore: null, overtimePeriods: 0 });
         expect(detail).toMatchObject({ home: { lines: [], totals: null }, away: { lines: [], totals: null }, injuries: [] });
@@ -213,7 +214,7 @@ it("rejects invalid filters and out-of-recording years and matches entire routes
     ["/schedule", "stage", "PRE"], ["/transactions", "kind", "WRONG"], ["/players", "pool", "NBA"],
     ["/players", "position", "G"], ["/players", "q", "é".repeat(41)], ["/players", "q", "a\0b"],
     ["/schedule", "team", "bos"], ["/draft", "year", "2025"], ["/status", "extra", "1"],
-  ]) await expect(read(route, { query: { [field]: value } })).rejects.toMatchObject({ status: 400, details: { field } });
+  ] as const) await expect(read(route, { query: { [field]: value } })).rejects.toMatchObject({ status: 400, details: { field } });
   for (const route of ["/players", "/schedule", "/transactions"]) {
     await expect(read(route, { query: { team: "ZZZ" } })).rejects.toMatchObject({ status: 404 });
   }
@@ -227,7 +228,9 @@ it("rejects invalid filters and out-of-recording years and matches entire routes
 
 it("pages newest popularity changes first in chronological order within each page", async () => {
   const original = regular.popularity.history;
-  const history = [1, 2, 3].map((id) => ({ ...original[0], id }));
+  const [first] = original;
+  if (!first) throw new Error("Expected a recorded popularity change.");
+  const history = [1, 2, 3].map((id) => ({ ...first, id }));
   regular.popularity.history = history;
   try {
     expect(await demo.popularity(undefined, { limit: 2 })).toEqual({ value: 56, history: history.slice(1), nextOffset: 2 });

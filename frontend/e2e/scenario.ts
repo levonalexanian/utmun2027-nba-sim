@@ -6,6 +6,9 @@ import { button, officeToken } from "./office";
 
 type Seed = (db: DatabaseSync) => void;
 interface Scenario { database: string; prepare: () => Promise<string> }
+interface ServerModule {
+  launchServer: (executable: string, env: NodeJS.ProcessEnv, cwd: string) => Promise<{ origin: string; stop: () => Promise<string> }>;
+}
 
 export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
   seed: [{ apply: () => undefined }, { option: true }],
@@ -30,12 +33,12 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
             db.close();
           }
           const module = join(repo, "backend/bin/test/server.mjs");
-          const { launchServer } = await import(module);
+          const { launchServer } = (await import(module)) as ServerModule;
           const env = { ...process.env };
           delete env.PORT;
-          const server: { origin: string; stop: () => Promise<string> } = await launchServer(
+          const server = await launchServer(
             join(repo, "backend/_build/default/bin/main.exe"), {
-              ...env, APP_ENV: "production", ADMIN_TOKEN: process.env.E2E_ADMIN_TOKEN,
+              ...env, APP_ENV: "production", ADMIN_TOKEN: officeToken(),
               CREDENTIALS_DIRECTORY: "", BIND_ADDRESS: "127.0.0.1", DB_PATH: database,
               STATIC_DIR: join(repo, "frontend/dist"), MIGRATIONS_DIR: join(repo, "prisma/migrations"),
               SNAPSHOT_DIR: join(directory, "snapshots"), REQUEST_LOG: "0",

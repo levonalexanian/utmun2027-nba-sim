@@ -53,7 +53,7 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
     if (order !== null) orderCounts.set(order, (orderCounts.get(order) ?? 0) + 1);
   }
   const duplicates = [...orderCounts].filter(([, count]) => count > 1).map(([order]) => order).sort((a, b) => a - b);
-  const { maxStarters = 5, regulationMinutes = 48 } = cap;
+  const { maxStarters, regulationMinutes } = cap;
   const totalMinutes = maxStarters * regulationMinutes;
   const valid = starters <= maxStarters && minutes <= totalMinutes && !duplicates.length;
   const changed = rows.some(({ player, rotation }) => player.rotationOrder !== rotation.rotationOrder ||
@@ -237,7 +237,10 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics | nul
           {numericFields.map(([label, key, min]) => <label key={key} className="form-label">{label}
             <input className="field" type="number" required min={min} max={2} value={Number.isNaN(form[key]) ? "" : form[key]} onChange={(event) => { update(key, event.target.valueAsNumber); }} /></label>)}
           {tacticOptions.map(([label, key, values]) => <label key={key} className="form-label">{label}
-            <select className="field" value={form[key]} onChange={(event) => { update(key, event.target.value); }}>
+            <select className="field" value={form[key]} onChange={(event) => {
+                const value = values.find((option) => option === event.target.value);
+                if (value) update(key, value);
+              }}>
               {values.map((value) => <option key={value} value={value}>{words(value)}</option>)}
             </select></label>)}
         </div>

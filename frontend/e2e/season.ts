@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { expect, type Page } from "@playwright/test";
 import type { ApiProblem, Audit, Game, GameDetail, Playoffs, Schedule, Settings, SimulationJob, Standings, TeamDetail, Trade, TradeAsset, Write } from "../src/api/types";
+import { isRecord } from "../src/api/transport";
 import { publicPoll } from "../src/ui/polling";
-import { advance, button, confirm, exact, officeGet, officeResponse, panel, publicRead, shot } from "./office";
+import { advance, button, confirm, exact, officeGet, officeResponse, officeToken, panel, publicRead, shot } from "./office";
 
 export async function setRosterLimit(office: Page, limit: number, reason: string) {
   await office.goto("/office/settings");
@@ -104,8 +105,9 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
     }
   }
   for (const asset of assets) {
-    const source = details.get(asset.fromTeam)!;
-    const destination = details.get(asset.toTeam)!;
+    const source = details.get(asset.fromTeam);
+    const destination = details.get(asset.toTeam);
+    assert(source && destination, "Expected both teams in the proposed trade.");
     if (asset.playerSlug) {
       expect(source.roster.some(({ slug }) => slug === asset.playerSlug)).toBe(false);
       expect(destination.roster.some(({ slug }) => slug === asset.playerSlug)).toBe(true);
@@ -137,8 +139,11 @@ export async function startSimulation(office: Page, mode: Mode, seriesId?: numbe
   await button(office.getByRole("group", { name: "Simulation span" }), mode).click();
   if (seriesId !== undefined) {
     const [response] = await Promise.all([
-      office.waitForResponse((response) => response.url().endsWith("/api/admin/simulate/preview")
-        && response.request().postDataJSON()?.seriesId === seriesId),
+      office.waitForResponse((response) => {
+        if (!response.url().endsWith("/api/admin/simulate/preview")) return false;
+        const body: unknown = response.request().postDataJSON();
+        return isRecord(body) && body.seriesId === seriesId;
+      }),
       office.getByRole("combobox", { name: "Series", ...exact }).selectOption(String(seriesId)),
     ]);
     expect(response.status()).toBe(200);
@@ -155,7 +160,8 @@ export async function startSimulation(office: Page, mode: Mode, seriesId?: numbe
     if (confirmation) await confirm(office, "Simulate", typeof confirmation === "string" ? confirmation : undefined);
     else await expect(office.getByRole("dialog")).toHaveCount(0);
   }, { status: 202 });
-  const body = (await submission).postDataJSON();
+  const body: unknown = (await submission).postDataJSON();
+  assert(isRecord(body), "Expected a simulation submission.");
   expect(body.planVersion).toMatch(/^[a-f0-9]{64}$/);
   expect(body.seriesId).toBe(seriesId);
   expect(job.mode).toBe(mode.toUpperCase().replaceAll(" ", "_"));
@@ -163,7 +169,7 @@ export async function startSimulation(office: Page, mode: Mode, seriesId?: numbe
 }
 
 export async function readJob(office: Page, id: number) {
-  const job = await officeGet<SimulationJob>(office, "/simulate/" + id);
+  const job = await officeGet<SimulationJob>(office, "/simulate/" + String(id));
   expect(job.id).toBe(id);
   return job;
 }
@@ -171,7 +177,8 @@ export async function readJob(office: Page, id: number) {
 export async function finishedJob(office: Page, mode: Mode, id: number) {
   const poll: { result?: SimulationJob } = {};
   await expect.poll(async () => {
-    result = await readJob(office, id);
+    const result = await readJob(office, id);
+    poll.result = result;
     return result.status;
   }, { message: `Simulation ${mode} job ${String(id)} should finish`, timeout: 100_000 }).not.toBe("RUNNING");
   await expect(panel(office, "Simulation result")).toBeVisible();
@@ -209,7 +216,7 @@ export async function regularSeason(office: Page, delegate: Page, projector: Pag
   if (early) {
     expect(early).toMatchObject({ mode: "WEEK", fromDay: 1, toDay: 7 });
     const week = await Promise.all(Array.from({ length: 7 }, async (_, index) => {
-      const response = await delegate.request.get("/api/schedule?day=" + (index + 1));
+      const response = await delegate.request.get("/api/schedule?day=" + String((index + 1)));
       return (await response.json() as Schedule).games.map(({ id }) => id);
     }));
     expect(new Set(early.gameIds)).toEqual(new Set(week.flat()));
@@ -230,7 +237,7 @@ export async function regularSeason(office: Page, delegate: Page, projector: Pag
   expect(rows).toHaveLength(32);
   for (const row of rows) expect(row.wins + row.losses).toBe(82);
   await expect(delegate.getByRole("table")).toHaveCount(2);
-  await shot(delegate, year + "-regular-standings");
+  await shot(delegate, String(year) + "-regular-standings");
   await projector.setViewportSize({ width: 1280, height: 720 });
   await projector.goto("/screen/standings");
   await expect(projector.getByRole("table")).toHaveCount(2);
@@ -241,7 +248,7 @@ export async function regularSeason(office: Page, delegate: Page, projector: Pag
       const body = page.getByRole("table", { name }).locator("tbody tr");
       await expect(body).toHaveCount(16);
       expect(await body.evaluateAll((rows) => rows.map((row) => [
-        row.children[0].textContent, row.querySelector(".team-chip")?.textContent, row.children[2].textContent, row.children[3].textContent,
+        row.children[0]?.textContent, row.querySelector(".team-chip")?.textContent, row.children[2]?.textContent, row.children[3]?.textContent,
       ]))).toEqual(teams.map(({ seed, team, wins, losses }) => [String(seed), team, String(wins), String(losses)]));
       if (page === projector) {
         for (const element of [body.last(), body.last().locator("td").last()]) {
@@ -254,15 +261,15 @@ export async function regularSeason(office: Page, delegate: Page, projector: Pag
       }
     }
   }
-  await shot(projector, year + "-standings-projector");
+  await shot(projector, String(year) + "-standings-projector");
 
   const id = lastGame(closing);
   const { game } = await verifyGame(delegate, id, true);
   if (year === 2026) {
     await shot(delegate, "04-regular-box-score");
     await projector.goto("/screen/results");
-    await expect(projector.getByText("Day " + game.day, exact).first()).toBeVisible();
-    const tile = projector.getByRole("article", { name: new RegExp(`^${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}`) });
+    await expect(projector.getByText("Day " + String(game.day), exact).first()).toBeVisible();
+    const tile = projector.getByRole("article", { name: new RegExp(`^${game.awayTeam} ${String(game.awayScore)}, ${game.homeTeam} ${String(game.homeScore)}`) });
     await expect(tile.locator(".score")).toHaveText([String(game.awayScore), String(game.homeScore)]);
     await shot(projector, "04-results-projector");
   }
@@ -270,7 +277,7 @@ export async function regularSeason(office: Page, delegate: Page, projector: Pag
 
 function lastGame(job: SimulationJob) {
   const id = job.gameIds.at(-1);
-  if (id === undefined) throw new Error(`No games committed by ${job.mode} job ${job.id}`);
+  if (id === undefined) throw new Error(`No games committed by ${job.mode} job ${String(job.id)}`);
   return id;
 }
 
@@ -328,7 +335,7 @@ async function playIn(office: Page, delegate: Page, projector: Page, year: numbe
       const tiles = page.locator(page === delegate ? ".score-tile" : ".screen-playin [role=group]");
       await expect(tiles).toHaveCount(games.length, { timeout: publicPoll + 5000 });
       for (const game of games) {
-        const label = game.revealed ? `${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}. Final` :
+        const label = game.revealed ? `${game.awayTeam} ${String(game.awayScore)}, ${game.homeTeam} ${String(game.homeScore)}. Final` :
           `${game.awayTeam} at ${game.homeTeam}. Scheduled`;
         const tile = tiles.and(page.locator(`[aria-label*="${label}"]`));
         await expect(tile).toBeVisible();
@@ -344,11 +351,16 @@ async function playIn(office: Page, delegate: Page, projector: Page, year: numbe
   const { playIn } = await postseasonBoard(delegate, "/playoffs");
   expect(playIn.filter(({ revealed }) => revealed).map(({ id }) => id).sort()).toEqual([...gameIds].sort());
   for (const side of ["E", "W"]) {
-    const game = (slot: string) => playIn.find(({ playInSlot }) => playInSlot === side + "-" + slot)!;
+    const game = (slot: string) => {
+      const match = playIn.find(({ playInSlot }) => playInSlot === side + "-" + slot);
+      assert(match, "Expected a game for " + side + "-" + slot);
+      return match;
+    };
     const top = game("7-8"), bottom = game("9-10"), decider = game("8-SEED");
+    assert(top.homeScore !== null && top.awayScore !== null && bottom.homeScore !== null && bottom.awayScore !== null, "Expected final play-in scores.");
     expect(new Set([decider.homeTeam, decider.awayTeam])).toEqual(new Set([
-      top.homeScore! > top.awayScore! ? top.awayTeam : top.homeTeam,
-      bottom.homeScore! > bottom.awayScore! ? bottom.homeTeam : bottom.awayTeam,
+      top.homeScore > top.awayScore ? top.awayTeam : top.homeTeam,
+      bottom.homeScore > bottom.awayScore ? bottom.homeTeam : bottom.awayTeam,
     ]));
   }
   await checkTiles(playIn);
@@ -358,7 +370,7 @@ async function playIn(office: Page, delegate: Page, projector: Page, year: numbe
   } finally {
     await box.close();
   }
-  await shot(delegate, year + "-play-in-revealed");
+  await shot(delegate, String(year) + "-play-in-revealed");
 }
 
 async function snapshotAndRollback(office: Page, delegate: Page, projector: Page) {
@@ -386,7 +398,8 @@ async function snapshotAndRollback(office: Page, delegate: Page, projector: Page
   await shot(projector, "06-playoffs-result-held");
   await release(office, [id]);
   const result = await postseasonBoard(delegate, "/playoffs");
-  const scored = result.series.find(({ id }) => id === hidden.seriesId)!;
+  const scored = result.series.find(({ id }) => id === hidden.seriesId);
+  assert(scored, "Expected the released playoff series.");
   const delegateSeries = delegate.getByRole("article", { name: scored.higherSeedTeam + " versus " + scored.lowerSeedTeam });
   await expect(delegateSeries.locator("strong")).toHaveText(
     [String(scored.higherSeedWins), String(scored.lowerSeedWins)], { timeout: publicPoll + 5000 });
@@ -404,7 +417,7 @@ async function snapshotAndRollback(office: Page, delegate: Page, projector: Page
   await office.goto("/office/audit");
   await button(office.getByRole("row").filter({ hasText: reason }), `Roll back to here · #${String(checkpoint.auditId)}`).click();
   await expect(office.getByRole("dialog").getByText("Revealed postseason results.")).toBeVisible();
-  await officeResponse(office, `/snapshots/${checkpoint.auditId}/rollback`, () => confirm(office, "Roll back", "ROLLBACK",
+  await officeResponse(office, `/snapshots/${String(checkpoint.auditId)}/rollback`, () => confirm(office, "Roll back", "ROLLBACK",
     ["Rollback reason", "Replay the first conference semifinal game"]));
   await expect(office.getByText("Snapshot restored.", exact)).toBeVisible();
   await delegate.reload();
@@ -449,9 +462,10 @@ export async function postseason(office: Page, delegate: Page, projector: Page, 
   expect(unreleased.every(({ winnerTeam }) => winnerTeam === null)).toBe(true);
   const finalId = lastGame(closing);
   const { games } = await officeGet<{ games: Game[] }>(office, "/playoffs");
-  const privateFinal = games.find(({ id }) => id === finalId)!;
+  const privateFinal = games.find(({ id }) => id === finalId);
+  assert(privateFinal, "Expected the final game in the private schedule.");
   expect(privateFinal).toMatchObject({ status: "FINAL", revealed: false, homeScore: expect.any(Number), awayScore: expect.any(Number) });
-  const day = "/api/schedule?stage=PLAYOFFS&day=" + privateFinal.day;
+  const day = "/api/schedule?stage=PLAYOFFS&day=" + String(privateFinal.day);
   const hiddenDay = await publicRead<Schedule>(delegate, day.slice(4), day);
   expect(hiddenDay.games.some(({ id }) => id === finalId)).toBe(false);
   await expect(delegate.getByText("No games are scheduled for these filters.")).toBeVisible();
@@ -461,7 +475,7 @@ export async function postseason(office: Page, delegate: Page, projector: Page, 
   await expect(projector.getByRole("article", { name: new RegExp(`^(?=.*${privateFinal.homeTeam})(?=.*${privateFinal.awayTeam})`) })).toHaveCount(0);
   await release(office, closing.gameIds);
   const revealedDay = await publicRead<Schedule>(delegate, day.slice(4), day);
-  await expect(delegate.locator(`a[href="/games/${finalId}"] .score`)).toHaveText(
+  await expect(delegate.locator(`a[href="/games/${String(finalId)}"] .score`)).toHaveText(
     [String(privateFinal.awayScore), String(privateFinal.homeScore)], { timeout: publicPoll + 5000 });
   expect(revealedDay.games.find(({ id }) => id === finalId)).toEqual({ ...privateFinal, revealed: true });
   const board = await postseasonBoard(delegate, "/playoffs");
@@ -471,7 +485,8 @@ export async function postseason(office: Page, delegate: Page, projector: Page, 
   for (const series of board.series) {
     const victories = series.games.map((game) => {
       expect(game).toMatchObject({ status: "FINAL", revealed: true, homeScore: expect.any(Number), awayScore: expect.any(Number) });
-      return game.homeScore! > game.awayScore! ? game.homeTeam : game.awayTeam;
+      assert(game.homeScore !== null && game.awayScore !== null, "Expected a final score.");
+      return game.homeScore > game.awayScore ? game.homeTeam : game.awayTeam;
     });
     const high = victories.filter((team) => team === series.higherSeedTeam).length;
     const low = victories.filter((team) => team === series.lowerSeedTeam).length;
@@ -486,7 +501,7 @@ export async function postseason(office: Page, delegate: Page, projector: Page, 
       await expect(finalPanel.getByLabel("Series winner")).toHaveCount(1);
     }
   }
-  await shot(delegate, year + "-playoff-bracket");
-  await shot(projector, year + "-championship-projector");
+  await shot(delegate, String(year) + "-playoff-bracket");
+  await shot(projector, String(year) + "-championship-projector");
   await advance(office, year, "Complete");
 }

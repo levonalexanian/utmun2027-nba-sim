@@ -9,11 +9,11 @@ import type {
 
 const key = encodeURIComponent;
 
-export type Pagination = { limit?: number | undefined; offset?: number | undefined };
+export type Pagination = Partial<Record<"limit" | "offset", number | undefined>>;
 type SeasonalPage = Pagination & { season?: number | undefined };
 type ScheduleQuery = SeasonalPage & { day?: number | undefined; team?: string | undefined; stage?: Game["stage"] | undefined };
-type PlayerQuery = Pagination & { q?: string; team?: string | undefined; position?: typeof positions[number]; pool?: typeof playerPools[number] };
-type LeaderQuery = { stat?: LeaderStat; season?: number; limit?: number };
+type PlayerQuery = Pagination & { q?: string; team?: string | undefined; position?: typeof positions[number] | undefined; pool?: typeof playerPools[number] | undefined };
+type LeaderQuery = Pagination & { stat?: LeaderStat; season?: number };
 type TransactionQuery = Pagination & { team?: string; kind?: AuditKind | "" };
 type TradeQuery = Pagination & { status?: Trade["status"] | "" };
 
