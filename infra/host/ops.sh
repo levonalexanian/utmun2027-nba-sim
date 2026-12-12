@@ -189,10 +189,11 @@ sys.stdout.write(value)
 wait_for_app() {
     local readiness=$1 attempt asset response origin=http://127.0.0.1:8080
     for ((attempt = 0; attempt < 20; attempt++)); do
-        if curl -fsS --max-time 2 "$origin/api/teams" >"$work/teams" 2>/dev/null &&
+        if curl -fsS --max-time 2 "$origin/api/health" >/dev/null 2>&1 &&
             curl -fsS --max-time 2 "$origin/" >"$work/index" 2>/dev/null; then
             if [[ $readiness == isolated ]] ||
-                { python3 -c 'import json, sys; assert len(json.load(sys.stdin)["teams"]) == 32' <"$work/teams" 2>/dev/null &&
+                { curl -fsS --max-time 2 "$origin/api/teams" >"$work/teams" 2>/dev/null &&
+                  python3 -c 'import json, sys; assert len(json.load(sys.stdin)["teams"]) == 32' <"$work/teams" 2>/dev/null &&
                   curl -fsS --max-time 2 "$origin/api/status" | python3 -c 'import json, sys; assert isinstance(json.load(sys.stdin)["seasonYear"], int)' ; }; then
                 asset=$(sed -nE 's@.*src="(/assets/[A-Za-z0-9_.-]+\.js)".*@\1@p' "$work/index" | head -n 1)
                 if [[ -n $asset ]] &&
