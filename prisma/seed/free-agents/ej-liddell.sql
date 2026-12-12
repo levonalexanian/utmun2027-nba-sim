@@ -5,7 +5,7 @@ INSERT INTO "Player" (
 ) VALUES (
     'ej-liddell', 1630604, 'E.J. Liddell', 'PF', NULL,
     78, 240, '2000-12-18', 'USA', 'Ohio State', 'Ohio State',
-    2022, 41, 3, 636434
+    2022, 41, 3, 1343332
 );
 
 INSERT INTO "HistoricalSeasonStat" (

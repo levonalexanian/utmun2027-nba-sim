@@ -47,3 +47,20 @@ The opening pool uses June 14, 2026 as the cutoff for unsigned NBA players and a
 | wendell-moore-jr | 2026-07-01 | Expiring Detroit two-way. NBA lists him as unrestricted for July. | [Bio](https://www.nba.com/stats/player/1631111) · [Stats](https://www.basketball-reference.com/players/m/moorewe01.html) · [Salary](https://www.salaryswish.com/players/wendell-moore-jr) · [Eligibility](https://www.nba.com/news/2026-free-agency-options-and-qualifying-offers) · [Previous team](https://cdn.nba.com/teams/uploads/sites/1610612750/2022/10/PR_22-23_Timberwolves_Roster.pdf#page=1) |
 
 Career experience counts distinct seasons with regular-season appearances through 2025–26. The Stats links identify each player in the [pinned Basketball-Reference totals](https://github.com/sumitrodatta/bball-reference-datasets/blob/2193619c0ebb671b8a3ce495edfbeaa666726e5c/Data/Player%20Totals.csv). A season with only playoff appearances does not count.
+
+## 2025–26 contract reconciliation
+
+Each Salary link above lists the individual contracts. Count base pay on each deal, including equal 10-day amounts. For waived deals use the amount payable that season. Milwaukee’s cap charge for Cam Thomas was $844,607, below his $905,366 base. Phoenix spread E.J. Liddell’s guarantee over three years after waiving him in August 2024. [Phoenix waiver details](https://notradeclause.com/cap-notes-phx-waives-and-stretches-little-and-liddell-8-27-2024/)
+
+| Player | Base pay in USD | Total |
+| --- | --- | ---: |
+| Cam Thomas | Brooklyn 5,993,172 + Milwaukee 905,366 | 6,898,538 |
+| Dariq Whitehead | Brooklyn 3,262,560 + Memphis 131,970 | 3,394,530 |
+| E.J. Liddell | Brooklyn two-way 636,434 + Phoenix 706,898 | 1,343,332 |
+| Garrison Mathews | Two 10-days at 165,197 each + Indiana 297,356 | 627,750 |
+| James Wiseman | Indiana guarantee 1,000,000 + 10-day 153,330 | 1,153,330 |
+| Jeremiah Robinson-Earl | Three 10-days at 141,463 each + Indiana 325,365 | 749,754 |
+| Kennedy Chandler | Two Utah 10-days at 117,730 each | 235,460 |
+| Kobe Bufkin | Rookie guarantee 4,503,720 + two 10-days at 131,970 each + Lakers 844,607 | 5,612,267 |
+| Mo Bamba | Toronto 194,771 + two Utah 10-days at 177,064 each | 548,899 |
+| Tyler Burton | Two Memphis 10-days at 73,153 each | 146,306 |

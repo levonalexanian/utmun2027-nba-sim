@@ -41,3 +41,21 @@ test("undrafted call-ups use their last club and first eligible year for availab
     const {durability, overall} = playerRatings(player, totals);
     assert.deepEqual([durability, overall], [40, 62]);
 });
+
+test("free agent salaries include waived guarantees and separate equal-value contracts", () => {
+    const salaries = {
+        "cam-thomas": 5_993_172 + 905_366,
+        "dariq-whitehead": 3_262_560 + 131_970,
+        "ej-liddell": 636_434 + 706_898,
+        "garrison-mathews": 2 * 165_197 + 297_356,
+        "james-wiseman": 1_000_000 + 153_330,
+        "jeremiah-robinson-earl": 3 * 141_463 + 325_365,
+        "kennedy-chandler": 2 * 117_730,
+        "kobe-bufkin": 4_503_720 + 2 * 131_970 + 844_607,
+        "mo-bamba": 194_771 + 2 * 177_064,
+        "tyler-burton": 2 * 73_153,
+    };
+    for (const [slug, salary] of Object.entries(salaries)) {
+        assert.equal(bySlug.get(slug).player.salary2025Usd, salary, slug);
+    }
+});
