@@ -12,7 +12,7 @@ let round_robin participants =
       ring.(1) <- last;
       pairs)
 
-let team_count = 32
+let team_count = Domain.team_count
 let games_per_team = 82
 let game_count = team_count * games_per_team / 2
 let games_per_day = 8

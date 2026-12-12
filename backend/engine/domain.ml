@@ -2,6 +2,7 @@ type conference = East | West
 type stage = Regular_season | Play_in | Playoffs
 type round = First_round | Conference_semifinals | Conference_finals | Finals
 
+let team_count = 32
 let conference_names = [ (East, "EAST"); (West, "WEST") ]
 
 let stage_names =

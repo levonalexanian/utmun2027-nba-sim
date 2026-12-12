@@ -51,7 +51,6 @@ end
 module Game_sql : sig
   val milliseconds : string -> string
   val now : string
-  val regular_final : string -> string
   val published_final : string -> string
   val published_regular : string -> string
 
@@ -65,7 +64,6 @@ module Draft_rules : sig
   val rounds : int
   val picks : int
   val lottery_slots : int
-  val weighted_slots : int
   val round_for_pick : int -> int
   val pick_number : round:int -> position:int -> int
 end
