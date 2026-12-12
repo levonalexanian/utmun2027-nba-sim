@@ -28,8 +28,8 @@ const rejected = () => new ApiError("A valid League Office token is required.", 
 const missing = () => new ApiError("No matching record.", 404, "NOT_FOUND");
 
 function open(path: string) {
-  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
-  return userEvent.setup();
+  const { unmount } = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+  return Object.assign(userEvent.setup(), { unmount });
 }
 
 const dialog = (name: string) => screen.findByRole("dialog", { name });
@@ -222,10 +222,10 @@ describe("Trade recovery", () => {
 });
 
 const running = {
-  mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false,
+  mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 10, gameCount: 3, upperBound: false,
   id: 4, status: "RUNNING", completedGames: 0, completedBatches: 0,
   gameIds: [], auditId: null, error: null, stage: null, injuries: null, completion: null,
-} satisfies SimulationJob & { upperBound: boolean; stage: null; injuries: null; completion: null };
+} satisfies SimulationJob;
 
 describe("Simulation recovery", () => {
   it.each(["COMPLETED", "CANCELLED"] as const)("requires the finish phrase and links the %s run's committed games", async (terminal) => {
@@ -233,8 +233,8 @@ describe("Simulation recovery", () => {
     let finish!: (job: SimulationJob) => void;
     const completion = new Promise<SimulationJob>((resolve) => { finish = resolve; });
     const committed: SimulationJob = {
-      ...running, status: terminal, completedGames: cancelled ? 2 : 3, completedBatches: cancelled ? 1 : 2,
-      toDay: cancelled ? 8 : 9, gameIds: cancelled ? [2629, 2630] : [2629, 2630, 2631], auditId: 50,
+      ...running, status: terminal, completedGames: cancelled ? 2 : 3, completedBatches: cancelled ? 2 : 3, stage: "REGULAR_SEASON", injuries: 0,
+      toDay: cancelled ? 9 : 10, gameIds: cancelled ? [2629, 2630] : [2629, 2630, 2631], auditId: 50,
     };
     let polls = 0;
     admin.mockImplementation((path, options) => {
@@ -242,8 +242,8 @@ describe("Simulation recovery", () => {
         case "GET /admin/overview": return overview;
         case "POST /admin/simulate/preview":
           return (options?.body as { mode: string }).mode === "DAY" ?
-            { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false, planVersion: "a".repeat(64) } :
-            { mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false, planVersion: "a".repeat(64) };
+            { mode: "DAY", planVersion: "day", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false } :
+            { mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), fromDay: 8, toDay: 10, gameCount: 3, upperBound: false };
         case "POST /admin/simulate": return running;
         case "POST /admin/simulate/4/cancel":
           finish(committed);
@@ -256,7 +256,7 @@ describe("Simulation recovery", () => {
     await screen.findByText("Advances the calendar through day 8. No games are scheduled in this span.");
     expect(disabled(get("Start simulation"))).toBe(false);
     await user.click(get("To end of season"));
-    await screen.findByText("Simulates 1312 games, days 8–89.");
+    await screen.findByText("Simulates 3 games, days 8–10.");
     await user.click(get("Start simulation"));
     let confirm = await dialog("Start simulation?");
     expect(document.activeElement).toBe(within(confirm).getByRole("button", { name: "Cancel" }));
@@ -266,20 +266,82 @@ describe("Simulation recovery", () => {
     confirm = await dialog("Start simulation?");
     const submit = within(confirm).getByRole("button", { name: "Simulate" });
     expect(disabled(submit)).toBe(true);
-    await user.type(within(confirm).getByRole("textbox", { name: /Type FINISH/ }), "FINISH");
+    const phrase = within(confirm).getByRole("textbox", { name: /Type FINISH/ });
+    await user.type(phrase, "finish{Enter}");
+    expect(disabled(submit)).toBe(true);
+    expect(calls("/admin/simulate", "POST")).toHaveLength(0);
+    await user.clear(phrase);
+    await user.type(phrase, "FINISH");
     await user.click(submit);
     await screen.findByText("Running · 1 batch processed");
     expect(screen.getByRole("progressbar").getAttribute("value")).toBe("1");
+    expect(sessionStorage.getItem("league-office-simulation-job")).toBe("4");
     if (cancelled) await user.click(get("Cancel after this batch"));
-    else finish(committed);
-    await waitFor(() => expect(polls).toBeGreaterThanOrEqual(2), { timeout: 2_000 });
-    await screen.findByText(cancelled ? "Cancelled · 2 games committed" : "Completed · 3 games committed");
+    else {
+      user.unmount();
+      open("/office/simulate");
+      await screen.findByRole("heading", { name: "Resuming simulation" });
+      finish(committed);
+    }
+    await screen.findByText(cancelled ? "Cancelled · 2 games committed" : "Completed · 3 games committed", {}, { timeout: 4000 });
+    expect(polls).toBeGreaterThanOrEqual(2);
+    expect(calls("/admin/simulate", "POST")).toHaveLength(1);
+    expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
     await user.click(screen.getByText(`Committed box scores · ${committed.gameIds.length}`));
     const links = panel("Simulation result").getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
     expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
     expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH", planVersion: "a".repeat(64) }));
+  });
+
+  it("retains the receipt on transient failure and clears it for a rolled-back run", async () => {
+    sessionStorage.setItem("league-office-simulation-job", "4");
+    let polls = 0;
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/simulate/preview" && options?.method === "POST") return { ...running, planVersion: "day" };
+      if (path === "/admin/simulate/4") {
+        if (!polls++) throw new Error("Connection lost.");
+        return { ...running, status: "FAILED", error: { code: "SIMULATION_ROLLED_BACK", message: "Run rolled back.", details: null } };
+      }
+      return unexpected(path, options);
+    });
+    const user = open("/office/simulate");
+    await screen.findByText("Connection lost.");
+    expect(sessionStorage.getItem("league-office-simulation-job")).toBe("4");
+    expect(disabled(get("Start simulation"))).toBe(true);
+    await user.click(get("Retry"));
+    await screen.findByText("Run rolled back.");
+    expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(panel("Simulation result").queryByRole("link")).toBeNull();
+    await waitFor(() => expect(disabled(get("Start simulation"))).toBe(false));
+  });
+
+  it("requires a new preview and confirmation after the selected week changes", async () => {
+    let stale = false;
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/simulate/preview" && options?.method === "POST") {
+        return { ...running, mode: (options.body as { mode: string }).mode, planVersion: stale ? "new" : "old", gameCount: stale ? 5 : 3 };
+      }
+      if (path === "/admin/simulate" && options?.method === "POST") {
+        stale = true;
+        throw new ApiError("Recheck the plan.", 409, "SIMULATION_PLAN_STALE");
+      }
+      return unexpected(path, options);
+    });
+    const user = open("/office/simulate");
+    await user.click(await screen.findByRole("button", { name: "Week" }));
+    await waitFor(() => expect(disabled(get("Start simulation"))).toBe(false));
+    await user.click(get("Start simulation"));
+    await confirm(user, "Start simulation?", "Simulate");
+    await screen.findByText("Simulates 5 games, days 8–10.");
+    expect(calls("/admin/simulate", "POST").map((call) => call?.body)).toEqual([{ mode: "WEEK", confirmed: true, planVersion: "old" }]);
+    await user.click(get("Start simulation"));
+    expect((await dialog("Start simulation?")).textContent).toContain("5 games");
+    expect(calls("/admin/simulate", "POST")).toHaveLength(1);
   });
 
   it("clears a missing job receipt, links to the audit log, and allows another run", async () => {
@@ -733,18 +795,24 @@ describe("Office refreshes", () => {
       if (path === "/admin/overview") return overview;
       if (path === "/admin/settings") return settings;
       if (path === "/admin/simulate/4") return progress;
-      if (path === "/admin/audit/50/undo" && options?.method === "POST") return { data: status, auditId: 51, undoable: false };
+      if (path === "/admin/simulate/preview" && options?.method === "POST") return { ...running, planVersion: "next" };
+      if (path === "/admin/audit/50/undo" && options?.method === "POST") return { data: status, auditId: 51, undoable: true };
       return unexpected(path, options);
     });
     const user = open("/office/settings");
     await screen.findByRole("heading", { name: "2026–27 season limits" });
     await waitFor(() => expect(calls("/admin/simulate/4")).toHaveLength(1));
-    complete({ ...running, status: "COMPLETED", auditId: 50, completedGames: 1, completedBatches: 1, gameIds: [88] });
+    complete({ ...running, mode: "DAY", toDay: 8, gameCount: 1, stage: "REGULAR_SEASON", injuries: 0, status: "COMPLETED", auditId: 50, completedGames: 1, completedBatches: 1, gameIds: [88] });
     await screen.findByText("Simulation completed.");
     expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
     await user.click(get("Undo"));
     await screen.findByText("Change undone.");
     expect(calls("/admin/audit/50/undo", "POST")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Simulate" }));
+    await screen.findByRole("heading", { name: "Regular season controls" });
+    expect(screen.queryByRole("heading", { name: "Simulation result" })).toBeNull();
+    expect(screen.queryByText("Game #88")).toBeNull();
   });
 });
 
