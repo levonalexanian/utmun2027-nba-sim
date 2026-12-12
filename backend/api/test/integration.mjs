@@ -624,7 +624,7 @@ async function draftAndTrades(context) {
   const unknown = await write("/trades/validate", {
     ...proposal, assets: [{ ...proposal.assets[0], playerSlug: "unknown-player" }, ...proposal.assets.slice(1)],
   }, 400);
-  assert.equal(unknown.error.details.field, "playerSlug");
+  assert.equal(unknown.error.details.field, "assets[0].playerSlug");
   await write("/trades/approve", { ...proposal, overrideReason: "A signature is still required." }, 409);
   assert.deepEqual((await admin("/trades")).trades, []);
   const signed = { ...proposal, participants: proposal.participants.map((item) => ({ ...item, signed: true })) };

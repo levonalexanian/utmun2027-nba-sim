@@ -279,3 +279,73 @@ rehearsal("Rank only qualifying regular season appearances and weight shooting b
   }
   assert.deepEqual((await get("/leaders")).leaders.map(l => l.player.id), players.slice(0, 3));
 });
+
+rehearsal("Validate complete trades and refuse stale approvals and replaced contracts", async ({ get, write, database, fixture }) => {
+  database(db => db.exec("UPDATE SimSeason SET phase='FREE_AGENCY' WHERE startYear=2026"));
+  const participants = ["BOS", "LAL"].map(team => ({ team, signed: true }));
+  const outgoing = { playerSlug: "api-fixture-bos-1", fromTeam: "BOS", toTeam: "LAL" };
+  const incoming = { playerSlug: "api-fixture-lal-1", fromTeam: "LAL", toTeam: "BOS" };
+  const pick = { fromTeam: "BOS", toTeam: "LAL", pickId: fixture.tradablePick.id };
+  const swap = { participants, assets: [outgoing, incoming], notes: "private paper agreement", actorNote: "private actor" };
+  const team = { team: "SEA", signed: true };
+  for (const [patch, field] of [
+    [{ participants: [team] }, "participants"],
+    [{ participants: [...participants, team, team] }, "participants"],
+    [{ participants: [...participants, participants[0]] }, "participants"],
+    [{ participants: [...participants, team] }, "participants[2].team"],
+    [{ participants: [...participants, { ...team, team: "XXX" }], assets: [outgoing, { ...incoming, toTeam: "XXX" }] }, "participants[2].team"],
+    [{ assets: [] }, "assets"],
+    [{ assets: Array(65).fill(pick) }, "assets"],
+    [{ assets: [outgoing, outgoing] }, "assets"],
+    [{ assets: [pick, pick] }, "assets"],
+    [{ assets: [outgoing, { ...incoming, pickId: 1 }] }, "assets[1]"],
+    [{ assets: [outgoing, { ...pick, toTeam: "SEA" }] }, "assets[1].toTeam"],
+    [{ assets: [outgoing, { ...pick, pickId: 999999 }] }, "assets[1].pickId"],
+    [{ assets: [outgoing, { ...incoming, playerSlug: "no-such-player" }] }, "assets[1].playerSlug"],
+    [{ actorNote: 42 }, "actorNote"], [{ actorNote: "a".repeat(301) }, "actorNote"],
+  ]) {
+    for (const action of ["validate", "approve"])
+      assert.equal((await write("/trades/" + action, { ...swap, ...patch }, 400)).error.details.field, field);
+  }
+  for (const overrideReason of ["\u00a0", "\u2003", "\u3000"])
+    await write("/trades/approve", { participants, assets: [outgoing], overrideReason }, 400);
+  const unsigned = [participants[0], { team: "LAL", signed: false }];
+  const mixed = await write("/trades/approve", { participants: unsigned, assets: [outgoing], overrideReason: "Cap" }, 409);
+  assert.match(mixed.error.message, /signed/);
+  assert.deepEqual((await get("/admin/trades")).trades, []);
+  assert.deepEqual((await get("/admin/audit")).entries, []);
+  const pending = await write("/trades", swap, 201);
+  const pendingPick = await write("/trades", { participants, assets: [pick] }, 201);
+  const approved = await write("/trades/approve", { ...swap, assets: [...swap.assets, pick] }, 201);
+  const stale = await write("/trades/validate", { ...swap, assets: [outgoing, { ...incoming, playerSlug: "api-fixture-lal-2" }] });
+  assert.deepEqual(stale.teams, []);
+  assert.deepEqual(stale.issues.map(i => i.code), ["ASSET_UNAVAILABLE"]);
+  for (const { data: { id } } of [pending, pendingPick]) {
+    const failed = await write("/trades/" + id + "/approve", { overrideReason: "No" }, 409);
+    assert.equal(failed.error.details.issues[0].code, "ASSET_UNAVAILABLE");
+    assert.equal((await get("/admin/trades/" + id)).status, "PENDING");
+  }
+  const checkFeed = async () => {
+    const items = (await get("/transactions?team=BOS&limit=10")).transactions;
+    assert.deepEqual((await get("/teams/BOS")).transactions, items);
+    for (const item of items) assert.deepEqual(Object.keys(item).sort(),
+      ["createdAt", "id", "kind", "playerSlug", "seasonYear", "simDay", "summary", "teams"]);
+    return items;
+  };
+  const publicItems = await checkFeed();
+  assert.deepEqual(publicItems.map(x => x.id), [approved.auditId]);
+  assert.ok(!JSON.stringify(publicItems).includes("private"));
+  assert.equal((await get("/admin/audit?team=BOS")).entries.length, 3);
+  const release = await write("/players/" + outgoing.playerSlug + "/release", { reason: "Contract expired" });
+  const listing = "/free-agents/" + release.data.id;
+  const bid = await write(listing + "/bids", { team: "LAL", salaryCost: 4 }, 201);
+  const signing = await write(listing + "/award", { bidId: bid.data.id });
+  const failed = await write("/trades/" + approved.data.id + "/revert", { reason: "Correct" }, 409);
+  assert.equal(failed.error.code, "TRADE_DEPENDENCY");
+  assert.equal(failed.error.details.auditId, release.auditId);
+  const current = (await get("/players/" + outgoing.playerSlug)).player;
+  assert.equal(current.team, "LAL");
+  assert.equal(current.salaryCost, 4);
+  await write("/audit/" + signing.auditId + "/undo");
+  await checkFeed();
+});

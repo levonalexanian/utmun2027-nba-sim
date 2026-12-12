@@ -101,7 +101,9 @@ let an_array ?(max = 100) decode name = function
       List.mapi
         (fun index value -> decode (Printf.sprintf "%s[%d]" name index) value)
         values
-  | `List _ -> Error.invalid ~field:name (name ^ " has too many entries.")
+  | `List _ ->
+      Error.invalid ~field:name
+        (Printf.sprintf "%s can contain at most %d entries." name max)
   | _ -> fail_type name "an array"
 
 let field_path parent key =
