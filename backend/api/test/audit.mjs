@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, utimesSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { launchServer } from "../../bin/test/server.mjs";
+import { launchServer, spawnServer } from "../../bin/test/server.mjs";
 import { prepare, withDatabase } from "./fixture.mjs";
 
 const seed = resolve(process.argv[2]);
@@ -86,14 +86,13 @@ test("Production and network startup enforce the deployment token alphabet", asy
   try {
     for (const address of ["0.0.0.0", "127.0.0.1"]) {
       for (const value of ["weak", "🏀".repeat(8), token + " space", token + "\nline"]) {
-        const server = await launchServer(executable, { ...process.env,
+        const server = await spawnServer(executable, { ...process.env,
           BIND_ADDRESS: address, ADMIN_TOKEN: value, CREDENTIALS_DIRECTORY: "",
           DB_PATH: join(dir, "db"), MIGRATIONS_DIR: resolve("prisma/migrations"),
           APP_ENV: address === "0.0.0.0" ? "development" : "production",
-        }, undefined, 1);
+        });
         try {
-          await server.waitForLog(/32 .*URL-safe ASCII/);
-        } catch {
+          assert.deepEqual(await server.waitForExit(5000), [1, null], server.log());
           assert.match(server.log(), /32 .*URL-safe ASCII/);
         } finally {
           await server.stop();
