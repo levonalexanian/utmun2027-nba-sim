@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { useQuery } from "../api/use-query";
 import { QueryView } from "./query-view";
 import { StatusProvider } from "./status";
-import { publicPoll } from "./polling";
+import { projectorPoll, publicPoll } from "./polling";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -83,4 +83,28 @@ it("recovers the compact status strip after initial and polling errors", async (
   await retry();
   expect(screen.getByText("Day 177")).toBeTruthy();
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("loads the projector immediately and staggers subsequent refreshes after mount and resume", async () => {
+  const strip = vi.spyOn(api, "status").mockResolvedValue(status);
+  const board = vi.fn().mockResolvedValue("Board");
+  render(<StatusProvider projector><Board load={board} interval={projectorPoll} /></StatusProvider>);
+  for (const start of ["mount", "resume"]) {
+    if (start === "resume") {
+      strip.mockClear();
+      board.mockClear();
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    await advance();
+    expect(strip).toHaveBeenCalledTimes(1);
+    expect(board).toHaveBeenCalledTimes(1);
+    for (let round = 2; round <= 3; round++) {
+      await advance(2500);
+      expect(strip).toHaveBeenCalledTimes(round);
+      expect(board).toHaveBeenCalledTimes(round - 1);
+      await advance(2500);
+      expect(strip).toHaveBeenCalledTimes(round);
+      expect(board).toHaveBeenCalledTimes(round);
+    }
+  }
 });

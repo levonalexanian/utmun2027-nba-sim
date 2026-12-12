@@ -16,7 +16,7 @@ export function useLeagueStatus() {
 }
 
 export function StatusProvider({ children, projector = false }: { children: ReactNode; projector?: boolean }) {
-  const query = useQuery("/api/status", api.status, projector ? projectorPoll : publicPoll);
+  const query = useQuery("/api/status", api.status, projector ? projectorPoll : publicPoll, projector ? projectorPoll / 2 : publicPoll);
   return <StatusContext.Provider value={{ status: query.data, refresh: query.retry }}>
     <div className="status-strip">
       {query.data ? <>
