@@ -18,22 +18,37 @@ const shared = [
     ["published-picks/2026", "https://pr.nba.com/2026-nba-draft-lottery-results/"],
 ];
 
-function sourceUrls(file) {
+function reviewSources() {
+    const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+    const board = new Map(read("prospects/board-2026.tsv").trimEnd().split(/\r?\n/).slice(1)
+        .map((line) => line.split("\t")));
+    const sources = new Map();
+    for (const [row, key] of read("prospects/SOURCES.md").matchAll(/^\| ([a-z0-9-]+) \| .*https?:.*$/gm)) {
+        sources.set(`prospects/${board.get(key) ?? key}.sql`, row);
+    }
+    for (const [row, origins] of read("draft-picks/SOURCES.md").matchAll(/^\| ([A-Z/]+) \| .*$/gm)) {
+        for (const team of origins.split("/")) sources.set(`draft-picks/${team}.sql`, row);
+    }
+    return sources;
+}
+
+function sourceUrls(file, reviews) {
     const content = file.startsWith("free-agents/")
         ? freeAgentSources.get(file) ?? ""
         : readFileSync(join(import.meta.dirname, file), "utf8");
-    const matches = content.match(/https?:\/\/[^\s'"<>]+/g) ?? [];
+    const matches = [content, reviews.get(file)].join("\n").match(/https?:\/\/[^\s'"<>]+/g) ?? [];
     return [...new Set(matches.map((url) => url.replace(/[),.;]+$/, "")))].sort();
 }
 
 function printSources() {
+    const reviews = reviewSources();
     const rows = [...shared];
     for (const pool of pools) {
         const files = readdirSync(join(import.meta.dirname, pool))
             .filter((file) => file.endsWith(".sql")).sort();
         for (const file of files) {
             const relative = `${pool}/${file}`;
-            const urls = sourceUrls(relative);
+            const urls = sourceUrls(relative, reviews);
             if (urls.length || pool !== "draft-picks") rows.push([relative, ...urls]);
         }
     }
@@ -42,6 +57,7 @@ function printSources() {
 
 export function checkProvenance(people, picks, report) {
     const [header, ...rows] = readFileSync(index, "utf8").trimEnd().split(/\r?\n/);
+    const reviews = reviewSources();
     const records = new Map();
     report(header === "seed\tsourceURLs", "Invalid sources.tsv header");
     for (const row of rows) {
@@ -53,15 +69,18 @@ export function checkProvenance(people, picks, report) {
     }
     for (const {file, prospect} of people) {
         const urls = records.get(file) ?? [];
-        report(urls.length > 0 && urls.join() === sourceUrls(file).join(),
+        report(urls.length > 0 && urls.join() === sourceUrls(file, reviews).join(),
             `sources.tsv: missing or outdated sources for ${file}`);
         if (prospect) {
+            if ([2026, 2028].includes(prospect.draftYear)) {
+                report(reviews.has(file), `prospects/SOURCES.md: missing review for ${file}`);
+            }
             report(records.has(`draft-rank/${prospect.draftYear}`), `sources.tsv: missing rank sources for ${prospect.draftYear}`);
         }
     }
     for (const {file, assets} of picks) {
         const urls = records.get(file) ?? [];
-        report(urls.join() === sourceUrls(file).join(), `sources.tsv: missing or outdated sources for ${file}`);
+        report(urls.join() === sourceUrls(file, reviews).join(), `sources.tsv: missing or outdated sources for ${file}`);
         for (const {draftYear, originalPickNumber} of assets) {
             if (originalPickNumber !== null) {
                 report(records.has(`published-picks/${draftYear}`), `sources.tsv: missing published order for ${draftYear}`);

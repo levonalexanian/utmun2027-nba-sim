@@ -166,3 +166,16 @@ test("redirects lead to terms even when substantive notes refer back to one anot
     notes.set("2027 MIN round 1", "See 2027 CLE round 1 for the linked terms.");
     assert.throws(() => resolveTerms(notes, "2027 CLE round 1"), /Circular pick reference/);
 });
+
+test("the source index includes evidence from both prospect reviews and the pick ledger", () => {
+    const sources = new Map(rows("sources.tsv"));
+    for (const [file, source] of [
+        ["prospects/milos-uzan.sql", "https://www.sports-reference.com/cbb/players/milos-uzan-1.html"],
+        ["prospects/nate-bittle.sql", "https://goducks.com/sports/mens-basketball/roster/nate-bittle/"],
+        ["prospects/nasir-anderson.sql", "https://www.fiba.basketball/en/events/fiba-u16-americup-2025/"],
+        ["prospects/navorro-bowman-jr.sql", "https://www.fiba.basketball/en/events/fiba-u17-basketball-world-cup-2026/"],
+        ["draft-picks/PHI.sql", "https://www.nba.com/news/2026-offseason-trade-tracker"],
+    ]) {
+        assert.ok(sources.get(file)?.includes(source), file);
+    }
+});
