@@ -34,6 +34,8 @@ Other 409 codes suggest specific next steps.
 | `EXPANSION_INFEASIBLE`, `LINEUP_UNAVAILABLE` | Review available players and roster constraints. |
 | `ROSTER_CHANGED`, `ROTATION_LIMIT`, `ROTATION_SLOT_OCCUPIED` | Reload the team and adjust the rotation. |
 | `SIMULATION_PLAN_STALE` | Preview again and confirm the new plan. |
+| `STALE_DRAFT`, `STALE_SETTINGS`, `TRADE_CHANGED` | Reload the affected view and confirm the new values. |
+| `STALE_UNDO`, `ROLLBACK_IMPACT_CHANGED` | Return to the audit log and review the available Undo target or rollback impact. |
 | `SNAPSHOT_INVALID` | Choose a different validated recovery point. |
 
 `details` is an object or `null`. Input errors identify the field in `details.field` when one field is responsible. Nested type errors use paths such as `assets[0].playerSlug`. Unknown player slugs and pick IDs return 400 with indexed field paths. Show a form-level error when the field does not identify a row. A known ineligible asset produces an `ASSET_UNAVAILABLE` entry in `issues`. Trade preview returns a validation result for well-formed requests that fail league rules.
@@ -120,13 +122,14 @@ type PlayerCard = {
   secondaryPosition: string | null; team: string | null; jerseyNumber: string | null;
   openingSalaryCost: number; activeSalaryCost: number | null;
   salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
+  birthDate?: string | null; heightInches?: number | null; weightLbs?: number | null; draftYear?: number | null;
 };
 type RosterPlayer = PlayerCard & {rotationOrder: number | null; isStarter: boolean;
   targetMinutes: number | null; overall: number | null};
 type Bio = {
   birthDate: string | null; heightInches: number | null; weightLbs: number | null;
   country: string | null; college: string | null; previousTeam: string | null;
-  draftYear: number | null; draftPickNumber: number | null; yearsPro: number;
+  draftYear: number | null; draftPickNumber: number | null; draftClassYear: number | null; yearsPro: number;
   salary2025Usd: number | null; noHistoryReason: string | null;
 };
 type Ratings = {
@@ -190,6 +193,9 @@ The Office sends the reviewed values with each applicable write. If another oper
 | Operation | Value from the last read |
 | --- | --- |
 | Start simulation | `planVersion` from the matching preview |
+| Advance the phase or edit limits | `expectedSeasonYear` and the reviewed `expectedPhase` or `expectedSettings` |
+| Review a draft decision | `expectedPickNumber` with the reviewed owner and status where applicable. For undo and reset, use the current `expectedSeasonYear` and reviewed audit IDs |
+| Roll back a snapshot | `revision` from the complete impact preview |
 | Approve a trade override | `validationVersion` from trade validation, which also returns `canSubmit` for pending trades |
 | Save protections or undo a pick | `expectedPlayerSlugs` for the team or `expectedPickId` for the latest pick |
 | Bid or close a listing | `expectedBidRound` from the listing’s `bidRound` |
@@ -247,15 +253,15 @@ Use the signed Joint Private Directive (JPD) to confirm the trade participants a
 | GET `/trades/:id` | | `Trade` |
 | POST `/trades/validate` | Trade request above | `TradeValidation` |
 | POST `/trades` | Trade request above | 201 `Write<Trade>` |
-| POST `/trades/approve` | Trade request with optional `overrideReason` | 201 `Write<Trade & {checklist: TradeAsset[]}>` |
-| POST `/trades/:id/approve` | `{"signatures":["LAL","TOR"],"overrideReason":"League Office ruling"}`, both fields optional | `Write<Trade & {checklist: TradeAsset[]}>` |
+| POST `/trades/approve` | Trade request with optional `overrideReason` and `validationVersion` | 201 `Write<Trade & {checklist: TradeAsset[]}>` |
+| POST `/trades/:id/approve` | `{"signatures":["LAL","TOR"],"overrideReason":"League Office ruling","validationVersion":"<validationVersion>"}`, fields optional | `Write<Trade & {checklist: TradeAsset[]}>` |
 | POST `/trades/:id/reject` | `{"reason":"JPD withdrawn"}`, reason optional | `Write<Trade>` |
 | POST `/trades/:id/revert` | `{"reason":"Incorrect pick recorded"}` | `Write<Trade>` |
 
 `Trade` contains the request fields plus `id`, `seasonYear`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `REVERTED`), `decisionNotes`, `createdAt`, `decidedAt`, and `revertedAt`. Each `TradeAsset` has exactly one of `playerSlug` and `pickId`. A request accepts 1–64 assets. Player assets in responses also include `playerName`. Pick assets include `year`, `round`, and `originalTeam` in responses. A trade requires two or three distinct participating teams with assets moving between them. Validation shows cap, individual salary, roster, asset ownership, deadline and signature issues. Approval revalidates all rules against the current league state. Direct approval and roster transfers commit together. Undo removes a directly approved trade or restores a previously saved trade to Pending. An existing cap or roster violation only blocks a trade if that trade makes it worse. Approval accepts a non-empty `overrideReason` when every reported issue concerns team cap or roster size. Required signatures, ownership, the individual salary limit, the five-healthy-player floor during playable phases, and the deadline still apply. The deadline closes new submissions and approvals. Season completion rejects remaining pending trades. The audit entry and public transaction record the override reason. Reversal requires an approved trade from the current season. It rechecks phase, asset eligibility, salary, and roster limits, and skips the ordinary deadline check. It restores saved rotation fields when the original slots are open and the rotation fits the starter and minutes limits.
 
 ```json
-{"valid":false,"issues":[{"code":"INVALID_PHASE","message":"Assets cannot be moved by trade in this phase.","team":null,"overridable":false},{"code":"MISSING_SIGNATURE","message":"TOR has not signed.","team":"TOR","overridable":false}],"teams":[{"team":"LAL","capBefore":33,"capAfter":33,"salaryCap":45,"rosterBefore":15,"rosterAfter":15,"rosterMin":12,"rosterMax":15},{"team":"TOR","capBefore":29,"capAfter":29,"salaryCap":45,"rosterBefore":15,"rosterAfter":15,"rosterMin":12,"rosterMax":15}]}
+{"valid":false,"canSubmit":false,"validationVersion":"d7ddafa2834d713d6aae1ac0ea8e557c1469ebd35e52c1d792f3074f0d1697a5","issues":[{"code":"INVALID_PHASE","message":"Assets cannot be moved by trade in this phase.","team":null,"overridable":false},{"code":"MISSING_SIGNATURE","message":"TOR has not signed.","team":"TOR","overridable":false}],"teams":[{"team":"LAL","capBefore":33,"capAfter":33,"salaryCap":45,"rosterBefore":15,"rosterAfter":15,"rosterMin":12,"rosterMax":15},{"team":"TOR","capBefore":29,"capAfter":29,"salaryCap":45,"rosterBefore":15,"rosterAfter":15,"rosterMin":12,"rosterMax":15}]}
 ```
 
 ### Expansion, lottery, and draft
@@ -299,7 +305,7 @@ The engine derives the lottery seed from the stored season seed. Reveals advance
 | PUT `/teams/:team/tactics` | `{"pace":1,"threePointEmphasis":2,"defensiveFocus":"PERIMETER","loadManagement":1,"developmentPlan":"SHOOTING","notes":null}` | `Write<Tactics>` |
 | PUT `/teams/:team/staff/:role` | `{"name":"Alex Tran","quality":7,"plan":"Reduce back-to-back minutes"}` | `Write<Staff>` |
 | GET `/settings` | | `Settings` |
-| PATCH `/settings` | `{"expectedSeasonYear":2026,"salaryCap":47,"maxIndividualSalary":5,"confirmation":"CAPS","reason":"League vote"}` | `Write<Settings>` |
+| PATCH `/settings` | `{"expectedSeasonYear":2026,"expectedSettings":{"salaryCap":45,"maxIndividualSalary":4},"salaryCap":47,"maxIndividualSalary":5,"confirmation":"CAPS","reason":"League vote"}` | `Write<Settings>` |
 | POST `/popularity` | `{"value":56,"reason":"Delegates approved the playoff event"}` | `Write<PopularityChange>` |
 
 `Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can bid at most twice per player per season. A second offer in the same round requires a higher competing bid and withdraws the previous offer. Settled offers have null `capRoomAfter`. Re-listing starts a new round in the bid table, and prior attempts count against the same allowance. Earlier bids remain in the audit log. Bid status is `PENDING`, `APPROVED`, `REJECTED`, or `WITHDRAWN`. Only a pending bid that passes the availability, team eligibility, salary, cap, and roster checks can have `valid: true`. The Office can announce listings and set restrictions in `OFFSEASON` and list, bid, reject, award, and close in `FREE_AGENCY`. Rejection settles the chosen pending bid in the current round and preserves the attempt count. The seeded 2026 listings carry forward into the 2027 negotiation window. To change restrictions on an open listing during `OFFSEASON`, resubmit it with `allowedTeams` before any bids. During `FREE_AGENCY`, close and re-list. A duplicate open listing in that phase returns 409. Award uses the same availability, eligibility, and capacity rules as `valid`, signs at the bid salary, and settles all other offers. Release opens a listing for the next bidding window and is also available during the draft. A regular-season release must occur before the deadline and preserve the roster minimum and five-healthy-player floor.
