@@ -222,13 +222,14 @@
   .cap-over .cap-marker { width: 6px; background: var(--color-loss); }
   .salary-cost, .salary-pips { display: inline-flex; align-items: center; gap: 4px; }
   .salary-pips i { width: 7px; height: 7px; border-radius: 2px; }
-  .player-portrait { width: 100%; min-width: 0; aspect-ratio: 5 / 7; display: flex; flex-direction: column; overflow: hidden; }
-  .player-portrait-band { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--team-primary, var(--color-raised)); color: var(--team-on, var(--color-text)); }
+  .player-portrait { width: 100%; min-width: 0; min-block-size: 140cqi; display: flex; flex-direction: column; }
+  .player-portrait-band { border-radius: 7px 7px 0 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--team-primary, var(--color-raised)); color: var(--team-on, var(--color-text)); }
   .player-portrait-band .team-chip { background: var(--team-on, var(--color-line)); color: var(--team-primary, var(--color-text)); }
   .player-portrait-band .eyebrow { color: inherit; }
   .player-portrait-body { display: flex; flex-direction: column; justify-content: center; flex: 1; padding: 10px; }
   .player-number { color: var(--color-muted); font-size: 44px; }
-  .player-name { font-size: 24px; margin-top: 3px; overflow-wrap: anywhere; }
+  .portrait-link, .player-profile-layout > :first-child { container-type: inline-size; }
+  .player-name { font-size: clamp(16px, 11.5cqi, 24px); margin-top: 3px; overflow-wrap: anywhere; }
   .player-portrait-xl .player-number { font-size: clamp(70px, 11vw, 110px); }
   .player-portrait-xl .player-name { font-size: 42px; }
   .player-portrait-xl .player-portrait-body { padding: 16px; }
@@ -244,9 +245,13 @@
 }
 
 @layer components {
+  @media (min-width: 1024px) and (max-width: 1439px) {
+    .standings-table-shell .stats-table :is(th,td) { padding-inline: 8px; }
+  }
   @media (max-width: 639px) {
     .standings-table-shell .stats-table :is(th,td) { padding-inline: 6px; }
-    .standings-table-shell .team-link span + span { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+    .standings-table-shell .team-link { min-width: 44px; justify-content: center; }
+    .standings-table-shell .team-link span + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
 }
 
