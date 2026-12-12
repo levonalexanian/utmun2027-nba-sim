@@ -80,7 +80,16 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass }: {
     const comparison = typeof left === "number" && typeof right === "number" ? left - right : String(left).localeCompare(String(right));
     return sort?.descending ? -comparison : comparison;
   }) : rows;
-  return <div className="table-scroll" tabIndex={0} role="region" aria-label={caption}>
+  return <div className="table-scroll table-scroll-long" onFocus={({ currentTarget, target }) => {
+    if (target === currentTarget || target.closest(".pinned")) return;
+    const pinned = currentTarget.querySelector("thead .pinned");
+    if (!pinned) return;
+    const left = pinned.getBoundingClientRect().right;
+    const right = currentTarget.getBoundingClientRect().left + currentTarget.clientWidth;
+    const bounds = target.getBoundingClientRect();
+    if (bounds.left < left) currentTarget.scrollLeft -= Math.ceil(left - bounds.left);
+    else if (bounds.right > right) currentTarget.scrollLeft += Math.ceil(bounds.right - right);
+  }} tabIndex={0} role="region" aria-label={caption}>
     <table className="stats-table">
       <caption className="sr-only">{caption}</caption>
       <thead><tr>{columns.map((column) => {

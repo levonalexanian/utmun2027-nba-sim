@@ -54,6 +54,17 @@ function MobileIcon({ kind }: { kind: keyof typeof glyphs }) {
 }
 
 export function PublicShell({ children, theme }: { children: ReactNode; theme: ReturnType<typeof useTheme> }) {
+  useLayoutEffect(() => {
+    const strip = document.querySelector(".status-strip");
+    if (!strip || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty("--strip-height", strip.getBoundingClientRect().height + "px"));
+    observer.observe(strip);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--strip-height");
+    };
+  }, []);
   const sheet = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
   const location = useLocation();

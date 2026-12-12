@@ -1,4 +1,9 @@
 @layer components {
+  html:has(.public-header) { scroll-padding-block: calc(var(--strip-height, 28px) + 4px) 4px; }
+  @media (width < 1024px) {
+    html:has(.public-header) { scroll-padding-block-end: calc(63px + env(safe-area-inset-bottom)); }
+  }
+  .status-strip:has(+ .public-header) { position: sticky; top: 0; z-index: 6; background: var(--color-bg); }
   html:has(.more-sheet[open]) { overflow: hidden; }
   .public-header { background: var(--color-surface); border-bottom: 1px solid var(--color-line); }
   .public-nav { min-height: 64px; display: flex; gap: 16px; align-items: center; }
@@ -7,7 +12,7 @@
   .desktop-nav, .nav-search { display: none; }
   .theme-button { margin-left: auto; min-width: 44px; }
   .public-main { padding-block: 24px 40px; min-height: 55dvh; align-content: start; }
-  .public-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: 13px; padding: 12px 0 84px; }
+  .public-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: 13px; padding: 12px 0 calc(84px + env(safe-area-inset-bottom)); }
   .public-footer nav a { display: flex; align-items: center; min-height: 44px; padding-inline: 4px; }
   .public-footer a:hover { color: var(--color-text); }
   .mobile-nav {
@@ -21,6 +26,7 @@
     border-top: 1px solid var(--color-line);
   }
   .mobile-nav :is(a,button) { min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--color-muted); font-size: 11px; border-top: 2px solid transparent; }
+  .mobile-nav :focus-visible { outline-offset: -3px; }
   .mobile-nav a[aria-current="page"] { color: var(--color-accent); border-top-color: var(--color-accent); }
   .more-sheet { position: fixed; inset: 0; width: 100%; height: 100%; max-width: 100%; max-height: 100%; overflow: auto; overscroll-behavior: contain; background: var(--color-bg); color: var(--color-text); }
   @media (min-width: 640px) {

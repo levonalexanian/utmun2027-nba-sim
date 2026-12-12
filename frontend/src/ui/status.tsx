@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { api, fixtureMode } from "../api/client";
 import type { Status } from "../api/types";
 import { useQuery } from "../api/use-query";
@@ -15,7 +15,29 @@ export function useLeagueStatus() {
   return context;
 }
 
+function keepFocusVisible(event: FocusEvent) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.matches(":focus-visible") ||
+      !target.closest(".public-main, .public-header, .public-footer, .office-main") || target.closest("dialog, .trade-verdict")) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return;
+    const header = document.querySelector(".office-top") ?? document.querySelector(".status-strip");
+    const footer = document.querySelector(".mobile-nav, .trade-verdict");
+    const start = (header?.getBoundingClientRect().bottom ?? 0) + 4;
+    const end = Math.min(window.innerHeight, footer?.getBoundingClientRect().top || window.innerHeight) - 4;
+    const box = target.getBoundingClientRect();
+    if (box.height > end - start) return;
+    if (box.top < start) window.scrollBy(0, Math.floor(box.top - start));
+    else if (box.bottom > end) window.scrollBy(0, Math.ceil(box.bottom - end));
+  });
+}
+
 export function StatusProvider({ children, projector = false, office = false }: { children: ReactNode; projector?: boolean; office?: boolean }) {
+  useEffect(() => {
+    if (projector) return;
+    document.addEventListener("focusin", keepFocusVisible);
+    return () => document.removeEventListener("focusin", keepFocusVisible);
+  }, [projector]);
   const query = useQuery("/api/status", api.status, projector ? projectorPoll : publicPoll, projector ? projectorPoll / 2 : publicPoll);
   const publicDay = office && (query.data?.phase === "PLAY_IN" || query.data?.phase === "PLAYOFFS");
   return <StatusContext.Provider value={{ status: query.data, refresh: query.retry }}>

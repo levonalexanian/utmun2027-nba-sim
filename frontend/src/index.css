@@ -153,8 +153,9 @@
   .stats-table > :last-child > tr:last-child > * { border-bottom: 0; }
   .stats-table tfoot th, .stats-table tfoot td { border-top: 1px solid var(--color-rule); }
   .stats-table tbody:has(+ tfoot) tr:last-child > * { border-bottom: 0; }
-  .table-scroll-long { max-height: min(32rem, 64dvh); }
-  .table-scroll:focus-visible { outline-offset: -2px; }
+  .table-scroll-long { max-height: min(32rem, 64dvh); scroll-padding-block-start: 46px; }
+  .table-scroll:focus-visible, .stats-table :focus-visible, .pool-player:focus-visible { outline-offset: -3px; }
+  .team-roster .pinned a { width: max-content; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
   .stats-table .number { text-align: right; }
   .stats-table .pinned { position: sticky; left: 0; z-index: 1; background: var(--color-surface); }
   .stats-table .pinned::after { content: ""; position: absolute; inset: 0 -6px 0 auto; width: 6px; background: linear-gradient(to right, var(--color-line), transparent); pointer-events: none; }
