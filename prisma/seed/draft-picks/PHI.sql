@@ -5,7 +5,7 @@ INSERT INTO "DraftPick" (
     (2026, 2, 'PHI', 'PHX', 47, 'AVAILABLE', NULL),
     (2027, 1, 'PHI', 'PHI', NULL, 'AVAILABLE', NULL),
     (2027, 2, 'PHI', 'PHI', NULL, 'UNRESOLVED',
-        'The Character Guide lists three PHI seconds: its own, the earlier GSW/PHX second, and the earliest OKC/HOU/IND/MIA second. The GSW table flags a competing WAS claim. The February 6, 2025 Jared Butler trade sent the earlier GSW/PHX second to PHI. Dais ruling pending. Either PHI keeps all three or WAS gets the middle and PHI keeps the earliest and latest. WAS receives the later GSW/PHX second under either ruling. Sources: https://www.nba.com/wizards/news/washington-acquires-first-round-pick-from-philadelphia and https://basketball.realgm.com/nba/teams/Washington-Wizards/30/draft-picks'),
+        'The PHI table retains three seconds for PHI (its own, the earlier GSW/PHX and the earliest OKC/HOU/IND/MIA). The GSW table flags possible WAS routing. Under the later July 28 and August 20, 2026 trades via LAC, WAS gets the middle of those three and PHI the earliest and latest. The dais chooses which allocation applies. WAS gets the later GSW/PHX second either way.'),
     (2028, 1, 'PHI', 'PHI', NULL, 'UNRESOLVED',
         'See 2028 BKN round 1 for the linked terms.'),
     (2028, 2, 'PHI', 'PHI', NULL, 'UNRESOLVED',

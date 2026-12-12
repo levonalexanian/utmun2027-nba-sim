@@ -6,7 +6,7 @@ INSERT INTO "DraftPick" (
     (2027, 1, 'HOU', 'HOU', NULL, 'UNRESOLVED',
         'HOU may swap its 2027 first for the 2027 BKN first. BKN receives the later pick if HOU exercises the swap.'),
     (2027, 2, 'HOU', NULL, NULL, 'UNRESOLVED',
-        'See 2027 OKC round 2 for the four-pick routing. The competing WAS claim is on the 2027 PHI round 2 pick.'),
+        'See 2027 OKC round 2 for the four-pick routing. See 2027 PHI round 2 for the disputed WAS claim to the middle of three pooled seconds.'),
     (2028, 1, 'HOU', 'HOU', NULL, 'AVAILABLE', NULL),
     (2028, 2, 'HOU', 'HOU', NULL, 'AVAILABLE', NULL),
     (2029, 1, 'HOU', NULL, NULL, 'UNRESOLVED',
