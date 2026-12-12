@@ -22,12 +22,14 @@ let public_routes cache =
       Games.schedule;
     get "/games/:id" [] (fun db req -> Games.box db (Input.param_id req));
     get "/teams" [] (fun db _ ->
+        let* _ = League.current db in
         let+ teams = Standings.teams db in
         Json.obj [ ("teams", Json.list teams) ]);
     get "/teams/:team" [] Feed.team_page;
-    get "/players"
-      [ "q"; "team"; "position"; "pool"; "limit"; "offset" ]
-      Catalog.players;
+    get "/players" [ "q"; "team"; "position"; "pool"; "limit"; "offset" ]
+      (fun db req ->
+        let* _ = League.current db in
+        Catalog.players db req);
     get "/players/:slug" [ "season" ] Catalog.profile;
     get "/leaders" [ "season"; "stat"; "limit" ] Catalog.leaders;
     get "/playoffs" [ "season" ] Games.playoffs;
@@ -107,7 +109,15 @@ let admin_routes office =
     mutate "/trades/:id/reject" Trades.reject_trade;
     mutate "/trades/:id/revert" Trades.revert;
     get "/expansion" [] (fun db _ ->
-        let* opening = League.find_season db (Some 2026) in
+        let* opening =
+          Lwt.catch
+            (fun () ->
+              League.find_season db (Some Engine.Draft_rules.opening_year))
+            (function
+              | Error.Api error when error.status = `Not_Found ->
+                  Error.unavailable "The opening season has not been seeded."
+              | error -> Lwt.fail error)
+        in
         Expansion.read db opening);
     put "/expansion/protections/:team" Expansion.replace_protections;
     mutate "/expansion/lock" Expansion.lock;
@@ -178,11 +188,12 @@ let routes ~auth ~db_path ~migrations_dir =
         (String.starts_with ~prefix:":" segment, segment))
   in
   let protect ~admin http_handler =
-    Http.handle_error (fun req ->
-        if admin then Http.authorize auth req
-        else Http.limit rate (Http.client req);
-        Http.check_target req;
-        http_handler req)
+    Http.without_head_body
+      (Http.handle_error (fun req ->
+           if admin then Http.authorize auth req
+           else Http.limit rate (Http.client req);
+           Http.check_target req;
+           http_handler req))
   in
   let known_paths =
     Hashtbl.to_seq handlers_by_path

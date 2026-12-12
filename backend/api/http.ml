@@ -28,7 +28,7 @@ let ip value =
   try Some (Unix.inet_addr_of_string value |> Unix.string_of_inet_addr)
   with Failure _ -> None
 
-let client req =
+let resolve_client req =
   let client = Dream.client req in
   let address =
     match String.rindex_opt client ':' with
@@ -44,6 +44,16 @@ let client req =
     |> Fun.flip Option.bind ip
     |> Option.value ~default:address
   else address
+
+let client_ip = Dream.new_field ~name:"client_ip" ()
+
+let client req =
+  match Dream.field req client_ip with
+  | Some value -> value
+  | None ->
+      let value = resolve_client req in
+      Dream.set_field req client_ip value;
+      value
 
 type buckets = {
   counts : (string, int) Hashtbl.t;
@@ -177,10 +187,41 @@ let cached cache ip key produce =
           Lwt.return_unit)
 
 let matches etag header =
-  String.split_on_char ',' header
-  |> List.exists (fun value ->
-      let value = String.trim value in
-      value = "*" || value = etag || value = "W/" ^ etag)
+  let header = String.trim header in
+  let n = String.length header in
+  let rec find i =
+    if i >= n then false
+    else
+      match header.[i] with
+      | ' ' | '\t' | ',' -> find (i + 1)
+      | 'W' when i + 1 < n && header.[i + 1] = '/' -> tag (i + 2)
+      | '"' -> tag i
+      | _ -> false
+  and tag i =
+    i < n
+    && header.[i] = '"'
+    &&
+    match String.index_from_opt header (i + 1) '"' with
+    | None -> false
+    | Some last ->
+        let rec after j =
+          if j = n || header.[j] = ',' then
+            String.sub header i (last - i + 1) = etag || find (j + 1)
+          else (header.[j] = ' ' || header.[j] = '\t') && after (j + 1)
+        in
+        after (last + 1)
+  in
+  header = "*" || find 0
+
+let without_head_body handler req =
+  let* response = handler req in
+  if Dream.method_ req <> `HEAD then Lwt.return response
+  else
+    let+ body = Dream.body response in
+    Dream.set_body response "";
+    Dream.set_header response "Content-Length"
+      (string_of_int (String.length body));
+    response
 
 let check_target req =
   if String.length (Dream.target req) > 2048 then
@@ -210,8 +251,12 @@ let public cache produce req =
         Db.read req (fun db -> transaction db (fun db -> produce db req)))
   in
   let headers = [ ("Cache-Control", public_cache); ("ETag", entry.etag) ] in
-  if List.exists (matches entry.etag) (Dream.headers req "If-None-Match") then
-    Dream.empty ~headers `Not_Modified
+  if matches entry.etag (String.concat "," (Dream.headers req "If-None-Match"))
+  then
+    Dream.empty
+      ~headers:
+        (("Content-Length", string_of_int (String.length entry.body)) :: headers)
+      `Not_Modified
   else Dream.json ~headers entry.body
 
 let bounded_body req =

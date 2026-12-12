@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { connect } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -103,3 +104,40 @@ test("Production and network startup enforce the deployment token alphabet", asy
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+rehearsal("Keep validators and HEAD framing consistent on the wire", async ({ request, get, api }) => {
+  const { headers, length } = await request("/teams");
+  const etag = headers.get("etag");
+  await request("/teams", { headers: { "If-None-Match": '"a,*,b"' } });
+  for (const condition of ["*", '"a,b", W/' + etag]) {
+    const empty = await request("/teams", { headers: { "If-None-Match": condition }, status: 304 });
+    assert.equal(empty.length, 0);
+    assert.equal(Number(empty.headers.get("content-length")), length);
+  }
+  assert.equal((await get("/draft?year=2027")).year, 2027);
+  assert.deepEqual(await get("/draft?year=2027"), await get("/draft?season=2027"));
+  for (const [path, status] of [["teams", 405], ["missing", 404], ["admin/overview", 401]]) {
+    const socket = connect(Number(new URL(api).port), "127.0.0.1");
+    socket.setTimeout(3000, () => socket.destroy(new Error("HEAD timeout")));
+    socket.write("HEAD /api/" + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    let response = "";
+    for await (const chunk of socket) response += chunk;
+    assert.ok(response.startsWith("HTTP/1.1 " + status), response);
+    assert.match(response, /content-length: [1-9]\d*/i);
+    assert.equal(response.slice(response.indexOf("\r\n\r\n") + 4), "");
+  }
+});
+
+rehearsal("Unseeded lists and opening expansion return uncached errors", async ({ get, database }) => {
+  for (const path of ["/players", "/teams", "/admin/expansion"]) await get(path, 503);
+  database(db => {
+    db.prepare("ATTACH DATABASE ? AS opening").run(seed);
+    db.exec("BEGIN; PRAGMA defer_foreign_keys=ON");
+    for (const name of ["Team", "Player", "SimSeason", "LeagueSettings", "ExpansionDraft"])
+      db.exec("INSERT INTO " + name + " SELECT * FROM opening." + name);
+    db.exec("COMMIT");
+  });
+  assert.ok((await get("/players")).players.length);
+  assert.equal((await get("/teams")).teams.length, 32);
+  assert.equal((await get("/admin/expansion")).seasonYear, 2026);
+}, { empty: true });
