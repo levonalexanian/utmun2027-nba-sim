@@ -119,6 +119,16 @@ let create_private_copy ~next_path work =
     remove_private_file path;
     Printexc.raise_with_backtrace error trace
 
+let file_digest path =
+  In_channel.with_open_bin path (fun file ->
+      let buffer = Bytes.create 65536 in
+      let rec read hash =
+        match In_channel.input file buffer 0 (Bytes.length buffer) with
+        | 0 -> Digestif.SHA256.(get hash |> to_hex)
+        | len -> read (Digestif.SHA256.feed_bytes hash ~len buffer)
+      in
+      read Digestif.SHA256.empty)
+
 let make_snapshot office =
   Lwt_preemptive.detach
     (fun () ->
@@ -135,7 +145,7 @@ let make_snapshot office =
           Fun.protect
             ~finally:(fun () -> Unix.close fd)
             (fun () -> Unix.fsync fd);
-          Filename.basename path))
+          (Filename.basename path, file_digest path)))
     ()
 
 type change = {
@@ -177,6 +187,10 @@ let change ?before ?after ?(public = false) ?(teams = []) ?player ?trade ?pick
     result;
   }
 
+let record_digest db (key, digest) =
+  exec db "UPDATE LeagueTransaction SET snapshotDigest=? WHERE snapshotFile=?"
+    [ text digest; text key ]
+
 let audit db season ~actor ~snapshot change =
   let* audit_id =
     Engine_backend.unwrap
@@ -190,7 +204,7 @@ let audit db season ~actor ~snapshot change =
            sim_day = season.public_day;
            public = change.public;
            actor;
-           snapshot;
+           snapshot = Option.map fst snapshot;
            player = change.player;
            trade = change.trade;
            pick = change.pick;
@@ -199,6 +213,11 @@ let audit db season ~actor ~snapshot change =
            reverts = change.reverts;
            teams = change.teams;
          })
+  in
+  let* () =
+    match snapshot with
+    | Some point -> record_digest db point
+    | None -> Lwt.return_unit
   in
   let+ () =
     Lwt_list.iter_s
@@ -308,8 +327,8 @@ let prune office req =
                       Lwt_list.iter_s
                         (fun row ->
                           exec db
-                            "UPDATE LeagueTransaction SET snapshotFile=NULL \
-                             WHERE id=?"
+                            "UPDATE LeagueTransaction SET \
+                             snapshotFile=NULL,snapshotDigest=NULL WHERE id=?"
                             [ int (League.integer "id" row) ])
                         expired
                     in
@@ -330,7 +349,7 @@ let without_lost_snapshot office work =
   Lwt.catch
     (fun () -> work key)
     (fun error ->
-      remove_snapshot office key;
+      remove_snapshot office (fst key);
       Lwt.fail error)
 
 let change_request ?(status = `OK) office handler req body =
@@ -364,7 +383,9 @@ let change_request ?(status = `OK) office handler req body =
                        in
                        (audit_id, change))))
              (fun error ->
-               Option.iter (remove_snapshot office) !snapshot;
+               Option.iter
+                 (fun (key, _) -> remove_snapshot office key)
+                 !snapshot;
                Lwt.fail error)
          in
          (match change.kind with
@@ -415,13 +436,17 @@ let omit key item = Json.obj (List.remove_assoc key (Json.fields item))
 
 let get_recovery_point office db id =
   let+ entries =
-    Feed.entries ~admin:true ~extras:snapshot_extras db "x.id=?" [ int id ]
+    Feed.entries ~admin:true
+      ~extras:(("digest", "x.snapshotDigest") :: snapshot_extras)
+      db "x.id=?"
+      [ int id ]
   in
   let entry = resource "That recovery point is unavailable." entries in
   if not (League.boolean "hasSnapshot" entry) then
     Error.not_found "That recovery point is unavailable.";
   let path = recovery_path office (Json.get "snapshotFile" entry) in
-  (omit "snapshotFile" entry, path)
+  ( omit "digest" (omit "snapshotFile" entry),
+    Option.map (fun path -> (path, Json.get "digest" entry, id)) path )
 
 let state_tables =
   [
@@ -480,7 +505,20 @@ let remove_sidecars path =
     (fun suffix -> remove_private_file (path ^ suffix))
     [ "-wal"; "-shm"; "-journal" ]
 
-let with_checkpoint office db path work =
+let verify_history db id =
+  let fields = "id,seasonId,kind,notes,simDay,isPublic,actorNote,createdAt" in
+  let saved = "SELECT " ^ fields ^ " FROM checkpoint.LeagueTransaction" in
+  let live = "SELECT " ^ fields ^ " FROM main.LeagueTransaction WHERE id<?" in
+  let+ mismatch =
+    scalar_int db
+      ("SELECT EXISTS(" ^ saved ^ " EXCEPT " ^ live ^ ") OR EXISTS(" ^ live
+     ^ " EXCEPT " ^ saved ^ ") AS value")
+      [ int id; int id ]
+  in
+  if mismatch <> 0 then
+    invalid_checkpoint "Audit history does not precede this action."
+
+let with_checkpoint office db (path, digest, id) work =
   let inspect db_path =
     Migrate.inspect_checkpoint ~db_path ~migrations_dir:office.migrations_dir
   in
@@ -490,6 +528,10 @@ let with_checkpoint office db path work =
         Lwt.no_cancel
           (Lwt_preemptive.detach
              (fun () ->
+               (match digest with
+               | `Null -> ()
+               | `String expected when file_digest path = expected -> ()
+               | _ -> invalid_checkpoint "Checkpoint digest mismatch.");
                if not (inspect path) then None
                else
                  create_private_copy
@@ -523,6 +565,7 @@ let with_checkpoint office db path work =
       Lwt.finalize
         (fun () ->
           let* () = validate_checkpoint_schema db in
+          let* () = verify_history db id in
           work ())
         (fun () -> detach_checkpoint db))
     (fun () ->
@@ -610,11 +653,6 @@ let manual_snapshot office req body =
                        let* season = League.current db in
                        let change =
                          change ~kind:Snapshot_created ~summary:reason Json.null
-                       in
-                       let* season =
-                         match change.kind with
-                         | Phase_change | Postseason_reveal -> League.current db
-                         | _ -> Lwt.return season
                        in
                        let* audit_id =
                          audit db season ~actor ~snapshot:(Some key) change

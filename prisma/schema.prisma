@@ -716,6 +716,7 @@ model LeagueTransaction {
   isPublic        Boolean         @default(false)
   actorNote       String?
   snapshotFile    String?         @unique
+  snapshotDigest  String?
   playerId        Int?
   tradeId         Int?
   draftPickId     Int?

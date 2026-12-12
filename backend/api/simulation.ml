@@ -373,7 +373,8 @@ let launch office jobs req body =
               Lwt.catch
                 (fun () ->
                   let* run =
-                    Office.without_lost_snapshot office (fun snapshot_file ->
+                    Office.without_lost_snapshot office
+                      (fun ((snapshot_file, _) as checkpoint) ->
                         Db.use req (fun db ->
                             transaction ~write:true db (fun db ->
                                 let* run =
@@ -381,6 +382,7 @@ let launch office jobs req body =
                                     ~snapshot_file ~actor_note:actor ~cancelled
                                     ~on_batch plan.command
                                 in
+                                let* () = Office.record_digest db checkpoint in
                                 let* () =
                                   if
                                     run.stage = Engine.Regular_season

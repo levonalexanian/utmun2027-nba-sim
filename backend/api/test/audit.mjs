@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { connect } from "node:net";
-import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -399,4 +399,22 @@ rehearsal("Prune only expired references and undo partial restores atomically", 
   database(db => db.exec("DROP TRIGGER fail_rollback"));
   await write(path);
   assert.equal((await get("/admin/settings")).salaryCap, 45);
+});
+
+rehearsal("Reject swapped checkpoints with and without stored digests", async ({ request, write, database, snapshots, get }) => {
+  const first = await write("/snapshots", { reason: "Before change" }, 201);
+  await write("/popularity", { value: 71, reason: "After first" });
+  const last = await write("/snapshots", { reason: "After change" }, 201);
+  const point = id => database(db => db.prepare("SELECT snapshotFile,snapshotDigest FROM LeagueTransaction WHERE id=?").get(id));
+  const saved = point(first.auditId);
+  assert.match(saved.snapshotDigest, /^[a-f0-9]{64}$/);
+  copyFileSync(join(snapshots, point(last.auditId).snapshotFile), join(snapshots, saved.snapshotFile));
+  const path = "/snapshots/" + first.auditId;
+  for (const legacy of [false, true]) {
+    if (legacy) database(db => db.exec("UPDATE LeagueTransaction SET snapshotDigest=NULL"));
+    assert.equal((await request("/admin" + path, { status: 409 })).value.error.code, "SNAPSHOT_INVALID");
+    const failed = await write(path + "/rollback", { confirmation: "ROLLBACK", reason: "Restore" }, 409);
+    assert.equal(failed.error.code, "SNAPSHOT_INVALID");
+    assert.equal((await get("/status")).popularity, 71);
+  }
 });
