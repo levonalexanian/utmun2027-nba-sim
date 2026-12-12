@@ -57,3 +57,9 @@ test("known undrafted classes carry a year without a pick", () => {
         assert.equal(draftPickNumber, null, slug);
     }
 });
+
+test("Ronald Holland II's Detroit minutes use the NBA season total rounded once", () => {
+    const stats = records("ron-holland").get("HistoricalSeasonStat");
+    const season = stats.find((row) => row.seasonYear === 2025 && row.teamCode === "DET");
+    assert.equal(season.minutes, Math.round(1550.4483333333333));
+});

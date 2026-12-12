@@ -35,6 +35,7 @@ The NBA register and the existing player citations identify the last college pro
 | Naz Reid | [Undrafted out of LSU in 2019](https://www.nba.com/news/naz-reid-timberwolves-agree-on-3-year-deal) |
 | Neemias Queta | [Utah State from 2018 to 2021](https://www.nba.com/player/1629674/neemias-queta/bio) |
 | Nikola Vučević | [Budućnost VOLI game log](https://www.aba-liga.com/player/2109/11/1/nikola-vucevic/) · [After USC, before Philadelphia in December 2011](https://www.shamsports.com/players/nikola-vucevic) |
+| Ronald Holland II | [NBA regular-season base totals](https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_season_stats/player_season_stats_2026.csv) for player 1641842 give 1,550.448333 minutes for Detroit in 2025–26. Round once to 1,550. |
 | Royce O’Neale | [Gran Canaria in 2016–17 before signing with Utah](https://www.nba.com/jazz/news/jazz-sign-royce-oneale-contract-extension) |
 | Sam Hauser | [Undrafted in 2021](https://www.nba.com/news/sam-hauser-celtics-contract-extension) |
 | Shaedon Sharpe | [Finished at Dream City Christian Academy](https://www.nba.com/pacers/news/shaedon-sharpe-2022-draft-prospect) · [Enrolled at Kentucky without playing a game](https://www.nba.com/player/1631101/shaedon-sharpe/bio) |
