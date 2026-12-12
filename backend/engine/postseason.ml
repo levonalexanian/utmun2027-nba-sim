@@ -5,9 +5,10 @@ open Domain.Lottery_types
 let prefix = function East -> "E-" | West -> "W-"
 let play_in_last_day = 3
 let play_in_games = 6
+let decider = "8-SEED"
 
 let play_in_day slot =
-  if String.ends_with ~suffix:"8-SEED" slot then play_in_last_day else 1
+  if String.ends_with ~suffix:decider slot then play_in_last_day else 1
 
 let series_games = 7
 let series_spacing = 2
@@ -22,7 +23,16 @@ let round_series =
   ]
 
 let play_in_openers = ("7-8", "9-10")
-let semifinal_feeders = [ ("SF1", ("1-8", "4-5")); ("SF2", ("2-7", "3-6")) ]
+
+let qualifying_slots conference =
+  (prefix conference ^ fst play_in_openers, prefix conference ^ decider)
+
+let opening_pairs = [ ("SF1", ((1, 8), (4, 5))); ("SF2", ((2, 7), (3, 6))) ]
+let pairing (a, b) = Printf.sprintf "%d-%d" a b
+
+let semifinal_feeders =
+  List.map (fun (name, (a, b)) -> (name, (pairing a, pairing b))) opening_pairs
+
 let conference_final_feeders = ("SF1", "SF2")
 let finals_feeders = ("E-CF", "W-CF")
 
@@ -35,7 +45,7 @@ let feeder_graph entries =
     (fun conference -> conference_feeders conference entries)
     [ East; West ]
 
-let play_in_feeders = feeder_graph [ ("8-SEED", play_in_openers) ]
+let play_in_feeders = feeder_graph [ (decider, play_in_openers) ]
 
 let playoff_feeders =
   feeder_graph (semifinal_feeders @ [ ("CF", conference_final_feeders) ])
@@ -87,7 +97,7 @@ let deciding_play_in conference games winners =
         let home_id =
           if upper_winner = upper.home_id then upper.away_id else upper.home_id
         in
-        Ok (Some { slot = prefix conference ^ "8-SEED"; home_id; away_id })
+        Ok (Some { slot = snd (qualifying_slots conference); home_id; away_id })
     | _ -> Ok None
 
 let bracket ~east ~west ~league_order ~winners =
@@ -117,12 +127,10 @@ let bracket ~east ~west ~league_order ~winners =
       in
       let seed number = List.nth teams (number - 1) in
       let first =
-        [
-          matchup First_round "1-8" (seed 1) (seed 8);
-          matchup First_round "4-5" (seed 4) (seed 5);
-          matchup First_round "2-7" (seed 2) (seed 7);
-          matchup First_round "3-6" (seed 3) (seed 6);
-        ]
+        let game ((higher, lower) as pair) =
+          matchup First_round (pairing pair) (seed higher) (seed lower)
+        in
+        List.concat_map (fun (_, (a, b)) -> [ game a; game b ]) opening_pairs
       in
       let seed_rank = List.mapi (fun index id -> (id, index)) teams in
       let next round (suffix, (source_a, source_b)) =

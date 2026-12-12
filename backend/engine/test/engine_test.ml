@@ -488,6 +488,27 @@ let rankings () =
          game c d 120 80;
          game c d 120 80;
        ]);
+  let check teams games expected =
+    let rows = standings ~conference:East teams games in
+    assert_equal
+      (List.mapi (fun i team -> (i + 1, team.id)) expected)
+      (List.map (fun row -> (row.rank, row.team.id)) rows)
+  in
+  check [ c; b; a ] [] [ a; b; c ];
+  check [ c; b; a ] [ game b a 100 99 ] [ b; c; a ];
+  check [ a; b; c; d ]
+    [ game c a 101 100; game a d 130 70; game b c 101 100; game d b 130 70 ]
+    [ b; c; a ];
+  check [ a; b; d ]
+    [
+      game a d 110 100;
+      game d a 101 100;
+      game a d 101 100;
+      game d a 101 100;
+      game b d 106 100;
+      game d b 101 100;
+    ]
+    [ b; a ];
   let row = List.hd (standings ~conference:East [ a; b; c; d ] scores) in
   assert_equal
     (1, 1, 1, 1, 1, 0, 0, 1, 30)
@@ -510,6 +531,19 @@ let postseason () =
     (List.map
        (fun (game : postseason_game) -> (game.slot, game.home_id, game.away_id))
        play_in);
+  List.iter
+    (fun (upper, lower) ->
+      let winners = [ ("E-7-8", upper); ("E-9-10", lower) ] in
+      assert_equal
+        (Some
+           ({
+              slot = "E-8-SEED";
+              home_id = (if upper = 7 then 8 else 7);
+              away_id = lower;
+            }
+             : postseason_game))
+        (unwrap (deciding_play_in East play_in winners)))
+    [ (7, 9); (7, 10); (8, 9); (8, 10) ];
   assert_equal None (unwrap (deciding_play_in East play_in [ ("E-7-8", 8) ]));
   assert_equal
     (Some ({ slot = "E-8-SEED"; home_id = 7; away_id = 10 } : postseason_game))
@@ -536,6 +570,29 @@ let postseason () =
   in
   let initial = unwrap (start ~winners:[]) in
   assert_equal 8 (List.length initial);
+  assert_equal
+    [
+      ("E-1-8", 1, 10);
+      ("E-4-5", 4, 5);
+      ("E-2-7", 2, 8);
+      ("E-3-6", 3, 6);
+      ("W-1-8", 17, 24);
+      ("W-4-5", 20, 21);
+      ("W-2-7", 18, 23);
+      ("W-3-6", 19, 22);
+    ]
+    (List.map (fun (s : series) -> (s.slot, s.higher_id, s.lower_id)) initial);
+  List.iter
+    (fun winners -> assert (Result.is_error (start ~winners)))
+    [
+      [ ("E-1-8", 2) ];
+      [ ("E-1-8", 1); ("E-SF1", 1) ];
+      [ ("E-1-8", 1); ("E-1-8", 1) ];
+      [ ("MISSING", 2) ];
+    ];
+  let partial = unwrap (start ~winners:[ ("E-1-8", 1); ("E-4-5", 4) ]) in
+  assert_equal [ "E-SF1" ]
+    (List.drop 8 partial |> List.map (fun (s : series) -> s.slot));
   let pick_initial =
     List.map
       (fun (series : series) ->
@@ -572,7 +629,15 @@ let postseason () =
   let final =
     List.find (fun (series : series) -> series.slot = "FINALS") finals
   in
-  assert_equal (None, 17, 2) (final.conference, final.higher_id, final.lower_id)
+  assert_equal (None, 17, 2) (final.conference, final.higher_id, final.lower_id);
+  let east_first =
+    unwrap
+      (bracket
+         ~east:[ 1; 2; 3; 4; 5; 6; 8; 10 ]
+         ~west:(List.take 8 west) ~league_order:(east @ west) ~winners:picks)
+    |> List.find (fun (s : series) -> s.round = Finals)
+  in
+  assert_equal (2, 17) (east_first.higher_id, east_first.lower_id)
 
 let lottery_fixture () =
   let teams =
