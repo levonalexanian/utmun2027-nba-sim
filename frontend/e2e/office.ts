@@ -31,13 +31,13 @@ export async function confirm(page: Page, label: string, phrase?: string, reason
   await button(dialog, label).click();
 }
 
-export function officeMatch(origin: string, response: Response, route: string, method: string) {
+function officeMatch(origin: string, response: Response, route: string, method: string) {
   const url = new URL(response.url());
   return origin === url.origin
     && url.pathname === "/api/admin" + route && response.request().method() === method;
 }
 
-export async function officeBody<T>(response: Response, status: number): Promise<T> {
+async function officeBody<T>(response: Response, status: number): Promise<T> {
   const { pathname } = new URL(response.url());
   const label = response.request().method() + " " + pathname;
   const text = (await response.body()).toString("utf8");
@@ -64,10 +64,18 @@ export async function officeResponse<T>(
   return body;
 }
 
-export async function phase(page: Page, year: number, name: string) {
+export async function officeGet<T>(page: Page, route: string): Promise<T> {
+  const response = await page.request.get("/api/admin" + route, {
+    headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+  });
+  expect(response.status(), "GET /api/admin" + route).toBe(200);
+  return response.json();
+}
+
+export async function phase(page: Page, year: number, name: string, timeout = 10_000) {
   const strip = page.locator(".status-strip");
   await expect(strip).toContainText(year + "–" + String(year + 1).slice(-2));
-  await expect(strip.getByText(name, exact)).toBeVisible();
+  await expect(strip.getByText(name, exact)).toBeVisible({ timeout });
 }
 
 export async function advance(page: Page, year: number, name: string) {

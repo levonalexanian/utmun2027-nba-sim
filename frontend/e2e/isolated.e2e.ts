@@ -1,10 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { expect } from "@playwright/test";
-import type { ApiProblem, Audit, Bid, Draft, FreeAgent, Schedule, SimulationJob, SimulationPreview, Status, Write } from "../src/api/types";
-import { advance, button, confirm, exact, officeResponse, panel, publicRead } from "./office";
-import { lottery } from "./offseason";
+import type { ApiProblem, Audit, Bid, Draft, FreeAgent, OfficeFreeAgent, TeamDetail, Transaction, Schedule, SimulationJob, SimulationPreview, Status, Write } from "../src/api/types";
+import { advance, button, confirm, exact, officeGet, officeResponse, panel, publicRead, shot } from "./office";
+import { lottery, saveOpeningOrder } from "./offseason";
 import { seedSeason, test, unlock } from "./scenario";
-import { finishedJob, release, simulate, startSimulation } from "./season";
+import { finishedJob, readJob, release, simulate, startSimulation } from "./season";
 
 test.describe("lottery disclosure", () => {
   test.use({
@@ -18,7 +18,7 @@ test.describe("lottery disclosure", () => {
     } },
   });
 
-  test("reveals each slot to an already-open projector", async ({ page: office, browser }) => {
+  test.beforeEach(async ({ page: office }) => {
     await unlock(office);
     await advance(office, 2026, "Regular season");
     await simulate(office, "To end of season", { games: 1312 });
@@ -28,18 +28,43 @@ test.describe("lottery disclosure", () => {
     await release(office, (await simulate(office, "Finish playoffs")).gameIds);
     await advance(office, 2026, "Complete");
     await advance(office, 2027, "Offseason");
-    const audience = await browser.newContext();
+  });
+
+  test("refreshes a stale lottery without revealing a second slot", async ({ page: office }) => {
+    await advance(office, 2027, "Draft lottery");
+    await office.goto("/office/draft");
+    await button(office, "Run lottery").click();
+    await officeResponse(office, "/lottery/run", () => confirm(office, "Run lottery"));
+    const reveal = button(office, /^Reveal pick #16 /);
+    await expect(reveal).toBeEnabled();
+    const competing = await office.request.post("/api/admin/lottery/reveal", {
+      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      data: { count: 1, expectedSeasonYear: 2027, expectedRevealedCount: 0 },
+    });
+    expect(competing.status()).toBe(200);
+    const { error } = await officeResponse<{ error: ApiProblem }>(office, "/lottery/reveal", () => reveal.click(), { status: 409 });
+    expect(error.message).toContain("The lottery has changed.");
+    await expect(button(office, /^Reveal pick #15 /)).toBeEnabled();
+    expect((await officeGet<Draft>(office, "/draft")).lottery.revealedCount).toBe(1);
+  });
+
+  test("reveals each slot to an already-open projector", async ({ page: office, baseURL, browser }) => {
+    const audience = await browser.newContext({ baseURL });
     try {
-      await lottery(office, await audience.newPage(), await audience.newPage(), 2027);
+      const delegate = await audience.newPage();
+      const projector = await audience.newPage();
+      await delegate.clock.install();
+      await projector.clock.install();
+      await lottery(office, delegate, projector, 2027);
     } finally {
       await audience.close();
     }
   });
 });
 
-test("rolls back a reading while public Chromium readers revalidate", async ({ page: office, browser }) => {
+test("rolls back a reading while public Chromium readers revalidate", async ({ page: office, baseURL, browser }) => {
   await unlock(office, "/office/audit");
-  const audience = await browser.newContext();
+  const audience = await browser.newContext({ baseURL });
   try {
     const projector = await audience.newPage();
     await projector.goto("/screen/popularity");
@@ -49,9 +74,26 @@ test("rolls back a reading while public Chromium readers revalidate", async ({ p
       const response = await fetch("/api/status", { cache: "no-cache" });
       return { status: response.status, etag: response.headers.get("ETag"), body: await response.json() as Status };
     });
+    const session = await audience.newCDPSession(projector);
+    await session.send("Network.enable");
+    const requests = new Set<string>();
+    const validators = new Map<string, string>();
+    const statuses = new Map<string, number>();
+    session.on("Network.requestWillBeSent", ({ request, requestId }) => {
+      if (request.url.endsWith("/api/status")) requests.add(requestId);
+    });
+    session.on("Network.requestWillBeSentExtraInfo", ({ headers, requestId }) => {
+      for (const key in headers) if (key.toLowerCase() === "if-none-match") validators.set(requestId, String(headers[key]));
+    });
+    session.on("Network.responseReceivedExtraInfo", ({ requestId, statusCode }) => statuses.set(requestId, statusCode));
     const before = await read();
     expect(before).toMatchObject({ status: 200, etag: expect.any(String), body: { popularity: 50 } });
-    expect(await read()).toEqual(before);
+    async function revalidate() {
+      requests.clear();
+      expect(await read()).toEqual(before);
+      await expect.poll(() => [...requests].some((id) => validators.get(id) === before.etag && statuses.get(id) === 304)).toBe(true);
+    }
+    await revalidate();
     const reason = "Before the new reading";
     const snapshot = panel(office, "Manual snapshot");
     await snapshot.getByLabel("Reason").fill(reason);
@@ -74,7 +116,7 @@ test("rolls back a reading while public Chromium readers revalidate", async ({ p
     await officeResponse(office, `/snapshots/${auditId}/rollback`, () =>
       confirm(office, "Roll back", "ROLLBACK", ["Rollback reason", "Restore the previous reading"]));
     await expect(strip).toContainText(/POP\s+50/i);
-    expect(await read()).toEqual(before);
+    await revalidate();
   } finally {
     await audience.close();
   }
@@ -83,29 +125,19 @@ test("rolls back a reading while public Chromium readers revalidate", async ({ p
 test.describe("draft recovery", () => {
   test.use({ seed: { apply: (db) => seedSeason(db, "DRAFT") } });
 
-  test("undoes and resets an announced selection in front of the projector", async ({ page: office, browser }) => {
+  test("undoes and resets an announced selection in front of the projector", async ({ page: office, baseURL, browser }) => {
     await unlock(office, "/office/draft");
-    const audience = await browser.newContext();
+    const audience = await browser.newContext({ baseURL });
     try {
       const projector = await audience.newPage();
       const delegate = await audience.newPage();
-      for (const [label, number] of Object.entries({ "SEA · Round 1": 16, "LVJ · Round 1": 24, "SEA · Round 2": 48, "LVJ · Round 2": 56 })) {
-        await office.getByLabel(label).fill(String(number));
-      }
-      await button(office, "Save pick order").click();
-      const { data: board } = await officeResponse<Write<Draft>>(office, "/draft/order", () => confirm(office, "Save pick order"), { method: "PUT" });
+      const board = await saveOpeningOrder(office);
       const pick = board.picks.find(({ id }) => id === board.onTheClock)!;
       await projector.goto("/screen/draft");
       await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
 
+      expect(pick.status).toBe("AVAILABLE");
       async function select() {
-        if (pick.status === "UNRESOLVED") {
-          await button(office, /^Edit pick 1,/).click();
-          const editor = panel(office, "Resolve pick 1");
-          await editor.getByLabel("Reason").fill("Dais confirms the opening owner");
-          await button(editor, "Resolve pick").click();
-          await officeResponse(office, `/draft/picks/${pick.id}`, () => confirm(office, "Resolve pick"), { method: "PATCH" });
-        }
         await button(office, "#1 AJ Dybantsa SF").click();
         await button(office, "Select AJ Dybantsa").click();
         const { data } = await officeResponse<Write<Draft>>(office, `/draft/picks/${pick.id}/select`, () => confirm(office, "Confirm pick"));
@@ -122,10 +154,7 @@ test.describe("draft recovery", () => {
       await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
       await expect(projector.getByText("No selections announced.", exact)).toBeVisible();
 
-      await button(office, "#1 AJ Dybantsa SF").click();
-      await button(office, "Select AJ Dybantsa").click();
-      await officeResponse(office, `/draft/picks/${pick.id}/select`, () => confirm(office, "Confirm pick"));
-      await expect(projector.getByText("AJ Dybantsa", exact)).toBeVisible();
+      await select();
       await button(office, "Reset draft").click();
       const dialog = office.getByRole("dialog", { name: "Reset the draft?" });
       await expect(button(dialog, "Reset draft")).toBeDisabled();
@@ -160,9 +189,9 @@ test.describe("free-agent privacy", () => {
     } },
   });
 
-  test("keeps bids private and preserves rejected offers without changing prior bids", async ({ page: office, browser }) => {
+  test("keeps bids private and preserves rejected offers without changing prior bids", async ({ page: office, baseURL, browser }) => {
     await unlock(office, "/office/free-agency");
-    const audience = await browser.newContext();
+    const audience = await browser.newContext({ baseURL });
     try {
       const delegate = await audience.newPage();
       const readListings = () => publicRead<{ freeAgents: FreeAgent[] }>(delegate, "/free-agents", "/api/free-agents");
@@ -200,28 +229,54 @@ test.describe("free-agent privacy", () => {
       await expect(panel(office, "Lonzo Ball").getByLabel("Bid salary")).toHaveValue("1");
       await expect(panel(office, "Lonzo Ball").getByLabel("Bid note")).toHaveValue("Scenario offer");
       await expect(panel(office, "Lonzo Ball").getByRole("alert")).toBeVisible();
-      for (const amount of [1, 2]) {
-        if (amount === 2) await bid<Write<Bid>>(unrestricted, "LVJ", 2, 201);
-        const { data } = await bid<Write<Bid>>(unrestricted, "SEA", amount, 201);
-        expect(data).toMatchObject({ team: "SEA", attempt: amount, salaryCost: amount });
+      const pool = panel(delegate, "Available pool").getByRole("listitem");
+      await expect(pool).toHaveCount(2);
+      await expect(pool.filter({ hasText: "Ben Simmons" })).toContainText(/Eligible\s*SEA/);
+      await expect(pool.filter({ hasText: "Lonzo Ball" })).toContainText("Unrestricted");
+      const initial = await pool.allTextContents();
+      const accepted: Write<Bid>[] = [];
+      for (const [team, attempt, amount] of [["SEA", 1, 1], ["LVJ", 1, 2], ["SEA", 2, 3]] as const) {
+        const result = await bid<Write<Bid>>(unrestricted, team, amount, 201);
+        expect(result.data).toMatchObject({ team, attempt, salaryCost: amount, notes: "Scenario offer" });
+        accepted.push(result);
       }
+      const readPrivate = async () => {
+        const { freeAgents } = await officeGet<{ freeAgents: OfficeFreeAgent[] }>(office, "/free-agents");
+        return freeAgents.find(({ id }) => id === unrestricted.id);
+      };
+      const beforeRejection = await readPrivate();
+      expect(beforeRejection?.bids).toEqual(accepted.map(({ data }, index) => index === 0 ? {
+        ...data, status: "WITHDRAWN", valid: false, capRoomAfter: null, decidedAt: expect.any(String),
+      } : data));
       const card = panel(office, unrestricted.player.name);
-      await card.getByLabel("Bid salary").fill("3");
+      await card.getByRole("combobox", { name: "Team", ...exact }).selectOption("SEA");
+      await card.getByLabel("Bid salary").fill("4");
       await card.getByLabel("Bid note").fill("Scenario offer");
       await expect(button(card, "Record bid")).toBeDisabled();
       const third = await office.request.post(`/api/admin/free-agents/${unrestricted.id}/bids`, {
         headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
-        data: { expectedBidRound: 1, team: "SEA", salaryCost: 3, notes: "Scenario offer" },
+        data: { expectedBidRound: 1, team: "SEA", salaryCost: 4, notes: "Scenario offer" },
       });
       expect(third.status()).toBe(409);
       const rejected = await third.json() as { error: ApiProblem };
       expect(rejected.error).toMatchObject({ code: "BID_LIMIT", message: "This team already used both bids for this player." });
-      await expect(card.getByLabel("Bid salary")).toHaveValue("3");
+      await expect(card.getByLabel("Bid salary")).toHaveValue("4");
       await expect(card.getByLabel("Bid note")).toHaveValue("Scenario offer");
       await expect(card.getByRole("combobox", { name: "Team", ...exact })).toHaveValue("SEA");
       await expect(card.getByRole("table").locator("tbody tr")).toHaveCount(3);
       await expect(card.getByRole("alert")).toContainText(rejected.error.message);
 
+      expect(await readPrivate()).toEqual(beforeRejection);
+      const { entries } = await officeGet<{ entries: Audit[] }>(office, "/audit?kind=FREE_AGENT_BID");
+      const { transactions } = await (await delegate.request.get("/api/transactions")).json() as { transactions: Transaction[] };
+      const team = await (await delegate.request.get("/api/teams/SEA")).json() as TeamDetail;
+      for (const { auditId } of accepted) {
+        expect(entries.map(({ id }) => id)).toContain(auditId);
+        expect([...transactions, ...team.transactions].map(({ id }) => id)).not.toContain(auditId);
+      }
+      await delegate.waitForResponse((response) => response.url().endsWith("/api/free-agents") && response.ok(), { timeout: 22_000 });
+      await expect(pool).toHaveText(initial);
+      await expect(delegate.locator("body")).not.toContainText("Scenario offer");
       expect(await readListings()).toEqual({ seasonYear: 2027, maxIndividualSalary: 4, freeAgents });
       await expect(delegate.getByRole("heading", { name: "Free agents" })).toBeVisible();
       await expect(delegate.getByRole("table", { name: /bid/i })).toHaveCount(0);
@@ -249,42 +304,70 @@ const simulationSeed = { apply: (db: DatabaseSync) => {
 test.describe("season simulation", () => {
   test.use({ seed: simulationSeed });
 
-  test("cancels a multi-batch run and resumes without replaying committed games", async ({ page: office }) => {
+  test("requires a new confirmation if another operator advances a day", async ({ page: office }) => {
     await unlock(office);
     await advance(office, 2027, "Regular season");
-    const job = await startSimulation(office, "To end of season");
-    let progress: SimulationJob | undefined;
-    await expect.poll(async () => {
-      const response = await office.request.get(`/api/admin/simulate/${job.id}`, {
-        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
-      });
-      expect(response.status()).toBe(200);
-      progress = await response.json() as SimulationJob;
-      return progress.completedBatches;
-    }, { intervals: [15, 20, 30], message: "The first batch should finish before requesting a stop" }).toBeGreaterThan(0);
-    expect(progress?.status).toBe("RUNNING");
-    await officeResponse<SimulationJob>(office, `/simulate/${job.id}/cancel`,
-      () => button(office, "Cancel after this batch").click());
+    await office.goto("/office/simulate");
+    await button(office, "Week").click();
+    await expect(office.getByText("Simulates 56 games, days 1–7.")).toBeVisible();
+    await button(office, "Start simulation").click();
+    await expect(office.getByRole("dialog")).toContainText("days 1–7");
+    const other = await office.context().newPage();
+    try {
+      await unlock(other);
+      await simulate(other, "Day", { games: 8 });
+    } finally {
+      await other.close();
+    }
+    const { error } = await officeResponse<{ error: ApiProblem }>(office, "/simulate",
+      () => confirm(office, "Simulate"), { status: 409 });
+    expect(error.code).toBe("SIMULATION_PLAN_STALE");
+    await expect(office.getByText("Simulates 56 games, days 2–8.")).toBeVisible();
+    await expect(office.getByRole("dialog")).toHaveCount(0);
+    await button(office, "Start simulation").click();
+    await expect(office.getByRole("dialog")).toContainText("days 2–8");
+    await button(office.getByRole("dialog"), "Cancel").click();
+    expect(await (await office.request.get("/api/status")).json()).toMatchObject({ simDay: 1 });
+  });
+
+  test("cancels a multi-batch run and resumes without replaying committed games", async ({ page: office, scenario }) => {
+    await unlock(office);
+    await advance(office, 2027, "Regular season");
+    const first = await simulate(office, "Day", { games: 8 });
+    expect(first.toDay).toBe(1);
+
+    const lock = new DatabaseSync(scenario.database);
+    let job: SimulationJob;
+    try {
+      lock.exec("BEGIN IMMEDIATE");
+      job = await startSimulation(office, "To end of season");
+      expect(job.fromDay).toBe(first.toDay + 1);
+      expect(job.gameCount).toBeGreaterThan(0);
+      expect(await readJob(office, job.id)).toMatchObject({ status: "RUNNING", completedBatches: 0 });
+      const cancellation = await officeResponse<SimulationJob>(office, `/simulate/${job.id}/cancel`,
+        () => button(office, "Cancel after this batch").click());
+      expect(cancellation.id).toBe(job.id);
+    } finally {
+      lock.close();
+    }
     const stopped = await finishedJob(office, "To end of season", job.id);
-    expect(stopped.status).toBe("CANCELLED");
-    expect(stopped.completedGames).toBe(stopped.gameIds.length);
-    expect(stopped.completedGames).toBeGreaterThan(0);
-    expect(stopped.completedGames).toBeLessThan(job.gameCount);
+    expect(stopped).toMatchObject({ status: "CANCELLED", completedBatches: 0, completedGames: 0, gameIds: [], toDay: first.toDay });
+    await expect(panel(office, "Simulation result")).toContainText("Cancelled · 0 games committed");
     const status = await office.request.get("/api/status");
     expect(status.status()).toBe(200);
-    expect(await status.json()).toMatchObject({ simDay: stopped.toDay });
+    expect(await status.json()).toMatchObject({ simDay: first.toDay });
 
-    const resumed = await simulate(office, "To end of season", { games: job.gameCount - stopped.completedGames });
+    const resumed = await simulate(office, "To end of season", { games: job.gameCount });
     expect(resumed.fromDay).toBe(stopped.toDay + 1);
     expect(resumed.toDay).toBe(job.toDay);
-    expect(new Set([...stopped.gameIds, ...resumed.gameIds]).size).toBe(job.gameCount);
+    expect(new Set([...first.gameIds, ...resumed.gameIds]).size).toBe(first.completedGames + job.gameCount);
   });
 });
 
 test.describe("an idle opening day", () => {
   test.use({ seed: simulationSeed });
 
-  test("advances an idle date and runs the next scheduled day without a confirmation", async ({ page: office, browser, scenario }) => {
+  test("advances an idle date and runs the next scheduled day without a confirmation", async ({ page: office, baseURL, browser, scenario }) => {
     await unlock(office);
     await advance(office, 2027, "Regular season");
     const db = new DatabaseSync(scenario.database);
@@ -297,7 +380,7 @@ test.describe("an idle opening day", () => {
       db.close();
     }
     await office.goto("/office/simulate");
-    const audience = await browser.newContext();
+    const audience = await browser.newContext({ baseURL });
     try {
       const projector = await audience.newPage();
       await projector.goto("/screen/results");
@@ -306,20 +389,9 @@ test.describe("an idle opening day", () => {
 
       const preview = await officeResponse<SimulationPreview>(office, "/simulate/preview", () => office.reload());
       expect(preview).toMatchObject({ mode: "DAY", fromDay: 1, toDay: 1, upperBound: false, gameCount: 0 });
-      const response = await office.request.post("/api/admin/simulate", {
-        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN }, data: { mode: "DAY", planVersion: preview.planVersion },
-      });
-      expect(response.status()).toBe(202);
-      const initial = await response.json() as SimulationJob;
-      let settled = initial;
-      await expect.poll(async () => {
-        const response = await office.request.get(`/api/admin/simulate/${initial.id}`, {
-          headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
-        });
-        expect(response.status()).toBe(200);
-        settled = await response.json() as SimulationJob;
-        return settled.status;
-      }).not.toBe("RUNNING");
+      await expect(office.getByText("Advances the calendar through day 1. No games are scheduled in this span.")).toBeVisible();
+      await expect(button(office, "Start simulation")).toBeEnabled();
+      const settled = await simulate(office, "Day", { games: 0 });
       expect(settled, settled.error?.message).toMatchObject({
         status: "COMPLETED", fromDay: 1, toDay: 1, completedGames: 0, gameIds: [],
       });
@@ -329,6 +401,7 @@ test.describe("an idle opening day", () => {
       expect(day.status()).toBe(200);
       const { games } = await day.json() as Schedule;
       expect(games.length).toBeGreaterThan(0);
+      await expect(office.getByText(`Simulates ${games.length} games, days 2–2.`)).toBeVisible();
       const next = await simulate(office, "Day", { games: games.length });
       expect(next).toMatchObject({ fromDay: 2, toDay: 2 });
       await expect(header).toContainText("Day 2");
@@ -353,12 +426,12 @@ test("scrolls standings inside the active conference table on a phone", async ({
   await expect(westTable).toBeVisible();
   await expect(eastTable).toBeHidden();
 
-  const scrolling = await westTable.evaluate((table) => {
-    let area = table.parentElement;
-    while (area && area.scrollWidth <= area.clientWidth) area = area.parentElement;
-    if (area) area.scrollLeft = 40;
-    return { tableOffset: area?.scrollLeft ?? 0, viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth };
-  });
-  expect(scrolling.tableOffset).toBeGreaterThan(0);
-  expect(scrolling.page).toBe(scrolling.viewport);
+  const region = page.getByRole("tabpanel", { name: "Western" }).getByRole("region", { name: "Western Conference" });
+  await expect(region).toHaveCSS("overflow-x", /auto|scroll/);
+  const initial = await region.evaluate((element) => element.scrollLeft);
+  await region.hover({ position: { x: 150, y: 100 } });
+  await page.mouse.wheel(180, 0);
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(initial);
+  expect(await page.evaluate(() => window.scrollX === 0 && document.documentElement.scrollWidth === document.documentElement.clientWidth)).toBe(true);
+  await shot(page, "phone-western-standings");
 });

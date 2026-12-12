@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
+import { gameStages as stages } from "../api/types";
 import type { Box, Game, Line, Totals } from "../api/types";
 import { apiUrl } from "../api/transport";
 import { useQuery } from "../api/use-query";
@@ -55,7 +56,6 @@ export function StandingsPage() {
 }
 
 const maxDay = 10_000;
-const stages = ["REGULAR_SEASON", "PLAY_IN", "PLAYOFFS"];
 
 function DayField({ navigation, day, min, max, select }: { navigation: string; day: number | undefined; min: number; max: number; select: (day: number) => string }) {
   const [draft, setDraft] = useState<string>();
@@ -145,7 +145,7 @@ export function SchedulePage() {
 
 type Records = ReturnType<typeof recordsByTeam> | undefined;
 
-function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: string; team: string; records: Records }) {
+function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: Game["stage"]; team: string; records: Records }) {
   const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
   return <QueryView query={query}>{({ games }) => <Matchups games={games} records={records} />}</QueryView>;
 }

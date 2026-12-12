@@ -135,7 +135,7 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
       ({ ...box.away.lines[index % box.away.lines.length], playerSlug: `player-${index}`, isStarter: index < 5 })) },
   });
   await record(page, "/popularity", { value: 53, nextOffset: null, history: [
-    { id: 1, previousValue: 50, newValue: 53, createdAt: "2026-12-11T12:00:00Z", reason: "A".repeat(1000) },
+    { id: 1, seasonYear: 2026, previousValue: 50, newValue: 53, createdAt: "2026-12-11T12:00:00Z", reason: "A".repeat(1000) },
   ] });
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/games/49");
@@ -152,7 +152,9 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
   });
   expect(position).toMatchObject({ deltaX: 0, deltaY: 0, top: 160, outline: "2px" });
   expect(position.left).toBeGreaterThan(0);
-  await expect(page.locator("tfoot tr td:last-child")).toHaveText(["+25", "-25"]);
+  const margin = box.game.awayScore - box.game.homeScore;
+  await expect(page.locator("tfoot tr td:last-child")).toHaveText(
+    [margin, -margin].map((value) => value > 0 ? "+" + value : String(value)));
   await table.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
   for (const label of ["Starters", "Bench", /DNP ·/]) {
     const item = table.getByText(label).first();
@@ -169,9 +171,10 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
 
 test("uses readable chip colors and visible focus in both themes", async ({ page }) => {
   const fixture = regular.standings;
-  const first = fixture.conferences[0].teams[0];
+  const east = fixture.conferences[0];
+  const replacement = east.teams.findIndex(({ team }) => team !== "BOS");
   await record(page, "/standings", { ...fixture, conferences: [
-    { ...fixture.conferences[0], teams: [{ ...first, team: "ZZZ", streak: "W1" }, ...fixture.conferences[0].teams.slice(1)] },
+    { ...east, teams: east.teams.map((row, index) => index === replacement ? { ...row, team: "ZZZ", streak: "W1" } : row) },
     fixture.conferences[1],
   ] });
   await record(page, "/teams", regular.teams);

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createClient } from "./create-client";
-import { ApiError, httpTransport } from "./transport";
+import { httpTransport } from "./transport";
 import type { SimulationJob, Status } from "./types";
 
 const status: Status = { seasonYear: 2026, phase: "REGULAR_SEASON", simDay: 26, popularity: 60, tradeDeadlinePassed: false };
@@ -54,21 +54,43 @@ describe("league HTTP client", () => {
   });
 
   it("uses the same simulation selection for preview and launch and rejects a series on another mode", async () => {
-    const preview = { planVersion: "series-version", mode: "FINISH_SERIES", fromDay: 190, toDay: 199, gameCount: 7, upperBound: true };
+    const span = { mode: "FINISH_SERIES", fromDay: 190, toDay: 199, gameCount: 7, upperBound: true };
+    const preview = { ...span, planVersion: "c1".repeat(32) };
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(preview))
-      .mockResolvedValueOnce(Response.json({ ...job, ...preview }, { status: 202 }));
+      .mockResolvedValueOnce(Response.json({ ...job, ...span }, { status: 202 }))
+      .mockResolvedValueOnce(Response.json(preview));
     const office = createClient(httpTransport(fetcher)).office("office-test");
     const selection = { mode: "FINISH_SERIES", seriesId: 12 } as const;
     const controller = new AbortController();
+    await expect(office.simulatePreview(selection.mode, controller.signal, selection.seriesId)).resolves.toEqual(preview);
+    await expect(office.simulate({ ...selection, planVersion: preview.planVersion, confirmed: true })).resolves.toMatchObject({ mode: "FINISH_SERIES" });
     await expect(office.simulatePreview(selection, controller.signal)).resolves.toEqual(preview);
-    await expect(office.simulate({ ...selection, confirmed: true, planVersion: preview.planVersion })).resolves.toMatchObject({ mode: "FINISH_SERIES" });
-    expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    controller.abort();
+    expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual(selection);
-    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ ...selection, confirmed: true, planVersion: preview.planVersion });
-    await expect(office.simulatePreview("DAY", controller.signal, 12)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-    await expect(office.simulate({ mode: "WEEK", seriesId: 12, planVersion: preview.planVersion })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ ...selection, planVersion: preview.planVersion, confirmed: true });
+    await expect(office.simulatePreview("DAY", undefined, 12)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    await expect(office.simulate({ mode: "WEEK", planVersion: "week", seriesId: 12 })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual(selection);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends ownerless forfeitures and requires a reason and appropriate confirmation for limits", async () => {
+    const request = vi.fn().mockResolvedValue({ data: {}, auditId: 1, undoable: false });
+    const office = createClient(request).office("office-test");
+    const pass = { expectedPickNumber: 9, expectedOwnerTeam: null, expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: "Pass this pick" } as const;
+    const owner = { expectedPickNumber: 10, expectedOwnerTeam: null, expectedStatus: "UNRESOLVED", status: "AVAILABLE", reason: "Conveyed", ownerTeam: "WAS" } as const;
+    await office.resolvePick(1, pass);
+    await office.resolvePick(2, owner);
+    expect(request.mock.calls.map(([, options]) => JSON.parse(JSON.stringify(options.body)))).toEqual([pass, owner]);
+    expectTypeOf<{ rosterMax: number; expectedSeasonYear: number }>().not.toExtend<Parameters<typeof office.patchSettings>[0]>();
+    expectTypeOf<typeof pass & { ownerTeam: string }>().not.toExtend<Parameters<typeof office.resolvePick>[1]>();
+    await expect(office.patchSettings({ expectedSeasonYear: 2026, expectedSettings: { rosterMin: 12, salaryCap: 45 }, reason: "No limit" })).rejects.toMatchObject({ status: 400 });
+    await expect(office.patchSettings({ expectedSeasonYear: 2026, expectedSettings: { rosterMin: 12, salaryCap: 45 }, salaryCap: 50, reason: "Vote" })).rejects.toMatchObject({ status: 400 });
+    await office.patchSettings({ expectedSeasonYear: 2026, expectedSettings: { rosterMin: 12, salaryCap: 45 }, salaryCap: 50, reason: "Vote", confirmation: "CAPS" });
+    await office.patchSettings({ expectedSeasonYear: 2026, expectedSettings: { rosterMin: 12, salaryCap: 45 }, rosterMin: 10, reason: "Vote" });
+    expect(request).toHaveBeenCalledTimes(4);
   });
 
   it.each(["4", "Fri, 11 Dec 2026 15:00:04 GMT"])("preserves the error envelope and Retry-After %s", async (retryAfter) => {
@@ -116,7 +138,7 @@ describe("league HTTP client", () => {
     expect(unauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it.each([true, false])("preserves a body-read abort, including on 401 (fetch rejects=%s)", async (reject) => {
+  it.each([true, false])("preserves a body-read abort, including on 401 (body read rejects=%s)", async (reject) => {
     const controller = new AbortController();
     const reason = new DOMException("Cancelled league read", "AbortError");
     let start!: () => void;
@@ -136,7 +158,6 @@ describe("league HTTP client", () => {
     controller.abort(reason);
     await expect(pending).rejects.toBe(reason);
     expect(unauthorized).not.toHaveBeenCalled();
-    expect(reason).not.toBeInstanceOf(ApiError);
   });
 });
 
@@ -146,34 +167,120 @@ describe("rollback impact", () => {
     playerSlug: null, actorNote: null, before: null, after: null, hasSnapshot: true, revertsId: null,
     rolledBackById: null, createdAt: "2026-12-11T15:00:00Z",
   };
+  const affected = Array.from({ length: 100 }, (_, index) => ({ ...entry, id: 104 - index }));
   const first = {
-    revision: 5, snapshot: { ...entry, recoverable: true },
-    affectedEntries: [{ ...entry, id: 5 }],
+    revision: 104, snapshot: { ...entry, recoverable: true },
+    affectedEntries: affected,
     reactivatedEntries: [],
-    nextOffset: 1,
+    nextOffset: 100,
   };
-  const last = { ...first, affectedEntries: [], reactivatedEntries: [{ ...entry, id: 4 }], nextOffset: null };
+  const last = { ...first, affectedEntries: [], reactivatedEntries: [{ ...entry, id: 2 }], nextOffset: null };
 
-  it("accepts explicit pagination and also collects both impact lists for a complete preview", async () => {
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json(last))
-      .mockResolvedValueOnce(Response.json(first))
-      .mockResolvedValueOnce(Response.json(last));
-    const office = createClient(httpTransport(fetcher)).office("office-test");
-    await expect(office.snapshot(3, undefined, { limit: 1, offset: 1 })).resolves.toEqual(last);
-    await expect(office.snapshot(3)).resolves.toEqual({ ...last, affectedEntries: first.affectedEntries });
+  function setup(...responses: unknown[]) {
+    const fetcher = vi.fn<typeof fetch>();
+    for (const response of responses) fetcher.mockResolvedValueOnce(Response.json(response));
+    return { fetcher, office: createClient(httpTransport(fetcher)).office("office-test") };
+  }
+
+  it("reads one full page without another inspection and checks revisions across larger previews", async () => {
+    const { office, fetcher } = setup(last, last, first, last);
+    await expect(office.snapshot(3, undefined, { limit: 1, offset: 100 })).resolves.toEqual(last);
+    await expect(office.snapshot(3)).resolves.toEqual(last);
+    await expect(office.snapshot(3)).resolves.toEqual({ ...last, affectedEntries: affected });
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
-      "/api/admin/snapshots/3?limit=1&offset=1",
-      "/api/admin/snapshots/3",
-      "/api/admin/snapshots/3?limit=100&offset=1",
+      "/api/admin/snapshots/3?limit=1&offset=100",
+      "/api/admin/snapshots/3?limit=100",
+      "/api/admin/snapshots/3?limit=100",
+      "/api/admin/snapshots/3?limit=100&offset=100",
     ]);
   });
 
-  it("rejects an impact that changed while paging", async () => {
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json(first))
-      .mockResolvedValueOnce(Response.json({ ...last, revision: 6 }));
-    const office = createClient(httpTransport(fetcher)).office("office-test");
-    await expect(office.snapshot(3)).rejects.toMatchObject({ status: 409, code: "ROLLBACK_IMPACT_CHANGED" });
+  it("rejects a change during pagination, a repeated offset, and missing or unreadable audit entries", async () => {
+    await expect(setup(first, { ...last, revision: 105 }).office.snapshot(3))
+      .rejects.toMatchObject({ status: 409, code: "ROLLBACK_IMPACT_CHANGED" });
+    for (const pages of [
+      [first, first], [first, { ...last, revision: undefined }],
+      [{ ...first, affectedEntries: affected.slice(1) }],
+      [first, { ...last, revision: "bad" }], [{ ...last, affectedEntries: [{}] }], [{ ...last, reactivatedEntries: [{ ...entry, summary: "" }] }],
+    ]) await expect(setup(...pages).office.snapshot(3)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
+});
+
+describe("response validation and request lifetime", () => {
+  it("checks the nested payload before trusting a successful HTTP response", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const api = createClient(httpTransport(fetcher));
+    const office = api.office("staff");
+    const invalid = async (call: () => Promise<unknown>, data: unknown, status = 200) => {
+      fetcher.mockResolvedValueOnce(Response.json(data, { status }));
+      await expect(call()).rejects.toMatchObject({ code: "INVALID_RESPONSE", status });
+    };
+    await invalid(api.standings, { conferences: [null], divisions: [], seasonYear: 2026 });
+    await invalid(api.teams, { teams: [null] });
+    await invalid(office.overview, {});
+    await invalid(office.overview, { status, pendingTrades: 0, pendingBids: 0, lastSimulation: null, audit: [{}] });
+    await invalid(() => office.job(8), { ...job, status: "DONE" });
+    await invalid(() => office.cancelJob(8), {});
+    await invalid(() => office.simulatePreview("DAY"), job);
+    await invalid(() => office.simulate({ mode: "DAY", planVersion: "a" }), {}, 202);
+    await invalid(() => office.simulate({ mode: "DAY", planVersion: "a" }), null, 202);
+    await invalid(() => office.phase({ expectedPhase: "DRAFT", expectedSeasonYear: 2026, confirmation: "ADVANCE" }), { data: [], auditId: 1, undoable: true });
+    await invalid(() => office.saveSnapshot("Checkpoint"), { data: {}, auditId: 1, undoable: false }, 201);
+    await invalid(() => office.rotation("SEA", [], []), { data: [null], auditId: 1, undoable: false });
+  });
+
+  it("reuses decoded public data only for the matching URL and validator", async () => {
+    const response = () => Response.json(status, { headers: { ETag: '"unchanged"' } });
+    const repeat = response();
+    const parse = vi.spyOn(repeat, "json");
+    const api = createClient(httpTransport(vi.fn().mockResolvedValueOnce(response()).mockResolvedValueOnce(repeat)));
+    expect(await api.status()).toBe(await api.status());
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("honors the shared administrative cooldown across keys without replaying writes", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "5" } }))
+        .mockResolvedValueOnce(Response.json({ valid: true, canSubmit: true, validationVersion: "a".repeat(64), issues: [], teams: [] }));
+      const office = createClient(httpTransport(fetcher)).office("staff");
+      const request = { participants: [], assets: [], notes: null };
+      await expect(office.validateTrade(request)).rejects.toMatchObject({ status: 429 });
+      const controller = new AbortController();
+      const cancelled = office.validateTrade(request, controller.signal);
+      controller.abort();
+      await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+      const next = office.validateTrade({ ...request, notes: "Updated" });
+      await vi.advanceTimersByTimeAsync(4000);
+      await expect(office.lockExpansion()).rejects.toMatchObject({ retryAfter: 1000 });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(next).resolves.toMatchObject({ valid: true });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("bounds both login and write body reads and warns about an unknown outcome", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = vi.fn<typeof fetch>(async (_, options) => {
+        const response = new Response();
+        vi.spyOn(response, "json").mockImplementation(() => new Promise((_, reject) => {
+          options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason));
+        }));
+        return response;
+      });
+      const office = createClient(httpTransport(fetcher)).office("staff");
+      const read = expect(office.overview()).rejects.toMatchObject({ code: "REQUEST_TIMEOUT" });
+      const write = expect(office.lockExpansion()).rejects.toMatchObject({ code: "WRITE_TIMEOUT", message: /unknown/ });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await Promise.all([read, write]);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

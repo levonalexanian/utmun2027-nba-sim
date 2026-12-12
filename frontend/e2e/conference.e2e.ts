@@ -1,12 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./scenario";
+import { publicPoll, projectorPoll } from "../src/ui/polling";
+import { expect } from "@playwright/test";
 import { advance, button, phase, shot } from "./office";
 import { draft, expansion, freeAgency, lottery } from "./offseason";
 import { postseason, regularSeason, setRosterLimit } from "./season";
 
-test("the League Office runs all three conference days with paced public releases", async ({ page: office, browser }) => {
-  const audience = await browser.newContext();
+test("the League Office runs all three conference days with paced public releases", async ({ page: office, browser, baseURL }) => {
+  const audience = await browser.newContext({ baseURL });
   const delegate = await audience.newPage();
   const projector = await audience.newPage();
+  await delegate.clock.install();
+  await projector.clock.install();
   try {
     await test.step("Unlock the production League Office", async () => {
       await office.goto("/office");
@@ -22,9 +26,15 @@ test("the League Office runs all three conference days with paced public release
       await expect(button(office, "Advance phase")).toBeVisible();
       await button(office, "Lock").click();
       await expect(office.getByRole("heading", { name: "Staff access" })).toBeVisible();
+      await office.reload();
+      await expect(office.getByRole("heading", { name: "Staff access" })).toBeVisible();
       await expect(button(office, "Advance phase")).toHaveCount(0);
       await unlock(process.env.E2E_ADMIN_TOKEN!);
       await expect(button(office, "Advance phase")).toBeVisible();
+      const tab = await office.context().newPage();
+      await tab.goto("/office");
+      await expect(tab.getByRole("heading", { name: "Staff access" })).toBeVisible();
+      await tab.close();
       await delegate.goto("/office/trades");
       await expect(delegate.getByRole("heading", { name: "Staff access" })).toBeVisible();
       await expect(delegate.getByRole("heading", { name: "Trades" })).toHaveCount(0);
@@ -68,6 +78,18 @@ test("the League Office runs all three conference days with paced public release
         });
     }
 
+    await expect(office.getByText("The conference seasons are complete.")).toBeVisible();
+    await expect(button(office, "Advance phase")).toHaveCount(0);
+    const extra = await office.request.post("/api/admin/phase/advance", {
+      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      data: { confirmation: "ADVANCE", expectedPhase: "COMPLETE", expectedSeasonYear: 2028 },
+    });
+    expect(extra.status()).toBe(409);
+    expect((await extra.json()).error).toMatchObject({
+      code: "CONFLICT", message: "The committee has completed its final season.",
+    });
+    expect(await (await office.request.get("/api/status")).json()).toMatchObject({ seasonYear: 2028, phase: "COMPLETE" });
+    await Promise.all([phase(delegate, 2028, "Complete", publicPoll + 5000), phase(projector, 2028, "Complete", projectorPoll + 5000)]);
     for (const page of [delegate, projector]) {
       await page.reload();
       await phase(page, 2028, "Complete");

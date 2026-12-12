@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { positions, playerPools } from "../api/types";
 import { api } from "../api/client";
 import type { RosterPlayer, SeasonStats, Team } from "../api/types";
 import { apiUrl } from "../api/transport";
@@ -110,7 +111,6 @@ export function TeamPage() {
   </>}</QueryView>;
 }
 
-const positions = ["PG", "SG", "SF", "PF", "C"];
 const pools = { ROSTER: "Rostered", FREE_AGENT: "Free agents", PROSPECT: "Prospects" };
 
 export function PlayersPage() {
@@ -122,14 +122,14 @@ export function PlayersPage() {
   const searchHelp = useId();
   const invalid = !validPlayerSearch(draft.trim());
   const team = params.get("team") ?? "";
-  const position = positions.find((item) => item === params.get("position")) ?? "";
-  const pool = Object.keys(pools).find((item) => item === params.get("pool")) ?? "";
+  const position = positions.find((value) => value === params.get("position"));
+  const pool = playerPools.find((value) => value === params.get("pool"));
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const teams = useTeamNames();
   const filters = { q, team, position, pool, offset, limit: pageSize };
 
   useEffect(() => {
-    if ((params.get("position") ?? "") !== position || (params.get("pool") ?? "") !== pool) {
+    if ((params.get("position") ?? "") !== (position ?? "") || (params.get("pool") ?? "") !== (pool ?? "")) {
       setParams(withFilters(params, { position, pool }), { replace: true });
     }
   }, [params, position, pool, setParams]);
@@ -158,11 +158,11 @@ export function PlayersPage() {
         {invalid && <span id={searchHelp} role="alert">{playerSearchError(draft.trim())}</span>}
       </div>
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
-      <label className="form-label">Position<select className="field" value={position} onChange={(event) => change("position", event.target.value)}>
+      <label className="form-label">Position<select className="field" value={position ?? ""} onChange={(event) => change("position", event.target.value)}>
         <option value="">All positions</option>{positions.map((value) => <option key={value}>{value}</option>)}
       </select></label>
-      <label className="form-label">Player pool<select className="field" value={pool} onChange={(event) => change("pool", event.target.value)}>
-        <option value="">All players</option>{Object.entries(pools).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      <label className="form-label">Player pool<select className="field" value={pool ?? ""} onChange={(event) => change("pool", event.target.value)}>
+        <option value="">All players</option>{playerPools.map((value) => <option key={value} value={value}>{pools[value]}</option>)}
       </select></label>
     </div>
     {!invalid && validPlayerSearch(q) && <PlayerResults filters={filters} change={(page) => change("offset", page)} />}
@@ -170,7 +170,7 @@ export function PlayersPage() {
 }
 
 function PlayerResults({ filters, change }: {
-  filters: { q: string; team: string; position: string; pool: string; offset: number; limit: number };
+  filters: NonNullable<Parameters<typeof api.players>[0]> & { offset: number };
   change: (page: number) => void;
 }) {
   const { status } = useLeagueStatus();
@@ -234,7 +234,8 @@ export function PlayerPage() {
             <dt>College</dt><dd>{bio.college ?? missing}</dd>
             <dt>Pre-NBA team or school</dt><dd>{bio.previousTeam ?? missing}</dd>
             <dt>{player.prospect ? "Draft class" : "Draft"}</dt><dd>{draftYear ?? missing}{bio.draftPickNumber && ` · #${bio.draftPickNumber}`}</dd>
-            <dt>Salary cost</dt><dd>{contract?.salaryCost ?? player.salaryCost}</dd>
+            <dt>Active cap charge</dt><dd>{player.activeSalaryCost ?? missing}</dd>
+            <dt>Contract value</dt><dd>{contract?.salaryCost ?? missing}</dd>
             <dt>Overall rating</dt><dd>{ratings?.overall ?? missing}</dd>
           </dl></Panel>
         </div>

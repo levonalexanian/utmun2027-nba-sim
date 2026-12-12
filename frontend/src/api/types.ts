@@ -26,8 +26,11 @@ export type Standing = {
 };
 type StandingGroup = { conference: Conference; teams: Standing[] };
 export type Standings = { seasonYear: number; conferences: StandingGroup[]; divisions: (StandingGroup & { division: string })[] };
-export type GameStage = "REGULAR_SEASON" | "PLAY_IN" | "PLAYOFFS";
-export type PlayoffRound = "FIRST_ROUND" | "CONFERENCE_SEMIFINALS" | "CONFERENCE_FINALS" | "FINALS";
+export const gameStages = ["REGULAR_SEASON", "PLAY_IN", "PLAYOFFS"] as const;
+export const positions = ["PG", "SG", "SF", "PF", "C"] as const;
+export const playerPools = ["ROSTER", "FREE_AGENT", "PROSPECT"] as const;
+type GameStage = typeof gameStages[number];
+type PlayoffRound = "FIRST_ROUND" | "CONFERENCE_SEMIFINALS" | "CONFERENCE_FINALS" | "FINALS";
 export type Game = {
   id: number; seasonYear: number; stage: GameStage; day: number; homeTeam: string; awayTeam: string;
   status: "SCHEDULED" | "FINAL"; homeScore: number | null; awayScore: number | null;
@@ -71,22 +74,25 @@ type HistoricalStats = SeasonStats & {
 export type PlayerDetail = {
   player: PlayerCard; bio: Bio; ratings: Ratings | null; contract: Contract | null;
   historicalStats: HistoricalStats[]; currentSeasonStats: SeasonStats | null; seasonStats: SeasonStats[];
-  gameLog: { game: Game; team?: string; line: Line }[];
+  gameLog: { game: Game; team: string; line: Line }[];
 };
-export type Cap = { maxIndividualSalary?: number; maxStarters?: number; regulationMinutes?: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
-export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number; developmentPlan: string; notes: string | null };
-export type Staff = { role: string; name: string | null; quality: number; plan: string | null };
+export type Cap = { maxIndividualSalary: number; maxStarters: number; regulationMinutes: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
+export const defensiveFocuses = ["BALANCED", "PERIMETER", "INTERIOR"] as const;
+export const developmentPlans = ["BALANCED", "SHOOTING", "PLAYMAKING", "DEFENSE", "REBOUNDING"] as const;
+export const staffRoles = ["HEAD_COACH", "DEVELOPMENT", "NUTRITION"] as const;
+export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: typeof defensiveFocuses[number]; loadManagement: number; developmentPlan: typeof developmentPlans[number]; notes: string | null };
+export type Staff = { role: typeof staffRoles[number]; name: string | null; quality: number; plan: string | null };
 export type TeamDetail = {
   team: Team; standing: Standing; cap: Cap; roster: RosterPlayer[]; picks: Pick[]; unassignedPicks?: Pick[];
   tactics: Tactics | null; staff: Staff[]; recentGames: Game[]; transactions: Transaction[];
 };
 export type Series = {
-  id: number; slot: string; round: PlayoffRound; conference: string | null; higherSeedTeam: string; lowerSeedTeam: string;
+  id: number; slot: string; round: PlayoffRound; conference: Conference | null; higherSeedTeam: string; lowerSeedTeam: string;
   higherSeed: number | null; lowerSeed: number | null; higherSeedWins: number; lowerSeedWins: number;
   winnerTeam: string | null; revealed: boolean; games: Game[];
 };
 export type Playoffs = { seasonYear: number; playIn: Game[]; series: Series[] };
-export type PickStatus = "AVAILABLE" | "UNRESOLVED" | "USED" | "FORFEITED";
+type PickStatus = "AVAILABLE" | "UNRESOLVED" | "USED" | "FORFEITED";
 export type Pick = {
   id: number; year: number; round: number; originalTeam: string; ownerTeam: string | null; originalPickNumber: number | null;
   pickNumber: number | null; status: PickStatus; protectionNotes: string | null; resolutionNotes: string | null;
@@ -103,6 +109,7 @@ export type OfficeDraft = Draft & {
 };
 export type Prospect = { id: number; scoutingRank: number; scoutingNotes: string | null; player: PlayerCard };
 export type FreeAgent = { id: number; status: "AVAILABLE" | "SIGNED" | "WITHDRAWN"; player: PlayerCard; allowedTeams: string[]; signedTeam: string | null; salaryCost: number | null; notes: string | null };
+export type FreeAgentList = { maxIndividualSalary: number; seasonYear: number; freeAgents: FreeAgent[] };
 export type Transaction = { id: number; kind: AuditKind; seasonYear: number; simDay: number; summary: string; teams: string[]; playerSlug: string | null; createdAt: string };
 export type PopularityChange = { id: number; seasonYear: number; previousValue: number; newValue: number; reason: string; createdAt: string };
 export type Popularity = { value: number; history: PopularityChange[]; nextOffset: number | null };

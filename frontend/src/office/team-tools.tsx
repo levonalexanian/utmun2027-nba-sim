@@ -2,6 +2,7 @@ import { useOverview } from "./office-shell";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../api/transport";
 import { api } from "../api/client";
+import { defensiveFocuses, developmentPlans, staffRoles } from "../api/types";
 import type { Contract, ContractPatch, Rotation, Staff, Status, Tactics, TeamDetail } from "../api/types";
 import { CapMeter } from "../public/components";
 import { words } from "../ui/format";
@@ -129,7 +130,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
     if (latest.player.team !== fromTeam) throw new Error(`${player.name} has moved. Reopen the player from the current roster.`);
   }
   return <OfficeQueryView query={current}>{({ contract }) => {
-    const initialSalary = contract?.salaryCost ?? player.salaryCost;
+    const initialSalary = contract?.salaryCost ?? player.openingSalaryCost;
     const initialStatus = contract?.status ?? "ACTIVE";
     const initialEnd = contract?.endSeasonYear ?? null;
     const editedEnd = end === undefined ? initialEnd : end ? Number(end) : null;
@@ -206,7 +207,7 @@ export function RostersPage() {
 
 const defaultTactics: Tactics = { pace: 0, threePointEmphasis: 0, defensiveFocus: "BALANCED", loadManagement: 0, developmentPlan: "BALANCED", notes: null };
 const numericFields = [["Pace", "pace", -2], ["3-point emphasis", "threePointEmphasis", -2], ["Load management", "loadManagement", 0]] as const;
-const tacticOptions = [["Defensive focus", "defensiveFocus", ["BALANCED", "PERIMETER", "INTERIOR"]], ["Development plan", "developmentPlan", ["BALANCED", "SHOOTING", "PLAYMAKING", "DEFENSE", "REBOUNDING"]]] as const;
+const tacticOptions = [["Defensive focus", "defensiveFocus", defensiveFocuses], ["Development plan", "developmentPlan", developmentPlans]] as const;
 const textSize = (value: string | null) => new TextEncoder().encode(value ?? "").length;
 const optionalText = (value: string | null) => value?.trim() || null;
 
@@ -241,8 +242,6 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics | nul
     </form>
   </Panel>;
 }
-
-const staffRoles = ["HEAD_COACH", "DEVELOPMENT", "NUTRITION"] as const;
 
 function StaffEditor({ abbr, role, initial }: { abbr: string; role: typeof staffRoles[number]; initial?: Staff }) {
   const [edits, setEdits] = useState<Partial<Staff>>({});

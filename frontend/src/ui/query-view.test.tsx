@@ -8,6 +8,7 @@ import { projectorPoll, publicPoll } from "./polling";
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(Math, "random").mockReturnValue(0);
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
 });
 
@@ -91,6 +92,12 @@ it("loads the projector immediately and staggers subsequent refreshes after moun
   render(<StatusProvider projector><Board load={board} interval={projectorPoll} /></StatusProvider>);
   for (const start of ["mount", "resume"]) {
     if (start === "resume") {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await advance(10_000);
+      expect(strip).toHaveBeenCalledTimes(3);
+      expect(board).toHaveBeenCalledTimes(3);
+      hidden.mockReturnValue(false);
       strip.mockClear();
       board.mockClear();
       document.dispatchEvent(new Event("visibilitychange"));

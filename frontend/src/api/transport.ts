@@ -7,6 +7,7 @@ export type RequestOptions = {
   query?: Query;
   token?: string;
   signal?: AbortSignal;
+  validate?: (value: unknown) => boolean;
 };
 export type Transport = <T>(path: string, options?: RequestOptions) => Promise<T>;
 
@@ -26,8 +27,8 @@ function isProblem(value: unknown): value is ApiProblem {
     && "details" in value;
 }
 
-export function invalidResponse() {
-  return new ApiError("The league server returned an unreadable response.", 200, "INVALID_RESPONSE");
+export function invalidResponse(status = 200) {
+  return new ApiError("The league server returned an unreadable response.", status, "INVALID_RESPONSE");
 }
 
 function retryDelay(header: string | null) {
@@ -37,45 +38,96 @@ function retryDelay(header: string | null) {
   return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
 }
 
-export function apiUrl(path: string, query?: Query) {
+export function queryParams(query?: Query) {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== "") search.set(key, String(value));
   }
   search.sort();
+  return search;
+}
+
+export function apiUrl(path: string, query?: Query) {
+  const search = queryParams(query);
   return `/api${path}${search.size ? `?${search}` : ""}`;
 }
 
+function wait(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
+
 export function httpTransport(fetcher = globalThis.fetch): Transport {
+  const retryAt = { public: 0, read: 0, write: 0 };
+  const decoded = new Map<string, { etag: string; data: WeakRef<object>; expires: number }>();
+
   return async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
-    const { method = "GET", body, query, token, signal } = options;
+    const { method = "GET", body, query, token, signal: caller, validate } = options;
     const url = apiUrl(path, query);
     const headers = new Headers({ Accept: "application/json" });
     const cacheable = method === "GET" && token === undefined && !path.startsWith("/admin/");
+    const bucket = cacheable ? "public" : method === "GET" ? "read" : "write";
+    const mutation = method !== "GET" && path !== "/admin/trades/validate" && path !== "/admin/simulate/preview";
     if (token) headers.set("Authorization", `Bearer ${token}`);
     if (method !== "GET") headers.set("Content-Type", "application/json");
-    const response = await fetcher(url, {
-      method, headers, signal,
-      cache: cacheable ? "no-cache" : "no-store",
-      body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
-    });
-    signal?.throwIfAborted();
-    const data: unknown = await response.json().catch((error: unknown) => {
-      signal?.throwIfAborted();
-      if (error instanceof Error && error.name === "AbortError") throw error;
-      return null;
-    });
-    signal?.throwIfAborted();
-    if (!response.ok) {
-      const problem = isRecord(data) && isProblem(data.error) ? data.error : undefined;
-      throw new ApiError(
-        problem?.message ?? `The league server returned HTTP ${response.status}.`,
-        response.status, problem?.code ?? "HTTP_ERROR", problem?.details, retryDelay(response.headers.get("Retry-After")),
-      );
+    caller?.throwIfAborted();
+    while (retryAt[bucket] > Date.now()) {
+      const delay = retryAt[bucket] - Date.now();
+      if (mutation) throw new ApiError(`Wait ${Math.ceil(delay / 1000)} seconds before submitting again.`, 429, "RATE_LIMITED", undefined, delay);
+      await wait(Math.min(delay, 15_000), caller);
+      caller?.throwIfAborted();
     }
-    if (!isRecord(data)) {
-      throw invalidResponse();
+
+    const deadline = new AbortController();
+    const signal = caller ? AbortSignal.any([caller, deadline.signal]) : deadline.signal;
+    const timer = setTimeout(() => deadline.abort(new ApiError(mutation
+      ? "The request timed out. Its outcome is unknown. Check the audit log before submitting again."
+      : "The league server took too long to respond.", 408, mutation ? "WRITE_TIMEOUT" : "REQUEST_TIMEOUT")), 15_000);
+    try {
+      const response = await fetcher(url, {
+        method, headers, signal,
+        cache: cacheable ? "no-cache" : "no-store",
+        body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+      });
+      signal.throwIfAborted();
+      const etag = cacheable && response.ok ? response.headers.get("ETag") : null;
+      const previous = etag && decoded.get(url);
+      const cached = previous && previous.etag === etag && previous.expires > Date.now() ? previous.data.deref() : undefined;
+      if (cached) void response.body?.cancel().catch(() => {});
+      const data: unknown = cached ?? await response.json().catch((error: unknown) => {
+        signal.throwIfAborted();
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        return null;
+      });
+      signal.throwIfAborted();
+      if (!response.ok) {
+        const problem = isRecord(data) && isProblem(data.error) ? data.error : undefined;
+        const retry = retryDelay(response.headers.get("Retry-After"));
+        if (retry) retryAt[bucket] = Math.max(retryAt[bucket], Date.now() + retry);
+        throw new ApiError(problem?.message ?? `The league server returned HTTP ${response.status}.`,
+          response.status, problem?.code ?? "HTTP_ERROR", problem?.details, retry);
+      }
+      if (!isRecord(data) || (validate && !validate(data))) throw invalidResponse(response.status);
+      if (etag) {
+        decoded.delete(url);
+        if (decoded.size >= 64) decoded.delete(decoded.keys().next().value!);
+        decoded.set(url, { etag, data: new WeakRef(data), expires: Date.now() + 30_000 });
+      }
+      return data as T;
+    } catch (error) {
+      signal.throwIfAborted();
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    return data as T;
   };
 }

@@ -541,18 +541,21 @@ function auditEntry(): Audit {
 }
 
 describe("Rollback previews", () => {
+  const changes = Array.from({ length: 100 }, (_, index) => ({
+    ...auditEntry(), id: 153 - index, summary: index === 0 ? "Later setting discarded" : "Change " + index,
+  }));
   it.each([
     { recoverable: false, nextOffset: null, message: "This checkpoint is unavailable." },
-    { recoverable: true, nextOffset: 50, message: "The rollback impact changed. Open the preview again to review the changes." },
+    { recoverable: true, nextOffset: 100, message: "The rollback impact changed. Open the preview again to review the changes." },
   ])("refuses an unsafe rollback preview ($message)", async ({ recoverable, nextOffset, message }) => {
     const entry = auditEntry();
-    let auditReads = 0;
     admin.mockImplementation((path, options) => {
       if (!options?.method && path === "/admin/overview") return overview;
       if (!options?.method && path === "/admin/audit") return { entries: [{ ...entry, recoverable: true }], latestId: 0, nextOffset: null };
       if (!options?.method && path === "/admin/snapshots/52") return {
-        revision: entry.id + auditReads++, snapshot: { ...entry, recoverable }, affectedEntries: [], reactivatedEntries: [],
-        nextOffset: options?.query ? null : nextOffset,
+        revision: options?.query?.offset === undefined ? 153 : 154,
+        snapshot: { ...entry, recoverable }, affectedEntries: nextOffset && options?.query?.offset === undefined ? changes : [], reactivatedEntries: [],
+        nextOffset: options?.query?.offset !== undefined ? null : nextOffset,
       };
       return unexpected(path, options);
     });
@@ -573,10 +576,10 @@ describe("Rollback previews", () => {
       if (options?.method || path !== "/admin/snapshots/52") return unexpected(path, options);
       const snapshot = { ...entry, recoverable: true };
       if (options?.query?.offset === 100) return {
-        revision: 54, snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: restored, rolledBackById: 53, summary: "Previous setting restored" }], nextOffset: null,
+        revision: 153, snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: restored, rolledBackById: 53, summary: "Previous setting restored" }], nextOffset: null,
       };
       return {
-        revision: 54, snapshot, affectedEntries: [{ ...entry, id: 54, summary: "Later setting discarded" }], reactivatedEntries: [], nextOffset: 100,
+        revision: 153, snapshot, affectedEntries: changes, reactivatedEntries: [], nextOffset: 100,
       };
     });
     const user = open("/office/audit");
@@ -826,7 +829,7 @@ describe("Office write coordination", () => {
 describe("Office refreshes", () => {
   it("keeps a sibling tactics draft when saving a staff assignment refreshes the team", async () => {
     const baseline = recording.teamProfiles.BOS;
-    const coach = { role: "HEAD_COACH", name: "Rehearsal coach", quality: 5, plan: null };
+    const coach = { role: "HEAD_COACH" as const, name: "Rehearsal coach", quality: 5, plan: null };
     const roster = baseline.roster.map(player => ({
       ...player, openingSalaryCost: player.salaryCost, activeSalaryCost: player.salaryCost,
     }));
