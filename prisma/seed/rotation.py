@@ -22,6 +22,7 @@ ALIASES = {
     "herb-jones": "herbert-jones",
     "moe-wagner": "moritz-wagner",
 }
+MINUTES_ALIASES = {"bobby-portis": "bobby-portis-jr"}
 NO_APPEARANCES = {
     "kyrie-irving", "fred-vanvleet", "tyrese-haliburton", "damian-lillard", "thomas-sorber",
 }
@@ -32,8 +33,8 @@ def slug(name):
         "đ": "d", "ø": "o", "ł": "l", "ß": "ss", "ı": "i", "æ": "ae", "œ": "oe",
         ".": "", "'": "", "’": "",
     }))
-    ascii_name = normalized.encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-")
+    base = "".join(char for char in normalized if not unicodedata.category(char).startswith("M"))
+    return re.sub(r"[^a-z0-9]+", "-", base).strip("-")
 
 
 def read_source(file, directory):
@@ -47,7 +48,6 @@ def read_source(file, directory):
 
 def rotation(manifest, directory):
     minutes = {slug(row["player"]): int(row["mp"]) for row in read_source("per100.csv", directory)}
-    minutes["bobby-portis"] = minutes["bobby-portis-jr"]
     starts = Counter()
     appearances = Counter()
     for row in read_source("box_scores.csv", directory):
@@ -61,10 +61,11 @@ def rotation(manifest, directory):
     for row in csv.DictReader(io.StringIO(manifest), delimiter="\t"):
         player = row["slug"]
         key = ALIASES.get(player, player)
-        if (key not in minutes or key not in appearances) and player not in NO_APPEARANCES:
+        minutes_key = MINUTES_ALIASES.get(key, key)
+        if (minutes_key not in minutes or key not in appearances) and player not in NO_APPEARANCES:
             raise ValueError(f"No matching rotation data for {row['team']} {player}")
         regular_starter = starts[key] >= 10 and 2 * starts[key] >= appearances[key]
-        teams[row["team"]].append((-regular_starter, -minutes.get(key, 0), -starts[key], player))
+        teams[row["team"]].append((-regular_starter, -minutes.get(minutes_key, 0), -starts[key], player))
 
     lines = ["team\tslug\trotationOrder\n"]
     for team, players in sorted(teams.items()):
