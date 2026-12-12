@@ -89,7 +89,7 @@ export function createClient(transport: Transport) {
       const response = await get<{ teams: TeamList }>("/teams", undefined, signal);
       return checked(response, (value) => isRecord(value) && Array.isArray(value.teams)).teams;
     },
-    standings: (signal?: AbortSignal) => get<Standings>("/standings", undefined, signal),
+    standings: (signal?: AbortSignal, query?: { season?: number }) => get<Standings>("/standings", query, signal),
     schedule: async (query?: ScheduleQuery, signal?: AbortSignal) => checked(await get<Schedule>("/schedule", query, signal), validSchedule),
     game: (id: string, signal?: AbortSignal) => get<GameDetail>(`/games/${key(id)}`, undefined, signal),
     team: (abbr: string, signal?: AbortSignal) => get<TeamDetail>(`/teams/${key(abbr)}`, undefined, signal),

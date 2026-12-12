@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { ApiError } from "../api/transport";
 import { publicPoll } from "../ui/polling";
 import type { Settings } from "../api/types";
-import { PopularityMeter } from "../public/league";
+import { PopularityMeter } from "../public/popularity";
 import { seasonLabel } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { ErrorPanel, PageTitle, Panel } from "../ui/ui";

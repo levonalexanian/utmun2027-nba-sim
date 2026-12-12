@@ -4,10 +4,11 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { api } from "../api/client";
-import type { Game, PlayerDetail, Series } from "../api/types";
+import type { Draft, Game, PlayerDetail, Series } from "../api/types";
 import regular from "../api/fixtures/regular.json";
-import { SalaryPips } from "./components";
-import { Bracket } from "./playoffs";
+import { fieldGoalRate, perGame, seasonAge, CapMeter, SalaryPips, StandingTable } from "./components";
+import { DraftBoard } from "./draft-board";
+import { Bracket, PublicBracket } from "./playoffs";
 
 function open(path: string) {
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
@@ -20,6 +21,35 @@ function phone() {
 }
 
 describe("delegate pages", () => {
+  it("uses simulation dates and rounds integer stat ratios half up", () => {
+    expect(seasonAge("2005-10-05", 2026, 1)).toBe(21);
+    expect(seasonAge("2005-01-01", 2026, 73)).toBe(21);
+    expect(seasonAge("2005-01-01", 2026, 74)).toBe(22);
+    const row = regular.playerProfiles["jayson-tatum"].historicalStats[0];
+    expect(perGame({ ...row, points: 1449, games: 60 }, "points")).toBe("24.2");
+    expect(fieldGoalRate({ ...row, fieldGoalsMade: 585, fieldGoalsAttempted: 1200 })).toBe(".488");
+  });
+
+  it("shows the rookie status of a selected prospect in the directory", async () => {
+    open("/players?q=dybantsa");
+    const card = await screen.findByRole("link", { name: "AJ Dybantsa" });
+    expect(within(card).getByText("Rookie")).toBeTruthy();
+  });
+
+  it("scales cap overflow and marks the actual limit", () => {
+    const cap = { ...regular.teamProfiles.BOS.cap, used: 60, limit: 45, room: -15 };
+    const { container } = render(<CapMeter cap={cap} abbr="DET" />);
+    expect(container.querySelector<HTMLElement>(".cap-over")!.style.getPropertyValue("--cap-fill")).toBe("75%");
+    expect(screen.getByText(/15 over/)).toBeTruthy();
+  });
+
+  it("emphasizes tied wins independently of conference seed", () => {
+    const rows = regular.standings.divisions[0].teams.slice(0, 3).map((row, i) =>
+      ({ ...row, seed: i + 2, wins: i ? 4 : 3, losses: i }));
+    const { container } = render(<MemoryRouter><StandingTable caption="Division" names={{}} rows={rows} /></MemoryRouter>);
+    expect(Array.from(container.querySelectorAll(".font-semibold"), (e) => e.textContent)).toEqual(["4", "4"]);
+  });
+
   it("switches the conference and wraps keyboard focus through the mobile tabs", async () => {
     phone();
     open("/standings");
@@ -62,7 +92,7 @@ describe("delegate pages", () => {
     const series: Series = {
       id: 1, slot: "E-1-8", round: "FIRST_ROUND", conference: "EAST",
       higherSeedTeam: "BOS", lowerSeedTeam: "TOR", higherSeed: 1, lowerSeed: 8,
-      higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: null, revealed: false, games: [],
+      higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: "BOS", revealed: false, games: [],
     };
     const view = render(<Bracket projector series={[series]} />);
     const card = screen.getByRole("article", { name: "BOS versus TOR" });
@@ -72,11 +102,20 @@ describe("delegate pages", () => {
     expect(row("BOS").getByText("1", { selector: "strong" })).toBeTruthy();
     expect(row("TOR").getByText("0", { selector: "strong" })).toBeTruthy();
     expect(within(card).queryByRole("img", { name: "Series winner" })).toBeNull();
-    view.rerender(<Bracket projector series={[{ ...series, higherSeedWins: 4, lowerSeedWins: 2, winnerTeam: "BOS", revealed: true }]} />);
+    view.rerender(<Bracket projector series={[{ ...series, higherSeedWins: 4, lowerSeedWins: 2, revealed: true }]} />);
     expect(row("BOS").getByText("4", { selector: "strong" })).toBeTruthy();
     expect(row("TOR").getByText("2", { selector: "strong" })).toBeTruthy();
     expect(row("BOS").getByRole("img", { name: "Series winner" })).toBeTruthy();
     expect(row("TOR").queryByRole("img", { name: "Series winner" })).toBeNull();
+    const final = { ...series, higherSeedWins: 4, lowerSeedWins: 2 };
+    const bracket = (revealed: boolean) => <MemoryRouter><PublicBracket series={[{ ...final, revealed }]} /></MemoryRouter>;
+    view.rerender(bracket(false));
+    expect(screen.queryByRole("img", { name: "Series winner" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+    view.rerender(bracket(true));
+    expect(screen.getByRole("status").textContent).toBe("BOS won the series 4–2.");
+    view.rerender(bracket(true));
+    expect(screen.getByRole("status").textContent).toBe("BOS won the series 4–2.");
   });
 
   it("shows an accessible numeric salary and bounds decoration for large contracts", () => {
@@ -86,20 +125,21 @@ describe("delegate pages", () => {
   });
 
   it("replaces a day by keyboard, requests the selected season and preserves filters", async () => {
-    const early = regular.gameDetails["49"].game as Game;
-    const late = regular.gameDetails["50"].game as Game;
+    const early = { ...regular.gameDetails["49"].game, seasonYear: 2027, stage: "PLAYOFFS", homeTeam: "BOS" } as Game;
+    const late = { ...regular.gameDetails["50"].game, seasonYear: 2027, stage: "PLAYOFFS", homeTeam: "BOS" } as Game;
     const schedule = vi.spyOn(api, "schedule").mockImplementation(async (filters) => ({
       day: Number(filters?.day), seasonYear: 2027, nextOffset: null,
       games: filters?.day === 41 ? [{ ...late, day: 41 }] : [{ ...early, day: 40 }],
     }));
     open("/schedule?fromDay=40&toDay=41&team=BOS&stage=PLAYOFFS&season=2027");
     const user = userEvent.setup();
-    expect(await screen.findByText("Simulation results · Days 40–41")).toBeTruthy();
+    expect(await screen.findByText("2027–28 · Simulation results · Days 40–41")).toBeTruthy();
     const day = await screen.findByRole<HTMLInputElement>("spinbutton", { name: "Day" });
     expect(day.valueAsNumber).toBe(40);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous day" }).disabled).toBe(true);
     const first = await screen.findByRole<HTMLAnchorElement>("link", { name: /Final/ });
     expect(first.getAttribute("href")).toBe("/games/49");
+    expect(schedule).toHaveBeenCalledWith({ day: 40, season: 2027, stage: "PLAYOFFS", team: "BOS" }, expect.any(AbortSignal));
     await user.clear(day);
     await user.type(day, "41{Enter}");
     const second = await screen.findByRole<HTMLAnchorElement>("link", { name: /Final/ });
@@ -132,8 +172,15 @@ describe("delegate pages", () => {
     expect(await screen.findByRole("link", { name: "Jayson Tatum" })).toBeTruthy();
     expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "Jayson", offset: 0 }), expect.any(AbortSignal));
     await user.clear(field);
-    await user.paste("é".repeat(41));
+    await user.paste("é".repeat(40));
+    await waitFor(() => expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "é".repeat(40) }), expect.any(AbortSignal)));
+    const calls = players.mock.calls.length;
+    await user.paste("é");
     expect((await screen.findByRole("alert")).textContent).toBe("Enter a search of at most 80 bytes.");
+    expect(screen.getByRole("searchbox", { name: "Search" })).toBe(field);
+    expect(screen.queryByText("Player results")).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(players).toHaveBeenCalledTimes(calls);
     expect(players).not.toHaveBeenCalledWith(expect.objectContaining({ q: "é".repeat(41) }), expect.any(AbortSignal));
   });
 
@@ -150,4 +197,33 @@ describe("delegate pages", () => {
     expect(within(table).getAllByText("League total")).toHaveLength(2);
     expect(within(table).queryByText("TOR")).toBeNull();
   });
+});
+
+it("shows only one retry for a failed popularity page", async () => {
+  vi.spyOn(api, "popularity").mockRejectedValue(new Error("History unavailable"));
+  open("/popularity");
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+});
+
+it("labels an exhausted open bidding window", async () => {
+  vi.spyOn(api, "status").mockResolvedValue({ ...regular.status, phase: "FREE_AGENCY" });
+  vi.spyOn(api, "freeAgents").mockResolvedValue({ seasonYear: 2027, freeAgents: [] });
+  open("/free-agents");
+  expect(await screen.findByText("Bids are open.")).toBeTruthy();
+  expect(await screen.findByText(/No available players remain/)).toBeTruthy();
+});
+
+it("counts protection slots by origin and distinguishes passes from forfeitures", () => {
+  const draft = structuredClone(regular.draft) as Draft;
+  const round = draft.picks.filter((pick) => pick.round === 2).sort((a, b) => a.pickNumber! - b.pickNumber!);
+  const origins = ["SEA", "LVJ", "DEN", ...round.map((pick) => pick.originalTeam).filter((team) => !["SEA", "LVJ", "DEN"].includes(team))];
+  round.forEach((pick, i) => Object.assign(pick, { year: 2027, originalTeam: origins[i], playerSlug: null, status: "AVAILABLE" }));
+  Object.assign(round[0], { status: "FORFEITED", ownerTeam: "DEN" });
+  Object.assign(round[1], { status: "FORFEITED", ownerTeam: null });
+  Object.assign(round[2], { status: "UNRESOLVED", ownerTeam: "BOS" });
+  render(<MemoryRouter><DraftBoard draft={draft} /></MemoryRouter>);
+  expect(screen.getByText("Passed")).toBeTruthy();
+  expect(screen.getByText("Forfeited")).toBeTruthy();
+  expect(screen.getByText("Via DEN · Legacy #31 · Provisional owner")).toBeTruthy();
 });

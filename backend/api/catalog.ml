@@ -200,7 +200,8 @@ let players names db req =
   in
   let* names = display_name_matches names db folded in
   let+ items =
-    rows ~booleans:player_bools db player_fields
+    rows ~booleans:player_bools db
+      (player_fields @ [ "draftYear"; "birthDate"; "heightInches"; "weightLbs" ])
       ("WITH page AS MATERIALIZED (SELECT p.id, " ^ pool_columns
      ^ " FROM Player p " ^ player_joins
      ^ {sql|
@@ -213,7 +214,9 @@ let players names db req =
                      WHEN 'PROSPECT' THEN prospect ELSE 1 END
         ORDER BY p.name COLLATE NOCASE, p.id LIMIT ? OFFSET ?
       ) SELECT |sql}
-     ^ player_columns ^ " FROM page JOIN Player p ON p.id=page.id "
+     ^ player_columns
+     ^ ", COALESCE(dp.draftYear, p.draftYear) AS draftYear, p.birthDate, \
+        p.heightInches, p.weightLbs FROM page JOIN Player p ON p.id=page.id "
      ^ player_joins ^ " ORDER BY p.name COLLATE NOCASE,p.id")
       [
         option text name;
@@ -249,6 +252,7 @@ let bio_fields =
     "previousTeam";
     "draftYear";
     "draftPickNumber";
+    "draftClassYear";
     "yearsPro";
     "salary2025Usd";
     "noHistoryReason";
@@ -311,6 +315,7 @@ let profile db req =
       SELECT p.birthDate, p.heightInches, p.weightLbs, p.country, p.college, p.previousTeam,
         COALESCE(pick.draftYear,p.draftYear) AS draftYear,
         COALESCE(pick.pickNumber,p.draftPickNumber) AS draftPickNumber,
+        dp.draftYear AS draftClassYear,
         p.yearsPro, p.salary2025Usd, p.noHistoryReason
       FROM Player p LEFT JOIN DraftProspect dp ON dp.playerId=p.id
       LEFT JOIN DraftPick pick ON pick.selectedProspectId=dp.id AND pick.status='USED'

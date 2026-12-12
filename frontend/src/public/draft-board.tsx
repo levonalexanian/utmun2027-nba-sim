@@ -1,6 +1,7 @@
 import type { Draft, Pick } from "../api/types";
 import { Empty, Panel, TeamChip } from "../ui/ui";
 import { PlayerLink } from "./components";
+import { pickStatus } from "./pick-description";
 import "./draft-board.css";
 
 type NumberedPick = Pick & { pickNumber: number };
@@ -14,38 +15,43 @@ export function visibleLotterySlots(lottery: Draft["lottery"]) {
 }
 
 export function pickOnClock(draft: Draft) {
-  return numberedPicks(draft.picks).find((pick) => pick.id === draft.onTheClock);
+  return draft.picks.find((pick): pick is NumberedPick => pick.id === draft.onTheClock && pick.pickNumber !== null);
 }
 
 function PickLabel({ pick }: { pick: Pick }) {
   return <>{pick.playerSlug ? <PlayerLink className="min-h-11 inline-flex items-center hover:underline" slug={pick.playerSlug} name={pick.playerName} /> :
-    <span className="text-muted">{pick.status === "FORFEITED" ? "Forfeited" : pick.status === "UNRESOLVED" ? "Awaiting protection ruling" : "Awaiting selection"}</span>}</>;
+    <span className="text-muted">{pick.status === "AVAILABLE" ? "Awaiting selection" : pickStatus(pick)}</span>}</>;
 }
 
-export function DraftBoard({ draft, onSelect, selected }: { draft: Draft; onSelect?: (pick: Pick) => void; selected?: number }) {
-  const clock = pickOnClock(draft);
+export function PickOrigin({ pick, round }: { pick: Pick; round: NumberedPick[] }) {
+  const legacy = round.filter((item) => !["LVJ", "SEA"].includes(item.originalTeam));
+  const index = legacy.findIndex((item) => item.id === pick.id);
+  const ranked = pick.year >= 2027 && round.length === 32 && index >= 0;
+  const placement = pick.year === 2027 && pick.round === 1 && ["WAS", "UTA"].includes(pick.originalTeam);
+  return <span className="text-xs text-muted">Via {pick.originalTeam}
+    {ranked && ` · Legacy #${index + (pick.round === 1 ? 1 : 31)}`}
+    {placement && " · Placement uses committee slot"}
+    {pick.status === "UNRESOLVED" && pick.ownerTeam && " · Provisional owner"}
+  </span>;
+}
+
+export function DraftBoard({ draft, selected }: { draft: Draft; selected?: number }) {
   const visible = numberedPicks(draft.picks);
   return <>
     {[1, 2].map((round) => {
       const picks = visible.filter((pick) => pick.round === round);
       return <Panel title={`Round ${round}`} key={round}>
         {picks.length ? <ol className="draft-grid">{picks.map((pick) => {
-          const current = pick.id === clock?.id;
-          const editable = Boolean(onSelect && !pick.playerSlug && (pick.status === "UNRESOLVED" || (current && pick.status === "AVAILABLE")));
-          const contents = <>
+          const current = pick.id === draft.onTheClock;
+          return <li className={`draft-cell ${current || selected === pick.id ? "draft-current" : ""}`} key={pick.id}>
             <span className="cluster justify-between">
               <span className="eyebrow">#{pick.pickNumber}</span><TeamChip abbr={pick.ownerTeam} size={20} />
             </span>
+            <PickOrigin pick={pick} round={picks} />
             <PickLabel pick={pick} />
             {current && <span className="badge current">On the clock</span>}
             {pick.resolutionNotes && <span className="text-xs text-muted">{pick.resolutionNotes}</span>}
             {pick.protectionNotes && <span className="text-xs text-muted">{pick.protectionNotes}</span>}
-          </>;
-          return <li className={`draft-cell ${current || selected === pick.id ? "draft-current" : ""} ${editable ? "draft-cell-editable" : ""}`} key={pick.id}>
-            {editable ? <button className="draft-edit-button" type="button" id={`edit-pick-${pick.id}`}
-              aria-label={`Edit pick ${pick.pickNumber}, ${pick.ownerTeam ?? "team undecided"}`} onClick={() => onSelect?.(pick)}>
-              {contents}
-            </button> : contents}
           </li>;
         })}</ol> : <Empty>Round order appears when the League Office releases it.</Empty>}
       </Panel>;

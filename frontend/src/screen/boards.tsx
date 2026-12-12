@@ -1,9 +1,9 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { api } from "../api/client";
 import type { Draft } from "../api/types";
 import { useQuery } from "../api/use-query";
-import { CutoffLegend, GamesBack, ScoreRows, Streak, cutoffClass, releasedResults, scorePresentation } from "../public/components";
-import { conferenceLabel, useLatestResults, useTeamNames } from "../public/data";
+import { CutoffLegend, GamesBack, ScoreRows, Streak, cutoffClass, scorePresentation } from "../public/components";
+import { conferenceLabel, useTeamNames } from "../public/data";
 import { numberedPicks, pickOnClock, visibleLotterySlots } from "../public/draft-board";
 import { groupPlayIn } from "../public/play-in";
 import { Bracket } from "../public/playoffs";
@@ -14,7 +14,7 @@ import { QueryView } from "../ui/query-view";
 import { Empty, TeamChip } from "../ui/ui";
 import { ScreenTitle } from "./title";
 
-const revealDwellMs = 300;
+const revealDwellMs = 2150;
 
 type LotterySlot = Draft["lottery"]["slots"][number];
 
@@ -32,24 +32,27 @@ function useLotteryReveal(year: number, slots: LotterySlot[]) {
     const timer = window.setTimeout(() => setReveal((previous) => ({ ...previous, queue: previous.queue.slice(1) })), revealDwellMs);
     return () => window.clearTimeout(timer);
   }, [current]);
-  return current;
+  return { current, displayed: slots.slice(0, slots.length - Math.max(0, reveal.queue.length - 1)) };
 }
 
-export function ScreenDraft() {
-  const query = useQuery("/api/draft", api.draft, projectorPoll);
+type RevealProps = { onPlaying?: (playing: boolean) => void };
+
+export function ScreenDraft({ onPlaying }: RevealProps) {
+  const query = useQuery("screen/draft", api.draft, projectorPoll);
   return <>
     <ScreenTitle title="Draft night" detail={query.data ? `${query.data.year} draft` : undefined} />
-    <QueryView query={query}>{(draft) => <DraftDisplay draft={draft} />}</QueryView>
+    <QueryView query={query}>{(draft) => <DraftDisplay draft={draft} onPlaying={onPlaying} />}</QueryView>
   </>;
 }
 
-function DraftDisplay({ draft }: { draft: Draft }) {
+function DraftDisplay({ draft, onPlaying }: { draft: Draft } & RevealProps) {
   const clock = pickOnClock(draft);
   const ordered = numberedPicks(draft.picks);
   const last = ordered.filter(({ playerSlug }) => playerSlug).at(-1);
   const next = ordered.filter((pick) => clock && pick.pickNumber > clock.pickNumber && !pick.playerSlug && pick.status !== "FORFEITED").slice(0, 3);
-  const lottery = visibleLotterySlots(draft.lottery);
-  const queued = useLotteryReveal(draft.year, lottery);
+  const { current: queued, displayed: lottery } = useLotteryReveal(draft.year, visibleLotterySlots(draft.lottery));
+  const playing = !!queued;
+  useLayoutEffect(() => { onPlaying?.(playing); }, [onPlaying, playing]);
   const latest = queued ?? (!clock && !last ? lottery.at(-1) : undefined);
   const finished = ordered.length > 0 && ordered.every((pick) => pick.status === "USED" || pick.status === "FORFEITED");
   return <div className="screen-draft">
@@ -73,14 +76,15 @@ function DraftDisplay({ draft }: { draft: Draft }) {
       </>}
     </section>
     <div className="screen-draft-side">
-      <section className="panel panel-pad"><h2>Last selection</h2>
+      {!playing && <section className="panel panel-pad"><h2>Last selection</h2>
         {last?.playerSlug ? <div className="cluster"><TeamChip abbr={last.ownerTeam} size={40} /><strong>{last.playerName ?? "Player selected"}</strong></div> : <p className="text-muted">No selections announced.</p>}
-      </section>
-      <section className="panel panel-pad"><h2>Next three</h2>
-        {next.length ? <ol>{next.map((pick) => <li className="cluster" key={pick.id}><span className="text-muted">#{pick.pickNumber}</span><TeamChip abbr={pick.ownerTeam} size={40} /></li>)}</ol> :
-          <p className="text-muted">Upcoming selections appear once the order is released.</p>}
-      </section>
-      {lottery.length > 0 && <section className="panel panel-pad"><h2>Lottery revealed · {draft.lottery.revealedCount}/{draft.lottery.total}</h2>
+      </section>}
+      {!playing && !finished && <section className="panel panel-pad"><h2>{clock && !next.length ? "Final pick" : "Next three"}</h2>
+        {next.length ? <ol>{next.map((pick) => <li className="cluster" key={pick.id}><span className="text-muted">#{pick.pickNumber}</span>{pick.status === "UNRESOLVED" ?
+            <><TeamChip abbr={pick.originalTeam} size={40} /> Ruling pending</> : <TeamChip abbr={pick.ownerTeam} size={40} />}</li>)}</ol> :
+          <p className="text-muted">{clock ? "No further picks." : ordered.length ? "Awaiting the next pick." : "Upcoming selections appear once the order is released."}</p>}
+      </section>}
+      {lottery.length > 0 && <section className="panel panel-pad"><h2>Lottery revealed · {lottery.length}/{draft.lottery.total}</h2>
         <div className="cluster">{lottery.slice(-8).map(({ pickNumber, team }) => <span className="cluster" key={pickNumber}>#{pickNumber} <TeamChip abbr={team} /></span>)}</div>
       </section>}
     </div>
@@ -88,18 +92,18 @@ function DraftDisplay({ draft }: { draft: Draft }) {
 }
 
 export function ScreenResults() {
-  const query = useLatestResults(projectorPoll);
+  const query = useQuery("screen/results", (signal) => api.schedule({ limit: 100 }, signal), projectorPoll);
   return <>
     <ScreenTitle title="Final scores" detail={query.data?.day != null ? `Day ${query.data.day}` : undefined} />
     <QueryView query={query}>{({ games }) => {
-      const finals = releasedResults(games).slice(0, 32);
+      const finals = games.map((game) => ({ game, score: scorePresentation(game) })).filter(({ score }) => score.final).slice(0, 32);
       const rows = Math.ceil(finals.length / 4);
       return finals.length ? <div className="screen-results" style={{
-        "--result-rows": rows, "--result-score": rows > 3 ? "54px" : rows === 3 ? "72px" : "96px",
-        "--result-chip": rows > 3 ? "40px" : "54px",
-      } as CSSProperties}>{finals.map((game) => <article key={game.id} className="panel" aria-label={scorePresentation(game).label}>
-        <p className="eyebrow">{scorePresentation(game).status}</p>
-        <ScoreRows game={game} />
+        "--result-columns": Math.min(4, finals.length), "--result-rows": rows, "--result-score": rows > 3 ? "54px" : rows === 3 ? "72px" : "96px",
+        "--result-chip": finals.length === 1 ? "144px" : rows > 3 ? "40px" : "54px",
+      } as CSSProperties}>{finals.map(({ game, score }) => <article key={game.id} className="panel" aria-label={score.label}>
+        <p className="eyebrow">{score.status}</p>
+        <ScoreRows game={game} presentation={score} />
       </article>)}</div> : <div className="panel"><Empty>Scores appear as the League Office releases the results.</Empty></div>;
     }}</QueryView>
   </>;
@@ -111,14 +115,19 @@ export function ScreenPopularity() {
     <ScreenTitle title="League popularity" detail="Current reading" />
     <QueryView query={query}>{(data) => <div className="screen-popularity">
       <section className="panel panel-pad"><PopularityMeter data={data} /></section>
-      <section className="panel panel-pad"><h2 className="text-[42px]">History</h2><PopularityChart data={data} /></section>
+      <section className="panel panel-pad"><h2 className="text-[42px]">{data.nextOffset != null ? `Last ${data.history.length} changes` : "History"}</h2><PopularityChart data={data} /></section>
     </div>}</QueryView>
   </>;
 }
 
 export function ScreenStandings() {
   const query = useQuery("/api/standings", api.standings, projectorPoll);
-  const { names } = useTeamNames();
+  const { names, error, retry } = useTeamNames();
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(retry, projectorPoll);
+    return () => window.clearTimeout(timer);
+  }, [error, retry]);
   return <>
     <ScreenTitle title="League standings" detail="Regular season" />
     <QueryView query={query} rows={12}>{({ conferences }) => <div className="screen-standings">
@@ -128,7 +137,7 @@ export function ScreenStandings() {
           <caption className="sr-only">{conferenceLabel(conference)} standings</caption>
           <thead><tr>{["Seed", "Team", "W", "L", "Pct", "GB", "Strk"].map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
           <tbody>{teams.map((row) => <tr key={row.team} className={cutoffClass(row)}>
-            <td>{row.seed}</td><th scope="row"><TeamChip abbr={row.team} /><span>{names[row.team] ?? row.team}</span></th>
+            <td>{row.seed}</td><th scope="row"><TeamChip abbr={row.team} />{names[row.team] && <span>{names[row.team]}</span>}</th>
             <td>{row.wins}</td><td>{row.losses}</td><td>{fraction(row.winPct)}</td>
             <td><GamesBack value={row.gamesBack} /></td><td><Streak value={row.streak} /></td>
           </tr>)}</tbody>
@@ -140,20 +149,21 @@ export function ScreenStandings() {
 }
 
 export function ScreenBracket() {
-  const query = useQuery("/api/playoffs", api.playoffs, projectorPoll);
+  const query = useQuery("screen/playoffs", api.playoffs, projectorPoll);
   return <>
     <ScreenTitle title="Playoff bracket" detail="Best of seven" />
     <QueryView query={query}>{({ series, playIn }) => <>
       {!!playIn.length && <div className="screen-playin">
         <h2>Play-in</h2>
-        {Object.values(groupPlayIn(playIn)).flat().map(({ game, label }) => {
+        {Object.entries(groupPlayIn(playIn)).flatMap(([side, games]) => games.map(({ game, label }) => {
+          const title = `${side === "EAST" ? "East" : "West"} · ${label}`;
           const score = scorePresentation(game);
-          return <div className="panel" key={game.id} role="group" aria-label={`${label}. ${score.label}`}>
-            <span className="eyebrow">{label}</span>
+          return <div className="panel" key={game.id} role="group" aria-label={`${title}. ${score.label}`}>
+            <span className="eyebrow">{title}</span>
             <TeamChip abbr={game.awayTeam} />{score.final ? game.awayScore : missing}
             <TeamChip abbr={game.homeTeam} />{score.final ? game.homeScore : missing}
           </div>;
-        })}
+        }))}
       </div>}
       <Bracket series={series} projector />
     </>}</QueryView>

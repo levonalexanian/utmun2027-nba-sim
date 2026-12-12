@@ -12,7 +12,10 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
   await page.setViewportSize({ width: 768, height: 900 });
   await record(page, "/standings", regular.standings);
   await record(page, "/teams", regular.teams);
-  await record(page, "/players", { players: [regular.playerProfiles["jayson-tatum"].player], nextOffset: null });
+  await page.route("**/api/players*", (route) => {
+    const query = new URL(route.request().url()).searchParams.get("q");
+    return route.fulfill({ json: { players: query === "Jayson" ? [regular.playerProfiles["jayson-tatum"].player] : [], nextOffset: null } });
+  });
   await page.goto("/standings");
 
   const panel = page.getByRole("tabpanel");
@@ -21,6 +24,13 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
   await page.getByRole("tab", { name: "Eastern" }).press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "Western" })).toBeFocused();
   await expect(panel).toHaveAccessibleName("Western");
+  await page.getByRole("button", { name: "Division", exact: true }).click();
+  await expect(page).toHaveURL(/conference=WEST&view=division/);
+  await page.reload();
+  await expect(panel).toHaveAccessibleName("Western");
+  await expect(page.getByRole("button", { name: "Division" })).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Conference" })).toHaveAttribute("aria-pressed", "true");
 
   const more = page.getByRole("button", { name: "More", exact: true });
   await more.press("Enter");
@@ -49,20 +59,25 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
 test("renders one connected bracket on desktop and round tabs on a phone", async ({ page }) => {
   const fixture = playoffs.playoffs;
   const first = fixture.series[0];
-  const semifinal = {
-    ...first, id: 900, slot: "E-SF2", round: "CONFERENCE_SEMIFINALS", higherSeedTeam: "TOR", lowerSeedTeam: "NYK",
-    higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: null, revealed: false,
-  };
-  await record(page, "/playoffs", { ...fixture, series: [{ ...first, higherSeedWins: 4, lowerSeedWins: 2, winnerTeam: first.higherSeedTeam, revealed: true }, semifinal] });
+  const semifinal = fixture.series.find((item) => item.slot === "E-SF1")!;
+  await record(page, "/playoffs", fixture);
   await page.goto("/playoffs");
   const opener = page.getByRole("article", { name: `${first.higherSeedTeam} versus ${first.lowerSeedTeam}` });
   await expect(opener).toHaveCount(1);
-  await expect(opener.getByText("4", { exact: true })).toBeVisible();
+  await expect(opener.locator("strong").first().filter({ hasText: "4" })).toBeVisible();
   await expect(opener.getByRole("img", { name: "Series winner" })).toBeAttached();
-  const semi = page.getByRole("article", { name: "TOR versus NYK" });
+  const semi = page.getByRole("article", { name: `${semifinal.higherSeedTeam} versus ${semifinal.lowerSeedTeam}` });
   await expect(semi).toBeVisible();
-  const [firstBounds, semiBounds] = await Promise.all([opener.boundingBox(), semi.boundingBox()]);
-  expect(semiBounds!.y).toBeGreaterThan(firstBounds!.y);
+  await checkBracket(page, 1);
+  for (const prefix of ["E", "W"]) {
+    const group = page.getByRole("heading", { name: prefix === "E" ? "Eastern Conference play-in" : "Western Conference play-in" }).locator("..");
+    const games = fixture.playIn.filter((game) => game.playInSlot?.startsWith(prefix));
+    await expect(group.getByRole("link")).toHaveCount(3);
+    for (const [i, game] of games.entries()) {
+      await expect(group.getByRole("link").nth(i)).toHaveAttribute("href", `/games/${game.id}`);
+      await expect(group.getByRole("link").nth(i)).toHaveAccessibleName([/Seeds 7–8/, /Seeds 9–10/, /Eighth-seed game/][i]);
+    }
+  }
   await expect(page.getByRole("tablist")).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -70,7 +85,16 @@ test("renders one connected bracket on desktop and round tabs on a phone", async
   await expect(semi).toBeHidden();
   await page.getByRole("tab", { name: "Semifinals", exact: true }).click();
   await expect(semi).toBeVisible();
-  await expect(semi.getByRole("img", { name: "Series winner" })).toHaveCount(0);
+  await expect(semi.getByRole("img", { name: "Series winner" })).toHaveCount(1);
+  await expect(page).toHaveURL(/round=CONFERENCE_SEMIFINALS/);
+  await page.reload();
+  await expect(semi).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByRole("heading")).toHaveText(["Eastern Conference", "Western Conference"]);
+  await semi.getByRole("button", { name: /View games/ }).press("Enter");
+  await expect(semi.getByRole("link").first()).toHaveAttribute("href", `/games/${semifinal.games[0].id}`);
+  await page.keyboard.press("Escape");
+  await page.goBack();
+  await expect(opener).toBeVisible();
 });
 
 test("guards theme storage and loads exact routes with recoverable chunk failures", async ({ page }) => {
@@ -128,6 +152,15 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
   });
   expect(position).toMatchObject({ deltaX: 0, deltaY: 0, top: 160, outline: "2px" });
   expect(position.left).toBeGreaterThan(0);
+  await expect(page.locator("tfoot tr td:last-child")).toHaveText(["+25", "-25"]);
+  await table.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+  for (const label of ["Starters", "Bench", /DNP ·/]) {
+    const item = table.getByText(label).first();
+    const bounds = (await table.boundingBox())!;
+    const rect = (await item.boundingBox())!;
+    expect(rect.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  }
   await page.goto("/popularity");
   await expect(page.getByText("A".repeat(1000)).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -181,7 +214,7 @@ test("uses the stage default before applying a team and reads historical standin
   await page.route((url) => url.pathname === "/api/schedule", (route) => {
     const params = new URL(route.request().url()).searchParams;
     seen.push(params);
-    return route.fulfill({ json: { seasonYear: 2026, day: 150, nextOffset: null, games: params.has("team") ? [game] : [] } });
+    return route.fulfill({ json: { seasonYear: 2026, day: 150, nextOffset: null, games: [game, { ...game, id: 100, homeTeam: "MIN", awayTeam: "PHI" }] } });
   });
   const standings = regular.standings;
   await page.route((url) => url.pathname === "/api/standings", (route) => {
@@ -194,8 +227,149 @@ test("uses the stage default before applying a team and reads historical standin
   const tile = page.getByRole("link", { name: new RegExp(`^${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}\\. Final`) });
   await expect(tile).toBeVisible();
   await expect(tile.getByText(/^[0-9]+–[0-9]+$/)).toHaveCount(2);
+  await expect(page.getByText(/2026–27 · Matchups/)).toBeVisible();
+  await expect(page.locator(".score-tile")).toHaveCount(1);
   expect(seen.map((params) => Object.fromEntries(params))).toEqual([
     { season: "2026", stage: "PLAYOFFS" },
-    { day: "150", season: "2026", stage: "PLAYOFFS", team: game.homeTeam },
   ]);
+});
+
+test("keeps a pending day across a poll and steps from the edited day", async ({ page }) => {
+  let day = 1;
+  await page.clock.install();
+  await page.route("**/api/schedule*", (route) => route.fulfill({ json: {
+    seasonYear: 2026, day, games: [box.game], nextOffset: null,
+  } }));
+  await page.goto("/schedule");
+  const group = page.getByRole("group", { name: "Day stepper" });
+  const field = group.getByRole("spinbutton");
+  await expect(field).toHaveValue("1");
+  await field.fill("4");
+  day = 2;
+  const refresh = page.waitForResponse("**/api/schedule");
+  await page.clock.fastForward(16_000);
+  await refresh;
+  await expect(field).toHaveValue("4");
+  await group.getByLabel("Next day").click();
+  await expect(page).toHaveURL(/day=5$/);
+  await field.fill("2");
+  await group.getByLabel("Previous day").click();
+  await expect(page).toHaveURL(/day=1$/);
+  await expect(group.getByLabel("Previous day")).toBeDisabled();
+});
+
+test("leaves focus on Search when a slow page arrives and rejects invalid shared searches", async ({ page }) => {
+  const requests: URLSearchParams[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/players?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    if (params.get("offset") === "24") await gate;
+    await route.fulfill({ json: { players: regular.players.slice(0, 24), nextOffset: 24 } });
+  });
+  await page.goto("/players?pool=bad&position=bad&q=" + "é".repeat(41));
+  await expect(page.getByRole("alert")).toHaveText(/80 bytes/);
+  await expect(page).toHaveURL(/players\?q=/);
+  expect(requests).toHaveLength(0);
+  const field = page.getByRole("searchbox", { name: "Search", exact: true });
+  await field.clear();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect.poll(() => requests.at(-1)?.get("offset")).toBe("24");
+  await field.focus();
+  release();
+  await expect(page.getByText("25–48")).toBeVisible();
+  await expect(field).toBeFocused();
+  expect(requests.some((params) => params.has("pool") || params.has("position"))).toBe(false);
+});
+
+async function checkBracket(page: Page, stroke: number) {
+  await expect(page.locator(".series-card")).toHaveCount(15);
+  await page.evaluate(() => document.fonts.ready);
+  const final = (await page.locator(".bracket-final article").boundingBox())!;
+  for (const side of ["E", "W"]) {
+    const slots = page.locator(`[data-side="${side}"] .bracket-slot`);
+    const boxes = await slots.evaluateAll((elements) => elements.map((e) => {
+      const rect = e.querySelector("article")!.getBoundingClientRect();
+      const line = getComputedStyle(e, "::after");
+      return { x: rect.x, y: rect.y + rect.height / 2, vertical: parseFloat(line.borderLeftWidth) + parseFloat(line.borderRightWidth),
+        horizontal: parseFloat(line.borderTopWidth) + parseFloat(line.borderBottomWidth) };
+    }));
+    for (const [a, b, next] of [[0, 1, 4], [2, 3, 5], [4, 5, 6]]) {
+      expect(Math.abs(boxes[next].y - (boxes[a].y + boxes[b].y) / 2)).toBeLessThan(1);
+      expect((boxes[next].x - boxes[a].x) * (side === "E" ? 1 : -1)).toBeGreaterThan(0);
+      for (const i of [a, b]) expect(boxes[i]).toMatchObject({ vertical: stroke, horizontal: stroke });
+    }
+    expect(Math.abs(boxes[6].y - final.y - final.height / 2)).toBeLessThan(1);
+    expect(boxes[6].horizontal).toBe(stroke);
+  }
+}
+
+test("aligns the projector bracket with scaled connectors", async ({ page }) => {
+  await record(page, "/playoffs", playoffs.playoffs);
+  await page.goto("/screen/bracket");
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: width * 9 / 16 });
+    await checkBracket(page, 2);
+  }
+});
+
+test.describe("touch layouts", () => {
+  test.use({ hasTouch: true });
+  test("keeps complete player cards and focused filters visible at narrow widths", async ({ page }) => {
+    await page.goto("/players");
+    const cards = page.locator(".player-grid .player-portrait");
+    await expect(cards).toHaveCount(24);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [324, 360, 480, 640, 768, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      const search = page.getByRole("searchbox", { name: "Search", exact: true });
+      await search.press("Tab");
+      const team = page.getByRole("combobox", { name: "Team", exact: true });
+      await expect(team).toBeFocused();
+      expect(await team.evaluate((e) => {
+        const box = e.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === e;
+      })).toBe(true);
+      expect(await cards.evaluateAll((items) => items.every((card) => {
+        const bottom = card.getBoundingClientRect().bottom;
+        return [".salary-cost", ".badge"].every((item) => card.querySelector(item)!.getBoundingClientRect().bottom <= bottom);
+      }))).toBe(true);
+    }
+    await page.setViewportSize({ width: 320, height: 750 });
+    await page.goto("/players/giannis-antetokounmpo");
+    await expect(page.locator(".player-portrait dd")).toHaveCount(6);
+    await page.evaluate(() => document.fonts.ready);
+    const card = (await page.locator(".player-portrait").boundingBox())!;
+    const metric = (await page.locator(".player-portrait dd").last().boundingBox())!;
+    expect(metric.y + metric.height).toBeLessThan(card.y + card.height);
+    await page.goto("/players/tyrone-jamison-jr");
+    await expect(page.getByRole("link", { name: "Player history source" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
+  test("keeps streaks visible and aligns long team names with their scores", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await record(page, "/standings", { ...regular.standings, conferences: regular.standings.conferences.map((group) => ({
+      ...group, teams: group.teams.map((row) => ({ ...row, wins: 40, losses: 21, gamesBack: 12.5, streak: "W12" })),
+    })) });
+    await page.goto("/standings");
+    const table = page.getByRole("table");
+    const area = (await table.locator("..").boundingBox())!;
+    const streak = (await table.getByRole("columnheader", { name: "Strk" }).boundingBox())!;
+    expect(streak.x + streak.width).toBeLessThanOrEqual(area.x + area.width);
+    await record(page, "/games/49", { ...box, game: { ...box.game, homeTeam: "MIN", awayTeam: "PHI" } });
+    await page.goto("/games/49");
+    await expect(page.getByText("Minnesota Timberwolves")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const panel = (await page.locator(".game-scorebug").boundingBox())!;
+    for (const selector of [".team-chip", ".game-scorebug-score"]) {
+      const items = page.locator(".game-scorebug " + selector);
+      const left = (await items.first().boundingBox())!;
+      const right = (await items.last().boundingBox())!;
+      expect(left.y).toBeCloseTo(right.y, 0);
+      expect(left.x).toBeGreaterThan(panel.x);
+      expect(right.x + right.width).toBeLessThan(panel.x + panel.width);
+    }
+  });
 });

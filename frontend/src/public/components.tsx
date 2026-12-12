@@ -8,14 +8,14 @@ import { DataTable, Empty, TeamChip, type TableColumn } from "../ui/ui";
 export { PickDescription } from "./pick-description";
 export { publicPoll } from "../ui/polling";
 
-export function PlayerLink({ slug, name, className, children }: { slug: string; name?: string | null; className?: string; children?: ReactNode }) {
-  return <Link to={`/players/${encodeURIComponent(slug)}`} className={className} aria-label={children ? name ?? undefined : undefined}>
+export function PlayerLink({ slug, name, className, children, summary }: { slug: string; name?: string | null; className?: string; children?: ReactNode; summary?: string }) {
+  return <Link to={`/players/${encodeURIComponent(slug)}`} className={className} aria-label={summary ? `Player profile · ${summary}` : children ? name ?? undefined : undefined}>
     {children ?? name ?? "Player profile"}
   </Link>;
 }
 
 export function TeamLink({ abbr, name }: { abbr: string; name?: string }) {
-  return <Link className="team-link" to={`/teams/${abbr}`} aria-label={name ? undefined : abbr}>
+  return <Link className="team-link" to={`/teams/${abbr}`} aria-label={name ? `${abbr} ${name}` : abbr}>
     <TeamChip abbr={abbr} size={20} />{name && <span>{name}</span>}
   </Link>;
 }
@@ -48,10 +48,11 @@ export function CutoffLegend() {
 export function StandingTable({ caption, rows, names, compact = false, cutoff = false }: {
   caption: string; rows: Standing[]; names: Record<string, string>; compact?: boolean; cutoff?: boolean;
 }) {
+  const bestWins = Math.max(0, ...rows.map(({ wins }) => wins));
   const columns: TableColumn<Standing>[] = [
     { id: "seed", label: "Seed", numeric: true, cell: (row) => <span title={cutoff && row.seed <= 6 ? "Playoffs" : cutoff && row.seed <= 10 ? "Play-in" : undefined}>{row.seed}</span> },
     { id: "team", label: "Team", pinned: true, rowHeader: true, cell: (row) => <TeamLink abbr={row.team} name={names[row.team]} /> },
-    { id: "w", label: "W", numeric: true, cell: ({ wins, seed }) => <span className={seed === 1 ? "font-semibold" : ""}>{wins}</span> },
+    { id: "w", label: "W", numeric: true, cell: ({ wins }) => <span className={wins > 0 && wins === bestWins ? "font-semibold" : ""}>{wins}</span> },
     { id: "l", label: "L", numeric: true, cell: ({ losses }) => losses },
     { id: "pct", label: "Pct", numeric: true, cell: ({ winPct }) => fraction(winPct) },
     { id: "gb", label: "GB", numeric: true, cell: ({ gamesBack }) => <GamesBack value={gamesBack} /> },
@@ -83,8 +84,10 @@ export function releasedResults(games: Game[]) {
   return games.filter((game) => scorePresentation(game).final);
 }
 
-export function ScoreRows({ game, records }: { game: Game; records?: Record<string, Standing> }) {
-  const { final } = scorePresentation(game);
+export function ScoreRows({ game, records, presentation = scorePresentation(game) }: {
+  game: Game; records?: Record<string, Standing>; presentation?: ReturnType<typeof scorePresentation>;
+}) {
+  const { final } = presentation;
   const rows = [[game.awayTeam, game.awayScore, game.homeScore], [game.homeTeam, game.homeScore, game.awayScore]] as const;
   return <div className="score-rows">
     {rows.map(([team, score, other], index) => {
@@ -100,18 +103,19 @@ export function ScoreRows({ game, records }: { game: Game; records?: Record<stri
 }
 
 export function ScoreTile({ game, records, detail }: { game: Game; records?: Record<string, Standing>; detail?: string }) {
-  const { status, label } = scorePresentation(game);
+  const presentation = scorePresentation(game);
+  const { status, label } = presentation;
   return <Link to={`/games/${game.id}`} className="panel score-tile" aria-label={detail ? `${detail}. ${label}` : label}>
     <div className="score-tile-head">
       <span className="eyebrow">{detail ? `${detail} · ${status}` : status}</span>
       <span className="text-muted" aria-hidden="true">↗</span>
     </div>
-    <ScoreRows game={game} records={records} />
+    <ScoreRows game={game} records={records} presentation={presentation} />
   </Link>;
 }
 
-export function ScoreGrid({ games, records, empty = "No games are scheduled for this day." }: { games: Game[]; records?: Record<string, Standing>; empty?: string }) {
-  return games.length ? <div className="score-grid">{games.map((game) => <ScoreTile key={game.id} game={game} records={records} />)}</div> : <Empty>{empty}</Empty>;
+export function ScoreGrid({ games, records }: { games: Game[]; records?: Record<string, Standing> }) {
+  return <div className="score-grid">{games.map((game) => <ScoreTile key={game.id} game={game} records={records} />)}</div>;
 }
 
 export const transactionKinds: Partial<Record<AuditKind, readonly [tag: string, filter: string]>> = {
@@ -131,7 +135,7 @@ export function TransactionFeed({ entries }: { entries: Transaction[] }) {
       <span className="badge uppercase">{transactionKinds[entry.kind]?.[0] ?? "League"}</span>
       <div className="flex flex-wrap gap-1">{entry.teams.map((abbr) => <TeamLink key={abbr} abbr={abbr} />)}</div>
       <div className="transaction-summary">{entry.summary}
-        {entry.playerSlug && <PlayerLink className="transaction-player underline" slug={entry.playerSlug} />}
+        {entry.playerSlug && <PlayerLink className="transaction-player underline" slug={entry.playerSlug} summary={entry.summary} />}
       </div>
       <span className="transaction-date text-xs whitespace-nowrap text-muted">Day {entry.simDay}</span>
     </li>)}
@@ -147,16 +151,21 @@ export function CapMeter({ cap, abbr }: { cap: Cap; abbr: string }) {
     observer.observe(bar.current);
     return () => observer.disconnect();
   }, []);
-  const segmented = cap.limit > 0 && width >= cap.limit * 6;
-  const fill = Math.min(100, Math.max(0, 100 * cap.used / Math.max(1, cap.limit)));
+  const scale = Math.max(1, cap.limit, cap.used);
+  const segmented = width >= scale * 6;
+  const fill = 100 * Math.min(cap.used, cap.limit) / scale;
   return <div className="grid gap-2" style={{ "--team-primary": teamColor(abbr)?.primary } as CSSProperties}>
     <div className="flex flex-wrap justify-between gap-2">
       <span><b>{cap.used} / {cap.limit}</b> <span className={cap.room < 0 ? "text-loss" : "text-muted"}>· {cap.room < 0 ? `${-cap.room} over` : `${cap.room} room`}</span></span>
       <span className="text-muted">Roster <b className="text-text">{cap.rosterCount}/{cap.rosterMax}</b></span>
     </div>
     <div ref={bar} className={`cap-bar ${segmented ? "cap-segmented" : ""} ${cap.room < 0 ? "cap-over" : ""}`} style={{
-      "--cap-fill": `${fill}%`, "--cap-step": segmented ? `${100 / cap.limit}%` : undefined,
-    } as CSSProperties} aria-hidden="true"><span className="cap-marker" /></div>
+      background: cap.room < 0 ? "linear-gradient(to right, var(--team-primary) var(--cap-fill), var(--color-loss) var(--cap-fill))" : undefined,
+      "--cap-fill": `${fill}%`, "--cap-step": segmented ? `${100 / scale}%` : undefined,
+    } as CSSProperties} aria-hidden="true">
+      {cap.used > 0 && cap.room > 0 && <span className="absolute inset-y-0 left-[var(--cap-fill)] w-0.5 bg-text" />}
+      <span className={cap.room < 0 ? "absolute -inset-y-[3px] left-[var(--cap-fill)] w-0.5 bg-text" : "cap-marker"} />
+    </div>
   </div>;
 }
 
@@ -168,12 +177,14 @@ export function SalaryPips({ cost }: { cost: number }) {
   </span>;
 }
 
-function seasonAge(birthDate: string | null | undefined, season: number | undefined) {
+export function seasonAge(birthDate: string | null | undefined, season: number | undefined, day = 1) {
   if (!birthDate || season === undefined) return null;
   const birth = new Date(birthDate);
   if (!Number.isFinite(birth.getTime())) return null;
-  const birthdayPassed = birth.getUTCMonth() < 9 || (birth.getUTCMonth() === 9 && birth.getUTCDate() === 1);
-  const age = season - birth.getUTCFullYear() - (birthdayPassed ? 0 : 1);
+  const today = new Date(Date.UTC(season, 9, 19 + Math.max(day, 1)));
+  const year = today.getUTCFullYear();
+  const birthday = Date.UTC(year, birth.getUTCMonth(), birth.getUTCDate());
+  const age = year - birth.getUTCFullYear() - Number(today.getTime() < birthday);
   return age >= 0 ? age : null;
 }
 
@@ -181,30 +192,34 @@ export const portraitTotals = [
   ["PTS", "points"], ["REB", "rebounds"], ["AST", "assists"], ["STL", "steals"], ["BLK", "blocks"],
 ] as const;
 
-type PerGameTotal = typeof portraitTotals[number][1] | "minutes" | "turnovers";
+type PerGameTotal = typeof portraitTotals[number][1] | "minutes";
 
 export function perGame(stats: SeasonStats | null | undefined, key: PerGameTotal) {
-  return stats?.games ? decimal(stats[key] / stats.games) : missing;
+  return stats?.games ? decimal(Math.round(stats[key] * 10 / stats.games) / 10) : missing;
 }
 
 export function fieldGoalRate(stats: SeasonStats | null | undefined) {
-  return stats?.fieldGoalsAttempted ? fraction(stats.fieldGoalsMade / stats.fieldGoalsAttempted) : missing;
+  return stats?.fieldGoalsAttempted ? fraction(Math.round(stats.fieldGoalsMade * 1000 / stats.fieldGoalsAttempted) / 1000) : missing;
 }
 
-export function PlayerPortrait({ player, bio, season, stats, simulated, className = "" }: {
-  player: Player; bio?: Bio; season?: number; stats?: SeasonStats | null; simulated?: boolean; className?: string;
+export function positionsFor(player: Player) {
+  return [player.position, player.secondaryPosition].filter(Boolean).join("/");
+}
+
+export function PlayerPortrait({ player, bio = player, season, day, stats, simulated, className = "" }: {
+  player: Player; bio?: Partial<Bio>; season?: number; day?: number; stats?: SeasonStats | null; simulated?: boolean; className?: string;
 }) {
-  const height = bio?.heightInches;
-  const age = seasonAge(bio?.birthDate, season);
-  const bioLine = [age !== null ? `Age ${age}` : null, height ? `${Math.floor(height / 12)}′ ${height % 12}″` : null, bio?.weightLbs ? `${bio.weightLbs} lb` : null].filter(Boolean).join(" · ");
+  const height = bio.heightInches;
+  const age = seasonAge(bio.birthDate, season, day);
+  const bioLine = [age !== null ? `Age ${age}` : null, height ? `${Math.floor(height / 12)}′ ${height % 12}″` : null, bio.weightLbs ? `${bio.weightLbs} lb` : null].filter(Boolean).join(" · ");
   const metrics = [...portraitTotals.map(([label, key]) => [label, perGame(stats, key)]), ["FG%", fieldGoalRate(stats)]];
   const status = player.injured ? "Injured" : player.freeAgent ? "Free agent" : player.prospect ? "Prospect" :
-    !player.team ? "Unassigned" : season !== undefined && bio?.draftYear === season ? "Rookie" : "Active";
+    !player.team ? "Unassigned" : season !== undefined && bio.draftYear === season ? "Rookie" : "Active";
   const color = teamColor(player.team);
   return <article className={`panel player-portrait ${className}`} style={{ "--team-primary": color?.primary, "--team-on": color?.onPrimary } as CSSProperties}>
     <div className="player-portrait-band">
       <TeamChip abbr={player.team ?? (player.freeAgent ? "FA" : undefined)} />
-      <span className="eyebrow">{player.position}</span>
+      <span className="eyebrow">{positionsFor(player)}</span>
     </div>
     <div className="player-portrait-body">
       <p className="player-number display">{player.jerseyNumber ?? missing}</p>

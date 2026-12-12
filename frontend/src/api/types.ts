@@ -45,6 +45,7 @@ export type Box = { team: string; lines: Line[]; totals: (Totals & { plusMinus: 
 type Injury = { playerSlug: string; playerName: string; description: string; gamesOut: number };
 export type GameDetail = { game: Game; home: Box; away: Box; injuries: Injury[] };
 export type PlayerCard = {
+  draftYear?: number | null; birthDate?: string | null; heightInches?: number | null; weightLbs?: number | null;
   id: number; slug: string; name: string; position: string; secondaryPosition: string | null;
   openingSalaryCost: number; activeSalaryCost: number | null;
   team: string | null; jerseyNumber: string | null; salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
@@ -53,7 +54,7 @@ export type RosterPlayer = PlayerCard & { rotationOrder: number | null; isStarte
 export type Bio = {
   birthDate: string | null; heightInches: number | null; weightLbs: number | null; country: string | null;
   college: string | null; previousTeam: string | null; draftYear: number | null; draftPickNumber: number | null;
-  yearsPro: number; salary2025Usd: number | null; noHistoryReason: string | null;
+  draftClassYear?: number | null; yearsPro: number; salary2025Usd: number | null; noHistoryReason: string | null;
 };
 type Ratings = {
   basis: "NBA_STATS" | "PROJECTION"; overall: number; offense: number; defense: number;

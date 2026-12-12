@@ -13,7 +13,6 @@
     justify-content: center;
     gap: 12px;
     min-height: 32px;
-    margin: 0;
     padding: 0 24px;
     border-radius: 0;
     font-size: 17px;
@@ -24,7 +23,7 @@
   .screen-title-detail { color: var(--color-muted); font-family: var(--font-display); text-transform: uppercase; letter-spacing: .07em; font-size: 32px; }
   .screen-standings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .screen-standings h2 { font-size: 36px; padding: 12px 20px; border-bottom: 1px solid var(--color-line); }
-  .screen-table { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap; }
+  .screen-table { line-height: 1.15; width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap; }
   .screen-table thead th { height: 35px; color: var(--color-muted); font-size: 19px; }
   .screen-table td, .screen-table th { padding-inline: 12px; border-bottom: 1px solid var(--color-line); }
   .screen-table tbody tr { height: 40px; }
@@ -34,15 +33,12 @@
   .screen-table tbody th > span { vertical-align: middle; margin-right: 8px; }
   .screen-table .seed-cut > * { border-bottom: 2px solid var(--color-rule); }
   .screen-table .play-in-cut > * { border-bottom: 2px dashed var(--color-rule); }
-  .screen-standings .cutoff-legend { display: flex; gap: 24px; padding: 9px 20px; color: var(--color-muted); font-size: 19px; }
-  .screen-standings .cutoff-legend span { display: flex; align-items: center; gap: 8px; }
-  .screen-standings .cutoff-legend i { width: 22px; border-top: 2px solid var(--color-rule); }
-  .screen-standings .cutoff-legend span + span i { border-top-style: dashed; }
+  .screen-standings .cutoff-legend { gap: 24px; padding: 9px 20px; font-size: 19px; }
+  .screen-standings .cutoff-legend i { width: 22px; border-top-width: 2px; }
   .screen-playin { display: flex; gap: 12px; align-items: center; }
   .screen-playin > div { display: grid; grid-template-columns: auto auto auto auto; gap: 8px; align-items: center; justify-content: center; flex: 1; padding: 10px; }
   .screen-playin > div > .eyebrow { grid-column: 1 / -1; text-align: center; }
-  .bracket-projection .bracket-side h3 { font-size: 36px; }
-  .bracket-projection .eyebrow { font-size: 21px; }
+  .bracket-projection .bracket-side > h3 { font-size: 36px; }
   .bracket-projection .series-team { min-height: 40px; }
   .bracket-projection .series-team { --projector-chip-size: 28px; }
   .bracket-projection .series-team .score { font-size: 36px; }
@@ -59,18 +55,21 @@
   .screen-reveal { display: grid; justify-items: center; gap: 24px; }
   .screen-results {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--result-columns), minmax(0, 1fr));
     grid-template-rows: repeat(var(--result-rows), minmax(0, 1fr));
     height: min(828px, calc(var(--result-rows) * 414px));
     gap: 16px;
   }
   .screen-results article { display: grid; grid-template-rows: auto 1fr; padding: 12px 18px; }
+  .screen-results:has(article:only-child) { height: 770px; max-width: 1200px; width: 100%; justify-self: center; }
+  .screen-results article:only-child { padding: 40px 80px; --result-score: 192px; }
+  .screen-results article:only-child .score-side { font-size: 48px; }
   .screen-results article > p { border-bottom: 1px solid var(--color-line); padding-bottom: 4px; }
   .screen-results .score-rows { align-content: center; padding: 0; }
   .screen-results .score-row { gap: 14px; }
   .screen-results .score-side { font-size: 24px; }
   .screen-results .score-row .score { font-size: var(--result-score); }
-  .screen-results { --projector-chip-size: var(--result-chip); }
+  .screen-results article { --projector-chip-size: var(--result-chip); }
   .screen-popularity { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
   .screen-popularity .panel-pad { padding: 32px; }
   .screen-popularity .popularity-value .display { font-size: 240px; line-height: .85; }
@@ -83,4 +82,8 @@
     .screen-reveal { animation: reveal 150ms ease-out both; }
     @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
   }
+}
+
+@layer utilities {
+  .projection-main > .stale-notice { margin-bottom: 0; }
 }

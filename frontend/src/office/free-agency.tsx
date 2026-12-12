@@ -1,6 +1,6 @@
 import { useOverview } from "./office-shell";
 import { useEffect, useId, useRef, useState } from "react";
-import { useTeams } from "../public/competition";
+import { useTeamNames } from "../public/data";
 import type { Bid, OfficeFreeAgent } from "../api/types";
 import { TeamLink, TeamSelect } from "../public/components";
 import { OfficeQueryView } from "./query-view";
@@ -157,7 +157,7 @@ export function FreeAgencyPage() {
   const { api } = useOffice();
   const overview = useOverview();
   const status = overview.data?.status;
-  const teams = useTeams();
+  const teams = useTeamNames();
   const query = useAgencyQuery("office-agents", api.freeAgents);
   const settings = useOfficeQuery("agents-settings", api.settings, 15_000, "settings");
   const [search, setSearch] = useState("");

@@ -45,6 +45,10 @@ function recording<T>(value: unknown): T {
 }
 
 const regular = recording<Recording>(regularData);
+for (const pick of regular.draft?.picks ?? []) {
+  const rookie = regular.players?.find(({ slug }) => slug === pick.playerSlug);
+  if (rookie) rookie.draftYear = pick.year;
+}
 const playoffs = playoffsData as Recording;
 const opening = recording<DraftRecording>(draftData);
 const { selection, onTheClock, player } = opening.firstPick;
@@ -60,7 +64,7 @@ const clock = {
     onTheClock,
     prospects: opening.draft.prospects.filter(({ player }) => player.slug !== selection.playerSlug),
   },
-  playerProfiles: { [player.player.slug]: player },
+  playerProfiles: { [player.player.slug]: { ...player, bio: { ...player.bio, draftPickNumber: selection.pickNumber } } },
 };
 const phases = { regular, draft, "on-the-clock": clock, playoffs } satisfies Record<string, Recording>;
 

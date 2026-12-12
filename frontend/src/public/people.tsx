@@ -8,7 +8,7 @@ import { teamColor } from "../teams";
 import { decimal, missing, seasonLabel, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { DataTable, Empty, PageTitle, Panel, TeamChip, usePageTitle, type TableColumn } from "../ui/ui";
-import { CapMeter, PlayerLink, PlayerPortrait, RowList, SalaryPips, ScoreGrid, TeamSelect, TransactionFeed, fieldGoalRate, perGame, portraitTotals, publicPoll } from "./components";
+import { CapMeter, PlayerLink, PlayerPortrait, RowList, SalaryPips, ScoreGrid, TeamSelect, TransactionFeed, fieldGoalRate, perGame, positionsFor, portraitTotals, publicPoll } from "./components";
 import { conferenceLabel, maxOffset, pageSize, parseInteger, useTeamNames, useTeams, withFilters, withPageFilter } from "./data";
 import { PickDescription } from "./pick-description";
 import { ResultsPage } from "./pagination";
@@ -51,7 +51,7 @@ export function TeamsPage() {
 
 const rosterColumns = (maximum?: number): TableColumn<RosterPlayer>[] => [
   { id: "player", label: "Player", pinned: true, rowHeader: true, cell: (p) => <PlayerLink slug={p.slug} name={p.name} />, sort: (p) => p.name },
-  { id: "position", label: "Pos", cell: (p) => p.position },
+  { id: "position", label: "Pos", cell: (p) => positionsFor(p) },
   { id: "role", label: "Role", cell: (p) => p.isStarter ? "Starter" : "Bench" },
   { id: "cost", label: "Cost", numeric: true, cell: (p) => maximum && maximum !== 4 ? `${p.salaryCost} / ${maximum}` : <SalaryPips cost={p.salaryCost} />, sort: (p) => p.salaryCost },
   { id: "minutes", label: "Min target", numeric: true, cell: (p) => p.targetMinutes ?? missing, sort: (p) => p.targetMinutes },
@@ -83,14 +83,14 @@ export function TeamPage() {
           {roster.length ? <DataTable caption={`${team.name} roster`} columns={rosterColumns(cap.maxIndividualSalary)} rows={roster} rowKey={(player) => player.slug} /> :
             <Empty>{team.isExpansion ? "The roster fills through the expansion draft and later signings." : "Players appear once the opening roster is loaded."}</Empty>}
         </Panel>
-        <Panel title="Recent games"><div className="p-3"><ScoreGrid games={recentGames} empty="Results appear after the team plays its first game." /></div></Panel>
+        <Panel title="Recent games"><div className="p-3">{recentGames.length ? <ScoreGrid games={recentGames} /> : <Empty>Results appear after the team plays its first game.</Empty>}</div></Panel>
         <Panel title="Team transactions"><TransactionFeed entries={transactions} /></Panel>
       </div>
       <div className="stack team-details content-start">
-        <Panel title="Draft picks">{picks.length ? <RowList>{picks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList> : <Empty>Draft assets appear when assigned to this team.</Empty>}</Panel>
+        <Panel title="Draft picks">{picks.length ? <RowList>{picks.map((pick) => <li key={pick.id}><PickDescription pick={pick} showStatus /></li>)}</RowList> : <Empty>Draft assets appear when assigned to this team.</Empty>}</Panel>
         {unassignedPicks.length > 0 && <Panel title="Unassigned draft rights">
           <p className="panel-pad text-muted">These picks originated with {team.abbreviation}. Ownership is unresolved and the picks cannot be traded.</p>
-          <RowList>{unassignedPicks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList>
+          <RowList>{unassignedPicks.map((pick) => <li key={pick.id}><PickDescription pick={pick} showStatus /></li>)}</RowList>
         </Panel>}
         <Panel title="Tactics &amp; staff">
           {tactics && <dl className="panel-pad grid grid-cols-[1fr_auto] gap-2 text-[13px]">
@@ -110,6 +110,9 @@ export function TeamPage() {
   </>}</QueryView>;
 }
 
+const positions = ["PG", "SG", "SF", "PF", "C"];
+const pools = { ROSTER: "Rostered", FREE_AGENT: "Free agents", PROSPECT: "Prospects" };
+
 export function PlayersPage() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("q") ?? "";
@@ -119,14 +122,17 @@ export function PlayersPage() {
   const searchHelp = useId();
   const invalid = !validPlayerSearch(draft.trim());
   const team = params.get("team") ?? "";
-  const position = params.get("position") ?? "";
-  const pool = params.get("pool") ?? "";
+  const position = positions.find((item) => item === params.get("position")) ?? "";
+  const pool = Object.keys(pools).find((item) => item === params.get("pool")) ?? "";
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const teams = useTeamNames();
-  const { status } = useLeagueStatus();
-  const filters = { q: validPlayerSearch(q) ? q : "", team, position, pool, offset, limit: pageSize };
-  const query = useQuery(apiUrl("/players", filters), (signal) => api.players(filters, signal), publicPoll);
+  const filters = { q, team, position, pool, offset, limit: pageSize };
 
+  useEffect(() => {
+    if ((params.get("position") ?? "") !== position || (params.get("pool") ?? "") !== pool) {
+      setParams(withFilters(params, { position, pool }), { replace: true });
+    }
+  }, [params, position, pool, setParams]);
   useEffect(() => {
     if (ownCommit.current !== raw) setDraft(raw);
     ownCommit.current = undefined;
@@ -147,22 +153,36 @@ export function PlayersPage() {
   return <>
     <PageTitle title="Players" detail="Find rostered players, free agents and draft prospects." />
     <div className="panel panel-pad player-filters">
-      <label className="form-label">Search<input className="field" type="search" value={draft} onChange={(event) => setDraft(event.target.value)}
-        aria-invalid={invalid} aria-describedby={invalid ? searchHelp : undefined} placeholder="Player name" />
-        {invalid && <span id={searchHelp} role="alert">{playerSearchError(draft)}</span>}
-      </label>
+      <div><label className="form-label">Search<input className="field" type="search" value={draft} onChange={(event) => setDraft(event.target.value)}
+        aria-invalid={invalid} aria-describedby={invalid ? searchHelp : undefined} placeholder="Player name" /></label>
+        {invalid && <span id={searchHelp} role="alert">{playerSearchError(draft.trim())}</span>}
+      </div>
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
       <label className="form-label">Position<select className="field" value={position} onChange={(event) => change("position", event.target.value)}>
-        <option value="">All positions</option>{["PG", "SG", "SF", "PF", "C"].map((value) => <option key={value}>{value}</option>)}
+        <option value="">All positions</option>{positions.map((value) => <option key={value}>{value}</option>)}
       </select></label>
       <label className="form-label">Player pool<select className="field" value={pool} onChange={(event) => change("pool", event.target.value)}>
-        <option value="">All players</option><option value="ROSTER">Rostered</option><option value="FREE_AGENT">Free agents</option><option value="PROSPECT">Prospects</option>
+        <option value="">All players</option>{Object.entries(pools).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>
-    <ResultsPage title="Player results" offset={offset} count={query.data?.players.length ?? 0} nextOffset={query.data?.nextOffset} change={(page) => change("offset", page)}>
+    {!invalid && validPlayerSearch(q) && <PlayerResults filters={filters} change={(page) => change("offset", page)} />}
+  </>;
+}
+
+function PlayerResults({ filters, change }: {
+  filters: { q: string; team: string; position: string; pool: string; offset: number; limit: number };
+  change: (page: number) => void;
+}) {
+  const { status } = useLeagueStatus();
+  const { offset } = filters;
+  const query = useQuery(apiUrl("/players", filters), (signal) => api.players(filters, signal), publicPoll);
+  const count = query.data?.players.length;
+  return <>
+    <p role="status" className="sr-only">{count !== undefined && (count ? `${count} players on this page` : "No matching players")}</p>
+    <ResultsPage title="Player results" offset={offset} count={query.data?.players.length ?? 0} nextOffset={query.data?.nextOffset} change={change}>
       <QueryView query={query}>{({ players }) => players.length ? <div className="player-grid">{players.map((player) =>
         <PlayerLink className="portrait-link" key={player.slug} slug={player.slug} name={player.name}>
-          <PlayerPortrait player={player} season={status?.seasonYear} />
+          <PlayerPortrait player={player} season={status?.seasonYear} day={status?.simDay} />
         </PlayerLink>)}</div> : <div className="panel"><Empty>{offset > 0 ? "This page has no results." : "No players match these filters."}</Empty></div>}
       </QueryView>
     </ResultsPage>
@@ -180,37 +200,47 @@ const seasonColumns: TableColumn<SeasonRow>[] = [
   { id: "fg", label: "FG%", numeric: true, cell: fieldGoalRate },
 ];
 
+function HistoryReason({ reason }: { reason: string | null }) {
+  if (!reason) return <Empty>Season statistics appear after the player logs minutes.</Empty>;
+  const source = reason.match(/https?:\/\/\S+$/)?.[0];
+  return <Empty><span className="free-text">{source ? reason.slice(0, -source.length) : reason}</span>
+    {source && <a className="inline-flex min-h-11 items-center underline" href={source}>Player history source</a>}
+  </Empty>;
+}
+
 export function PlayerPage() {
   const { slug = "" } = useParams();
   const { status } = useLeagueStatus();
   const query = useQuery(apiUrl(`/players/${encodeURIComponent(slug)}`), (signal) => api.player(slug, signal), publicPoll);
-  usePageTitle(query.data?.player.name ?? "Player profile");
-  return <QueryView query={query}>{({ player, bio, contract, ratings, historicalStats, seasonStats, gameLog }) => {
+  const profile = query.data?.player;
+  return <>
+    <PageTitle title={profile?.name ?? "Player profile"} detail={profile && `Player profile · ${positionsFor(profile)}`}
+      actions={profile?.team && <Link className="action" to={`/teams/${profile.team}`}>View {profile.team} roster</Link>} />
+    <QueryView query={query}>{({ player, bio, contract, ratings, historicalStats, seasonStats, gameLog }) => {
     const rows: SeasonRow[] = [
       ...seasonStats.map((row) => ({ ...row, simulated: true, teamCode: "League total" })),
       ...historicalStats.map((row) => ({ ...row, simulated: false })),
     ].sort((a, b) => b.seasonYear - a.seasonYear || Number(b.simulated) - Number(a.simulated) ||
       Number(b.teamCode === "TOT") - Number(a.teamCode === "TOT"));
     const cardStats = rows.find((row) => row.games > 0);
+    const draftYear = player.prospect ? bio.draftClassYear ?? bio.draftYear : bio.draftYear;
     return <>
-      <PageTitle title={player.name} detail={`Player profile · ${player.position}`} actions={
-        player.team ? <Link className="action" to={`/teams/${player.team}`}>View {player.team} roster</Link> : undefined} />
       <div className="player-profile-layout">
         <div className="stack content-start">
-          <PlayerPortrait player={player} bio={bio} season={status?.seasonYear} stats={cardStats ?? null} simulated={cardStats?.simulated} className="player-portrait-xl" />
-          <Panel title="Player file"><dl className="panel-pad grid grid-cols-[1fr_auto] gap-2 text-[13px]">
-            <dt>Experience</dt><dd>{bio.yearsPro} seasons</dd>
+          <PlayerPortrait player={player} bio={bio} season={status?.seasonYear} day={status?.simDay} stats={cardStats ?? null} simulated={cardStats?.simulated} className="player-portrait-xl" />
+          <Panel title="Player file"><dl className="free-text panel-pad grid grid-cols-2 gap-2 text-[13px]">
+            <dt>NBA experience through 2025–26</dt><dd>{bio.yearsPro} {bio.yearsPro === 1 ? "season" : "seasons"}</dd>
             <dt>Country</dt><dd>{bio.country ?? missing}</dd>
             <dt>College</dt><dd>{bio.college ?? missing}</dd>
-            <dt>Previous team</dt><dd>{bio.previousTeam ?? missing}</dd>
-            <dt>Draft</dt><dd>{bio.draftYear ?? missing}{bio.draftPickNumber && ` · #${bio.draftPickNumber}`}</dd>
+            <dt>Pre-NBA team or school</dt><dd>{bio.previousTeam ?? missing}</dd>
+            <dt>{player.prospect ? "Draft class" : "Draft"}</dt><dd>{draftYear ?? missing}{bio.draftPickNumber && ` · #${bio.draftPickNumber}`}</dd>
             <dt>Salary cost</dt><dd>{contract?.salaryCost ?? player.salaryCost}</dd>
             <dt>Overall rating</dt><dd>{ratings?.overall ?? missing}</dd>
           </dl></Panel>
         </div>
         <div className="stack content-start">
           <Panel title="Season history">{rows.length ? <DataTable caption="Season statistics" columns={seasonColumns} rows={rows} rowKey={(row) => `${row.simulated}:${row.seasonYear}:${row.teamCode}`} /> :
-            <Empty>{bio.noHistoryReason ?? "Season statistics appear after the player logs minutes."}</Empty>}</Panel>
+            <HistoryReason reason={bio.noHistoryReason} />}</Panel>
           <Panel title="Simulation game log" actions={<span className="eyebrow">Latest 25 games of the current season</span>}>{gameLog.length ? <DataTable caption="Simulation game log" rows={gameLog} rowKey={({ game }) => game.id} columns={[
             { id: "game", label: "Game", pinned: true, rowHeader: true, cell: ({ game }) => <Link to={`/games/${game.id}`}>Day {game.day} · {game.awayTeam} at {game.homeTeam}</Link> },
             { id: "team", label: "Team", cell: ({ team }) => team ?? missing },
@@ -222,5 +252,5 @@ export function PlayerPage() {
         </div>
       </div>
     </>;
-  }}</QueryView>;
+  }}</QueryView></>;
 }

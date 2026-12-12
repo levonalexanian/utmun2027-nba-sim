@@ -1,9 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
 import { TeamSelect } from "../public/components";
-import { useTeams } from "../public/competition";
+import { useTeamNames } from "../public/data";
 import { ErrorPanel } from "../ui/ui";
 
-export function TeamOptions({ teams, children }: { teams: ReturnType<typeof useTeams>; children: ReactNode }) {
+export function TeamOptions({ teams, children }: { teams: ReturnType<typeof useTeamNames>; children: ReactNode }) {
   return <>
     {!teams.error && !teams.data && <p role="status" className="text-muted">Loading teams…</p>}
     {teams.error && <ErrorPanel error={teams.error} retry={teams.retry} />}
@@ -12,7 +12,7 @@ export function TeamOptions({ teams, children }: { teams: ReturnType<typeof useT
 }
 
 export function OfficeTeamSelect({ filter, ...props }: Omit<ComponentProps<typeof TeamSelect>, "names"> & { filter?: (team: string) => boolean }) {
-  const teams = useTeams();
+  const teams = useTeamNames();
   const names = filter ? Object.fromEntries(Object.entries(teams.names).filter(([team]) => filter(team))) : teams.names;
   return <TeamOptions teams={teams}><TeamSelect {...props} names={names} /></TeamOptions>;
 }

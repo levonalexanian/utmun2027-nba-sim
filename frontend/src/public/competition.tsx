@@ -8,21 +8,23 @@ import { decimal, missing, seasonLabel, signed, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { useDesktop } from "../ui/media";
 import { publicPoll } from "../ui/polling";
-import { Empty, PageTitle, Panel, Tabs, TeamChip, usePageTitle } from "../ui/ui";
+import { Empty, PageTitle, Panel, Tabs, TeamChip } from "../ui/ui";
 import { PlayerLink, ScoreGrid, StandingTable, TeamSelect, scorePresentation } from "./components";
 import { conferenceLabel, parseInteger, recordsByTeam, useStandings, useTeamNames, withFilters } from "./data";
+import { useLeagueStatus } from "../ui/status";
 import "./competition.css";
-
-export { useTeamNames as useTeams } from "./data";
 
 const conferenceTabs = [["EAST", "Eastern"], ["WEST", "Western"]] as const;
 
 export function StandingsPage() {
-  const [view, setView] = useState<"conference" | "division">("conference");
-  const [active, setActive] = useState("EAST");
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "division" ? "division" : "conference";
+  const active = params.get("conference") === "WEST" ? "WEST" : "EAST";
+  const setView = (view: string) => setParams(withFilters(params, { view }));
+  const setActive = (conference: string) => setParams(withFilters(params, { conference }));
   const tabsId = useId();
   const desktop = useDesktop();
-  const query = useQuery("/api/standings", api.standings, publicPoll);
+  const query = useStandings();
   const { names } = useTeamNames();
   return <>
     <PageTitle title="Standings" detail={query.data && `${seasonLabel(query.data.seasonYear)} regular season`} actions={
@@ -55,23 +57,36 @@ export function StandingsPage() {
 const maxDay = 10_000;
 const stages = ["REGULAR_SEASON", "PLAY_IN", "PLAYOFFS"];
 
-function DayField({ day, min, max, select }: { day: number | undefined; min: number; max: number; select: (day: number) => void }) {
+function DayField({ navigation, day, min, max, select }: { navigation: string; day: number | undefined; min: number; max: number; select: (day: number) => string }) {
   const [draft, setDraft] = useState<string>();
-  useEffect(() => { setDraft(undefined); }, [day, min, max]);
-  function commit() {
-    if (draft === undefined) return;
-    const next = parseInteger(draft, min, max);
-    if (next !== undefined && next !== day) select(next);
+  const [submitted, setSubmitted] = useState<{ navigation: string; day: number }>();
+  useEffect(() => {
+    if (navigation !== submitted?.navigation) setDraft(undefined);
+    setSubmitted(undefined);
+  }, [navigation]);
+  const selectedDay = submitted?.day ?? day;
+  const parsed = draft === undefined ? selectedDay : parseInteger(draft, min, max);
+  function commit(step = 0) {
     setDraft(undefined);
+    if (parsed !== undefined && (step || draft !== undefined)) {
+      const selected = parsed + step;
+      const next = select(selected);
+      setSubmitted(next === navigation ? undefined : { day: selected, navigation: next });
+    }
   }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") commit();
     if (event.key === "Escape") setDraft(undefined);
   }
-  return <label className="form-label w-24">Day
-    <input className="field" type="number" min={min} max={max} value={draft ?? day ?? ""}
-      onChange={(event) => setDraft(event.currentTarget.value)} onBlur={commit} onKeyDown={onKeyDown} />
-  </label>;
+  return <div className="flex items-end gap-2" role="group" aria-label="Day stepper"
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) commit(); }}>
+    <button className="action size-11" type="button" aria-label="Previous day" disabled={parsed === undefined || parsed <= min} onClick={() => commit(-1)}>←</button>
+    <label className="form-label w-24">Day
+      <input className="field" type="number" min={min} max={max} value={draft ?? selectedDay ?? ""}
+        onChange={(event) => setDraft(event.currentTarget.value)} onKeyDown={onKeyDown} />
+    </label>
+    <button className="action size-11" type="button" aria-label="Next day" disabled={parsed === undefined || parsed >= max} onClick={() => commit(1)}>→</button>
+  </div>;
 }
 
 export function SchedulePage() {
@@ -87,37 +102,57 @@ export function SchedulePage() {
   const max = range?.to ?? maxDay;
   const requestedDay = range ? Math.min(max, Math.max(min, dayParam ?? min)) : dayParam;
   const teams = useTeamNames();
-  const filters = { day: requestedDay, team, stage, season };
-  const query = useQuery(apiUrl("/schedule", filters), async (signal) => {
-    if (requestedDay !== undefined || !team) return api.schedule(filters, signal);
-    const schedule = await api.schedule({ stage, season }, signal);
-    return schedule.day === null ? schedule : api.schedule({ ...filters, day: schedule.day, season: schedule.seasonYear }, signal);
-  }, publicPoll);
+  const { status } = useLeagueStatus();
+  const filters = { day: requestedDay, team: requestedDay === undefined ? undefined : team, stage, season };
+  const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
   const day = requestedDay ?? query.data?.day ?? undefined;
   const standings = useStandings(season);
   const records = standings.data?.seasonYear === query.data?.seasonYear ? recordsByTeam(standings.data) : undefined;
   function change(key: string, value: string | number) {
-    setParams(withFilters(params, { [key]: value }));
+    const next = withFilters(params, { [key]: value });
+    setParams(next);
+    return next.toString();
   }
   const allDays = withFilters(params, { fromDay: undefined, toDay: undefined, day });
   return <>
-    <PageTitle title="Schedule" detail={range ? `Simulation results · Days ${range.from}–${range.to}` : "Matchups and results by simulation day."}
-      actions={range && <Link className="action" to={`/schedule?${allDays}`}>All days</Link>} />
+    <PageTitle title="Schedule" detail={[
+      query.data && seasonLabel(query.data.seasonYear),
+      range ? `Simulation results · Days ${range.from}–${range.to}` : "Matchups and results by simulation day.",
+    ].filter(Boolean).join(" · ")} actions={<div className="cluster">
+      {range && <Link className="action" to={`/schedule?${allDays}`}>All days</Link>}
+      {season && season !== status?.seasonYear && <Link className="action" to={`/schedule?${withFilters(params, {
+        season: undefined, day: undefined, fromDay: undefined, toDay: undefined,
+      })}`}>Current season</Link>}
+    </div>} />
     <div className="panel panel-pad flex flex-wrap items-end gap-3">
-      <div className="cluster flex-nowrap" aria-label="Day stepper">
-        <button className="action" type="button" aria-label="Previous day" disabled={day === undefined || day <= min} onClick={() => day !== undefined && change("day", day - 1)}>←</button>
-        <DayField day={day} min={min} max={max} select={(value) => change("day", value)} />
-        <button className="action" type="button" aria-label="Next day" disabled={day === undefined || day >= max} onClick={() => day !== undefined && change("day", day + 1)}>→</button>
-      </div>
+      <DayField navigation={params.toString()} day={day} min={min} max={max} select={(value) => change("day", value)} />
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
       <label className="form-label">Stage<select className="field" value={stage ?? ""} onChange={(event) => change("stage", event.target.value)}>
         <option value="">All stages</option>
         {stages.map((item) => <option key={item} value={item}>{words(item)}</option>)}
       </select></label>
     </div>
-    <QueryView query={query}>{({ games }) => games.length ? <ScoreGrid games={games} records={records} /> :
-      <div className="panel"><Empty>No games are scheduled for these filters.</Empty></div>}</QueryView>
+    <QueryView query={query}>{(schedule) => {
+      const filterDay = requestedDay === undefined && team;
+      if (filterDay && (schedule.nextOffset !== null || (teams.data && !Object.hasOwn(teams.names, team)) || teams.error)) {
+        return <TeamSchedule day={day} season={schedule.seasonYear} stage={stage} team={team} records={records} />;
+      }
+      const games = filterDay ? schedule.games.filter((game) => game.homeTeam === team || game.awayTeam === team) : schedule.games;
+      return <Matchups games={games} records={records} />;
+    }}</QueryView>
   </>;
+}
+
+type Records = ReturnType<typeof recordsByTeam> | undefined;
+
+function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: string; team: string; records: Records }) {
+  const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
+  return <QueryView query={query}>{({ games }) => <Matchups games={games} records={records} />}</QueryView>;
+}
+
+function Matchups({ games, records }: { games: Game[]; records: Records }) {
+  return games.length ? <ScoreGrid games={games} records={records} /> :
+    <div className="panel"><Empty>No games are scheduled for these filters.</Empty></div>;
 }
 
 type GameTotals = Totals & { plusMinus: number };
@@ -135,7 +170,7 @@ function statsCells(line: GameTotals) {
   return statColumns.map(([label, cell]) => <td className="number" key={label}>{cell(line)}</td>);
 }
 
-function BoxScore({ box }: { box: Box }) {
+function BoxScore({ box, margin }: { box: Box; margin: number }) {
   const groups = [["Starters", box.lines.filter((line) => line.isStarter)], ["Bench", box.lines.filter((line) => !line.isStarter)]] satisfies [string, Line[]][];
   return <Panel title={`${box.team} box score`}>
     <div className="table-scroll table-scroll-long" role="region" aria-label={`${box.team} box score`} tabIndex={0}>
@@ -144,13 +179,14 @@ function BoxScore({ box }: { box: Box }) {
         <thead><tr><th scope="col" className="pinned">Player</th>
           {statColumns.map(([label]) => <th key={label} scope="col" className="number">{label}</th>)}</tr></thead>
         {groups.filter(([, lines]) => lines.length).map(([label, lines]) => <tbody key={label}>
-          <tr className="group-row"><th scope="rowgroup" colSpan={statColumns.length + 1}>{label}</th></tr>
+          <tr className="group-row"><th scope="rowgroup" colSpan={statColumns.length + 1}><span className="sticky left-2 inline-block">{label}</span></th></tr>
           {lines.map((line) => <tr key={line.playerSlug}>
-            <th scope="row" className="pinned"><PlayerLink slug={line.playerSlug} name={line.playerName} /></th>
-            {line.dnpReason ? <td colSpan={statColumns.length} className="text-muted">DNP · {line.dnpReason}</td> : statsCells(line)}
+            <th scope="row" className="pinned"><PlayerLink slug={line.playerSlug} name={line.playerName} />
+              {line.dnpReason && <span className="block text-muted pb-2">DNP · {line.dnpReason}</span>}</th>
+            {line.dnpReason ? <td colSpan={statColumns.length} /> : statsCells(line)}
           </tr>)}
         </tbody>)}
-        {box.totals && <tfoot><tr className="font-semibold"><th scope="row" className="pinned">Team totals</th>{statsCells(box.totals)}</tr></tfoot>}
+        {box.totals && <tfoot><tr className="font-semibold"><th scope="row" className="pinned">Team totals</th>{statsCells({ ...box.totals, plusMinus: margin })}</tr></tfoot>}
       </table>
     </div>
   </Panel>;
@@ -165,7 +201,7 @@ function GameScorebug({ game, names }: { game: Game; names: Record<string, strin
   return <div className="panel game-scorebug" role="group" aria-label={label}>
     {rows.map(([abbr, score, location, opponent], index) => <div key={abbr} className={`game-scorebug-team ${index === 1 ? "game-scorebug-home" : ""}`}>
       <Link to={`/teams/${abbr}`} className="game-scorebug-name"><TeamChip abbr={abbr} size={40} />
-        <div><span className="eyebrow">{location}</span><strong className="display block text-[24px]">{names[abbr] ?? abbr}</strong></div>
+        <div><span className="eyebrow">{location}</span><strong className="display block text-[18px] sm:text-[24px]">{names[abbr] ?? abbr}</strong></div>
       </Link>
       {final && <strong className={`display game-scorebug-score ${score !== null && opponent !== null && score < opponent ? "text-muted" : ""}`}>{score ?? missing}</strong>}
     </div>)}
@@ -178,20 +214,18 @@ export function GamePage() {
   const { names } = useTeamNames();
   const query = useQuery(apiUrl(`/games/${encodeURIComponent(id)}`), (signal) => api.game(id, signal), publicPoll);
   const game = query.data?.game;
-  usePageTitle(game ? `${game.awayTeam} at ${game.homeTeam}` : "Box score");
-  return <QueryView query={query}>{({ game, home, away, injuries }) => {
-    const recordedNames = injuries.some((injury) => !injury.playerName)
-      ? new Map([...away.lines, ...home.lines].map((line) => [line.playerSlug, line.playerName]))
-      : undefined;
-    return <>
-    <PageTitle title={`${game.awayTeam} at ${game.homeTeam}`} detail={`${seasonLabel(game.seasonYear)} · ${words(game.stage)} · Day ${game.day}`}
-      actions={<Link to={`/schedule?day=${game.day}&season=${game.seasonYear}`} className="action">Day {game.day} schedule</Link>} />
+  return <>
+    <PageTitle title={game ? `${game.awayTeam} at ${game.homeTeam}` : "Box score"}
+      detail={game && `${seasonLabel(game.seasonYear)} · ${words(game.stage)} · Day ${game.day}`}
+      actions={game && <Link to={`/schedule?day=${game.day}&season=${game.seasonYear}`} className="action">Day {game.day} schedule</Link>} />
+    <QueryView query={query}>{({ game, home, away, injuries }) => <>
     <GameScorebug game={game} names={names} />
-    {scorePresentation(game).final ? <>
-      <BoxScore box={away} /><BoxScore box={home} />
+    {scorePresentation(game).final && game.awayScore !== null && game.homeScore !== null ? <>
+      <BoxScore box={away} margin={game.awayScore - game.homeScore} />
+      <BoxScore box={home} margin={game.homeScore - game.awayScore} />
       <Panel title="Injuries">{injuries.length ? <ul className="panel-pad space-y-2">{injuries.map((injury) =>
-        <li key={injury.playerSlug}><PlayerLink className="underline" slug={injury.playerSlug} name={injury.playerName ?? recordedNames?.get(injury.playerSlug)} /> · {injury.description} · {injury.gamesOut} games out</li>)}</ul> : <Empty>No injuries were reported for this game.</Empty>}</Panel>
+        <li key={injury.playerSlug}><PlayerLink className="underline inline-flex min-h-11 items-center" slug={injury.playerSlug} name={injury.playerName} /> · {injury.description} · {injury.gamesOut} {injury.gamesOut === 1 ? "game" : "games"} out</li>)}</ul> : <Empty>No injuries were reported for this game.</Empty>}</Panel>
     </> : <div className="panel"><Empty>Box scores appear after the league releases the final result.</Empty></div>}
-    </>;
-  }}</QueryView>;
+    </>}</QueryView>
+  </>;
 }
