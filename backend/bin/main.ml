@@ -147,6 +147,37 @@ let stream_file input size headers =
       in
       Lwt.finalize (fun () -> send size) (fun () -> Lwt_io.close input))
 
+let static_headers path (stat : Unix.LargeFile.stats) =
+  let cache =
+    if String.starts_with ~prefix:"assets/" path then
+      "public, max-age=31536000, immutable"
+    else "no-cache"
+  in
+  let tag =
+    Printf.sprintf {|"%x-%x-%Lx-%.9f-%.9f"|} stat.st_dev stat.st_ino
+      stat.st_size stat.st_mtime stat.st_ctime
+  in
+  let policy =
+    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src \
+     'none'; form-action 'self'"
+  in
+  let headers =
+    ("Cache-Control", cache)
+    :: ("ETag", "W/" ^ tag)
+    :: ("Content-Security-Policy", policy)
+    :: ("X-Content-Type-Options", "nosniff")
+    :: Dream.mime_lookup path
+  in
+  (tag, headers)
+
+let unchanged req tag =
+  Dream.headers req "If-None-Match"
+  |> List.exists (fun header ->
+      String.split_on_char ',' header
+      |> List.exists (fun value ->
+          let value = String.trim value in
+          value = "*" || value = tag || value = "W/" ^ tag))
+
 let static_file (root, files) parts req =
   match Hashtbl.find_opt files parts with
   | None -> Dream.empty `Not_Found
@@ -169,17 +200,14 @@ let static_file (root, files) parts req =
               then empty `Forbidden
               else
                 let path = String.concat "/" parts in
-                let cache =
-                  match parts with
-                  | "assets" :: _ -> "public, max-age=31536000, immutable"
-                  | _ -> "no-cache"
-                in
-                let headers =
-                  ("Content-Length", Int64.to_string stat.st_size)
-                  :: ("Cache-Control", cache) :: Dream.mime_lookup path
-                in
-                if Dream.method_ req = `HEAD then empty ~headers `OK
-                else stream_file input stat.st_size headers)
+                let tag, headers = static_headers path stat in
+                if unchanged req tag then empty ~headers `Not_Modified
+                else
+                  let headers =
+                    ("Content-Length", Int64.to_string stat.st_size) :: headers
+                  in
+                  if Dream.method_ req = `HEAD then empty ~headers `OK
+                  else stream_file input stat.st_size headers)
             (fun error ->
               let* () = Lwt_io.close input in
               Lwt.fail error))

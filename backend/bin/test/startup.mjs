@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, cpSync, linkSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -421,6 +422,85 @@ async function testFileFailures(origin, log, staticDir) {
   assert.equal((await fetch(origin + "/new.txt")).status, 404);
 }
 
+async function checkRawHead(origin, route, length) {
+  const { hostname, port } = new URL(origin);
+  const socket = connect({ host: hostname, port });
+  socket.setTimeout(5000, () => socket.destroy(new Error("HEAD timed out")));
+  socket.write(`HEAD ${route} HTTP/1.1\r\nHost: ${hostname}:${port}\r\nConnection: close\r\n\r\n`);
+  const chunks = [];
+  for await (const chunk of socket) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  const end = bytes.indexOf("\r\n\r\n");
+  assert.ok(end > 0);
+  const headers = bytes.toString("latin1", 0, end);
+  assert.match(headers, /^HTTP\/1\.1 200 /);
+  assert.match(headers, new RegExp(`^content-length: ${length}$`, "im"));
+  assert.equal(bytes.length, end + 4, route);
+}
+
+async function checkFile(origin, route, expected, type) {
+  const get = await fetch(origin + route, { redirect: "manual" });
+  const head = await fetch(origin + route, { method: "HEAD", redirect: "manual" });
+  const cache = route.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+  for (const response of [get, head]) {
+    assert.equal(response.status, expected ? 200 : 404, route);
+    if (!expected) continue;
+    assert.equal(response.headers.get("content-type"), type, route);
+    assert.equal(response.headers.get("content-length"), String(expected.length), route);
+    assert.equal(response.headers.get("cache-control"), cache, route);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("content-security-policy"),
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
+  }
+  for (const header of ["cache-control", "content-type", "content-length", "etag"]) {
+    assert.equal(head.headers.get(header), get.headers.get(header), route);
+  }
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+  if (expected) assert.deepEqual(Buffer.from(await get.arrayBuffer()), expected, route);
+  return get.headers.get("etag");
+}
+
+async function testResponses(origin, staticDir) {
+  const index = readFileSync(join(staticDir, "index.html"));
+  for (const route of ["/", "/players/lebron-james/", "/screen/results", "/office/audit"]) {
+    await checkFile(origin, route, index, "text/html; charset=utf-8");
+  }
+  for (const [route, type] of [
+    ["/assets/app-abc.js", "application/javascript"],
+    ["/fonts/fixture.woff2", "font/woff2"],
+    ["/ordinary.txt", "text/plain"],
+    ["/large.bin", "application/octet-stream"],
+  ]) {
+    const expected = readFileSync(join(staticDir, route));
+    const tag = await checkFile(origin, route, expected, type);
+    assert.ok(tag);
+    const stale = await fetch(origin + route, { headers: { "If-None-Match": '"old-release"' } });
+    assert.equal(stale.status, 200);
+    assert.deepEqual(Buffer.from(await stale.arrayBuffer()), expected, route);
+    for (const method of ["GET", "HEAD"]) {
+      const cached = await fetch(origin + route, { method, headers: { "If-None-Match": `"other", ${tag}` } });
+      assert.equal(cached.status, 304);
+      assert.equal(cached.headers.get("etag"), tag);
+      assert.equal((await cached.arrayBuffer()).byteLength, 0);
+    }
+  }
+  await checkRawHead(origin, "/office/audit", index.length);
+  await checkRawHead(origin, "/large.bin", statSync(join(staticDir, "large.bin")).size);
+  for (const route of ["/missing.js", "/assets/missing.js", "/office/missing.js", "/Ordinary.txt", "/API/teams"]) {
+    await checkFile(origin, route);
+  }
+  const errors = [];
+  for (const route of ["/api", "/api/missing"]) {
+    const response = await fetch(origin + route);
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    const body = await response.json();
+    assert.equal(body.error.code, "NOT_FOUND");
+    errors.push(body);
+  }
+  assert.deepEqual(errors[0], errors[1]);
+}
+
 async function testServing() {
   const staticDir = join(scratch, "static");
   mkdirSync(join(staticDir, "assets"), { recursive: true });
@@ -498,45 +578,8 @@ async function testServing() {
       assert.equal(db.prepare("SELECT snapshotFile FROM LeagueTransaction WHERE id = ?").get(auditId).snapshotFile, snapshotFile);
     });
 
-    for (const [route, status, cache] of [
-      ["/", 200, "no-cache"],
-      ["/assets/app-abc.js", 200, "public, max-age=31536000, immutable"],
-      ["/fonts/fixture.woff2", 200, "no-cache"],
-      ["/ordinary.txt", 200, "no-cache"],
-      ["/players/lebron-james/", 200, "no-cache"],
-      ["/screen/results", 200, "no-cache"],
-      ["/office/audit", 200, "no-cache"],
-      ["/missing.js", 404, null],
-      ["/assets/missing.js", 404, null],
-      ["/office/missing.js", 404, null],
-    ]) {
-      const get = await fetch(origin + route);
-      const head = await fetch(origin + route, { method: "HEAD" });
-      assert.equal(get.status, status, route);
-      assert.equal(head.status, status, route);
-      for (const header of ["cache-control", "content-type", "content-length"]) {
-        assert.equal(head.headers.get(header), get.headers.get(header), route);
-      }
-      if (status === 200) {
-        assert.equal(get.headers.get("cache-control"), cache, route);
-        assert.equal((await get.arrayBuffer()).byteLength, Number(get.headers.get("content-length")), route);
-      }
-      assert.equal(await head.text(), "", route);
-    }
-
-    const large = await fetch(origin + "/large.bin");
-    assert.equal(large.status, 200);
-    assert.deepEqual(Buffer.from(await large.arrayBuffer()), fixture);
-    const largeHead = await fetch(origin + "/large.bin", { method: "HEAD" });
-    assert.equal(largeHead.headers.get("content-length"), String(fixture.length));
-    assert.equal((await largeHead.arrayBuffer()).byteLength, 0);
-
+    await testResponses(origin, staticDir);
     await testFileFailures(origin, log, staticDir);
-    const unknown = await fetch(origin + "/api/missing");
-    const root = await fetch(origin + "/api");
-    assert.equal(root.status, 404);
-    assert.match(root.headers.get("content-type"), /application\/json/);
-    assert.deepEqual(await root.json(), await unknown.json());
   });
 
   await withApp(path, { STATIC_DIR: "" }, async (origin) => {
