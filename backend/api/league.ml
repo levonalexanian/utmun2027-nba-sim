@@ -26,7 +26,7 @@ let integer key row = Json.(get key row |> as_int)
 let boolean key row = Json.(get key row |> as_bool)
 
 let find_season db year =
-  let+ row =
+  let* row =
     maybe ~booleans:[ "tradeDeadlinePassed" ] db
       [
         "id";
@@ -55,23 +55,31 @@ let find_season db year =
       [ option int year; option int year ]
   in
   match row with
-  | None when year = None ->
-      Error.unavailable "The league database has not been seeded."
-  | None -> Error.not_found "That season does not exist."
+  | None ->
+      let+ ready =
+        scalar_int db
+          "SELECT EXISTS(SELECT 1 FROM LeagueSettings l JOIN SimSeason s ON \
+           s.id=l.currentSeasonId WHERE l.id=1) AS value"
+          []
+      in
+      if ready = 0 then
+        Error.unavailable "The league database has not been seeded."
+      else Error.not_found "That season does not exist."
   | Some row ->
-      {
-        id = integer "id" row;
-        year = integer "startYear" row;
-        phase = string "phase" row |> Phase.of_string |> Option.get;
-        day = integer "regularSeasonDay" row;
-        public_day = integer "simDay" row;
-        deadline = boolean "tradeDeadlinePassed" row;
-        popularity = integer "popularity" row;
-        salary_cap = integer "salaryCap" row;
-        max_salary = integer "maxIndividualSalary" row;
-        roster_min = integer "rosterMin" row;
-        roster_max = integer "rosterMax" row;
-      }
+      Lwt.return
+        {
+          id = integer "id" row;
+          year = integer "startYear" row;
+          phase = string "phase" row |> Phase.of_string |> Option.get;
+          day = integer "regularSeasonDay" row;
+          public_day = integer "simDay" row;
+          deadline = boolean "tradeDeadlinePassed" row;
+          popularity = integer "popularity" row;
+          salary_cap = integer "salaryCap" row;
+          max_salary = integer "maxIndividualSalary" row;
+          roster_min = integer "rosterMin" row;
+          roster_max = integer "rosterMax" row;
+        }
 
 let current db = find_season db None
 

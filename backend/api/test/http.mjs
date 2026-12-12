@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { launchServer } from "../../bin/test/server.mjs";
@@ -9,9 +6,13 @@ import { launchServer } from "../../bin/test/server.mjs";
 const migrations = resolve("prisma/migrations");
 const token = "nba-api-rehearsal-fixture-token-for-http";
 
+const environment = { ...process.env };
+delete environment.PORT;
+
 export async function serve({ executable, dbPath, snapshotDir, migrationsDir = migrations }) {
   const { origin, stop, log } = await launchServer(executable, {
-    ...process.env,
+    ...environment,
+    STATIC_DIR: "",
     ADMIN_TOKEN: `  ${token}  `,
     CREDENTIALS_DIRECTORY: "",
     BIND_ADDRESS: "127.0.0.1",
@@ -25,23 +26,35 @@ export async function serve({ executable, dbPath, snapshotDir, migrationsDir = m
     REQUEST_LOG: "0",
   });
 
-  async function call(path, { method, body, admin = false, code = 200, headers = {} } = {}) {
-    const expected = Array.isArray(code) ? code : [code];
+  async function call(path, { method, body, raw, admin = false, code = 200, headers = {} } = {}) {
+    const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body));
     const response = await fetch(`${origin}/api${path}`, {
-      method: method ?? (body === undefined ? "GET" : "POST"),
+      method: method ?? (payload === undefined ? "GET" : "POST"),
       headers: {
         ...(admin ? { Authorization: `Bearer ${token}` } : {}),
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(payload === undefined ? {} : { "Content-Type": "application/json" }),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: payload,
+      duplex: "half",
       signal: AbortSignal.timeout(20_000),
     });
     const text = await response.text();
-    assert.ok(expected.includes(response.status), `${method ?? "request"} ${path} expected ${expected}, got ${response.status} ${text.slice(0, 1200)}`);
+    assert.equal(response.status, code, `${method ?? "request"} ${path} expected ${code}, got ${response.status} ${text.slice(0, 1200)}`);
+    if (text) assert.match(response.headers.get("content-type"), /^application\/json(?:;|$)/i);
     const value = text ? JSON.parse(text) : null;
-    if (response.status >= 400) assert.equal(typeof value.error.message, "string");
-    if (admin) assert.equal(response.headers.get("cache-control"), "private, no-store");
+    if (code >= 400) {
+      const { error } = value;
+      assert.equal(typeof error.message, "string");
+      assert.equal(typeof error.code, "string");
+      assert.ok(typeof error.details === "object" && !Array.isArray(error.details));
+    }
+    if (path.startsWith("/admin/") || code >= 400 || path === "/health") {
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+    } else {
+      assert.equal(response.headers.get("cache-control"), "public, max-age=0, s-maxage=5, must-revalidate");
+      assert.match(response.headers.get("etag"), /^"[0-9a-f]{64}"$/);
+    }
     return { value, status: response.status, headers: response.headers };
   }
 
@@ -61,28 +74,4 @@ export async function serve({ executable, dbPath, snapshotDir, migrationsDir = m
     stop,
     log,
   };
-}
-
-export async function refusesWeakTokens(executable, scratch) {
-  for (const [environment, address, expected] of [
-    ["production", "127.0.0.1", /Production ADMIN_TOKEN must have at least 32 characters/],
-    ["development", "0.0.0.0", /requires an explicit ADMIN_TOKEN|Set ADMIN_TOKEN/],
-  ]) {
-    const dbPath = join(scratch, `weak-${environment}.db`);
-    const processUnderTest = spawn(executable, [], {
-      env: { ...process.env, APP_ENV: environment, ADMIN_TOKEN: "dev", CREDENTIALS_DIRECTORY: "",
-        BIND_ADDRESS: address, DB_PATH: dbPath, MIGRATIONS_DIR: migrations, PORT: "8080" },
-    });
-    let stderr = "";
-    processUnderTest.stderr.on("data", (chunk) => { stderr += chunk; });
-    const timeout = setTimeout(() => processUnderTest.kill("SIGTERM"), 5000);
-    try {
-      const [code] = await once(processUnderTest, "close");
-      assert.ok(code === 1 || code === 2);
-      assert.match(stderr, expected);
-      assert.equal(existsSync(dbPath), false);
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
 }

@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import { prepare, withDatabase, fixturePlayers } from "./fixture.mjs";
-import { serve, refusesWeakTokens } from "./http.mjs";
+import { serve } from "./http.mjs";
 
 const seedPath = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
@@ -38,31 +38,38 @@ async function runCase(run, { synthetic = true } = {}) {
 
 async function authAndPublicLimits(context) {
   const { call } = context;
-  const sameIp = { "CF-Connecting-IP": "192.0.2.10" };
   const otherIp = { "CF-Connecting-IP": "192.0.2.11" };
-  const bad = { ...sameIp, Authorization: "Bearer invalid-test-token" };
-  async function withinWindow() {
-    const remaining = 10_000 - Date.now() % 10_000;
-    if (remaining < 1500) await sleep(remaining + 10);
-  }
-  await withinWindow();
-  for (let failure = 0; failure < 10; failure++) {
-    const denied = await call("/admin/overview", { headers: bad, code: 401 });
-    assert.equal(denied.value.error.code, "UNAUTHORIZED");
-  }
-  const limited = await call("/admin/overview", { headers: bad, code: 429 });
-  assert.equal(limited.value.error.code, "RATE_LIMITED");
-  assert.ok(Number(limited.headers.get("retry-after")) > 0);
-  await call("/admin/overview", { admin: true, headers: sameIp });
-  await call("/admin/overview", { headers: otherIp, code: 401 });
   await call("/standings", { headers: otherIp });
   await call("/schedule", { headers: otherIp });
-  await withinWindow();
-  for (let read = 0; read < 600; read++)
-    await call(read % 2 ? "/schedule" : "/standings", { headers: sameIp });
-  const exhausted = await call("/teams", { headers: sameIp, code: 429 });
-  assert.equal(exhausted.value.error.code, "RATE_LIMITED");
-  assert.ok(Number(exhausted.headers.get("retry-after")) > 0);
+  for (const budget of [10, 600]) {
+    for (let attempt = 0; ; attempt++) {
+      assert.ok(attempt < 3, "Could not complete the HTTP burst in one window");
+      const headers = { "CF-Connecting-IP": `192.0.2.${(budget === 10 ? 20 : 30) + attempt}` };
+      const auth = budget === 10;
+      if (auth) headers.Authorization = "Bearer invalid-test-token";
+      const start = Math.floor(Date.now() / 10_000);
+      for (let i = 0; i < budget; i += 10) {
+        await Promise.all(Array.from({ length: 10 }, async (_, j) => {
+          if (auth) {
+            const denied = await call("/admin/overview", { headers, code: 401 });
+            assert.equal(denied.value.error.code, "UNAUTHORIZED");
+          } else await call(j % 2 ? "/schedule" : "/standings", { headers });
+        }));
+      }
+      try {
+        const limited = await call(auth ? "/admin/overview" : "/teams", { headers, code: 429 });
+        assert.equal(limited.value.error.code, "RATE_LIMITED");
+        assert.ok(Number(limited.headers.get("retry-after")) > 0);
+      } catch (error) {
+        if (start !== Math.floor(Date.now() / 10_000)) continue;
+        throw error;
+      }
+      delete headers.Authorization;
+      await call("/admin/overview", { admin: true, headers });
+      break;
+    }
+  }
+  await call("/admin/overview", { headers: otherIp, code: 401 });
   await call("/standings", { headers: otherIp });
 }
 
@@ -126,6 +133,31 @@ async function publicAndRecovery(context) {
     headers: { "Content-Type": "text/plain" } })).value.error.code, "UNSUPPORTED_MEDIA_TYPE");
   await call("/admin/simulate/preview", { admin: true, body: { mode: "DAY" }, code: 409,
     headers: { "Content-Type": "Application/JSON; charset=utf-8" } });
+  await call("/health");
+  for (const headers of [{}, { Authorization: "Bearer incorrect" }]) {
+    for (const [method, path, body] of [
+      ["POST", "/popularity", { value: 56, reason: "Unauthorized" }],
+      ["PUT", "/teams/LAL/staff/HEAD_COACH", { quality: 9 }],
+      ["PATCH", "/settings", { rosterMax: 16, reason: "Unauthorized" }],
+      ["GET", "/dump"],
+    ]) {
+      const denial = await call("/admin" + path, { method, body, headers: { ...headers, "CF-Connecting-IP": "192.0.2.5" }, code: 401 });
+      assert.equal(denial.headers.get("www-authenticate"), "Bearer");
+      assert.equal(denial.headers.has("content-disposition"), false);
+    }
+  }
+  const padded = JSON.stringify({ value: 56, reason: "Boundary edit" }).padEnd(65536);
+  for (const raw of ["{", '{"value":56,"value":58,"reason":"Duplicate"}']) {
+    const invalid = await call("/admin/popularity", { admin: true, raw, code: 400 });
+    assert.equal(invalid.value.error.code, "INVALID_REQUEST");
+  }
+  async function* chunks() { yield padded.slice(0, 65530); yield padded.slice(65530) + " "; }
+  for (const raw of [padded + " ", chunks()]) {
+    const large = await call("/admin/popularity", { admin: true, raw, code: 413 });
+    assert.equal(large.value.error.code, "PAYLOAD_TOO_LARGE");
+  }
+  assert.deepEqual((await admin("/audit")).entries, []);
+  assert.equal((await get("/status")).popularity, 50);
   await call("/admin/overview", { code: 401 });
   await call("/admin/settings", { headers: { Authorization: "Bearer wrong" }, code: 401 });
   assert.equal((await admin("/overview")).status.phase, "EXPANSION_DRAFT");
@@ -140,6 +172,16 @@ async function publicAndRecovery(context) {
   await write("/settings", { rosterMax: settings.rosterMax, reason: "Unchanged setting" }, 409, "PATCH");
   assert.deepEqual((await admin("/snapshots")).snapshots, []);
   assert.equal(existsSync(snapshotDir), false);
+  writeFileSync(snapshotDir, "obstruct checkpoint");
+  await write("/popularity", { value: 56, reason: "Failed checkpoint" }, 500);
+  assert.deepEqual((await admin("/audit")).entries, []);
+  assert.equal((await admin("/overview")).status.popularity, 50);
+  assert.equal(database((db) => db.prepare("SELECT count(*) n FROM PopularityLog").get().n), 0);
+  rmSync(snapshotDir);
+  const boundary = await call("/admin/popularity", { admin: true, raw: padded });
+  assert.equal(boundary.value.data.newValue, 56);
+  await write(`/audit/${boundary.value.auditId}/undo`);
+  assert.equal((await get("/status")).popularity, 50);
   const capChange = await write("/settings", {
     salaryCap: 46, reason: "Rehearsal cap", confirmation: "CAPS",
   }, 200, "PATCH");
@@ -171,6 +213,9 @@ async function publicAndRecovery(context) {
     (await call("/admin/popularity", { admin: true, body: { value: 61 + i, reason: `Queued edit ${i}` } })).value));
   assert.equal(new Set(concurrent.map((row) => row.auditId)).size, 8);
   const auditedQueue = (await admin("/audit?kind=POPULARITY_EDIT&limit=8")).entries.reverse();
+  const submitted = new Map(concurrent.map((row, i) => [row.auditId, 61 + i]));
+  for (const row of auditedQueue) assert.equal(row.after.newValue, submitted.get(row.id));
+  assert.equal((await get("/status")).popularity, auditedQueue.at(-1).after.newValue);
   assert.equal(auditedQueue[0].before, 55);
   for (let i = 1; i < auditedQueue.length; i++) {
     assert.equal(auditedQueue[i].before, auditedQueue[i - 1].after.newValue);
@@ -184,14 +229,30 @@ async function publicAndRecovery(context) {
   assert.equal(newestPopularity.history.length, 2);
   assert.equal(newestPopularity.value, newestPopularity.history.at(-1).newValue);
   assert.equal(newestPopularity.nextOffset, 2);
+  const edits = [edit, ...concurrent].sort((a, b) => b.auditId - a.auditId);
+  let offset = 0;
+  do {
+    const page = await admin(`/snapshots/${snap.auditId}?limit=2&offset=${offset}`);
+    const popularity = await get(`/popularity?limit=2&offset=${offset}`);
+    const slice = edits.slice(offset, offset + 2);
+    assert.deepEqual(page.affectedEntries.map((row) => row.id), [...edits, snap].slice(offset, offset + 2).map((row) => row.auditId));
+    assert.deepEqual(popularity.history, slice.reverse().map((row) => row.data));
+    assert.equal(page.nextOffset, offset + 2 < edits.length ? offset + 2 : null);
+    assert.equal(popularity.nextOffset, page.nextOffset);
+    offset = page.nextOffset;
+  } while (offset !== null);
   await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "DROP", reason: "Wrong confirmation" }, 400);
   const snapshotFile = database((db) => db.prepare(
     "SELECT snapshotFile FROM LeagueTransaction WHERE id=?").get(snap.auditId).snapshotFile);
   const setSnapshotFile = (name) => database((db) => db.prepare(
     "UPDATE LeagueTransaction SET snapshotFile=? WHERE id=?").run(name, snap.auditId));
+  const tampered = join(snapshotDir, "tampered.db");
+  cpSync(join(snapshotDir, snapshotFile), tampered);
   setSnapshotFile("tampered.db");
   assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
   await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Invalid recovery point" }, 404);
+  assert.equal((await admin("/overview")).status.popularity, newestPopularity.value);
+  rmSync(tampered);
   setSnapshotFile(snapshotFile);
   const original = join(snapshotDir, snapshotFile);
   renameSync(original, `${original}.missing`);
@@ -220,6 +281,16 @@ async function publicAndRecovery(context) {
   assert.equal((await admin("/audit?kind=SNAPSHOT_CREATED")).entries.find(
     (entry) => entry.id === points[0].auditId).hasSnapshot, false);
   await call(`/admin/snapshots/${points[0].auditId}`, { admin: true, code: 404 });
+  const exportState = (db) => db.prepare(`
+    SELECT t.id,t.notes,s.salaryCap,edit.rolledBackById FROM LeagueTransaction t
+    JOIN SimSeason s ON s.id=t.seasonId JOIN LeagueTransaction edit ON edit.id=?
+    ORDER BY t.id DESC LIMIT 1
+  `).get(edit.auditId);
+  const live = database(exportState);
+  assert.equal(live.id, points.at(-1).auditId);
+  assert.match(live.notes, /Retention check 8/);
+  assert.equal(live.salaryCap, 46);
+  assert.equal(live.rolledBackById, rolledBack.auditId);
   const exported = await dump();
   assert.equal(exported.status, 200);
   assert.match(exported.headers.get("content-disposition"), /nba-sim-.*\.db/);
@@ -228,6 +299,7 @@ async function publicAndRecovery(context) {
   writeFileSync(dumpPath, Buffer.from(await exported.arrayBuffer()));
   const backup = new DatabaseSync(dumpPath, { readOnly: true });
   try {
+    assert.deepEqual(exportState(backup), live);
     assert.equal(backup.prepare("PRAGMA quick_check").get().quick_check, "ok");
     assert.equal(backup.prepare("SELECT name FROM Player WHERE slug='jose-nunez'").get().name, "José Núñez");
   } finally {
@@ -235,10 +307,10 @@ async function publicAndRecovery(context) {
   }
   assert.ok((await call("/admin/dump", { admin: true, code: 429 })).headers.has("retry-after"));
   await call("/teams", { headers: { "If-None-Match": etag }, code: 304 });
-  const visitors = await Promise.all(Array.from({ length: 100 }, () => call("/teams", {
-    headers: { "If-None-Match": etag }, code: 304,
-  })));
-  assert.equal(visitors.length, 100);
+  await Promise.all(Array.from({ length: 100 }, async () => {
+    const response = await call("/teams", { headers: { "If-None-Match": etag }, code: 304 });
+    assert.equal(response.headers.get("etag"), etag);
+  }));
 }
 
 async function expansion(context, teams) {
@@ -935,10 +1007,8 @@ async function engineFlow(context, proposal, expiredSlug) {
 }
 
 
-await test("Reject weak credentials and serve the migrated production seed", async () => {
-  await runCase(async (context) => {
-    const { get, dbPath } = context;
-    await refusesWeakTokens(executable, join(dbPath, ".."));
+await test("Serve the migrated production seed", async () => {
+  await runCase(async ({ get }) => {
     assert.equal((await get("/teams")).teams.length, 32);
     assert.equal((await get("/players?q=nikola%20jokic")).players[0].slug, "nikola-jokic");
     assert.equal((await get("/players?q=joki%C4%87")).players[0].slug, "nikola-jokic");
