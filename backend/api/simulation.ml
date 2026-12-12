@@ -705,7 +705,7 @@ let validate_advance season body =
   let expected =
     Input.require "expectedPhase" (Input.enum_field League.phases) body
   in
-  let year = Input.require "expectedSeasonYear" Input.int_field body in
+  let year = Input.require "expectedSeasonYear" Input.positive_int_field body in
   if
     year <> season.League.year
     || Some season.phase <> Engine.Phase.of_string expected

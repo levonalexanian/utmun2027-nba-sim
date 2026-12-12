@@ -28,7 +28,8 @@ it("matches display names and folded slugs and keeps the recorded catalog in liv
   for (const q of ["  Luka Dončić  ", "LUKA-DONCIC", "luka doncic"]) {
     await expect(demo.players({ q })).resolves.toMatchObject({ players: [expect.objectContaining({ slug: "luka-doncic" })] });
   }
-  const cam = (await demo.players({ q: "cam-christie" })).players[0]!;
+  const [cam] = (await demo.players({ q: "cam-christie" })).players;
+  if (!cam) throw new Error("Expected Cam Christie in the recorded catalog.");
   expect(cam.slug).toBe("cameron-christie");
   expect(cam.activeSalaryCost).toBe(cam.salaryCost);
   for (const [q, slug] of [["herbert-jones", "herb-jones"], ["moritz-wagner", "moe-wagner"]]) {

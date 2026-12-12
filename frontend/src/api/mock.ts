@@ -30,7 +30,7 @@ type DraftRecording = Required<Pick<Recording, "status" | "teams" | "draft">> & 
   firstPick: { selection: Draft["picks"][number]; onTheClock: number | null; player: PlayerDetail };
 };
 
-function recording<T>(value: unknown): T {
+function hydrateRecording(value: unknown): unknown {
   // The opening recordings predate salary breakdowns and contain no contract amendments.
   function hydrate(item: unknown) {
     if (!item || typeof item !== "object") return;
@@ -41,16 +41,16 @@ function recording<T>(value: unknown): T {
     }
   }
   hydrate(value);
-  return value as T;
+  return value;
 }
 
-const regular = recording<Recording>(regularData);
+const regular = hydrateRecording(regularData) as Recording;
 for (const pick of regular.draft?.picks ?? []) {
   const rookie = regular.players?.find(({ slug }) => slug === pick.playerSlug);
   if (rookie) rookie.draftYear = pick.year;
 }
 const playoffs = playoffsData as Recording;
-const opening = recording<DraftRecording>(draftData);
+const opening = hydrateRecording(draftData) as DraftRecording;
 const { selection, onTheClock, player } = opening.firstPick;
 const draft = {
   status: opening.status, teams: opening.teams, draft: opening.draft,
