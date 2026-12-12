@@ -161,7 +161,7 @@ export function createClient(request: Transport) {
         rejectTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/reject`, { reason: optionalText(reason) }),
         revertTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/revert`, { reason }),
         expansion: (signal?: AbortSignal) => admin<Expansion>("/expansion", { signal }),
-        protections: (team: string, playerSlugs: string[]) => write<Expansion>(`/expansion/protections/${key(team)}`, { playerSlugs }, "PUT"),
+        protections: (team: string, playerSlugs: string[], expectedPlayerSlugs: string[]) => write<Expansion>(`/expansion/protections/${key(team)}`, { playerSlugs, expectedPlayerSlugs }, "PUT"),
         lockExpansion: () => write<Expansion>("/expansion/lock"),
         coinToss: () => write<Expansion>("/expansion/coin-toss"),
         expansionPick: (playerSlug: string, team: string) => write<Expansion>("/expansion/picks", { playerSlug, team }),

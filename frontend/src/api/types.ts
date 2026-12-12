@@ -128,7 +128,7 @@ export type TradeValidation = {
 };
 export type Expansion = {
   seasonYear: number; firstTeam: string | null; onTheClock: string | null; protectionsLockedAt: string | null; completedAt: string | null;
-  protections: { team: string; playerSlugs: string[] }[]; available: PlayerCard[];
+  protections: { team: string; playerSlugs: string[]; playerNames?: Record<string, string> }[]; available: PlayerCard[];
   picks: { id: number; pickNumber: number; fromTeam: string; toTeam: string; playerSlug: string; playerName: string; pickedAt: string }[];
 };
 export type Bid = { id: number; team: string; attempt: number; salaryCost: number; status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"; notes: string | null; createdAt: string; decidedAt: string | null; capRoomAfter: number | null; valid: boolean };

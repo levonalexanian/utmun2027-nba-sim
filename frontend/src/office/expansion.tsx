@@ -9,45 +9,50 @@ import { Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
 import { TeamOptions, searchText, sentence } from "./fields";
 
-function ProtectionForm({ team, saved }: { team: string; saved: string[] }) {
+type Edit = { previous: string[]; selected: string[] };
+
+function ProtectionForm({ team, saved, edit, update }: {
+  team: string; saved: string[]; edit?: Edit; update: (edit?: Edit) => void;
+}) {
   const action = useOfficeAction("expansion", "teams", "draft", "trade-validation");
   const roster = useOfficeQuery(`protect:${team}`, (signal) => api.team(team, signal), 0, "teams");
-  const [edited, setEdited] = useState<string[]>();
-  const selected = edited ?? saved;
+  const selected = edit?.selected ?? saved;
+  const conflict = edit && JSON.stringify(edit.previous) !== JSON.stringify(saved);
+  function setEdited(next: string[]) {
+    const previous = edit?.previous ?? saved;
+    update(next.length === previous.length && next.every((slug) => previous.includes(slug)) ? undefined : { previous, selected: next });
+  }
   return <OfficeQueryView query={roster} rows={5}>{({ roster }) => <>
     <p className="eyebrow">Protected players · {selected.length}/8</p>
     <ul className="office-scroll-list divide-y divide-line">
       {roster.map((player) => <li key={player.slug}><label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" className="accent-accent" checked={selected.includes(player.slug)}
-          disabled={action.busy || (selected.length >= 8 && !selected.includes(player.slug))}
+          disabled={action.busy || conflict || (selected.length >= 8 && !selected.includes(player.slug))}
           onChange={(event) => setEdited(event.target.checked ? [...selected, player.slug] : selected.filter((slug) => slug !== player.slug))} />
         <span>{player.name}</span>
       </label></li>)}
     </ul>
     {action.error && <ErrorPanel error={action.error} />}
-    <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || selected.every((slug, index) => slug === saved[index])} onClick={async () => {
-      if (await action.run(() => action.api.protections(team, selected), `${team} protections saved.`)) setEdited(undefined);
+    {conflict && <p role="alert">Another operator changed {team} protections. Discard these edits to review the saved list.</p>}
+    {edit && <button type="button" className="action" disabled={action.busy} onClick={() => update()}>Discard edits</button>}
+    <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || !edit || conflict || selected.every((slug, index) => slug === saved[index])} onClick={async () => {
+      if (!edit || conflict) return;
+      if (await action.run(() => action.api.protections(team, selected, edit.previous), `${team} protections saved.`)) update();
+      else action.refresh(["expansion"]);
     }}>Save protected eight</button>
   </>}</OfficeQueryView>;
 }
 
-function LockedProtections({ team, slugs }: { team: string; slugs: string[] }) {
-  const query = useOfficeQuery(`locked-protections:${team}:${slugs.join(",")}`, (signal) => Promise.all(slugs.map(async (slug) => {
-    try {
-      return (await api.player(slug, signal)).player.name;
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404) return slug;
-      throw cause;
-    }
-  })));
-  return <OfficeQueryView query={query}>{(names) => <>
-    <p className="eyebrow">Protected players · {names.length}/8</p>
+function LockedProtections({ protection }: { protection?: Expansion["protections"][number] }) {
+  const slugs = protection?.playerSlugs ?? [];
+  return <>
+    <p className="eyebrow">Protected players · {slugs.length}/8</p>
     <ul className="office-scroll-list divide-y divide-line">
-      {names.map((name, index) => <li key={slugs[index]}><label className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" className="accent-accent" checked disabled /><span>{name}</span>
+      {slugs.map((slug) => <li key={slug}><label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" className="accent-accent" checked disabled /><span>{protection?.playerNames?.[slug] ?? slug}</span>
       </label></li>)}
     </ul>
-  </>}</OfficeQueryView>;
+  </>;
 }
 
 function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, setSearch }: {
@@ -58,7 +63,10 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
   const teams = useTeams();
   const existing = teams.data?.filter((team) => !team.isExpansion) ?? [];
   const losingTeams = new Set(draft.picks.map((pick) => pick.fromTeam));
-  const current = draft.onTheClock;
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const unsaved = Object.keys(edits);
+  const lastPick = draft.picks.at(-1);
+  const current = draft.protectionsLockedAt && draft.onTheClock;
   const query = searchText(search);
   const pool = draft.available.filter((player) =>
     searchText(`${player.name} ${player.team ?? ""}`).includes(query) ||
@@ -81,17 +89,21 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
   return <>
     <div className="panel panel-pad cluster">
       <span className={`badge ${current ? "current" : ""}`}>{status}</span>
-      {active && !draft.protectionsLockedAt && <button type="button" className="action" disabled={action.busy || !teams.data || Boolean(teams.error) || incomplete.length > 0} onClick={() => void action.run(
+      {active && !draft.protectionsLockedAt && <button type="button" className="action" disabled={action.busy || !teams.data || Boolean(teams.error) || incomplete.length > 0 || unsaved.length > 0} onClick={() => void action.run(
         action.api.lockExpansion, "Protections locked.", { title: "Lock all protected players?", detail: "The server checks the protected eight and the available pool for each existing team.", label: "Lock protections" },
       )}>Lock protections</button>}
       {active && !draft.firstTeam && <button type="button" className="action primary" disabled={action.busy || !draft.protectionsLockedAt}
         onClick={() => void action.run(action.api.coinToss, "First selection decided.", { title: "Run the expansion coin toss?", label: "Toss coin" })}>Toss coin</button>}
-      {active && !!draft.picks.length && <button type="button" className="action" disabled={action.busy} onClick={() => void action.run(
-        () => action.api.undoExpansionPick(draft.picks.at(-1)!.id), "Expansion pick undone.", { title: "Undo the most recent expansion selection?", label: "Undo pick" },
+      {active && lastPick && <button type="button" className="action" disabled={action.busy} onClick={() => void action.run(
+        async () => {
+          try { return await action.api.undoExpansionPick(lastPick.id); }
+          catch (error) { action.refresh(["expansion"]); throw error; }
+        }, "Expansion pick undone.", { title: `Undo pick ${lastPick.pickNumber} · ${lastPick.playerName} to ${lastPick.toTeam}?`, label: "Undo pick" },
       )}>Undo last pick</button>}
+      {active && !draft.protectionsLockedAt && unsaved.length > 0 && <p role="status">Save or discard edits for {unsaved.join(", ")} before locking.</p>}
     </div>
     {action.error && <ErrorPanel error={action.error} />}
-    {active && !draft.protectionsLockedAt && !!incomplete.length && <p className="text-muted">{incomplete.length} teams still need to save eight protections.</p>}
+    {active && !draft.protectionsLockedAt && !!incomplete.length && <p className="text-muted">{incomplete.length} {incomplete.length === 1 ? "team still needs" : "teams still need"} to save eight protections.</p>}
     {!!invalid.length && <div className="cluster" aria-label="Teams that need protection changes">{invalid.map((team) =>
       <button key={team} type="button" className="action" onClick={() => setSelectedTeam(team)}>Review {team} protections</button>)}</div>}
     <div className="expansion-layout">
@@ -99,22 +111,29 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
         <div className="panel-pad grid gap-3">
           <TeamOptions teams={teams}><label className="form-label">Existing team<select className="field" value={selectedTeam} onChange={(event) => setSelectedTeam(event.target.value)}>
             <option value="">Choose team</option>{existing.map((team) => <option key={team.id} value={team.abbreviation}>
-              {team.abbreviation} · {protections.get(team.abbreviation)?.length ?? 0}/8
+              {team.abbreviation} · {protections.get(team.abbreviation)?.length ?? 0}/8 saved{edits[team.abbreviation] && " · unsaved edits"}
             </option>)}
           </select></label></TeamOptions>
           {selectedTeam ? active && !draft.protectionsLockedAt ?
-            <ProtectionForm key={selectedTeam} team={selectedTeam} saved={protections.get(selectedTeam) ?? []} /> :
-            <LockedProtections key={selectedTeam} team={selectedTeam} slugs={protections.get(selectedTeam) ?? []} /> : <p className="text-muted">Review each team’s protected eight.</p>}
+            <ProtectionForm key={selectedTeam} team={selectedTeam} saved={protections.get(selectedTeam) ?? []}
+              edit={edits[selectedTeam]} update={(edit) => setEdits((old) => {
+                const next = { ...old };
+                if (edit) next[selectedTeam] = edit;
+                else delete next[selectedTeam];
+                return next;
+              })} /> :
+            <LockedProtections protection={draft.protections.find(({ team }) => team === selectedTeam)} /> : <p className="text-muted">Review each team’s protected eight.</p>}
         </div>
       </Panel>
       <Panel title="Available pool">
         <div className="panel-pad grid gap-3">
           <input className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or team" />
-          {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player" key={player.slug}
+          {!draft.protectionsLockedAt && <p className="text-muted">Provisional pool. Saving protections removes players until the lists are locked.</p>}
+          {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player disabled:opacity-100!" key={player.slug}
             disabled={!active || !current || action.busy} onClick={() => select(player)}>
             <TeamChip abbr={player.team} size={20} /><span>{player.name}</span><span className="ml-auto text-muted">{player.salaryCost} cost</span>
-          </button>)}</div> : <Empty>{draft.completedAt ? "All expansion selections are complete." : search ? "No eligible players match your search." : "The pool fills as teams submit their protections."}</Empty>}
-          {losingTeams.size > 0 && <details><summary className="min-h-11 py-2 text-muted">{losingTeams.size} teams have lost a player</summary>
+          </button>)}</div> : <Empty>{draft.completedAt ? "All expansion selections are complete." : search ? "No eligible players match your search." : "No eligible players are available."}</Empty>}
+          {losingTeams.size > 0 && <details><summary className="min-h-11 py-2 text-muted">{losingTeams.size} {losingTeams.size === 1 ? "team has" : "teams have"} lost a player</summary>
             <div className="cluster">{[...losingTeams].map((abbr) => <TeamChip key={abbr} abbr={abbr} size={20} />)}</div>
           </details>}
         </div>
