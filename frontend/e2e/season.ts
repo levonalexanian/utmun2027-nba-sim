@@ -54,7 +54,8 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
   await expect(button(office, "Approve trade")).toBeDisabled();
   for (const team of teams) {
     if (team === "TOR") {
-      await expect(office.getByText(/has not signed\.$/)).toHaveText(["TOR has not signed."]);
+      await expect(office.getByText("TOR has not signed.", exact)).toBeVisible();
+      await expect(office.getByRole("status").filter({ hasText: "Trade issues" })).toHaveText("Trade issues · TOR · TOR has not signed.");
       await expect(button(office, "Approve trade")).toBeDisabled();
       await expect(button(office, "Override with reason")).toHaveCount(0);
     }
