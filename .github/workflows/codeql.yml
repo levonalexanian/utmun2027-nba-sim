@@ -20,11 +20,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      security-events: write # The analyzer must publish SARIF even when the scan runs on a fork.
+      security-events: write # Branch and scheduled scans need this permission to publish SARIF.
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, actions, python]
+        language: [javascript-typescript, actions, python, c-cpp]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
