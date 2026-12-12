@@ -454,7 +454,10 @@ let run db ~season_id ~snapshot_file ?actor_note ?(cancelled = fun () -> false)
   then invalid "A durable relative snapshot key is required"
   else
     transaction db (fun () ->
-        let* prior = find_opt db Q.audit_by_snapshot snapshot_file in
+        let* prior =
+          find_opt db Q.audit_by_snapshot
+            (snapshot_file, snapshot_digest snapshot_file)
+        in
         match prior with
         | Some (transaction_id, prior_season, "SIM_RUN", before, after, None)
           when prior_season = season_id ->

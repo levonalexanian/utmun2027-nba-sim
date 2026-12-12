@@ -7,7 +7,9 @@ let fixture db_path prisma =
   migrate db_path prisma;
   let db = Sqlite3.db_open db_path in
   Fun.protect
-    ~finally:(fun () -> assert (Sqlite3.db_close db))
+    ~finally:(fun () ->
+      if not (Sqlite3.db_close db) then
+        failwith "Fixture connection remained open")
     (fun () ->
       let league =
         In_channel.with_open_text
@@ -110,10 +112,52 @@ let with_scenario directory path test =
       in
       let assert_sql_int expected sql =
         let* actual = select_int sql in
-        assert_int expected actual;
+        if expected <> actual then
+          failwith
+            (Printf.sprintf "Expected %d, got %d for %s" expected actual sql);
         Lwt.return_unit
       in
       test { db; exec; select_int; in_phase; snapshot; run; assert_sql_int })
+
+let temporary exec f =
+  let* () = exec "BEGIN IMMEDIATE" in
+  Lwt.finalize f (fun () -> exec "ROLLBACK")
+
+let ids db sql =
+  let module Conn = (val db : Caqti_lwt.CONNECTION) in
+  let* result = Conn.collect_list ((unit ->* int) sql) () in
+  sql_result result
+
+let atomic_audit { db; assert_sql_int; _ } =
+  let entry : Db.audit_entry =
+    {
+      season_id = 1;
+      kind = Audit_kind.Snapshot_created;
+      summary = "Audit test";
+      before = None;
+      after = None;
+      sim_day = 0;
+      public = false;
+      actor = None;
+      snapshot = Some (fixture_key "test");
+      player = None;
+      trade = None;
+      pick = None;
+      bid = None;
+      expansion = None;
+      reverts = None;
+      teams = [ 1; 9999 ];
+    }
+  in
+  let* failed = Db.write_audit db entry in
+  (match failed with
+  | Error (Db.Database _) -> ()
+  | _ -> failwith "Expected a foreign key error");
+  let* () = assert_sql_int 0 "SELECT COUNT(*) FROM LeagueTransaction" in
+  let* () = assert_sql_int 0 "SELECT COUNT(*) FROM LeagueTransactionTeam" in
+  let* retry = Db.write_audit db { entry with teams = [ 1; 2 ] } in
+  ignore (engine_unwrap retry);
+  assert_sql_int 2 "SELECT COUNT(*) FROM LeagueTransactionTeam"
 
 let schedule_and_store { db; exec; select_int; in_phase; assert_sql_int; _ } =
   let* () = assert_sql_int 1 "PRAGMA foreign_keys" in
@@ -351,11 +395,17 @@ let snapshots_and_cancellation directory
     incr checks;
     !checks > 1
   in
+  let* expected_ids =
+    ids db "SELECT id FROM Game WHERE day=1 AND status='SCHEDULED' ORDER BY id"
+  in
   let* first = run ~cancelled "first.db" (Db.Days 7) in
   assert first.cancelled;
   assert_int 1 first.from_day;
   assert_int 1 first.through_day;
   assert_int 8 (List.length first.game_ids);
+  assert (first.game_ids = expected_ids);
+  let* finals = ids db "SELECT id FROM Game WHERE status='FINAL' ORDER BY id" in
+  assert (finals = expected_ids);
   let* replay =
     run_command db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 7)
   in
@@ -363,7 +413,56 @@ let snapshots_and_cancellation directory
   let* wrong_command =
     run_command db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 1)
   in
-  assert (Result.is_error wrong_command);
+  expect_conflict wrong_command;
+  let* () =
+    assert_sql_int 1
+      (Printf.sprintf
+         "SELECT COUNT(*) FROM LeagueTransaction WHERE id=%d AND \
+          kind='SIM_RUN' AND isPublic=0 AND snapshotFile='%s' AND \
+          notes='Cancelled after simulating 8 games on day 1'"
+         first.transaction_id (fixture_key "first.db"))
+  in
+  let* () =
+    temporary exec (fun () ->
+        let retry () =
+          run_command db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 7)
+        in
+        let* () = exec "UPDATE LeagueTransaction SET snapshotFile=NULL" in
+        let* replay = retry () in
+        assert (engine_unwrap replay = first);
+        let* wrong =
+          run_command db ~season_id:1 ~snapshot_file:"first.db" (Db.Days 2)
+        in
+        expect_conflict wrong;
+        let* () =
+          exec
+            "INSERT INTO \
+             LeagueTransaction(seasonId,kind,notes,simDay,revertsId) \
+             VALUES(1,'ROLLBACK','Rollback',1,(SELECT id FROM \
+             LeagueTransaction WHERE kind='SIM_RUN'))"
+        in
+        let* () =
+          exec
+            "UPDATE LeagueTransaction SET rolledBackById=(SELECT MAX(id) FROM \
+             LeagueTransaction) WHERE kind='SIM_RUN'"
+        in
+        let* blocked = retry () in
+        expect_conflict blocked;
+        let* () =
+          exec
+            (Printf.sprintf
+               "UPDATE LeagueTransaction SET snapshotFile='%s' WHERE \
+                kind='SIM_RUN'"
+               (fixture_key "first.db"))
+        in
+        let* blocked = retry () in
+        expect_conflict blocked;
+        let* () = assert_sql_int 2 "SELECT COUNT(*) FROM LeagueTransaction" in
+        let* () =
+          assert_sql_int 1 "SELECT regularSeasonDay FROM SimSeason WHERE id=1"
+        in
+        assert_sql_int 8 "SELECT COUNT(*) FROM Game WHERE status='FINAL'")
+  in
   let* () =
     assert_sql_int 1
       ("SELECT count(*) FROM LeagueTransaction WHERE snapshotFile = '"
@@ -431,6 +530,33 @@ let idle_and_stranded { db; exec; in_phase; run; assert_sql_int; _ } =
   let* () = exec "UPDATE Game SET day = 165 WHERE day = 1" in
   let* early = run ~cancelled:(fun () -> true) "before-idle.db" (Db.Days 1) in
   assert (early.cancelled && early.game_ids = [] && early.through_day = 0);
+  let* () =
+    temporary exec (fun () ->
+        let advanced = ref false in
+        let snapshot_file = fixture_key "cancel-idle.db" in
+        let* idle =
+          Db.run db ~season_id:1 ~snapshot_file
+            ~on_batch:(fun () -> advanced := true)
+            ~cancelled:(fun () -> !advanced)
+            (Db.Days 7)
+        in
+        let idle = engine_unwrap idle in
+        assert (
+          idle.cancelled && idle.game_ids = [] && idle.from_day = 1
+          && idle.through_day = 1);
+        let* replay = Db.run db ~season_id:1 ~snapshot_file (Db.Days 7) in
+        assert (engine_unwrap replay = idle);
+        let* () = exec "UPDATE Game SET day=166 WHERE day=3" in
+        let* through =
+          run_command db ~season_id:1 ~snapshot_file:"idle-end" (Db.Days 2)
+        in
+        let through = engine_unwrap through in
+        assert_int 2 through.through_day;
+        assert_sql_int 1
+          (Printf.sprintf
+             {|SELECT COUNT(*) FROM LeagueTransaction WHERE id=%d AND simDay=3 AND json_extract("after",'$.day')=3|}
+             through.transaction_id))
+  in
   let* idle = run "idle.db" (Db.Days 1) in
   assert ((not idle.cancelled) && idle.game_ids = []);
   assert_int 1 idle.from_day;
@@ -605,6 +731,12 @@ let season_progression
   assert_int (165 + 3 + 1) earlier.from_day;
   assert_int earlier.from_day earlier.through_day;
   assert (earlier.through_day < series.through_day);
+  let* () =
+    assert_sql_int series.through_day
+      (Printf.sprintf
+         {|SELECT simDay FROM LeagueTransaction WHERE id=%d AND simDay=json_extract("after",'$.day') AND json_extract("after",'$.throughDay')=169|}
+         earlier.transaction_id)
+  in
   let* () =
     assert_sql_int 1
       ("SELECT COUNT(*) FROM LeagueTransaction WHERE snapshotFile = '"
@@ -893,9 +1025,11 @@ let effective_contracts { db; exec; in_phase; run; assert_sql_int; _ } =
   assert_sql_int 0 "SELECT COUNT(*) FROM Game WHERE day=2 AND status='FINAL'"
 
 let () =
+  Printexc.record_backtrace true;
   let prisma = prisma_argument () in
   let scenarios =
     [
+      ("atomic audit", fun _ -> atomic_audit);
       ("schedule and storage", fun _ -> schedule_and_store);
       ("snapshots and cancellation", snapshots_and_cancellation);
       ("idle days and stranded games", fun _ -> idle_and_stranded);
@@ -915,7 +1049,11 @@ let () =
               Lwt_main.run (with_scenario directory path (test directory)))
         with
         | () -> None
-        | exception exn -> Some (name ^ ": " ^ Printexc.to_string exn))
+        | exception exn ->
+            let trace = Printexc.get_raw_backtrace () in
+            Some
+              (name ^ ": " ^ Printexc.to_string exn ^ "\n"
+              ^ Printexc.raw_backtrace_to_string trace))
       scenarios
   in
   match errors with

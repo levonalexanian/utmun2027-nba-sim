@@ -85,6 +85,8 @@ let completion_of_json json =
           champion_team_id = member "championTeamId" record |> to_option to_int;
         }
 
+let snapshot_digest key = Digestif.SHA256.(digest_string key |> to_hex)
+
 let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
     ~completion ~checkpoint progress =
   let* ending = Store.season db season.id in
@@ -92,7 +94,8 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
   let from_day, through_day =
     match progress.game_days with
     | Some range -> range
-    | None when not progress.cancelled -> (checkpoint + 1, progress.checkpoint)
+    | None when progress.checkpoint > checkpoint ->
+        (checkpoint + 1, progress.checkpoint)
     | None -> (checkpoint, progress.checkpoint)
   in
   let before =
@@ -101,6 +104,7 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
         ("phase", `String (Phase.to_string season.phase));
         ("day", `Int checkpoint);
         ("command", `String (command_name command));
+        ("snapshotDigest", `String (snapshot_digest snapshot_file));
         ("tradeDeadlinePassed", `Bool season.deadline);
       ]
   in
@@ -122,11 +126,15 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
     match progress.game_days with
     | Some (first, last) ->
         let count = List.length game_ids in
+        let action =
+          if progress.cancelled then "Cancelled after simulating"
+          else "Simulated"
+        in
         let noun = if count = 1 then "game" else "games" in
         if first = last then
-          Printf.sprintf "Simulated %d %s on day %d" count noun first
+          Printf.sprintf "%s %d %s on day %d" action count noun first
         else
-          Printf.sprintf "Simulated %d %s from day %d through day %d" count noun
+          Printf.sprintf "%s %d %s from day %d through day %d" action count noun
             first last
     | None when progress.cancelled && progress.checkpoint = checkpoint ->
         "Cancelled simulation before any games"
@@ -145,7 +153,7 @@ let remember db (season : season) ~snapshot_file ~actor_note ~command ~stage
         summary = notes;
         before = Some before;
         after = Some after;
-        sim_day = through_day;
+        sim_day = progress.checkpoint;
         public = false;
         actor = actor_note;
         snapshot = Some snapshot_file;

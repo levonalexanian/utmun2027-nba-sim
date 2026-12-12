@@ -318,9 +318,12 @@ module Q = struct
        = ?"
 
   let audit_by_snapshot =
-    (string ->? t6 int int string (option string) (option string) (option int))
+    (t2 string string
+    ->? t6 int int string (option string) (option string) (option int))
       {|SELECT id, seasonId, kind, CAST("before" AS TEXT), CAST("after" AS TEXT), rolledBackById
-        FROM LeagueTransaction WHERE snapshotFile = ?|}
+        FROM LeagueTransaction WHERE snapshotFile = ? OR
+        (kind='SIM_RUN' AND snapshotFile IS NULL AND
+          CASE WHEN json_valid("before") THEN json_extract("before",'$.snapshotDigest') END = ?)|}
 
   let audit =
     (t2
@@ -358,33 +361,6 @@ type audit_entry = {
   reverts : int option;
   teams : int list;
 }
-
-let write_audit db entry =
-  let json = Option.map Yojson.Safe.to_string in
-  let* audit_id =
-    find db Q.audit
-      ( ( entry.season_id,
-          Audit_kind.to_string entry.kind,
-          entry.summary,
-          json entry.before,
-          json entry.after,
-          entry.sim_day,
-          entry.public,
-          entry.actor,
-          entry.snapshot ),
-        ( entry.player,
-          entry.trade,
-          entry.pick,
-          entry.bid,
-          entry.expansion,
-          entry.reverts ) )
-  in
-  let* () =
-    iter
-      (fun team -> exec db Q.audit_team (audit_id, team))
-      (List.sort_uniq Int.compare entry.teams)
-  in
-  ok audit_id
 
 exception Transaction_cleanup_failed of string
 
@@ -450,6 +426,34 @@ let transaction ((module Db : Caqti_lwt.CONNECTION) as db) action =
                           cleanup !original_error detail
                       in
                       Lwt.fail (Transaction_cleanup_failed message))))
+
+let write_audit db entry =
+  transaction db (fun () ->
+      let json = Option.map Yojson.Safe.to_string in
+      let* audit_id =
+        find db Q.audit
+          ( ( entry.season_id,
+              Audit_kind.to_string entry.kind,
+              entry.summary,
+              json entry.before,
+              json entry.after,
+              entry.sim_day,
+              entry.public,
+              entry.actor,
+              entry.snapshot ),
+            ( entry.player,
+              entry.trade,
+              entry.pick,
+              entry.bid,
+              entry.expansion,
+              entry.reverts ) )
+      in
+      let* () =
+        iter
+          (fun team -> exec db Q.audit_team (audit_id, team))
+          (List.sort_uniq Int.compare entry.teams)
+      in
+      ok audit_id)
 
 let season db id =
   let* row = find_opt db Q.season id in
