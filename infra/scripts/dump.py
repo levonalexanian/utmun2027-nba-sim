@@ -9,6 +9,10 @@ import tempfile
 from urllib.parse import urlsplit
 
 
+os.sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "host"))
+import checkpoint
+
+
 def loopback(host):
     if host == "localhost":
         return True
@@ -29,10 +33,10 @@ def download(directory, url, token):
         or any(character.isspace() for character in url)
     ):
         raise SystemExit("APP_URL requires HTTPS for remote downloads. HTTP is allowed on loopback.")
-    if not re.fullmatch(r"[A-Za-z0-9._~-]+", token):
-        raise SystemExit("ADMIN_TOKEN must be a nonempty URL-safe bearer token.")
-    os.umask(0o077)
-    directory.mkdir(parents=True, exist_ok=True)
+    token = token.strip(" \t\n\r\f")
+    if not re.fullmatch(r"[!-~]+", token):
+        raise SystemExit("ADMIN_TOKEN must be a nonempty printable ASCII bearer token.")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory) as stage:
         candidate = Path(stage, "dump.db")
         args = ["curl", "-q", "--globoff", "--proto", "=http,https",
@@ -47,17 +51,12 @@ def download(directory, url, token):
         headers, code = result.stdout[:-3], result.stdout[-3:]
         if result.returncode or code != "200":
             raise SystemExit(f"Admin dump failed (HTTP {code or 'unavailable'}).")
-        with candidate.open("rb") as stream:
-            if stream.read(16) != b"SQLite format 3\0":
-                raise SystemExit("Admin dump response is not a SQLite database.")
-        with sqlite3.connect(candidate.as_uri() + "?mode=ro&immutable=1", uri=True) as database:
-            if database.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-                raise SystemExit("Admin dump failed SQLite quick_check.")
+        checkpoint.verify(candidate)
         filename = re.search(r'(?im)^content-disposition: attachment; filename="?([\w.-]+\.db)"?\r?$', headers)
         if not filename:
             raise SystemExit("Admin dump did not return a valid SQLite filename.")
         target = directory / filename[1]
-        os.link(candidate, target)
+        checkpoint.publish(candidate, target)
     print(f"Saved {target}")
 
 

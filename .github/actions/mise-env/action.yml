@@ -46,7 +46,7 @@ runs:
       run: |
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
-          libev-dev libgmp-dev libsqlite3-dev libssl-dev pkg-config m4 build-essential sqlite3
+          libev-dev libgmp-dev libsqlite3-dev libssl-dev pkg-config m4 build-essential sqlite3 bubblewrap psmisc
 
     - name: Cache the OCaml switch
       if: inputs.area == 'backend'

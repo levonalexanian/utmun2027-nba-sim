@@ -1,5 +1,11 @@
 data "cloudflare_zone" "app" {
   zone_id = var.cloudflare_zone_id
+  lifecycle {
+    postcondition {
+      condition     = self.account.id == var.cloudflare_account_id && self.status == "active" && !self.paused
+      error_message = "The tunnel account must own an active, unpaused zone."
+    }
+  }
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "app" {
@@ -47,8 +53,12 @@ locals {
   app_host   = "http.host eq ${jsonencode(var.hostname)}"
   cache_read = "http.request.method in {\"GET\" \"HEAD\"}"
   cache_api = join(" and ", [
-    "http.request.uri.path eq \"/api/teams\"",
-    "http.request.uri.query eq \"\"",
+    format("(%s)", join(" or ", [
+      "(http.request.uri.path in {\"/api/teams\" \"/api/status\" \"/api/standings\" \"/api/popularity\"} and http.request.uri.query eq \"\")",
+      "(http.request.uri.path eq \"/api/schedule\" and http.request.uri.query eq \"limit=100\")",
+      "(http.request.uri.path eq \"/api/transactions\" and http.request.uri.query eq \"limit=10\")",
+      "(http.request.uri.path eq \"/api/leaders\" and http.request.uri.query in {\"limit=5&stat=PTS\" \"limit=5&stat=REB\" \"limit=5&stat=AST\"})",
+    ])),
     "not http.request.headers.truncated",
     "not has_key(http.request.headers, \"authorization\")",
     "not has_key(http.request.headers, \"cookie\")",

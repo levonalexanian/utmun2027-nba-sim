@@ -55,10 +55,13 @@ resource "aws_vpc_security_group_egress_rule" "https" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "tunnel" {
-  for_each          = toset(["tcp", "udp"])
+  for_each = {
+    for pair in setproduct(["tcp", "udp"], ["a0", "a8"], range(1, 11)) :
+    join("-", pair) => pair
+  }
   security_group_id = aws_security_group.origin.id
-  cidr_ipv6         = "::/0"
-  ip_protocol       = each.key
+  cidr_ipv6         = "2606:4700:${each.value[1]}::${each.value[2]}/128"
+  ip_protocol       = each.value[0]
   from_port         = 7844
   to_port           = 7844
 }

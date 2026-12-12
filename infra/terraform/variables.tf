@@ -22,8 +22,8 @@ variable "project_name" {
   type        = string
   default     = "nba-sim"
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{0,31}$", var.project_name))
-    error_message = "project_name must start with a letter and use up to 32 lowercase letters, digits, or dashes."
+    condition     = can(regex("^[a-z][a-z0-9-]{0,31}$", var.project_name)) && !can(regex("^(aws|ssm)", var.project_name))
+    error_message = "Use up to 32 lowercase letters, digits or dashes starting with a letter. Parameter Store reserves aws and ssm prefixes."
   }
 }
 
@@ -42,8 +42,8 @@ variable "instance_type" {
   type        = string
   default     = "t4g.micro"
   validation {
-    condition     = can(regex("^(t4g|m7g|c7g|m8g|c8g)[.]", var.instance_type))
-    error_message = "instance_type must be a Graviton (arm64) type, to match the AMI."
+    condition     = can(regex("^(t4g|m7g|c7g|m8g|c8g)[.](nano|micro|small|medium|large|[0-9]*xlarge|metal(-[0-9]+xl)?)$", var.instance_type))
+    error_message = "Specify a complete t4g, m7g, c7g, m8g or c8g Graviton instance type."
   }
 }
 
@@ -51,12 +51,22 @@ variable "root_volume_gb" {
   description = "Size of the root EBS volume in GiB."
   type        = number
   default     = 8
+  nullable    = false
+  validation {
+    condition     = floor(var.root_volume_gb) == var.root_volume_gb && var.root_volume_gb >= 8 && var.root_volume_gb <= 65536
+    error_message = "root_volume_gb must be an integer between 8 and 65536 GiB."
+  }
 }
 
 variable "data_volume_gb" {
   description = "Size of the separately retained SQLite volume in GiB."
   type        = number
   default     = 8
+  nullable    = false
+  validation {
+    condition     = floor(var.data_volume_gb) == var.data_volume_gb && var.data_volume_gb >= 1 && var.data_volume_gb <= 65536
+    error_message = "data_volume_gb must be an integer between 1 and 65536 GiB."
+  }
 }
 
 variable "availability_zone" {
@@ -98,6 +108,10 @@ variable "alert_email" {
   description = "Optional notification email for backup and replication failures and low CPU credits."
   type        = string
   default     = null
+  validation {
+    condition     = var.alert_email == null ? true : can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", var.alert_email))
+    error_message = "Omit alert_email or supply an email address without spaces."
+  }
 }
 
 variable "bot_fight_mode" {

@@ -12,7 +12,7 @@ Environment=PORT=8080
 Environment=APP_ENV=production
 Environment=SNAPSHOT_DIR=/var/lib/nba-sim/live/undo
 Environment=DB_PATH=/var/lib/nba-sim/live/db/nba.db
-Environment=STATIC_DIR=/var/lib/nba-sim/live/release/static
+Environment=STATIC_DIR=/var/lib/nba-sim/live/static
 Environment=MIGRATIONS_DIR=/var/lib/nba-sim/live/release/migrations
 Environment=TRUST_CLOUDFLARE=1
 Environment=REQUEST_LOG=0

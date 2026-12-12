@@ -1,4 +1,6 @@
 import argparse
+import contextlib
+from datetime import datetime, timezone
 import base64
 import hashlib
 import json
@@ -15,6 +17,10 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+
+
+os.sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "host"))
+import checkpoint
 
 
 INFRA = Path(__file__).resolve().parents[1]
@@ -35,11 +41,19 @@ class AwsError(Exception):
 def aws(*args, region=None, payload=None, timeout=75):
     region = region or os.environ["TF_VAR_aws_region"]
     try:
-        result = subprocess.run(
-            ["aws", "--no-cli-pager", "--cli-connect-timeout", "5", "--cli-read-timeout", "45",
-             "--region", region, *args],
-            input=payload, text=True, capture_output=True, timeout=timeout,
-        )
+        with contextlib.ExitStack() as stack:
+            stream = None
+            if payload is not None:
+                stream = stack.enter_context(tempfile.TemporaryFile(
+                    mode="w+", dir=Path(os.environ["ADMIN_TOKEN_FILE"]).resolve().parent,
+                ))
+                stream.write(payload)
+                stream.seek(0)
+            result = subprocess.run(
+                ["aws", "--no-cli-pager", "--cli-connect-timeout", "5", "--cli-read-timeout", "45",
+                 "--region", region, *args],
+                stdin=stream, text=True, capture_output=True, timeout=timeout,
+            )
     except subprocess.TimeoutExpired:
         raise AwsError("AWS CLI request timed out.") from None
     if result.returncode:
@@ -61,18 +75,22 @@ def verify_account():
         raise SystemExit("The active AWS account does not match TF_VAR_aws_account_id.")
 
 
+class RejectRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def set_secrets(outputs):
     account = outputs["cloudflare_account_id"]
     tunnel = outputs["tunnel_id"]
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/cfd_tunnel/{tunnel}/token"
-    request = urllib.request.Request(endpoint, headers={
-        "Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"],
-    })
+    request = urllib.request.Request(endpoint)
+    request.add_unredirected_header("Authorization", "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"])
     admin_token = Path(os.environ["ADMIN_TOKEN_FILE"]).read_text().strip()
     if not re.fullmatch(r"[A-Za-z0-9._~-]{32,}", admin_token):
         raise SystemExit("Use an admin token of at least 32 URL-safe characters.")
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.build_opener(RejectRedirect).open(request, timeout=20) as response:
             body = json.load(response)
     except urllib.error.HTTPError as error:
         raise SystemExit(f"Cloudflare rejected the connector token request (HTTP {error.code}).") from None
@@ -92,7 +110,7 @@ def set_secrets(outputs):
             aws("ssm", "put-parameter", "--cli-input-json", "file:///dev/stdin",
                 region=outputs["aws_region"], payload=payload)
         except AwsError:
-            raise SystemExit(f"Parameter Store rejected writing {key}.") from None
+            raise SystemExit(f"Parameter Store rejected writing {key}. Rerun configure-secrets successfully before deploying.") from None
         print(f"Stored {key} in Parameter Store.")
 
 
@@ -102,7 +120,7 @@ def run_on_host(outputs, script):
     run_id = aws("ssm", "send-command", "--instance-ids", instance,
                  "--document-name", "AWS-RunShellScript", "--timeout-seconds", "180",
                  "--parameters", parameters, "--query", "Command.CommandId", "--output", "text", region=region)
-    print(f"SSM command {run_id}", flush=True)
+    print(f"SSM command {run_id} (use only for get-command-invocation)", flush=True)
     args = ("ssm", "get-command-invocation", "--command-id", run_id, "--instance-id", instance, "--output", "json")
     deadline = time.monotonic() + 1100
     pending = {"Pending", "InProgress", "Delayed", "Cancelling"}
@@ -125,18 +143,44 @@ def run_on_host(outputs, script):
     raise SystemExit(f"SSM command {run_id} may still be running ({details}). Query it before retrying.")
 
 
+def check_alerts(outputs):
+    alarms = outputs["recovery_alarms"]
+    if not alarms:
+        raise SystemExit("Set alert_email, apply Terraform and confirm the SNS subscription first.")
+    region = outputs["aws_region"]
+    start = datetime.now(timezone.utc).replace(second=0, microsecond=0).isoformat()
+    run_on_host(outputs, "systemctl start nba-backup.service && systemctl start nba-replica-probe.service")
+    pending = set(alarms)
+    deadline = time.monotonic() + 900
+    while time.monotonic() < deadline:
+        for name in list(pending):
+            metric = alarms[name]
+            values = json.loads(aws(
+                "cloudwatch", "get-metric-statistics", "--namespace", metric["namespace"],
+                "--metric-name", metric["metric"], "--period", "60", "--statistics", "Sum",
+                "--start-time", start, "--end-time", datetime.now(timezone.utc).isoformat(),
+                "--output", "json", region=region,
+            ))
+            if any(point["Sum"] >= 1 for point in values["Datapoints"]):
+                pending.remove(name)
+        if not pending:
+            response = json.loads(aws("cloudwatch", "describe-alarms", "--alarm-names", *alarms,
+                                      "--output", "json", region=region))
+            ok = {alarm["AlarmName"] for alarm in response["MetricAlarms"] if alarm["StateValue"] == "OK"}
+            if ok == set(alarms):
+                print("Nightly backup and replica metrics arrived and both alarms are OK.")
+                return
+        time.sleep(30)
+    raise SystemExit("Recovery alarm verification timed out. Inspect CloudWatch metrics and alarm states.")
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def valid_database(path):
-    path = path.resolve()
-    with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
-        if db.execute("PRAGMA quick_check;").fetchall() != [("ok",)]:
-            raise SystemExit(f"SQLite quick_check failed for {path}.")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Team';").fetchone():
-            raise SystemExit(f"The database at {path} has no Team table.")
+    checkpoint.verify(path)
 
 
 def check_sidecars(path):
@@ -147,11 +191,9 @@ def check_sidecars(path):
 
 
 def verify_undo(path, archive, work):
-    copy = work / "checking.db"
     undo = work / "undo"
-    shutil.copyfile(path, copy)
     undo.mkdir()
-    subprocess.run(["python3", INFRA / "host/checkpoint.py", "install", copy, undo, archive], check=True)
+    checkpoint.unpack(path, archive, undo)
 
 
 def validate_bundle(bundle, work):
@@ -188,9 +230,14 @@ set +a
 """
 
 
+def request_digest(bundle_digest, mode, source, undo_key, expected):
+    fields = [bundle_digest, mode, source, undo_key, expected]
+    return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+
 def deploy(outputs, args):
     bucket, region = outputs["backup_bucket"], outputs["aws_region"]
-    print(f"Deployment ID {args.deploy_id}; expected prior epoch {args.expected or 'any'}.", flush=True)
+    print(f"DEPLOY_ID={args.deploy_id} expected prior epoch {args.expected or 'any'}.", flush=True)
     with tempfile.TemporaryDirectory(prefix="nba-upload-") as scratch:
         work = Path(scratch)
         bundle = work / "bundle.tgz"
@@ -215,7 +262,7 @@ def deploy(outputs, args):
                 aws("s3", "cp", "--only-show-errors", str(archive), f"s3://{bucket}/{undo_key}", region=region)
             aws("s3", "cp", "--only-show-errors", str(candidate), f"s3://{bucket}/{source}", region=region)
         aws("s3", "cp", "--only-show-errors", str(bundle), f"s3://{bucket}/releases/{bundle_digest}.tgz", region=region)
-    request = hashlib.sha256(json.dumps([bundle_digest, args.mode, source, undo_key, args.expected]).encode()).hexdigest()
+    request = request_digest(bundle_digest, args.mode, source, undo_key, args.expected)
     arguments = shlex.join([args.mode, source, undo_key, args.deploy_id, request, args.expected])
     script = host_script(outputs) + f"""
 release=/opt/nba-sim/releases/{bundle_digest}
@@ -226,7 +273,7 @@ if [[ ! -d $release ]]; then
     printf '%s  %s\n' {bundle_digest} "$work/bundle" | sha256sum -c
     mkdir "$work/release"
     tar --no-same-owner -xzf "$work/bundle" -C "$work/release"
-    chmod 0755 "$work/release"
+    chmod -R a+rX "$work/release"
     mv -T "$work/release" "$release"
     sync -f /opt/nba-sim/releases
 fi
@@ -242,12 +289,15 @@ def restore(output, key, outputs):
             "s3api", "list-objects-v2", "--bucket", bucket, "--prefix", "snapshots/",
             "--query", "Contents[?ends_with(Key, '.db')].[LastModified, Key]", "--output", "json", region=region,
         ))
+        candidates = [item for item in candidates or [] if item[1].endswith(
+            ("-manual.db", "-nightly.db", "-predeploy.db", "-committed.db")
+        )]
         if not candidates:
             raise SystemExit("No SQLite snapshots found.")
         _, key = max(candidates)
-    if output.exists():
+    if os.path.lexists(output):
         raise SystemExit(f"Restore output already exists at {output}.")
-    output.parent.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as staging:
         work = Path(staging)
         candidate = work / "restored.db"
@@ -255,29 +305,21 @@ def restore(output, key, outputs):
         aws("s3", "cp", "--only-show-errors", f"s3://{bucket}/{key}", str(candidate), region=region)
         candidate.chmod(0o600)
         valid_database(candidate)
-        undo_target = output.with_name(output.name + ".undo.tar.gz")
         try:
             aws("s3api", "get-object", "--bucket", bucket, "--key", key + ".undo.tar.gz", str(archive), region=region)
         except AwsError as error:
             if "NoSuchKey" not in str(error):
                 raise
         if archive.is_file():
-            archive.chmod(0o600)
             verify_undo(candidate, archive, work)
-            os.link(archive, undo_target)
-        try:
-            os.link(candidate, output)
-        except OSError:
-            if archive.is_file():
-                undo_target.unlink()
-            raise
+        checkpoint.publish(candidate, output, archive if archive.is_file() else None)
     print(f"Verified {key} and restored it to {output}.")
 
 
 def parse_args():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("secrets", "configure-host", "backup", "resize"):
+    for name in ("secrets", "configure-host", "backup", "resize", "check-alerts"):
         commands.add_parser(name)
     commands.add_parser("deploy").add_argument("bundle", type=Path)
     restore_parser = commands.add_parser("restore")
@@ -299,7 +341,7 @@ def parse_args():
         if args.mode == "replica" and not UUID.fullmatch(args.source):
             parser.error("RESTORE_REPLICA must be a replica epoch UUID.")
         args.expected = os.getenv("EXPECTED_EPOCH") or ""
-        if args.mode in {"snapshot", "replica"} and args.expected != "none" and not UUID.fullmatch(args.expected):
+        if (args.expected or args.mode in {"snapshot", "replica"}) and args.expected != "none" and not UUID.fullmatch(args.expected):
             parser.error("Set EXPECTED_EPOCH to the current replica epoch, or none for an empty origin.")
         args.deploy_id = os.getenv("DEPLOY_ID") or str(uuid.uuid4())
         if not UUID.fullmatch(args.deploy_id):
@@ -313,6 +355,8 @@ def main():
     verify_account()
     outputs = terraform_outputs()
     match args.command:
+        case "check-alerts":
+            check_alerts(outputs)
         case "secrets":
             set_secrets(outputs)
         case "deploy":

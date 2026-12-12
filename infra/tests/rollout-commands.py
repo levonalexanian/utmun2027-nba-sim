@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import signal
 import subprocess
 import sys
@@ -43,8 +44,14 @@ def stop(unit):
 
 
 def check_trial_auth():
-    if not (live / "credentials/admin-token.pending").is_file():
+    journal = store / "rollout"
+    if not journal.is_file():
         return True
+    _, candidate, deployment, _, _ = journal.read_text().splitlines()
+    if live.resolve() != Path(candidate).resolve() or (store / "completed" / deployment).exists():
+        return True
+    if not (live / "credentials/admin-token.pending").is_file() or active("nba-app.service"):
+        return False
     token = (root / "params/admin-token").read_text()
     request = urllib.request.Request(
         f"http://127.0.0.1:{os.environ['SIM_PORT']}/api/admin/popularity",
@@ -55,18 +62,31 @@ def check_trial_auth():
         with urllib.request.urlopen(request, timeout=2):
             print("The production credential admitted a write before commit.", file=sys.stderr)
             return False
-    except urllib.error.HTTPError as error:
-        if error.code != 401:
+    except urllib.error.URLError as error:
+        if not isinstance(error.reason, ConnectionRefusedError):
             raise
     with (run / "blocked-trial-writes").open("a") as log:
-        log.write("unauthorized\n")
+        log.write(live.resolve().name + "\n")
     return True
+
+
+def directives(unit, key):
+    lines = (root / "units" / unit).read_text().splitlines()
+    return [line.split("=", 1)[1].replace("/var/lib/nba-sim", str(store))
+            .replace("/run/nba-sim-tunnel-permit", str(run / "permit"))
+            .replace("/run/lock/nba-sim", str(run / "lock"))
+            for line in lines if line.startswith(key + "=")]
 
 
 def start(unit):
     if unit == "nba-tunnel.service":
         if (store / "deploying").exists() or (live / "isolated").exists():
             return False
+        condition, = directives(unit, "ExecCondition")
+        if subprocess.run(shlex.split(condition.removeprefix("+"))).returncode:
+            return False
+        with (run / "connector").open("a") as log:
+            log.write(live.resolve().name + " start\n")
         if (run / "fail-all").exists() or (live / "release/fail-tunnel").exists():
             return False
         if (live / "release/delay-ready").exists():
@@ -80,28 +100,29 @@ def start(unit):
         (run / "control.sock").unlink(missing_ok=True)
         command = [live / "release/litestream", "replicate", "-config", live / "litestream.yml"]
     elif unit == "nba-app.service":
-        env.update(
-            BIND_ADDRESS="127.0.0.1",
-            PORT=env["SIM_PORT"],
-            APP_ENV="production",
-            REQUEST_LOG="0",
-            DB_PATH=str(live / "db/nba.db"),
-            STATIC_DIR=str(live / "release/static"),
-            MIGRATIONS_DIR=str(live / "release/migrations"),
-            SNAPSHOT_DIR=str(live / "undo"),
-            CREDENTIALS_DIRECTORY=str(root / "run/app-credentials"),
-        )
+        env.update(line.split("=", 1) for line in directives(unit, "Environment"))
+        if env["PORT"] != "8080" or env["TRUST_CLOUDFLARE"] != "1":
+            return False
+        preflight, = directives(unit, "ExecStartPre")
+        if subprocess.run(shlex.split(preflight)).returncode:
+            return False
+        env["PORT"] = env["SIM_PORT"]
+        env["CREDENTIALS_DIRECTORY"] = str(root / "run/app-credentials")
         credentials = Path(env["CREDENTIALS_DIRECTORY"])
         credentials.mkdir(exist_ok=True)
         token = credentials / "admin-token"
-        token.write_bytes((live / "credentials/admin-token").read_bytes())
+        credential, = directives(unit, "LoadCredential")
+        key, source = credential.split(":")
+        if key != token.name:
+            return False
+        token.write_bytes(Path(source).read_bytes())
         if os.getuid() == 0:
             uid, gid = int(os.environ["SIM_UID"]), int(os.environ["SIM_GID"])
             os.chown(credentials, uid, gid)
             os.chown(token, uid, gid)
         credentials.chmod(0o700)
         token.chmod(0o600)
-        command = [live / "release/nba-sim"]
+        command = shlex.split(directives(unit, "ExecStart")[0])
     else:
         return False
     if os.getuid() == 0:
@@ -133,13 +154,21 @@ def systemctl(args):
 def aws(args):
     if args[:2] == ["ssm", "get-parameter"]:
         param = args[args.index("--name") + 1].rsplit("/", 1)[1]
+        if param not in ("admin-token", "tunnel-token") or args[2:] != [
+            "--name", f"/nba-sim/test/{param}", "--with-decryption", "--query", "Parameter.Value", "--output", "json",
+        ]:
+            return False
         print(json.dumps((root / "params" / param).read_text()))
         return True
     if args[:2] == ["cloudwatch", "put-metric-data"]:
+        if args[2:4] != ["--namespace", "nba-sim/test"] or args[-2:] != ["--value", "1"]:
+            return False
         with (run / "metrics").open("a") as log:
             log.write(args[args.index("--metric-name") + 1] + "\n")
         return not (run / "fail-metric").is_file()
-    if args[:2] == ["s3", "cp"]:
+    if args[:2] == ["s3api", "put-object"] and (run / "fail-storage").exists():
+        return False
+    if args[:2] == ["s3", "cp"] or args[0] == "s3api":
         command = [os.environ["SIM_AWS"], "--endpoint-url", os.environ["SIM_ENDPOINT"], *args]
         return subprocess.run(command).returncode == 0
     return False
@@ -155,20 +184,36 @@ def main():
     if command == "lsblk":
         print("259:2" if "MAJ:MIN" in args else str(root / "device") + " vol123")
     elif command == "blkid":
+        if "-p" in args:
+            (run / "probed").touch()
+            sys.exit(2 if (run / "blank").exists() else 1)
         print("ext4" if "TYPE" in args else "simulated-uuid")
     elif command == "findmnt":
         print("simulated-uuid 259:3" if (run / "wrong-mount").exists() else "simulated-uuid 259:2")
     elif command == "mountpoint":
         return not (run / "unmounted").exists()
     elif command == "wipefs":
+        if (run / "retained").exists():
+            print("ext4")
+            return True
+        if (run / "blank").exists() or (run / "probe-error").exists():
+            return True
         print("Simulated signature read failure", file=sys.stderr)
         return False
     elif command == "mkfs.ext4":
         (run / "formatted").touch()
+        return (run / "blank").exists()
+    elif command == "mount":
+        if args != [str(store)]:
+            return False
+        (run / "unmounted").unlink()
+    elif command in {"dnf", "resize2fs"}:
         return False
     elif command == "curl":
         if args[-1].endswith(":20241/ready"):
             ready = (run / "tunnel").is_file() and not (run / "tunnel-pending").exists()
+            with (run / "connector").open("a") as log:
+                log.write(live.resolve().name + (" 200\n" if ready else " 503\n"))
             print("200" if ready else "503", end="")
             return True
         os.execv(os.environ["SIM_CURL"], [os.environ["SIM_CURL"], *args])

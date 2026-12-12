@@ -96,11 +96,15 @@ valid_snapshot() {
 }
 
 copy_db() {
-    sqlite_as_app -readonly "$1" ".timeout 5000" ".backup '$2'" && valid_snapshot "$2"
+    [[ -s $1 ]] && sqlite_as_app -readonly "$1" ".timeout 5000" ".backup '$2'" && valid_snapshot "$2"
 }
 
 metric() {
     aws_cli cloudwatch put-metric-data --namespace "$METRIC_NAMESPACE" --metric-name "$1" --value 1
+}
+
+upload_snapshot() {
+    aws_cli s3api put-object --bucket "$BACKUP_BUCKET" --key "$1" --body "$2" --if-none-match '*' >/dev/null
 }
 
 snapshot() {
@@ -109,11 +113,13 @@ snapshot() {
         rm -f -- "$file" "$archive" &&
         copy_db "$dataset/db/nba.db" "$file" &&
         python3 "$checkpoint" pack "$file" "$archive" "$dataset/undo" "$dataset/db/.nba-snapshots" || return
-    key="snapshots/$(date -u +%Y%m%dT%H%M%S%NZ)-$(cat /proc/sys/kernel/random/uuid)-$label.db"
+    local kind=$label
+    if [[ -f $dataset/isolated ]]; then kind=isolated; fi
+    key="snapshots/$(date -u +%Y%m%dT%H%M%S%NZ)-$(cat /proc/sys/kernel/random/uuid)-$kind.db"
     if [[ -s $archive ]]; then
-        aws_cli s3 cp --only-show-errors "$archive" "s3://$BACKUP_BUCKET/$key.undo.tar.gz" || return
+        upload_snapshot "$key.undo.tar.gz" "$archive" || return
     fi
-    aws_cli s3 cp --only-show-errors "$file" "s3://$BACKUP_BUCKET/$key" || return
+    upload_snapshot "$key" "$file" || return
     printf 'Uploaded %s\n' "$key"
     case $label in
         predeploy|failed) persist "$dataset/recovery" "$key" || return ;;
@@ -137,7 +143,6 @@ dbs:
       bucket: $BACKUP_BUCKET
       path: replica/$epoch
       region: $AWS_REGION
-      endpoint: https://s3.dualstack.$AWS_REGION.amazonaws.com
       force-path-style: true
       sync-interval: 5s
 YAML
@@ -253,10 +258,22 @@ dataset_path() {
     [[ $1 == "$store/datasets/"* && ${1##*/} =~ $uuid_pattern && ${1%/*} == "$store/datasets" ]]
 }
 
+repair_dataset() {
+    local dataset=$1
+    dataset_path "$dataset" && verify_mount "$(data_device)" &&
+        remove_record "$dataset/recovery" &&
+        install -d -m 0700 -o nba-sim -g nba-sim "$dataset/undo" &&
+        chown -hR nba-sim:nba-sim "$dataset/db" "$dataset/undo" &&
+        replica_config "$dataset/db/nba.db" "${dataset##*/}" >"$dataset/litestream.yml.next" &&
+        chmod 0644 "$dataset/litestream.yml.next" &&
+        mv -Tf -- "$dataset/litestream.yml.next" "$dataset/litestream.yml"
+}
+
 start_origin() {
     local dataset=$1 readiness=production
     if [[ -f $dataset/isolated ]]; then readiness=isolated; fi
-    install_units "$dataset/release" &&
+    repair_dataset "$dataset" &&
+        install_units "$dataset/release" &&
         systemctl start nba-replica.service nba-app.service &&
         wait_for_app "$readiness"
 }
@@ -286,8 +303,8 @@ recover() {
         dataset_path "$candidate" && [[ $id =~ $uuid_pattern && $request =~ ^[a-f0-9]{64}$ ]] || return
         if [[ -f $store/completed/$id ]]; then
             [[ $(readlink "$live") == "$candidate" ]] || fail 'Completed rollout has an unexpected live dataset.' || return
-            keep_maintenance maintenance && stop_if_installed nba-app.service || return
-            if ! publish_admin_token "$candidate" || ! start_origin "$candidate" || ! start_tunnel; then
+            keep_maintenance maintenance && stop_if_installed nba-app.service && stop_if_installed nba-replica.service || return
+            if ! publish_admin_token "$candidate" || ! start_origin "$candidate" || ! verify_dump "$candidate/credentials/admin-token" || ! start_tunnel; then
                 keep_maintenance maintenance || return
                 printf 'Could not restart the completed rollout. Maintenance remains enabled.\n' >&2
                 return 3
@@ -346,7 +363,7 @@ rollback() {
 verify_dump() {
     local token_file=$1 code
     code=$( { printf 'Authorization: Bearer '; cat "$token_file"; printf '\n'; } |
-        curl -fsS --max-time 45 -H @- -o "$work/http-dump.db" -w '%{http_code}' http://127.0.0.1:8080/api/admin/dump)
+        curl -fsS --max-time 45 -H @- -o "$work/http-dump.db" -w '%{http_code}' http://127.0.0.1:8080/api/admin/dump) || return
     [[ $code == 200 ]] && valid_snapshot "$work/http-dump.db"
 }
 
@@ -392,7 +409,7 @@ deploy() {
     previous=$(readlink "$live" || true)
     [[ -z $previous ]] || dataset_path "$previous"
     epoch=${previous##*/}
-    if [[ $mode == snapshot || $mode == replica ]]; then
+    if [[ -n $expected || $mode == snapshot || $mode == replica ]]; then
         [[ ${epoch:-none} == "$expected" ]] ||
             fail "Restore was refused because the live epoch is ${epoch:-none}, expected $expected."
     fi
@@ -431,7 +448,8 @@ deploy() {
     read_secret tunnel-token
     epoch=$(cat /proc/sys/kernel/random/uuid)
     candidate=$store/datasets/$epoch
-    trap 'if [[ ! -f $journal ]] || ! grep -Fxq -- "$candidate" "$journal"; then rm -rf -- "$candidate"; fi; rm -rf -- "$work"' EXIT
+    staged=$candidate
+    trap 'rm -rf -- "$work"; if [[ ! -f $journal ]] || ! grep -Fxq -- "$staged" "$journal"; then rm -rf -- "$staged"; fi' EXIT
     install -d -m 0755 "$candidate"
     install -d -m 0700 -o nba-sim -g nba-sim "$candidate/db" "$candidate/undo"
     install -d -m 0700 "$candidate/credentials"
@@ -447,10 +465,6 @@ deploy() {
         install -m 0600 "$work/restore.db" "$candidate/db/nba.db"
         python3 "$checkpoint" install "$candidate/db/nba.db" "$candidate/undo" "$work/restore.undo.tar.gz"
     fi
-    if [[ -n $previous ]]; then
-        install -d -m 0700 -o nba-sim -g nba-sim "$previous/undo"
-        install -d -m 0700 "$previous/credentials"
-    fi
 
     persist "$journal" "$previous" "$candidate" "$id" "$request" "$mode"
     trap rollback EXIT
@@ -464,7 +478,9 @@ deploy() {
     fi
     stop_if_installed nba-replica.service
     if [[ -n $previous ]]; then
-        if [[ -s $previous/db/nba.db && $(sqlite_as_app -readonly "$previous/db/nba.db" 'PRAGMA quick_check;') == ok ]]; then
+        repair_dataset "$previous"
+        if [[ -s $previous/db/nba.db ]] &&
+            [[ $(sqlite_as_app -readonly "$previous/db/nba.db" "PRAGMA quick_check; PRAGMA foreign_key_check; SELECT name FROM sqlite_master WHERE type='table' AND name='Team';") == $'ok\nTeam' ]]; then
             snapshot predeploy "$previous"
         elif [[ $mode == snapshot || $mode == replica ]]; then
             printf 'Preserving the unreadable previous database on disk at %s.\n' "$previous" >&2
@@ -481,10 +497,16 @@ deploy() {
         init) sqlite_as_app "$candidate/db/nba.db" 'PRAGMA user_version=0;' ;;
     esac
     chown -R nba-sim:nba-sim "$candidate/db" "$candidate/undo"
+    cp -R "$release/static" "$candidate/static"
+    if [[ -n $previous && -d $previous/release/static/assets ]]; then
+        cp -Rn "$previous/release/static/assets/." "$candidate/static/assets/"
+    fi
+    chmod -R a+rX "$candidate/static"
     install_units "$release"
     switch_link "$candidate" "$live"
     systemctl start nba-replica.service nba-app.service
     wait_for_app "$readiness"
+    setpriv --reuid=nba-sim --regid=nba-sim --init-groups python3 "$checkpoint" prune "$candidate/db/nba.db" "$candidate/undo"
     wait_for_replica "$candidate" 50
     "$release/litestream" restore -config "$candidate/litestream.yml" -o "$work/replica.db" "$candidate/db/nba.db"
     valid_snapshot "$work/replica.db"
@@ -497,11 +519,16 @@ deploy() {
     snapshot rollout "$candidate"
     systemctl enable nba-replica.service nba-app.service nba-tunnel.service nba-backup.timer nba-replica-probe.timer
     systemctl start nba-backup.timer nba-replica-probe.timer
+    systemctl stop nba-app.service
     start_tunnel
+    keep_maintenance maintenance
     persist "$store/completed/$id" "$request" "$epoch"
     publish_admin_token "$candidate"
     systemctl restart nba-app.service
     wait_for_app "$readiness"
+    verify_dump "$candidate/credentials/admin-token"
+    if [[ $readiness == production ]]; then snapshot committed "$candidate"; fi
+    start_tunnel
     remove_record "$gate" "$journal"
     rm -f -- "$permit"
     trap 'rm -rf -- "$work"' EXIT
@@ -524,6 +551,10 @@ case ${1:-} in
         [[ ! -f $journal && ! -f $gate ]] || exit 0
         dataset=$(mounted_live)
         wait_for_replica "$dataset" 35
+        probe_key="replica/probes/${dataset##*/}"
+        aws_cli s3api put-object --bucket "$BACKUP_BUCKET" --key "$probe_key" --body "$dataset/litestream.yml" >/dev/null
+        aws_cli s3api get-object --bucket "$BACKUP_BUCKET" --key "$probe_key" "$work/probe" >/dev/null
+        cmp "$dataset/litestream.yml" "$work/probe"
         metric ReplicaSyncSucceeded
         ;;
     resize)
