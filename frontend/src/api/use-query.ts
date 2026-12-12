@@ -43,7 +43,11 @@ function createQuery<T>(expire?: () => void) {
 
   function markStale() {
     clearTimeout(watchdog);
-    if (firstFailure === undefined || result.stale || result.data === undefined || !Number.isFinite(pollInterval())) return;
+    if (firstFailure === undefined || result.stale || result.data === undefined) return;
+    if (!Number.isFinite(pollInterval())) {
+      if (expire) publish({ ...result, stale: true });
+      return;
+    }
     const delay = firstFailure + staleDelay - Date.now();
     if (delay <= 0) publish({ ...result, stale: true });
     else watchdog = setTimeout(markStale, delay);
