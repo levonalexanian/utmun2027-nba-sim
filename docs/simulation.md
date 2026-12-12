@@ -15,6 +15,12 @@ start year. The engine persistence interface accepts date-based commands such as
 The committee trade deadline coincides with the last regular-season day.
 [HTTP simulation controls](api.md#dashboard-simulation-and-phases)
 
+The Background Guide calls this an 82-day season. The simulator counts 82 games
+per team across 164 calendar days so teams have rest days. Day 82 is halfway.
+Use day 164 for the deadline unless a game has moved to a later day.
+New schedules give each team 20 or 21 home games per half and split four-game
+matchups evenly between venues. Existing schedules keep their original venues.
+
 Each game uses the SplitMix64 v1 stream initialized from its stored `Game.seed`.
 The schema protocol specifies the SHA-256 keys for game and lottery seeds. The
 schedule shuffles rounds and venues using a separate `nba-mun/v1|schedule|year|seasonSeed`
@@ -51,9 +57,9 @@ reference stays fixed across the run and updates after roster or rating changes.
 | Knob | Effect |
 | --- | --- |
 | Player ratings and position | Offense and playmaking shape shot volume. Shooter skill and on-court team offense and defense shape efficiency. Position and team tactics set three-point frequency. Defensive and rebounding ratings influence coverage, steals, blocks and who collects misses. |
-| Rotation and target minutes | Healthy starters open the game in rotation order, with reserves filling any empty slots. Regulation playing time is tracked against each player’s target as the clock runs, including partial minutes after a foul-out. Explicit positive targets are scaled to the available minutes. A zero target keeps a player out of the initial rotation when five others are available. Healthy players with a zero target can still enter after fouls. The default rotation tightens from ten to eight players in the postseason. |
+| Rotation and target minutes | Healthy starters open the game in rotation order, with reserves filling any empty slots. Feasible positive targets take priority. Blank targets share the remaining minutes by rotation weight. The engine redistributes infeasible minutes and reserves up to four closing minutes for the five highest-minute eligible players. A zero target keeps a player out of the initial rotation when five others are available. Healthy players with a zero target can still enter after fouls. The default rotation tightens from ten to eight players in the postseason. |
 | Pace, three-point emphasis and defensive focus | Pace sets possession volume by up to two possessions from the baseline. Each step in three-point emphasis shifts shot selection by 2.5 percentage points. Perimeter or interior focus changes the corresponding shot's make chance by roughly one percentage point. |
-| Staff and development | Head coaches adjust shot efficiency by up to 0.09 percentage points per quality point of advantage. The selected development plan gives a small bonus to the relevant rating. Nutrition and load management can reduce injury risk by up to 25% combined. |
+| Staff and development | Head coaches adjust shot efficiency by up to 0.09 percentage points per quality point of advantage. Development adds 0.04 to 0.12 standard deviations as quality rises from 0 to 10. A targeted plan applies the bonus to one skill. Balanced training divides it evenly across shooting, playmaking, defense and rebounding. Nutrition and load management can reduce injury risk by up to 25% combined. |
 | Home court, fatigue and morale | Home court modestly improves scoring chances. Minutes in the previous two calendar days and heavy minutes during a game reduce efficiency. Owning at least one used pick flagged for morale that season gives the team a shooting bonus that fades over the first 20 regular-season days. The team receives one bonus regardless of the number of flagged picks. |
 | Injuries | Healthy players can sustain injuries after an appearance. Minutes, recent workload and durability affect risk. Most absences last one to three games, with rarer absences of up to 45 games. The engine caps new injuries so each team keeps at least five healthy players. If more players roll an injury than the floor allows, the seeded stream selects among them. Injury counts apply to the season in which they occur and follow the player through trades in that season. When injuries overlap, the longest remaining absence supplies the DNP reason and all active injuries for that season count down together. |
 
@@ -80,6 +86,11 @@ regular-season ranking. The 2026 order follows the published draft with the
 League Office's assignments for Seattle and Las Vegas. Lottery slots belong to
 the original franchises. The office applies the result to draft assets, using
 their recorded ownership and adjudicated protections. [NBA lottery weights](https://www.nba.com/news/nba-board-governors-approve-new-draft-lottery-system)
+
+`Lottery.lottery` takes all 32 original franchises in reverse league-wide
+regular-season order, including tiebreakers, as `~worst_first`. In 2027 the
+Washington original first becomes eligible at pick 2 and Utah's at pick 6,
+even after a trade. Both have zero first-draw weight.
 
 ## Persistence and recovery
 

@@ -140,7 +140,9 @@ Use these 15 season-unique playoff slots, with game numbers 1–7 in a best-of-s
 | Finals | | | `FINALS`, with a NULL conference and home-court advantage based on regular-season record and tiebreakers. |
 
 The frontend renders placeholders for unfilled slots using the slot vocabulary. Insert the
-`PlayoffSeries` row when both teams are known. Set `Game.revealedAt` to release a final
+`PlayoffSeries` rows for a new round once every series in the preceding round
+has a winner. A downstream matchup requires both feeder winners to be public.
+Set `Game.revealedAt` to release a final
 postseason game and `PlayoffSeries.revealedAt` to release a series winner. Regular-season
 finalization normally sets the reveal timestamp in the same transaction. Until an office reveal, projector and public
 views hide scores, box scores, series wins and downstream participants that would reveal
