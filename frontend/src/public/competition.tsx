@@ -11,13 +11,17 @@ import { publicPoll } from "../ui/polling";
 import { Empty, PageTitle, Panel, Tabs, TeamChip, usePageTitle } from "../ui/ui";
 import { PlayerLink, ScoreGrid, StandingTable, TeamSelect, scorePresentation } from "./components";
 import { conferenceLabel, parseInteger, recordsByTeam, useStandings, useTeamNames, withFilters } from "./data";
+import { useLeagueStatus } from "../ui/status";
 import "./competition.css";
 
 const conferenceTabs = [["EAST", "Eastern"], ["WEST", "Western"]] as const;
 
 export function StandingsPage() {
-  const [view, setView] = useState<"conference" | "division">("conference");
-  const [active, setActive] = useState("EAST");
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "division" ? "division" : "conference";
+  const active = params.get("conference") === "WEST" ? "WEST" : "EAST";
+  const setView = (view: string) => setParams(withFilters(params, { view }));
+  const setActive = (conference: string) => setParams(withFilters(params, { conference }));
   const tabsId = useId();
   const desktop = useDesktop();
   const query = useStandings();
@@ -53,23 +57,27 @@ export function StandingsPage() {
 const maxDay = 10_000;
 const stages = ["REGULAR_SEASON", "PLAY_IN", "PLAYOFFS"];
 
-function DayField({ day, min, max, select }: { day: number | undefined; min: number; max: number; select: (day: number) => void }) {
+function DayField({ navigation, day, min, max, select }: { navigation: string; day: number | undefined; min: number; max: number; select: (day: number) => void }) {
   const [draft, setDraft] = useState<string>();
-  useEffect(() => { setDraft(undefined); }, [day, min, max]);
-  function commit() {
-    if (draft === undefined) return;
-    const next = parseInteger(draft, min, max);
-    if (next !== undefined && next !== day) select(next);
+  useEffect(() => setDraft(undefined), [navigation]);
+  const parsed = draft === undefined ? day : parseInteger(draft, min, max);
+  function commit(step = 0) {
+    if (parsed !== undefined && (step || draft !== undefined)) select(parsed + step);
     setDraft(undefined);
   }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") commit();
     if (event.key === "Escape") setDraft(undefined);
   }
-  return <label className="form-label w-24">Day
-    <input className="field" type="number" min={min} max={max} value={draft ?? day ?? ""}
-      onChange={(event) => setDraft(event.currentTarget.value)} onBlur={commit} onKeyDown={onKeyDown} />
-  </label>;
+  return <div className="flex items-end gap-2" role="group" aria-label="Day stepper"
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) commit(); }}>
+    <button className="action size-11" type="button" aria-label="Previous day" disabled={parsed === undefined || parsed <= min} onClick={() => commit(-1)}>←</button>
+    <label className="form-label w-24">Day
+      <input className="field" type="number" min={min} max={max} value={draft ?? day ?? ""}
+        onChange={(event) => setDraft(event.currentTarget.value)} onKeyDown={onKeyDown} />
+    </label>
+    <button className="action size-11" type="button" aria-label="Next day" disabled={parsed === undefined || parsed >= max} onClick={() => commit(1)}>→</button>
+  </div>;
 }
 
 export function SchedulePage() {
@@ -85,12 +93,9 @@ export function SchedulePage() {
   const max = range?.to ?? maxDay;
   const requestedDay = range ? Math.min(max, Math.max(min, dayParam ?? min)) : dayParam;
   const teams = useTeamNames();
-  const filters = { day: requestedDay, team, stage, season };
-  const query = useQuery(apiUrl("/schedule", filters), async (signal) => {
-    if (requestedDay !== undefined || !team) return api.schedule(filters, signal);
-    const schedule = await api.schedule({ stage, season }, signal);
-    return schedule.day === null ? schedule : api.schedule({ ...filters, day: schedule.day, season: schedule.seasonYear }, signal);
-  }, publicPoll);
+  const { status } = useLeagueStatus();
+  const filters = { day: requestedDay, team: requestedDay === undefined ? undefined : team, stage, season };
+  const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
   const day = requestedDay ?? query.data?.day ?? undefined;
   const standings = useStandings(season);
   const records = standings.data?.seasonYear === query.data?.seasonYear ? recordsByTeam(standings.data) : undefined;
@@ -99,23 +104,44 @@ export function SchedulePage() {
   }
   const allDays = withFilters(params, { fromDay: undefined, toDay: undefined, day });
   return <>
-    <PageTitle title="Schedule" detail={range ? `Simulation results · Days ${range.from}–${range.to}` : "Matchups and results by simulation day."}
-      actions={range && <Link className="action" to={`/schedule?${allDays}`}>All days</Link>} />
+    <PageTitle title="Schedule" detail={[
+      query.data && seasonLabel(query.data.seasonYear),
+      range ? `Simulation results · Days ${range.from}–${range.to}` : "Matchups and results by simulation day.",
+    ].filter(Boolean).join(" · ")} actions={<div className="cluster">
+      {range && <Link className="action" to={`/schedule?${allDays}`}>All days</Link>}
+      {season && season !== status?.seasonYear && <Link className="action" to={`/schedule?${withFilters(params, {
+        season: undefined, day: undefined, fromDay: undefined, toDay: undefined,
+      })}`}>Current season</Link>}
+    </div>} />
     <div className="panel panel-pad flex flex-wrap items-end gap-3">
-      <div className="cluster flex-nowrap" aria-label="Day stepper">
-        <button className="action" type="button" aria-label="Previous day" disabled={day === undefined || day <= min} onClick={() => day !== undefined && change("day", day - 1)}>←</button>
-        <DayField day={day} min={min} max={max} select={(value) => change("day", value)} />
-        <button className="action" type="button" aria-label="Next day" disabled={day === undefined || day >= max} onClick={() => day !== undefined && change("day", day + 1)}>→</button>
-      </div>
+      <DayField navigation={params.toString()} day={day} min={min} max={max} select={(value) => change("day", value)} />
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
       <label className="form-label">Stage<select className="field" value={stage ?? ""} onChange={(event) => change("stage", event.target.value)}>
         <option value="">All stages</option>
         {stages.map((item) => <option key={item} value={item}>{words(item)}</option>)}
       </select></label>
     </div>
-    <QueryView query={query}>{({ games }) => games.length ? <ScoreGrid games={games} records={records} /> :
-      <div className="panel"><Empty>No games are scheduled for these filters.</Empty></div>}</QueryView>
+    <QueryView query={query}>{(schedule) => {
+      const filterDay = requestedDay === undefined && team;
+      if (filterDay && (schedule.nextOffset !== null || (teams.data && !Object.hasOwn(teams.names, team)) || teams.error)) {
+        return <TeamSchedule day={day} season={schedule.seasonYear} stage={stage} team={team} records={records} />;
+      }
+      const games = filterDay ? schedule.games.filter((game) => game.homeTeam === team || game.awayTeam === team) : schedule.games;
+      return <Matchups games={games} records={records} />;
+    }}</QueryView>
   </>;
+}
+
+type Records = ReturnType<typeof recordsByTeam> | undefined;
+
+function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: string; team: string; records: Records }) {
+  const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
+  return <QueryView query={query}>{({ games }) => <Matchups games={games} records={records} />}</QueryView>;
+}
+
+function Matchups({ games, records }: { games: Game[]; records: Records }) {
+  return games.length ? <ScoreGrid games={games} records={records} /> :
+    <div className="panel"><Empty>No games are scheduled for these filters.</Empty></div>;
 }
 
 type GameTotals = Totals & { plusMinus: number };

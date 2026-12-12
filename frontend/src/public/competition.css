@@ -1,4 +1,9 @@
 @layer components {
+  @media (max-width: 479px) {
+    .standings-table-shell .stats-table :is(th,td) { padding-inline: 3px; font-size: 12px; }
+    .standings-table-shell .stats-table :is(th,td):nth-child(n+8) { padding-inline: 10px; }
+    .standings-table-shell .team-link span + span { display: none; }
+  }
   .game-scorebug { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 16px; gap: 12px; align-items: center; }
   .game-scorebug-team { display: grid; gap: 8px; }
   .game-scorebug-home { text-align: right; }

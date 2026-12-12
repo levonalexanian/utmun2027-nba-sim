@@ -181,7 +181,7 @@ test("uses the stage default before applying a team and reads historical standin
   await page.route((url) => url.pathname === "/api/schedule", (route) => {
     const params = new URL(route.request().url()).searchParams;
     seen.push(params);
-    return route.fulfill({ json: { seasonYear: 2026, day: 150, nextOffset: null, games: params.has("team") ? [game] : [] } });
+    return route.fulfill({ json: { seasonYear: 2026, day: 150, nextOffset: null, games: [game, { ...game, id: 100, homeTeam: "MIN", awayTeam: "PHI" }] } });
   });
   const standings = regular.standings;
   await page.route((url) => url.pathname === "/api/standings", (route) => {
@@ -194,8 +194,33 @@ test("uses the stage default before applying a team and reads historical standin
   const tile = page.getByRole("link", { name: new RegExp(`^${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}\\. Final`) });
   await expect(tile).toBeVisible();
   await expect(tile.getByText(/^[0-9]+–[0-9]+$/)).toHaveCount(2);
+  await expect(page.getByText(/2026–27 · Matchups/)).toBeVisible();
+  await expect(page.locator(".score-tile")).toHaveCount(1);
   expect(seen.map((params) => Object.fromEntries(params))).toEqual([
     { season: "2026", stage: "PLAYOFFS" },
-    { day: "150", season: "2026", stage: "PLAYOFFS", team: game.homeTeam },
   ]);
+});
+
+test("keeps a pending day across a poll and steps from the edited day", async ({ page }) => {
+  let day = 1;
+  await page.clock.install();
+  await page.route("**/api/schedule*", (route) => route.fulfill({ json: {
+    seasonYear: 2026, day, games: [box.game], nextOffset: null,
+  } }));
+  await page.goto("/schedule");
+  const group = page.getByRole("group", { name: "Day stepper" });
+  const field = group.getByRole("spinbutton");
+  await expect(field).toHaveValue("1");
+  await field.fill("4");
+  day = 2;
+  const refresh = page.waitForResponse("**/api/schedule");
+  await page.clock.fastForward(16_000);
+  await refresh;
+  await expect(field).toHaveValue("4");
+  await group.getByLabel("Next day").click();
+  await expect(page).toHaveURL(/day=5$/);
+  await field.fill("2");
+  await group.getByLabel("Previous day").click();
+  await expect(page).toHaveURL(/day=1$/);
+  await expect(group.getByLabel("Previous day")).toBeDisabled();
 });

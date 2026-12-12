@@ -11,6 +11,7 @@ import { PlayerLink, ScoreTile, StandingTable, TeamLink, TeamSelect, Transaction
 import { conferenceLabel, maxOffset, pageSize, parseInteger, useStandings, recordsByTeam, useLatestResults, useTeamNames, withFilters, withPageFilter } from "./data";
 import { ResultsPage } from "./pagination";
 import { PopularityChart, PopularityDelta, PopularityMeter } from "./popularity";
+import "./competition.css";
 import "./league.css";
 
 const leaderStatLabels: Record<LeaderStat, string> = {

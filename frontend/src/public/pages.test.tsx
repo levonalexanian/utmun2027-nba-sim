@@ -86,20 +86,21 @@ describe("delegate pages", () => {
   });
 
   it("replaces a day by keyboard, requests the selected season and preserves filters", async () => {
-    const early = regular.gameDetails["49"].game as Game;
-    const late = regular.gameDetails["50"].game as Game;
+    const early = { ...regular.gameDetails["49"].game, seasonYear: 2027, stage: "PLAYOFFS", homeTeam: "BOS" } as Game;
+    const late = { ...regular.gameDetails["50"].game, seasonYear: 2027, stage: "PLAYOFFS", homeTeam: "BOS" } as Game;
     const schedule = vi.spyOn(api, "schedule").mockImplementation(async (filters) => ({
       day: Number(filters?.day), seasonYear: 2027, nextOffset: null,
       games: filters?.day === 41 ? [{ ...late, day: 41 }] : [{ ...early, day: 40 }],
     }));
     open("/schedule?fromDay=40&toDay=41&team=BOS&stage=PLAYOFFS&season=2027");
     const user = userEvent.setup();
-    expect(await screen.findByText("Simulation results · Days 40–41")).toBeTruthy();
+    expect(await screen.findByText("2027–28 · Simulation results · Days 40–41")).toBeTruthy();
     const day = await screen.findByRole<HTMLInputElement>("spinbutton", { name: "Day" });
     expect(day.valueAsNumber).toBe(40);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous day" }).disabled).toBe(true);
     const first = await screen.findByRole<HTMLAnchorElement>("link", { name: /Final/ });
     expect(first.getAttribute("href")).toBe("/games/49");
+    expect(schedule).toHaveBeenCalledWith({ day: 40, season: 2027, stage: "PLAYOFFS", team: "BOS" }, expect.any(AbortSignal));
     await user.clear(day);
     await user.type(day, "41{Enter}");
     const second = await screen.findByRole<HTMLAnchorElement>("link", { name: /Final/ });

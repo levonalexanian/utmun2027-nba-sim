@@ -15,7 +15,7 @@ export function PlayerLink({ slug, name, className, children }: { slug: string; 
 }
 
 export function TeamLink({ abbr, name }: { abbr: string; name?: string }) {
-  return <Link className="team-link" to={`/teams/${abbr}`} aria-label={name ? undefined : abbr}>
+  return <Link className="team-link" to={`/teams/${abbr}`} aria-label={name ? `${abbr} ${name}` : abbr}>
     <TeamChip abbr={abbr} size={20} />{name && <span>{name}</span>}
   </Link>;
 }
@@ -48,10 +48,11 @@ export function CutoffLegend() {
 export function StandingTable({ caption, rows, names, compact = false, cutoff = false }: {
   caption: string; rows: Standing[]; names: Record<string, string>; compact?: boolean; cutoff?: boolean;
 }) {
+  const bestWins = Math.max(0, ...rows.map(({ wins }) => wins));
   const columns: TableColumn<Standing>[] = [
     { id: "seed", label: "Seed", numeric: true, cell: (row) => <span title={cutoff && row.seed <= 6 ? "Playoffs" : cutoff && row.seed <= 10 ? "Play-in" : undefined}>{row.seed}</span> },
     { id: "team", label: "Team", pinned: true, rowHeader: true, cell: (row) => <TeamLink abbr={row.team} name={names[row.team]} /> },
-    { id: "w", label: "W", numeric: true, cell: ({ wins, seed }) => <span className={seed === 1 ? "font-semibold" : ""}>{wins}</span> },
+    { id: "w", label: "W", numeric: true, cell: ({ wins }) => <span className={wins > 0 && wins === bestWins ? "font-semibold" : ""}>{wins}</span> },
     { id: "l", label: "L", numeric: true, cell: ({ losses }) => losses },
     { id: "pct", label: "Pct", numeric: true, cell: ({ winPct }) => fraction(winPct) },
     { id: "gb", label: "GB", numeric: true, cell: ({ gamesBack }) => <GamesBack value={gamesBack} /> },
