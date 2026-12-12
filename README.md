@@ -50,12 +50,22 @@ Keep savepoints local to their migration file. The backend owns the outer transa
 
 `make db-dump` writes a private admin dump under project-level `local/secrets/dumps/`. Set `DUMP_DIR` to choose another destination. Export the target's `ADMIN_TOKEN` from its private credential file before running `make db-dump APP_URL=https://nba.example.org`. Remote URLs require HTTPS. Loopback URLs can use HTTP.
 
-The [repository ruleset](.github/rulesets/ci-passed.json) requires a pull request and passing CI against the current main branch. An administrator can import it from **Settings → Rules → Rulesets → New ruleset → Import a ruleset** on first setup. When the JSON changes, update the existing active ruleset through settings or the Rulesets API. Check its live configuration without changing it with the following commands. [GitHub ruleset management](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)
+The [repository ruleset](.github/rulesets/ci-passed.json) specifies merge commits, a pull request, and successful CI, TruffleHog and CodeQL jobs against current main. Wait for the named jobs to run on a PR before requiring them. A successful analysis job does not itself enforce an alert severity threshold. An administrator can import it from **Settings → Rules → Rulesets → New ruleset → Import a ruleset** on first setup. When the JSON changes, update the existing active ruleset through settings or the Rulesets API. Check its live configuration without changing it with the following commands. [GitHub ruleset management](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)
 
 ```sh
 ruleset_id=$(gh api 'repos/{owner}/{repo}/rulesets' --jq '.[] | select(.name == "ci-passed") | .id')
-gh api "repos/{owner}/{repo}/rulesets/$ruleset_id" --jq '{enforcement,target,bypass_actors,conditions,rules}'
+gh api "repos/{owner}/{repo}/rulesets/$ruleset_id" |
+  jq -e --slurpfile expected .github/rulesets/ci-passed.json '
+    def policy:
+      {name, enforcement, target, bypass_actors, conditions, rules}
+      | .rules |= (sort_by(.type) | map(
+          if .type == "required_status_checks" then
+            .parameters |= (.do_not_enforce_on_create //= false | .required_status_checks |= sort_by(.context))
+          else . end));
+    policy == ($expected[0] | policy)'
 ```
+
+Run `mise run lint-workflows` to test the CI policy locally. Update the Node version in `mise.toml` and the pinned frontend image in `infra/Dockerfile` together.
 
 ## Hosting
 
