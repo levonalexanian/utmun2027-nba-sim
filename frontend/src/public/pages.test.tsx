@@ -6,7 +6,7 @@ import App from "../App";
 import { api } from "../api/client";
 import type { Game, PlayerDetail, Series } from "../api/types";
 import regular from "../api/fixtures/regular.json";
-import { SalaryPips } from "./components";
+import { CapMeter, SalaryPips, StandingTable } from "./components";
 import { Bracket } from "./playoffs";
 
 function open(path: string) {
@@ -20,6 +20,20 @@ function phone() {
 }
 
 describe("delegate pages", () => {
+  it("scales cap overflow and marks the actual limit", () => {
+    const cap = { ...regular.teamProfiles.BOS.cap, used: 60, limit: 45, room: -15 };
+    const { container } = render(<CapMeter cap={cap} abbr="DET" />);
+    expect(container.querySelector<HTMLElement>(".cap-over")!.style.getPropertyValue("--cap-fill")).toBe("75%");
+    expect(screen.getByText(/15 over/)).toBeTruthy();
+  });
+
+  it("emphasizes tied wins independently of conference seed", () => {
+    const rows = regular.standings.divisions[0].teams.slice(0, 3).map((row, i) =>
+      ({ ...row, seed: i + 2, wins: i ? 4 : 3, losses: i }));
+    const { container } = render(<MemoryRouter><StandingTable caption="Division" names={{}} rows={rows} /></MemoryRouter>);
+    expect(Array.from(container.querySelectorAll(".font-semibold"), (e) => e.textContent)).toEqual(["4", "4"]);
+  });
+
   it("switches the conference and wraps keyboard focus through the mobile tabs", async () => {
     phone();
     open("/standings");

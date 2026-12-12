@@ -111,8 +111,8 @@ export function ScoreTile({ game, records, detail }: { game: Game; records?: Rec
   </Link>;
 }
 
-export function ScoreGrid({ games, records, empty = "No games are scheduled for this day." }: { games: Game[]; records?: Record<string, Standing>; empty?: string }) {
-  return games.length ? <div className="score-grid">{games.map((game) => <ScoreTile key={game.id} game={game} records={records} />)}</div> : <Empty>{empty}</Empty>;
+export function ScoreGrid({ games, records }: { games: Game[]; records?: Record<string, Standing> }) {
+  return <div className="score-grid">{games.map((game) => <ScoreTile key={game.id} game={game} records={records} />)}</div>;
 }
 
 export const transactionKinds: Partial<Record<AuditKind, readonly [tag: string, filter: string]>> = {
@@ -148,16 +148,21 @@ export function CapMeter({ cap, abbr }: { cap: Cap; abbr: string }) {
     observer.observe(bar.current);
     return () => observer.disconnect();
   }, []);
-  const segmented = cap.limit > 0 && width >= cap.limit * 6;
-  const fill = Math.min(100, Math.max(0, 100 * cap.used / Math.max(1, cap.limit)));
+  const scale = Math.max(1, cap.limit, cap.used);
+  const segmented = width >= scale * 6;
+  const fill = 100 * Math.min(cap.used, cap.limit) / scale;
   return <div className="grid gap-2" style={{ "--team-primary": teamColor(abbr)?.primary } as CSSProperties}>
     <div className="flex flex-wrap justify-between gap-2">
       <span><b>{cap.used} / {cap.limit}</b> <span className={cap.room < 0 ? "text-loss" : "text-muted"}>· {cap.room < 0 ? `${-cap.room} over` : `${cap.room} room`}</span></span>
       <span className="text-muted">Roster <b className="text-text">{cap.rosterCount}/{cap.rosterMax}</b></span>
     </div>
     <div ref={bar} className={`cap-bar ${segmented ? "cap-segmented" : ""} ${cap.room < 0 ? "cap-over" : ""}`} style={{
-      "--cap-fill": `${fill}%`, "--cap-step": segmented ? `${100 / cap.limit}%` : undefined,
-    } as CSSProperties} aria-hidden="true"><span className="cap-marker" /></div>
+      background: cap.room < 0 ? "linear-gradient(to right, var(--team-primary) var(--cap-fill), var(--color-loss) var(--cap-fill))" : undefined,
+      "--cap-fill": `${fill}%`, "--cap-step": segmented ? `${100 / scale}%` : undefined,
+    } as CSSProperties} aria-hidden="true">
+      {cap.used > 0 && cap.room > 0 && <span className="absolute inset-y-0 left-[var(--cap-fill)] w-0.5 bg-text" />}
+      <span className={cap.room < 0 ? "absolute -inset-y-[3px] left-[var(--cap-fill)] w-0.5 bg-text" : "cap-marker"} />
+    </div>
   </div>;
 }
 

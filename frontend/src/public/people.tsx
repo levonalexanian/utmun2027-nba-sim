@@ -83,7 +83,7 @@ export function TeamPage() {
           {roster.length ? <DataTable caption={`${team.name} roster`} columns={rosterColumns(cap.maxIndividualSalary)} rows={roster} rowKey={(player) => player.slug} /> :
             <Empty>{team.isExpansion ? "The roster fills through the expansion draft and later signings." : "Players appear once the opening roster is loaded."}</Empty>}
         </Panel>
-        <Panel title="Recent games"><div className="p-3"><ScoreGrid games={recentGames} empty="Results appear after the team plays its first game." /></div></Panel>
+        <Panel title="Recent games"><div className="p-3">{recentGames.length ? <ScoreGrid games={recentGames} /> : <Empty>Results appear after the team plays its first game.</Empty>}</div></Panel>
         <Panel title="Team transactions"><TransactionFeed entries={transactions} /></Panel>
       </div>
       <div className="stack team-details content-start">
