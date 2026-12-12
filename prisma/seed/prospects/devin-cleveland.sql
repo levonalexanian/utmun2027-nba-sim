@@ -1,13 +1,13 @@
 INSERT INTO "Player" (
     "slug", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "country",
-    "previousTeam",
+    "previousTeam", "jerseyNumber",
     "noHistoryReason"
 )
 VALUES (
     'devin-cleveland', 'Devin Cleveland', 'SG', 'PG',
     75, 175, 'USA',
-    'La Lumiere School',
+    'La Lumiere School', '2',
     'High school prospect at La Lumiere School with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/devin-cleveland/'
 );
 

@@ -1,12 +1,12 @@
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country",
-    "college", "previousTeam", "draftYear", "noHistoryReason"
+    "college", "previousTeam", "jerseyNumber", "draftYear", "noHistoryReason"
 )
 VALUES (
     'richie-saunders', 1643563, 'Richie Saunders', 'SG', NULL,
     77, 205, '2001-09-19', 'USA',
-    'BYU', 'BYU', 2026,
+    'BYU', 'BYU', '15', 2026,
     'Entered the 2026 draft from BYU with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/richie-saunders'
 );
 

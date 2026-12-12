@@ -1,12 +1,12 @@
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country",
-    "college", "previousTeam", "draftYear", "noHistoryReason"
+    "college", "previousTeam", "jerseyNumber", "draftYear", "noHistoryReason"
 )
 VALUES (
     'rafael-castro', 1643572, 'Rafael Castro', 'C', NULL,
     81, 224, '2003-03-30', 'USA',
-    'George Washington', 'George Washington', 2026,
+    'George Washington', 'George Washington', '30', 2026,
     'Entered the 2026 draft from George Washington with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/rafael-castro'
 );
 

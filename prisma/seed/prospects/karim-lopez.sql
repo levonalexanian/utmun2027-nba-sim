@@ -1,12 +1,12 @@
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country",
-    "college", "previousTeam", "draftYear", "noHistoryReason"
+    "college", "previousTeam", "jerseyNumber", "draftYear", "noHistoryReason"
 )
 VALUES (
     'karim-lopez', 1643510, 'Karim López', 'SF', NULL,
     80, 222, '2007-04-12', 'Mexico',
-    NULL, 'New Zealand Breakers', 2026,
+    NULL, 'New Zealand Breakers', '1', 2026,
     'Entered the 2026 draft from New Zealand Breakers with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/karim-lopez'
 );
 
