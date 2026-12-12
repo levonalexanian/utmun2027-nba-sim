@@ -18,7 +18,7 @@ Successful reads return 200. Admin writes return 200 unless listed otherwise. Th
 | 401 | `UNAUTHORIZED` for missing or invalid admin credentials |
 | 404 | `NOT_FOUND` for an unknown URL resource or an unavailable recovery point |
 | 405 | `METHOD_NOT_ALLOWED` with `Allow` for a known route |
-| 409 | `CONFLICT`, `INVALID_PHASE`, `TRADE_INVALID`, `CAP_EXCEEDED`, or `SIMULATION_BUSY` when current league state prevents a write |
+| 409 | `CONFLICT`, `INVALID_PHASE`, `TRADE_INVALID`, `TRADE_DEPENDENCY`, `DRAFT_HISTORY_INVALID`, `EXPANSION_INFEASIBLE`, `SNAPSHOT_INVALID`, `ROSTER_CHANGED`, `ROTATION_LIMIT`, `ROTATION_SLOT_OCCUPIED`, `CAP_EXCEEDED`, `LINEUP_UNAVAILABLE`, `BID_UNAVAILABLE`, `BID_LIMIT`, `SIMULATION_PLAN_STALE`, or `SIMULATION_BUSY` when current league state prevents a write |
 | 413 | `PAYLOAD_TOO_LARGE` for JSON over 64 KiB |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` when a JSON write does not have `Content-Type: application/json` |
 | 429 | Origin `RATE_LIMITED` with `Retry-After` in seconds |
@@ -31,7 +31,7 @@ Public data GETs include an `ETag` and `Cache-Control: public, max-age=0, s-maxa
 
 ## Public reads
 
-Types in the tables refer to the shapes below. List endpoints with `limit` and `offset` accept a limit of 1–100 (default 50) and a zero-based offset of 0–100,000 (default 0). Continue using the returned `nextOffset` until it is `null`.
+Types in the tables refer to the shapes below. List endpoints with `limit` and `offset` accept a limit of 1–100 (default 50) and a nonnegative safe integer offset (default 0). Continue using the returned `nextOffset` until it is `null`.
 
 | GET | Query parameters | Response |
 | --- | --- | --- |
@@ -43,11 +43,11 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 | `/api/teams` | | `{teams: (Team & {wins: number})[]}` |
 | `/api/teams/:team` | | `{team: Team, standing: Standing, cap: Cap, roster: RosterPlayer[], picks: Pick[], tactics: Tactics \| null, staff: Staff[], recentGames: Game[], transactions: Transaction[]}` |
 | `/api/players` | `q?, team?, position?, pool?, limit?, offset?` | `{players: PlayerCard[], nextOffset}` |
-| `/api/players/:slug` | `season?` for the game log and current-season row | `{player: PlayerCard, bio: Bio, ratings: Ratings \| null, contract: Contract \| null, historicalStats: HistoricalStats[], currentSeasonStats: SeasonStats \| null, seasonStats: SeasonStats[], gameLog: {game: Game, line: Line}[]}` |
+| `/api/players/:slug` | `season?` for the game log and current-season row | `{player: PlayerCard, bio: Bio, ratings: Ratings \| null, contract: Contract \| null, historicalStats: HistoricalStats[], currentSeasonStats: SeasonStats \| null, seasonStats: SeasonStats[], gameLog: {game: Game, team: string, line: Line}[]}` |
 | `/api/leaders` | `season?, stat?, limit?` | `{seasonYear, stat, minGames, leaders: {rank, player: PlayerCard, games, value: number}[]}` |
 | `/api/playoffs` | `season?` | `{seasonYear, playIn: Game[], series: Series[]}` |
 | `/api/draft` | `season?` | `Draft` |
-| `/api/free-agents` | `season?` | `{seasonYear, freeAgents: FreeAgent[]}` |
+| `/api/free-agents` | `season?` | `{seasonYear, maxIndividualSalary, freeAgents: FreeAgent[]}` |
 | `/api/transactions` | `season?, team?, kind?, limit?, offset?` | `{seasonYear, transactions: Transaction[], nextOffset}` |
 | `/api/popularity` | `season?, limit?, offset?` | `{value, history: PopularityChange[], nextOffset}` |
 
@@ -57,7 +57,7 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 - Popularity history pages start with the most recent changes and return each page in ascending ID order. `value` reports the current meter or the value at the end of a completed season, including a season with zero changes.
 - In historical free-agent listings, `status`, `signedTeam`, and `salaryCost` describe the requested season. The nested `player` card reflects the live league roster and free-agent pool.
 - The draft board also accepts `year` as a legacy alias for `season`. Supply one query parameter.
-- Pending game results and box scores stay hidden until revealed. A hidden final has the same public shape as a scheduled game. Only visible postseason matchups are listed. Lottery slots appear from the highest number down to one as the office reveals them. Public draft and team pages mask `pickNumber` for unrevealed current first-round lottery slots. `originalPickNumber` remains the historical published position. Free-agent bid amounts and identities are visible only in the office until a signing.
+- Pending game results and box scores stay hidden until revealed. A hidden final has the same public shape as a scheduled game. Playoff dates and matchups appear after all series in the prior round are public. Game IDs can have gaps. Team plus/minus is the scoring margin. The game log identifies the team represented at game time. Lottery slots appear from the highest number down to one as the office reveals them. Public draft and team pages mask `pickNumber` for unrevealed current first-round lottery slots. `originalPickNumber` remains the historical published position. Free-agent bid amounts and identities are visible only in the office until a signing.
 - Standings rank by win percentage and use the engine's head-to-head, conference record, point differential, and abbreviation tiebreakers. `seed` is always the conference rank, including in the division view. `gamesBack` is relative to the top of the displayed group.
 
 ### Shared types
@@ -121,7 +121,7 @@ type SeasonStats = Totals & {seasonYear: number; games: number; starts: number};
 type HistoricalStats = SeasonStats & {teamCode: string; trueShootingPct: number | null;
   effectiveFieldGoalPct: number | null; usagePct: number | null; per: number | null;
   winShares: number | null; boxPlusMinus: number | null; vorp: number | null};
-type Cap = {used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number};
+type Cap = {maxIndividualSalary: number; maxStarters: number; regulationMinutes: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number};
 type Tactics = {pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number;
   developmentPlan: string; notes: string | null};
 type Staff = {role: string; name: string | null; quality: number; plan: string | null};
@@ -167,8 +167,8 @@ Prefix the paths in this section with `/api/admin`. Mutation response shapes of 
 | Method and path | Body or query | Response |
 | --- | --- | --- |
 | GET `/overview` | | `{status: Status, pendingTrades, pendingBids, lastSimulation: Audit \| null, audit: Audit[]}` |
-| POST `/simulate/preview` | `{"mode":"WEEK"}` | `{mode, fromDay, toDay, gameCount, upperBound}` |
-| POST `/simulate` | `{"mode":"WEEK","confirmed":true}` | 202 `SimulationJob` |
+| POST `/simulate/preview` | `{"mode":"WEEK"}` | `{mode, fromDay, toDay, gameCount, upperBound, planVersion}` |
+| POST `/simulate` | `{"mode":"WEEK","confirmed":true,"planVersion":"<version from preview>"}` | 202 `SimulationJob` |
 | GET `/simulate/:id` | | `SimulationJob` |
 | POST `/simulate/:id/cancel` | `{}` | `SimulationJob`. Cancellation works during the run without the Office write lock and applies at the next batch boundary. |
 | GET `/playoffs` | | `{seasonYear, games: Game[]}`, including unrevealed scores and newly scheduled matchups |
@@ -230,39 +230,39 @@ Use the signed Joint Private Directive (JPD) to confirm the trade participants a
 | POST `/expansion/picks/undo` | `{}` | `Write<Expansion>` |
 | GET `/draft` | | `Draft` with private lottery slots and unrevealed pick positions |
 | POST `/lottery/run` | `{}` | `Write<Draft>` |
-| POST `/lottery/reveal` | `{"count":1}`, count defaults to 1 | `Write<Draft>` |
+| POST `/lottery/reveal` | `{"count":1,"expectedRevealedCount":0,"expectedSeasonYear":2027}`, count defaults to 1 | `Write<Draft>` |
 | PUT `/draft/order` | `{"expansionPicks":[{"team":"SEA","round":1,"pickNumber":16},{"team":"LVJ","round":1,"pickNumber":24},{"team":"SEA","round":2,"pickNumber":48},{"team":"LVJ","round":2,"pickNumber":56}]}` | `Write<Draft>` |
-| PATCH `/draft/picks/:id` | `{"status":"AVAILABLE","ownerTeam":"LAL","reason":"Protection conveyed"}` | `Write<Pick>` |
-| POST `/draft/picks/:id/select` | `{"prospectId":41,"moraleBoost":true}` | `Write<Draft>` |
+| PATCH `/draft/picks/:id` | `{"expectedStatus":"UNRESOLVED","status":"AVAILABLE","ownerTeam":"LAL","reason":"Protection conveyed"}` | `Write<Pick>` |
+| POST `/draft/picks/:id/select` | `{"prospectId":41,"expectedOwnerTeam":"LAL","moraleBoost":true}` | `Write<Draft>` |
 | POST `/draft/picks/undo` | `{}` | `Write<Draft>` |
 | POST `/draft/reset` | `{"confirmation":"RESET"}` | `Write<Draft>` |
 
 `Expansion` contains `seasonYear`, nullable `firstTeam`, `onTheClock`, `protectionsLockedAt`, and `completedAt`; `protections` entries `{team,playerSlugs:string[]}`; `available` player cards; and `picks` entries `{id,pickNumber,fromTeam,toTeam,playerSlug,playerName,pickedAt}`. Pick submissions require the current team on the clock. Thirty existing teams protect eight players each and lose at most one player. The 24 selections alternate between the two expansion teams. Locking requires at least one eligible unprotected player per existing team.
 
-The engine derives the lottery seed from the stored season seed. Reveals advance from the bottom of the lottery to the top. In 2026, the manual order slots SEA and LVJ around the existing teams' published order. Adjudicate an unresolved pick by setting `AVAILABLE` with a known owner or `FORFEITED` without an owner. Pass an available pick on the clock by sending `{"status":"FORFEITED","reason":"The team passed"}` to the same endpoint. A passed pick retains its owner on the board. Selections require the pick on the clock and a prospect from the correct class. The office resolves roster and cap violations before opening the regular season. Undo targets the latest selection, pass, or untouched adjudication in the active draft. Reset reverses selections, passes, and adjudicated forfeitures. Both protect later changes that depend on a drafted player or restored pick.
+The engine derives the lottery seed from the stored season seed. Reveals advance from the bottom of the lottery to the top. In 2026, the manual order slots SEA and LVJ around the existing teams' published order. Supply the reviewed status for every ruling. During the draft, a future unresolved pick may become available with a confirmed owner. Adjudicate a current unresolved pick by setting `AVAILABLE` with a known owner or `FORFEITED` without an owner. Pass an available pick on the clock by sending `{"expectedStatus":"AVAILABLE","expectedOwnerTeam":"LAL","status":"FORFEITED","reason":"The team passed"}` to the same endpoint. A passed pick retains its owner on the board. Selections require the pick on the clock and a prospect from the correct class. The office resolves roster and cap violations before opening the regular season. Undo targets the latest selection, pass, or untouched adjudication in the active draft. Reset reverses selections, passes, and adjudicated forfeitures. Both protect later changes that depend on a drafted player or restored pick.
 
 ### Free agency, teams, and league settings
 
 | Method and path | Body or query | Response |
 | --- | --- | --- |
-| GET `/free-agents` | | `{seasonYear, freeAgents: (FreeAgent & {bids: Bid[]})[]}` |
+| GET `/free-agents` | | `{seasonYear, freeAgents: (FreeAgent & {bidRound: number, attemptsUsed: Record<string, number>, bids: Bid[]})[]}` |
 | POST `/free-agents` | `{"playerSlug":"player-a","allowedTeams":["SEA","LVJ"],"notes":"West Coast preference"}` | 201 `Write<FreeAgent>` |
-| POST `/free-agents/:id/bids` | `{"team":"SEA","salaryCost":3,"notes":"Second offer"}` | 201 `Write<Bid>` |
+| POST `/free-agents/:id/bids` | `{"expectedBidRound":1,"team":"SEA","salaryCost":3,"notes":"Second offer"}` | 201 `Write<Bid>` |
 | POST `/free-agents/:id/award` | `{"bidId":13,"reason":"Player accepted"}`, reason optional | `Write<FreeAgent>` |
-| POST `/free-agents/:id/close` | `{"reason":"Player declined"}`, reason optional | `Write<FreeAgent>` |
-| POST `/players/:slug/release` | `{"reason":"Roster movement"}` | `Write<FreeAgent>` |
+| POST `/free-agents/:id/close` | `{"expectedBidRound":1,"reason":"Player declined"}`, reason optional | `Write<FreeAgent>` |
+| POST `/players/:slug/release` | `{"fromTeam":"LAL","reason":"Roster movement"}` | `Write<FreeAgent>` |
 | PATCH `/teams/:team/roster` | `{"playerSlug":"lebron-james","fromTeam":"LAL","reason":"Corrected roster assignment"}` | `Write<RosterPlayer[]>` for the destination roster |
 | PUT `/teams/:team/rotation` | `{"players":[...]}` with the complete roster | `Write<RosterPlayer[]>` |
-| PATCH `/players/:slug/contract` | `{"salaryCost":3,"status":"EXPIRING","endSeasonYear":2027,"reason":"League ruling"}` | `Write<Contract>` |
+| PATCH `/players/:slug/contract` | `{"fromTeam":"LAL","salaryCost":3,"status":"EXPIRING","endSeasonYear":2027,"reason":"League ruling"}` | `Write<Contract>` |
 | PUT `/teams/:team/tactics` | `{"pace":1,"threePointEmphasis":2,"defensiveFocus":"PERIMETER","loadManagement":1,"developmentPlan":"SHOOTING","notes":null}` | `Write<Tactics>` |
 | PUT `/teams/:team/staff/:role` | `{"name":"Alex Tran","quality":7,"plan":"Reduce back-to-back minutes"}` | `Write<Staff>` |
 | GET `/settings` | | `Settings` |
-| PATCH `/settings` | `{"salaryCap":47,"maxIndividualSalary":5,"confirmation":"CAPS","reason":"League vote"}` | `Write<Settings>` |
+| PATCH `/settings` | `{"expectedSeasonYear":2026,"salaryCap":47,"maxIndividualSalary":5,"confirmation":"CAPS","reason":"League vote"}` | `Write<Settings>` |
 | POST `/popularity` | `{"value":56,"reason":"Delegates approved the playoff event"}` | `Write<PopularityChange>` |
 
-`Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can bid twice per player per season. Re-listing starts a new round in the bid table, and prior attempts count against the same allowance. Earlier bids remain in the audit log. Bid status is `PENDING`, `APPROVED`, `REJECTED`, or `WITHDRAWN`. Only a pending bid that passes the availability, team eligibility, salary, cap, and roster checks can have `valid: true`. The Office can list, bid, award, and close during `FREE_AGENCY`. The seeded 2026 listings carry forward into the 2027 negotiation window. Award uses the same availability, eligibility, and capacity rules as `valid`, signs at the bid salary, and settles all other offers. Release opens a listing for the next bidding window and is also available during the draft. A regular-season release must occur before the deadline and preserve the roster minimum and five-healthy-player floor.
+`Bid` has `id`, `team`, `attempt`, `salaryCost`, `status`, `notes`, `createdAt`, `decidedAt`, `capRoomAfter`, and `valid`. Empty `allowedTeams` means unrestricted. Each team can bid at most twice per player per season. A second offer in the same round requires a higher competing bid and withdraws the previous offer. Settled offers have null `capRoomAfter`. Re-listing starts a new round in the bid table, and prior attempts count against the same allowance. Earlier bids remain in the audit log. Bid status is `PENDING`, `APPROVED`, `REJECTED`, or `WITHDRAWN`. Only a pending bid that passes the availability, team eligibility, salary, cap, and roster checks can have `valid: true`. The Office can announce listings and set restrictions in `OFFSEASON` and list, bid, award, and close in `FREE_AGENCY`. The seeded 2026 listings carry forward into the 2027 negotiation window. Award uses the same availability, eligibility, and capacity rules as `valid`, signs at the bid salary, and settles all other offers. Release opens a listing for the next bidding window and is also available during the draft. A regular-season release must occur before the deadline and preserve the roster minimum and five-healthy-player floor.
 
-Roster corrections move a rostered player with their existing contract and require the expected source team, a reason, and room on both rosters. Rotation writes stay available in the play-in and playoffs. Send the complete current roster. Each `rotationOrder` can be null, and supplied orders must be unique integers from 1 through the current roster maximum. Use at most five starters and nullable target minutes from 0 to 48, with at most 240 total assigned minutes. Contract amendments and settings changes require a reason. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits. Every supplied setting must be an integer, and the request must change at least one value. Cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
+Roster corrections move a rostered player with their existing contract and require the expected source team, a reason, and room on both rosters. Rotation writes stay available in the play-in and playoffs. Send the complete current roster. Each `rotationOrder` can be null, and supplied orders must be unique integers from 1 through the current roster maximum. Use at most five starters and nullable target minutes from 0 to 48, with at most 240 total assigned minutes. The Office sends the previous value as `expected` on rotation, tactics and staff writes. For rotations send the original roster order with only `slug`, `rotationOrder`, `isStarter` and `targetMinutes`. For tactics and staff use the previous object or null. Staff plans are public. Contract amendments and settings changes require a reason. The cap must cover at least one salary unit per required roster spot. Tactics accepts pace and three-point emphasis from −2 to 2, load management from 0 to 2, defensive focus `BALANCED`, `PERIMETER`, or `INTERIOR`, and development plans `BALANCED`, `SHOOTING`, `PLAYMAKING`, `DEFENSE`, or `REBOUNDING`. Staff roles are `HEAD_COACH`, `DEVELOPMENT`, and `NUTRITION`; quality is 0 through 10. `Settings` contains `seasonYear`, `salaryCap`, `maxIndividualSalary`, `rosterMin`, and `rosterMax`. Settings can patch any of the four limits. Every supplied setting must be an integer, and the request must change at least one value. Cap and individual maximum edits require `CAPS`. Popularity is an integer from 0 to 100.
 
 To assemble a rotation request, start with every player in the `roster` array returned by `GET /api/teams/LAL`. Update the intended entries and check the total minutes and starter count before sending the body to `PUT /api/admin/teams/LAL/rotation`. Each element of `players` is a single roster entry.
 
