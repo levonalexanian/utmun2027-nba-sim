@@ -90,6 +90,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     setSimulationMissing(false);
   }
   function refresh(changes: Changes) {
+    if (changes === "all") dismissSimulation();
     const resources = changes === "all" ? ["all" as const] : new Set<Resource>(["overview", "audit", ...changes]);
     setVersions((current) => {
       const next = { ...current };

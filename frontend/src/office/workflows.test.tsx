@@ -242,8 +242,8 @@ describe("Simulation recovery", () => {
         case "GET /admin/overview": return overview;
         case "POST /admin/simulate/preview":
           return (options?.body as { mode: string }).mode === "DAY" ?
-            { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false } :
-            { mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
+            { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false, planVersion: "a".repeat(64) } :
+            { mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false, planVersion: "a".repeat(64) };
         case "POST /admin/simulate": return running;
         case "POST /admin/simulate/4/cancel":
           finish(committed);
@@ -269,16 +269,17 @@ describe("Simulation recovery", () => {
     await user.type(within(confirm).getByRole("textbox", { name: /Type FINISH/ }), "FINISH");
     await user.click(submit);
     await screen.findByText("Running · 1 batch processed");
-    expect(screen.getByRole("progressbar").hasAttribute("value")).toBe(false);
+    expect(screen.getByRole("progressbar").getAttribute("value")).toBe("1");
     if (cancelled) await user.click(get("Cancel after this batch"));
     else finish(committed);
+    await waitFor(() => expect(polls).toBeGreaterThanOrEqual(2), { timeout: 2_000 });
     await screen.findByText(cancelled ? "Cancelled · 2 games committed" : "Completed · 3 games committed");
     expect(screen.queryByRole("progressbar")).toBeNull();
     await user.click(screen.getByText(`Committed box scores · ${committed.gameIds.length}`));
     const links = panel("Simulation result").getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
     expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
-    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), confirmation: "FINISH" }));
+    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH", planVersion: "a".repeat(64) }));
   });
 
   it("clears a missing job receipt, links to the audit log, and allows another run", async () => {
@@ -287,7 +288,7 @@ describe("Simulation recovery", () => {
     const response = new Promise((_resolve, fail) => { reject = fail; });
     admin.mockImplementation((path, options) => {
       if (path === "/admin/overview") return overview;
-      if (path === "/admin/simulate/preview") return { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 12, upperBound: false };
+      if (path === "/admin/simulate/preview") return { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 12, upperBound: false, planVersion: "a".repeat(64) };
       if (path === "/admin/simulate/77") return response;
       return unexpected(path, options);
     });

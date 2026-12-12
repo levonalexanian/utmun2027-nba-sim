@@ -111,6 +111,7 @@ type SimulationRange = { mode: SimulationMode; fromDay: number; toDay: number; g
 export type ApiProblem = { code: string; message: string; details: unknown };
 export type SimulationPreview = SimulationRange & { planVersion: string };
 export type SimulationJob = SimulationRange & {
+  matchups?: { id: number; day: number; awayTeam: string; homeTeam: string }[];
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
   completedGames: number; completedBatches: number; gameIds: number[]; auditId: number | null; error: ApiProblem | null;
   stage: GameStage | null; injuries: number | null;

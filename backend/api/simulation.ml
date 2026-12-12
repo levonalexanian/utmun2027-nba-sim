@@ -292,25 +292,37 @@ let job_view req job =
   | None -> Lwt.return (job_json job)
   | Some run ->
       Db.read req (fun db ->
-          let+ active =
+          let* active =
             scalar_int db
               "SELECT EXISTS(SELECT 1 FROM LeagueTransaction WHERE id=? AND \
                kind='SIM_RUN' AND rolledBackById IS NULL) AS value"
               [ int run.transaction_id ]
           in
-          if active <> 0 then job_json job
+          if active <> 0 then
+            if run.stage <> Engine.Regular_season then Lwt.return (job_json job)
+            else
+              let+ matchups =
+                rows db
+                  [ "id"; "day"; "awayTeam"; "homeTeam" ]
+                  {sql|SELECT g.id,g.day,a.abbreviation AS awayTeam,h.abbreviation AS homeTeam
+                FROM Game g JOIN Team a ON a.id=g.awayTeamId JOIN Team h ON h.id=g.homeTeamId
+                WHERE g.id IN (SELECT value FROM json_each(?))|sql}
+                  [ text (Json.to_string (Json.ints run.game_ids)) ]
+              in
+              Json.extend (job_json job) [ ("matchups", Json.list matchups) ]
           else
             let error =
               Error.make `Conflict "SIMULATION_ROLLED_BACK"
                 "This simulation was rolled back."
             in
-            job_json
-              {
-                job with
-                state = Failed error;
-                run = None;
-                completed_batches = 0;
-              })
+            Lwt.return
+            @@ job_json
+                 {
+                   job with
+                   state = Failed error;
+                   run = None;
+                   completed_batches = 0;
+                 })
 
 let get jobs req = job_view req (lookup jobs req)
 
