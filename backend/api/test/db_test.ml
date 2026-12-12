@@ -77,3 +77,41 @@ let () =
       assert (actual = destination);
       assert (In_channel.with_open_bin owned In_channel.input_all = "keep");
       assert (In_channel.with_open_bin destination In_channel.input_all = "new"))
+
+module Http = League_api__Http
+module Error = League_api__Error
+
+let expect_limit f =
+  match f () with
+  | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
+  | _ -> failwith "Expected request to exceed budget"
+
+let () =
+  let time = ref 100 in
+  let now () = !time in
+  let auth = Http.auth ~bind_address:"127.0.0.1" in
+  let auth =
+    {
+      auth with
+      token = Http.digest "fixture";
+      reads = { auth.reads with now };
+      writes = { auth.writes with now };
+    }
+  in
+  let send method_ () =
+    Http.authorize auth
+      (Dream.request ~method_
+         ~headers:[ ("Authorization", "Bearer fixture") ]
+         "")
+  in
+  let exhaust f n =
+    for _ = 1 to n do
+      f ()
+    done;
+    expect_limit f
+  in
+  exhaust (send `GET) 240;
+  exhaust (send `POST) 90;
+  time := 110;
+  exhaust (send `PATCH) 90;
+  send `GET ()

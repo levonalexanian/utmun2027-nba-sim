@@ -187,16 +187,24 @@ let check_target req =
     Error.invalid "The request URL is too long."
 
 let validate_queries req names =
+  let pairs = Dream.all_queries req in
+  let seen = Hashtbl.create (List.length names) in
   List.iter
-    (fun (key, _) ->
+    (fun (key, value) ->
+      if not (String.is_valid_utf_8 key && String.is_valid_utf_8 value) then
+        Error.invalid "Query parameters must be valid UTF-8.";
       if not (List.mem key names) then
-        Error.invalid ~field:key ("Unknown query parameter " ^ key ^ "."))
-    (Dream.all_queries req)
+        Error.invalid ~field:key ("Unknown query parameter " ^ key ^ ".");
+      if Hashtbl.mem seen key then
+        Error.invalid ~field:key (key ^ " must occur once.");
+      Hashtbl.add seen key ())
+    pairs;
+  Dream.set_field req Input.parameters pairs
 
 let public cache produce req =
   let ip = client req in
   let path, _ = Dream.split_target (Dream.target req) in
-  let key = (path, List.sort compare (Dream.all_queries req)) in
+  let key = (path, List.sort compare (Input.queries req)) in
   let* entry =
     cached cache ip key (fun () ->
         Db.read req (fun db -> transaction db (fun db -> produce db req)))
@@ -237,9 +245,18 @@ let body req =
     Error.raise `Unsupported_Media_Type "UNSUPPORTED_MEDIA_TYPE"
       "Send a request body with Content-Type application/json.";
   let* text = bounded_body req in
-  try Lwt.return (Json.parse text)
-  with Yojson.Json_error _ ->
-    Error.invalid "The request body must be valid JSON."
+  let invalid () = Error.invalid "The request body must be valid UTF-8 JSON." in
+  if (not (String.is_valid_utf_8 text)) || String.contains text '\000' then
+    invalid ();
+  (* SQLite rejects Yojson extensions while Yojson preserves duplicate object members. *)
+  let* valid =
+    Db.read req (fun db ->
+        scalar_int db "SELECT json_valid(?) AS value" [ Db.text text ])
+  in
+  if valid <> 1 then invalid ();
+  let value = try Json.parse text with Yojson.Json_error _ -> invalid () in
+  if not (Json.valid_utf8 value) then invalid ();
+  Lwt.return value
 
 let admin_token () =
   (match Sys.getenv_opt "CREDENTIALS_DIRECTORY" with
@@ -267,28 +284,37 @@ let auth ~bind_address =
     Sys.getenv_opt "APP_ENV" = Some "production"
     || Sys.getenv_opt "CREDENTIALS_DIRECTORY" |> Option.value ~default:"" <> ""
   in
+  let loopback =
+    match ip bind_address with
+    | Some address ->
+        address = "::1" || String.starts_with ~prefix:"127." address
+    | None -> false
+  in
+  let usable token =
+    String.length token >= 32
+    && String.for_all
+         (function
+           | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '.' | '_' | '~' | '-' ->
+               true
+           | _ -> false)
+         token
+  in
   let token =
-    if production then
-      match token with
-      | Some value when String.length value >= 32 -> value
-      | _ -> failwith "Production ADMIN_TOKEN must have at least 32 characters."
-    else
-      let loopback =
-        match ip bind_address with
-        | Some address ->
-            address = "::1" || String.starts_with ~prefix:"127." address
-        | None -> false
-      in
-      match token with
-      | Some value when value <> "" && (value <> "dev" || loopback) -> value
-      | _ when loopback -> "dev"
-      | _ ->
-          failwith
-            "A non-loopback listener requires an explicit ADMIN_TOKEN other \
-             than dev."
+    match token with
+    | Some value when usable value -> value
+    | _ when production ->
+        failwith
+          "Production ADMIN_TOKEN must have at least 32 characters using \
+           URL-safe ASCII."
+    | _ when not loopback ->
+        failwith
+          "A non-loopback listener requires an explicit ADMIN_TOKEN of at \
+           least 32 URL-safe ASCII characters."
+    | Some value when value <> "" -> value
+    | _ -> "dev"
   in
   {
-    token = digest ("Bearer " ^ token);
+    token = digest token;
     failures = buckets ~limit:10 ~seconds:10 ();
     writes = buckets ~limit:90 ~seconds:10 ();
     reads = buckets ~limit:240 ~seconds:10 ();
@@ -297,7 +323,16 @@ let auth ~bind_address =
 let authorize auth req =
   let ip = client req in
   let submitted =
-    Dream.header req "Authorization" |> Option.value ~default:""
+    match Dream.headers req "Authorization" with
+    | [ value ]
+      when String.length value > 7
+           && String.lowercase_ascii (String.sub value 0 7) = "bearer " ->
+        let rec skip i =
+          if i < String.length value && value.[i] = ' ' then skip (i + 1) else i
+        in
+        let start = skip 7 in
+        String.sub value start (String.length value - start)
+    | _ -> ""
   in
   if not (Digestif.SHA256.equal (digest submitted) auth.token) then (
     limit auth.failures ip;
