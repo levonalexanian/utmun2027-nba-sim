@@ -99,6 +99,24 @@ let calendar () =
     List.iter
       (fun (team : team) ->
         let i = team.id - 1 in
+        let venues =
+          List.filter_map
+            (fun (g : scheduled_game) ->
+              if g.home.id = team.id then Some true
+              else if g.away.id = team.id then Some false
+              else None)
+            games
+        in
+        let homes = List.take 41 venues |> List.filter Fun.id |> List.length in
+        check (homes = 20 || homes = 21) (team.abbr ^ " unbalanced half");
+        let rec streak previous length = function
+          | [] -> ()
+          | v :: vs ->
+              let n = if v = previous then length + 1 else 1 in
+              check (n <= 4) (team.abbr ^ " venue streak");
+              streak v n vs
+        in
+        streak false 0 venues;
         check
           (Array.fold_left ( + ) 0 counts.(i) = 41)
           (team.abbr ^ " home total");
@@ -113,8 +131,11 @@ let calendar () =
               if i = j then home = 0 && away = 0
               else if team.conference <> opponent.conference then
                 home = 1 && away = 1
-              else if team.division = opponent.division then home + away = 4
-              else List.mem (home + away) [ 3; 4 ]
+              else
+                (home = 2 && away = 2)
+                || team.division <> opponent.division
+                   && home >= 1 && away >= 1
+                   && home + away = 3
             in
             check valid
               (Printf.sprintf "wrong venue split %s vs %s (%d,%d)" team.abbr
@@ -128,7 +149,10 @@ let calendar () =
       let other =
         unwrap (schedule ~start_year:2026 ~season_seed Fixture.teams)
       in
-      assert (other <> games);
+      let dates =
+        List.map (fun (g : scheduled_game) -> (g.day, g.home.id, g.away.id))
+      in
+      assert (dates other <> dates games);
       check_schedule season_seed other)
     [ 11L; 54L; 202728L ];
   List.iter
@@ -147,7 +171,7 @@ let calendar () =
       games
     |> String.concat "|" |> Digest.string |> Digest.to_hex
   in
-  assert (identity = "14840eddb871b73c4c5ca02d2d9448dd");
+  assert (identity = "6119fc44a80099778e9da8989ebefd81");
   assert_equal (Some 1) (day_of_date ~start_year:2026 "2026-10-20");
   assert_equal (Some 164) (day_of_date ~start_year:2026 "2027-04-01");
   assert_equal (Some 133) (day_of_date ~start_year:2027 "2028-02-29");

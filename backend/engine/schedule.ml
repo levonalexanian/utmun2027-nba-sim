@@ -66,21 +66,29 @@ let conference_divisions teams =
       Some { first_five; second_five; six }
   | _ -> None
 
-let extra_rounds rng teams groups =
-  let five_rounds group = rounds_with_byes (Random_stream.shuffle rng group) in
-  let first = five_rounds groups.first_five in
-  let second = five_rounds groups.second_five in
-  let six =
-    round_robin (Random_stream.shuffle rng groups.six) |> List.map List.rev
-  in
-  let five =
+let conference_rounds rng groups =
+  let shuffle teams = Array.of_list (Random_stream.shuffle rng teams) in
+  let a = shuffle groups.first_five in
+  let b = shuffle groups.second_five in
+  let c = shuffle groups.six in
+  let repeated =
     List.map2
       (fun (games_a, bye_a) (games_b, bye_b) ->
         ((bye_a, bye_b) :: games_a) @ games_b)
-      first second
+      (rounds_with_byes (Array.to_list a))
+      (rounds_with_byes (Array.to_list b))
+    |> List.map2 ( @ ) (round_robin (Array.to_list c))
   in
-  let conference = round_robin (Random_stream.shuffle rng teams) in
-  conference @ List.map2 ( @ ) five six
+  (* The five bye pairings repeat. Rotate the other four offsets across two passes, swapping halves of the six-team division. *)
+  let pass offset first second remaining =
+    List.init 5 (fun i ->
+        let at group j = group.((i + j) mod 5) in
+        [ (at a 0, at b first); (at a 1, at b second) ]
+        @ List.init 3 (fun k -> (at a (k + 2), c.(offset + k)))
+        @ List.mapi (fun k j -> (at b j, c.(3 - offset + k))) remaining)
+  in
+  let singles = pass 0 1 3 [ 0; 2; 4 ] @ pass 3 3 0 [ 1; 2; 4 ] in
+  (repeated, singles)
 
 let balance_venues first second =
   let opponents games =
@@ -106,10 +114,10 @@ let balance_venues first second =
   in
   List.fold_left (fun rounds (team, _) -> orient team rounds) ([], []) first
 
-let rec balance_rounds = function
+let rec balanced_pairs = function
   | first :: second :: rest ->
       let first, second = balance_venues first second in
-      first :: second :: balance_rounds rest
+      [ first; second ] :: balanced_pairs rest
   | [] -> []
   | _ -> assert false
 
@@ -142,23 +150,27 @@ let schedule ~start_year ~season_seed teams =
           Random_stream.create
             (Random_stream.derive ~start_year ~season_seed Schedule)
         in
-        let league_rounds = round_robin (Random_stream.shuffle rng teams) in
-        let opposite_venue_rounds =
-          List.map (List.map (fun (home, away) -> (away, home))) league_rounds
+        let league = round_robin (Random_stream.shuffle rng teams) in
+        let east_repeated, east_single = conference_rounds rng east_divisions in
+        let west_repeated, west_single = conference_rounds rng west_divisions in
+        let repeated =
+          league @ List.map2 ( @ ) east_repeated west_repeated
+          |> Random_stream.shuffle rng |> balanced_pairs
         in
-        let east_additions = extra_rounds rng east east_divisions in
-        let west_additions = extra_rounds rng west west_divisions in
-        let extras =
-          List.map2 ( @ ) east_additions west_additions
-          |> balance_rounds |> Random_stream.shuffle rng
+        let reverse =
+          List.map (List.map (List.map (fun (a, b) -> (b, a)))) repeated
         in
-        let split = List.length extras / 2 in
-        assert ((2 * List.length league_rounds) + (2 * split) = games_per_team);
-        let first_extra = List.take split extras
-        and second_extra = List.drop split extras in
-        let first = Random_stream.shuffle rng (league_rounds @ first_extra) in
-        let second =
-          Random_stream.shuffle rng (opposite_venue_rounds @ second_extra)
+        let singles =
+          List.map2 ( @ ) east_single west_single
+          |> Random_stream.shuffle rng |> balanced_pairs
+        in
+        let half blocks = Random_stream.shuffle rng blocks |> List.concat in
+        let first, second =
+          match singles with
+          | [ a; b; c; d; [ one; two ] ] ->
+              let first = half (a :: b :: [ one ] :: repeated) in
+              (first, half (c :: d :: [ two ] :: reverse))
+          | _ -> assert false
         in
         let days_per_round =
           ((team_count / 2) + games_per_day - 1) / games_per_day
