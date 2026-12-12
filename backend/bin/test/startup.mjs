@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, linkSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -375,6 +375,52 @@ async function testCredentials() {
   });
 }
 
+async function testStaticRoot(staticDir, unused) {
+  const env = { STATIC_DIR: staticDir };
+  const db = join(staticDir, "private.db");
+  await failedStartup(db, env, /STATIC_DIR: overlaps DB_PATH/);
+  assert.equal(existsSync(db), false);
+  await failedStartup(unused, { ...env, SNAPSHOT_DIR: join(staticDir, "private") }, /overlaps SNAPSHOT_DIR/);
+  await failedStartup(unused, { ...env, CREDENTIALS_DIRECTORY: staticDir, ADMIN_TOKEN: "t".repeat(32) },
+    /overlaps CREDENTIALS_DIRECTORY/);
+
+  const privatePath = join(scratch, "private.txt");
+  writeFileSync(privatePath, "private fixture");
+  const link = join(staticDir, "assets", "link");
+  for (const [create, target] of [[symlinkSync, privatePath], [symlinkSync, scratch], [linkSync, privatePath]]) {
+    create(target, link);
+    await failedStartup(unused, env, /STATIC_DIR:.*link/);
+    rmSync(link);
+  }
+  const index = join(staticDir, "index.html");
+  renameSync(index, index + ".bak");
+  symlinkSync(privatePath, index);
+  await failedStartup(unused, env, /STATIC_DIR:.*index.html/);
+  renameSync(index + ".bak", index);
+}
+
+async function testFileFailures(origin, log, staticDir) {
+  const file = join(staticDir, "ordinary.txt");
+  if (process.getuid() !== 0) {
+    chmodSync(file, 0);
+    const denied = await fetch(origin + "/ordinary.txt");
+    assert.equal(denied.status, 403);
+    assert.equal(await denied.text(), "");
+    chmodSync(file, 0o600);
+  }
+  rmSync(file);
+  assert.equal((await fetch(origin + "/ordinary.txt")).status, 404);
+  symlinkSync(join(scratch, "private.txt"), file);
+  assert.equal((await fetch(origin + "/ordinary.txt")).status, 403);
+  assert.match(log(), /Static file failed/);
+  const fonts = join(staticDir, "fonts");
+  renameSync(fonts, fonts + ".bak");
+  symlinkSync(fonts + ".bak", fonts);
+  assert.equal((await fetch(origin + "/fonts/fixture.woff2")).status, 404);
+  writeFileSync(join(staticDir, "new.txt"), "not in release");
+  assert.equal((await fetch(origin + "/new.txt")).status, 404);
+}
+
 async function testServing() {
   const staticDir = join(scratch, "static");
   mkdirSync(join(staticDir, "assets"), { recursive: true });
@@ -384,7 +430,10 @@ async function testServing() {
   writeFileSync(join(staticDir, "fonts", "fixture.woff2"), "font fixture bytes");
   writeFileSync(join(staticDir, "ordinary.txt"), "a static file");
 
+  const fixture = Buffer.alloc(2 * 1024 * 1024 + 17, 131);
+  writeFileSync(join(staticDir, "large.bin"), fixture);
   const unused = join(scratch, "unused.db");
+  await testStaticRoot(staticDir, unused);
   for (const value of ["", "bad", "0", "65536"]) {
     await failedStartup(unused, { PORT: value }, /PORT: must be an integer between 1 and 65535/);
   }
@@ -475,8 +524,6 @@ async function testServing() {
       assert.equal(await head.text(), "", route);
     }
 
-    const fixture = Buffer.alloc(2 * 1024 * 1024 + 17, 131);
-    writeFileSync(join(staticDir, "large.bin"), fixture);
     const large = await fetch(origin + "/large.bin");
     assert.equal(large.status, 200);
     assert.deepEqual(Buffer.from(await large.arrayBuffer()), fixture);
@@ -484,6 +531,7 @@ async function testServing() {
     assert.equal(largeHead.headers.get("content-length"), String(fixture.length));
     assert.equal((await largeHead.arrayBuffer()).byteLength, 0);
 
+    await testFileFailures(origin, log, staticDir);
     const unknown = await fetch(origin + "/api/missing");
     const root = await fetch(origin + "/api");
     assert.equal(root.status, 404);
