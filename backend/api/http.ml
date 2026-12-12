@@ -300,8 +300,7 @@ let cache_key path req =
     match key with
     | "year" | "season" -> ("season", string_of_int (Input.parse_year key value))
     | "limit" -> (key, string_of_int (Input.parse_int ~max:100 key value))
-    | "offset" ->
-        (key, string_of_int (Input.parse_int ~min:0 ~max:100000 key value))
+    | "offset" -> (key, string_of_int (Input.parse_int ~min:0 key value))
     | "day" -> (key, string_of_int (Input.parse_int ~max:10000 key value))
     | "q" -> (key, Input.text ~max:80 key value)
     | "team" -> (key, Input.team value)
