@@ -20,6 +20,15 @@ mkdirSync(results, { recursive: true });
 
 export default defineConfig({
   testDir: ".",
+  forbidOnly: Boolean(process.env.CI),
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    {
+      name: "firefox",
+      use: { browserName: "firefox" },
+      testMatch: ["**/src/public/*.e2e.ts", "**/src/screen/*.e2e.ts", "**/e2e/ui*.e2e.ts"],
+    },
+  ],
   testMatch: ["**/e2e/*.e2e.ts", "**/src/public/*.e2e.ts", "**/src/screen/*.e2e.ts"],
   outputDir: join(results, "playwright"),
   timeout: 480_000,
