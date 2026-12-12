@@ -50,6 +50,7 @@ type Ratings = {
 };
 type ContractStatus = "ACTIVE" | "EXPIRING";
 export type Contract = { status: ContractStatus; salaryCost: number; startSeasonYear: number; endSeasonYear: number | null };
+export type ContractPatch = Partial<Omit<Contract, "startSeasonYear">> & { reason: string; fromTeam: string };
 export type SeasonStats = Totals & { seasonYear: number; games: number; starts: number };
 type HistoricalStats = SeasonStats & {
   teamCode: string; trueShootingPct: number | null; effectiveFieldGoalPct: number | null;

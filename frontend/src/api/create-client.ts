@@ -1,6 +1,6 @@
 import { ApiError, invalidResponse, isRecord, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
-  Audit, Bid, Contract, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, SimulationSelection, SnapshotPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
@@ -205,5 +205,4 @@ export type PickRuling = { reason: string } & (
   | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
   | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }
 );
-type ContractPatch = { fromTeam: string; status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;

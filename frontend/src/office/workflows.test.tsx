@@ -521,12 +521,12 @@ describe("Roster corrections", () => {
     const edit = await screen.findByRole("spinbutton", { name: "Final season" }) as HTMLInputElement;
     await user.clear(edit);
     await user.type(edit, "2027");
-    await user.type(screen.getByLabelText("Reason"), "Correct the paper contract.");
+    await user.type(screen.getByLabelText("Private reason"), "Correct the paper contract.");
     await user.click(get("Amend contract"));
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
     expect((await screen.findByRole("alert")).textContent).toContain("The active roster changed.");
     expect(edit.value).toBe("2027");
-    expect((screen.getByLabelText("Reason") as HTMLInputElement).value).toBe("Correct the paper contract.");
+    expect((screen.getByLabelText("Private reason") as HTMLInputElement).value).toBe("Correct the paper contract.");
     accepted = true;
     await user.click(get("Amend contract"));
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
@@ -630,8 +630,8 @@ describe("Office refreshes", () => {
     await user.type(await screen.findByLabelText("Tactics notes"), "Try a bigger lineup.");
     const coachName = panel("Head coach").getByLabelText("Staff name") as HTMLInputElement;
     await user.type(coachName, coach.name);
-    await user.click(panel("Head coach").getByRole("button", { name: "Save staff" }));
-    await confirm(user, "Apply staff assignment?", "Apply staff");
+    await user.click(panel("Head coach").getByRole("button", { name: "Save staff · BOS Head coach" }));
+    await confirm(user, "Apply BOS · Head coach assignment?", "Apply staff");
     await screen.findByText("Staff assignment saved.");
     await waitFor(() => expect(panel("Head coach").getByLabelText("Staff name")).toHaveProperty("value", coach.name));
     expect((screen.getByLabelText("Tactics notes") as HTMLTextAreaElement).value).toBe("Try a bigger lineup.");
