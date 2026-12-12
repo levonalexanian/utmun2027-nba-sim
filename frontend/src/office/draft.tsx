@@ -3,7 +3,7 @@ import { OfficeShortcuts, ignoreShortcut, useOverview } from "./office-shell";
 import type { PickRuling } from "../api/create-client";
 import { words } from "../ui/format";
 import type { OfficeDraft as Draft, Phase, Pick } from "../api/types";
-import { DraftBoard, LotterySlots, pickOnClock } from "../public/draft-board";
+import { DraftBoard, LotterySlots, numberedPicks, PickOrigin, pickOnClock } from "../public/draft-board";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
@@ -176,7 +176,7 @@ function ProspectPicker({ draft, rule, refocus }: { draft: Draft; refocus: () =>
   </Panel>;
 }
 
-function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) => void }) {
+function PickResolution({ draft, pick, close }: { draft: Draft; pick: Pick; close: (saved: boolean) => void }) {
   const action = useDraftAction();
   const [ownerTeam, setTeam] = useState(pick.ownerTeam ?? "");
   const pass = pick.status === "AVAILABLE";
@@ -202,7 +202,8 @@ function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) =
       })) close(true);
     }}>
       {action.error && <ErrorPanel error={action.error} />}
-      <p>Round {pick.round} · {pick.originalTeam} · {pick.protectionNotes ?? "No protection notes."}</p>
+      <PickOrigin pick={pick} round={numberedPicks(draft.picks).filter((item) => item.round === pick.round)} />
+      {pick.protectionNotes && <p className="free-text">{pick.protectionNotes}</p>}
       {!pass && <div className="cluster items-end">
         <label className="form-label">Status<select className="field" disabled={action.busy} value={forfeit ? "FORFEITED" : "AVAILABLE"} onChange={(event) => setForfeit(event.target.value === "FORFEITED")}>
           <option value="AVAILABLE">Available</option><option value="FORFEITED">Forfeited</option>
@@ -263,7 +264,7 @@ function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; r
         </button>)}
       </div></Panel>}
     </>}
-    {edit && <PickResolution key={pickKey(edit)} pick={edit} close={(saved) => {
+    {edit && <PickResolution key={pickKey(edit)} draft={draft} pick={edit} close={(saved) => {
       setEdit((id) => id === edit.id ? undefined : id);
       if (saved) heading.current?.focus();
       else focusBoard();

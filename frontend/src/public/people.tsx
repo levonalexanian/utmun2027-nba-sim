@@ -87,10 +87,10 @@ export function TeamPage() {
         <Panel title="Team transactions"><TransactionFeed entries={transactions} /></Panel>
       </div>
       <div className="stack team-details content-start">
-        <Panel title="Draft picks">{picks.length ? <RowList>{picks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList> : <Empty>Draft assets appear when assigned to this team.</Empty>}</Panel>
+        <Panel title="Draft picks">{picks.length ? <RowList>{picks.map((pick) => <li key={pick.id}><PickDescription pick={pick} showStatus /></li>)}</RowList> : <Empty>Draft assets appear when assigned to this team.</Empty>}</Panel>
         {unassignedPicks.length > 0 && <Panel title="Unassigned draft rights">
           <p className="panel-pad text-muted">These picks originated with {team.abbreviation}. Ownership is unresolved and the picks cannot be traded.</p>
-          <RowList>{unassignedPicks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList>
+          <RowList>{unassignedPicks.map((pick) => <li key={pick.id}><PickDescription pick={pick} showStatus /></li>)}</RowList>
         </Panel>}
         <Panel title="Tactics &amp; staff">
           {tactics && <dl className="panel-pad grid grid-cols-[1fr_auto] gap-2 text-[13px]">

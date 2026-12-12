@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { api } from "../api/client";
-import type { Game, PlayerDetail, Series } from "../api/types";
+import type { Draft, Game, PlayerDetail, Series } from "../api/types";
 import regular from "../api/fixtures/regular.json";
 import { fieldGoalRate, perGame, seasonAge, CapMeter, SalaryPips, StandingTable } from "./components";
+import { DraftBoard } from "./draft-board";
 import { Bracket } from "./playoffs";
 
 function open(path: string) {
@@ -202,4 +203,18 @@ it("labels an exhausted open bidding window", async () => {
   open("/free-agents");
   expect(await screen.findByText("Bids are open.")).toBeTruthy();
   expect(await screen.findByText(/No available players remain/)).toBeTruthy();
+});
+
+it("counts protection slots by origin and distinguishes passes from forfeitures", () => {
+  const draft = structuredClone(regular.draft) as Draft;
+  const round = draft.picks.filter((pick) => pick.round === 2).sort((a, b) => a.pickNumber! - b.pickNumber!);
+  const origins = ["SEA", "LVJ", "DEN", ...round.map((pick) => pick.originalTeam).filter((team) => !["SEA", "LVJ", "DEN"].includes(team))];
+  round.forEach((pick, i) => Object.assign(pick, { year: 2027, originalTeam: origins[i], playerSlug: null, status: "AVAILABLE" }));
+  Object.assign(round[0], { status: "FORFEITED", ownerTeam: "DEN" });
+  Object.assign(round[1], { status: "FORFEITED", ownerTeam: null });
+  Object.assign(round[2], { status: "UNRESOLVED", ownerTeam: "BOS" });
+  render(<MemoryRouter><DraftBoard draft={draft} /></MemoryRouter>);
+  expect(screen.getByText("Passed")).toBeTruthy();
+  expect(screen.getByText("Forfeited")).toBeTruthy();
+  expect(screen.getByText("Via DEN · Legacy #31 · Provisional owner")).toBeTruthy();
 });
