@@ -1,0 +1,6 @@
+coverage/
+dist/
+playwright-report/
+test-results/
+package-lock.json
+src/api/fixtures/*.json
