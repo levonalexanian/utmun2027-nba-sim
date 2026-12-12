@@ -4,6 +4,8 @@ CREATE INDEX "Injury_active_by_player_season" ON "Injury"("playerId", "seasonId"
 
 CREATE INDEX "Player_name_idx" ON "Player"("name" COLLATE NOCASE);
 
+CREATE INDEX "Player_name_nocase_id_idx" ON "Player"("name" COLLATE NOCASE, "id");
+
 CREATE TABLE "BoxScoreLine" (
     "gameId" INTEGER NOT NULL,
     "playerId" INTEGER NOT NULL,
@@ -358,7 +360,7 @@ CREATE TABLE "LeagueTransaction" (
     "expansionPickId" INTEGER,
     "revertsId" INTEGER,
     "rolledBackById" INTEGER,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "snapshotDigest" TEXT,
     CONSTRAINT "LeagueTransaction_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "LeagueTransaction_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT "LeagueTransaction_tradeId_fkey" FOREIGN KEY ("tradeId") REFERENCES "Trade" ("id") ON DELETE SET NULL ON UPDATE CASCADE,

@@ -119,8 +119,9 @@ describe("delegate pages", () => {
   });
 
   it("commits a trimmed search, clears its offset, and rejects an oversized UTF-8 term", async () => {
+    const player = regular.playerProfiles["jayson-tatum"].player;
     const players = vi.spyOn(api, "players").mockImplementation(async (query) => ({
-      players: query?.q === "Jayson" ? [regular.playerProfiles["jayson-tatum"].player] : [], nextOffset: null,
+      players: query?.q === "Jayson" ? [{ ...player, openingSalaryCost: player.salaryCost, activeSalaryCost: player.salaryCost }] : [], nextOffset: null,
     }));
     open("/players?offset=9999");
     const user = userEvent.setup();

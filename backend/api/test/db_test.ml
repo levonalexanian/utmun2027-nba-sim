@@ -44,9 +44,7 @@ let () =
                    let* () =
                      Db.exec db "CREATE TEMP TABLE lease_marker(id)" []
                    in
-                   Lwt.catch
-                     (fun () -> Db.exec db "DETACH DATABASE checkpoint" [])
-                     (Db.discard db "SQLite checkpoint detach"))
+                   Office.detach_checkpoint db)
              in
              marker_missing ())
            (fun () -> Db.Pool.drain pool)))
@@ -68,12 +66,73 @@ let () =
           owned)
         else destination
       in
+      let mask = Unix.umask 0 in
       let actual =
-        Office.create_private_copy ~next_path (fun path ->
-            Out_channel.with_open_bin path (fun file ->
-                Out_channel.output_string file "new");
-            path)
+        Fun.protect
+          ~finally:(fun () -> ignore (Unix.umask mask))
+          (fun () ->
+            Office.create_private_copy ~next_path (fun path ->
+                assert ((Unix.stat path).st_perm = 0o600);
+                Out_channel.with_open_bin path (fun file ->
+                    Out_channel.output_string file "new");
+                path))
       in
       assert (actual = destination);
       assert (In_channel.with_open_bin owned In_channel.input_all = "keep");
-      assert (In_channel.with_open_bin destination In_channel.input_all = "new"))
+      assert (In_channel.with_open_bin destination In_channel.input_all = "new");
+      Sys.remove destination;
+      first := true;
+      (try
+         Office.create_private_copy ~next_path (fun path ->
+             Out_channel.with_open_bin path (fun file ->
+                 Out_channel.output_string file "partial");
+             raise Original_error)
+       with Original_error -> ());
+      assert (not (Sys.file_exists destination));
+      assert (In_channel.with_open_bin owned In_channel.input_all = "keep"))
+
+module Http = League_api__Http
+module Error = League_api__Error
+
+let expect_limit f =
+  match f () with
+  | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
+  | _ -> failwith "Expected request to exceed budget"
+
+let () =
+  let time = ref 100 in
+  let now () = !time in
+  let auth = Http.auth ~bind_address:"127.0.0.1" in
+  let auth =
+    {
+      auth with
+      token = Http.digest "fixture";
+      reads = { auth.reads with now };
+      writes = { auth.writes with now };
+    }
+  in
+  let send method_ () =
+    Http.authorize auth
+      (Dream.request ~method_
+         ~headers:[ ("Authorization", "Bearer fixture") ]
+         "")
+  in
+  let exhaust f n =
+    for _ = 1 to n do
+      f ()
+    done;
+    expect_limit f
+  in
+  exhaust (send `GET) 240;
+  exhaust (send `POST) 90;
+  time := 110;
+  exhaust (send `PATCH) 90;
+  send `GET ()
+
+let () =
+  let split first_room second_room =
+    League_api__Expansion.completion_possible ~first_slots:1 ~second_slots:1
+      ~first_room ~second_room [ 1; 3 ]
+  in
+  assert (not (split 2 2));
+  assert (split 1 3)

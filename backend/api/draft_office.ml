@@ -132,7 +132,7 @@ let initial_order db season _req body =
   then Error.conflict "The draft order is unchanged.";
   let* () = set_positions db season.year positions in
   let+ after = admin db season in
-  Office.change ~kind:"DRAFT_PICK_RESOLVED"
+  Office.change ~kind:Draft_pick_resolved
     ~summary:"Set Seattle and Las Vegas draft slots."
     ~before:(Json.get "picks" before) ~after:(Json.get "picks" after) after
 
@@ -190,7 +190,7 @@ let run_lottery db season _req body =
   let* plan = Engine_backend.lottery db ~season_id:season.id in
   let* () = assign_lottery_positions db season plan in
   let+ after = admin db season in
-  Office.change ~kind:"DRAFT_LOTTERY" ~summary:"Ran the draft lottery."
+  Office.change ~kind:Draft_lottery ~summary:"Ran the draft lottery."
     ~before:
       (Json.obj [ ("ran", Json.bool false); ("revealedCount", Json.int 0) ])
     ~after:(Json.get "lottery" after) after
@@ -229,7 +229,7 @@ let reveal_lottery db season _req body =
       [ int next; int season.id ]
   in
   let+ after = admin db season in
-  Office.change ~kind:"DRAFT_LOTTERY"
+  Office.change ~kind:Draft_lottery
     ~summary:(Printf.sprintf "Revealed %d lottery slot(s)." count)
     ~before:lottery ~after:(Json.get "lottery" after) after
 
@@ -353,7 +353,9 @@ let resolve db season req body =
   let* result = ruling_pick () in
   let* teams = team_ids db (involved before result) in
   let+ adjudicated = resolution_state db pick_id in
-  let kind = if pass then "DRAFT_PICK_PASSED" else "DRAFT_PICK_RESOLVED" in
+  let kind =
+    Engine.Audit_kind.(if pass then Draft_pick_passed else Draft_pick_resolved)
+  in
   let decision =
     match owner with
     | Some team -> "awarded to " ^ team
@@ -421,7 +423,7 @@ let select db season req body =
       [ ("rosterSpot", Option.get roster); ("contract", Option.get contract) ]
   in
   let+ result = admin db season in
-  Office.change ~kind:"DRAFT_SELECTION" ~pick:pick_id ~player:player_id
+  Office.change ~kind:Draft_selection ~pick:pick_id ~player:player_id
     ~teams:[ team ] ~public:true
     ~summary:
       (League.sentence (abbr ^ " drafted " ^ League.string "name" player))
@@ -633,12 +635,14 @@ let undo db season _req body =
   let player =
     match Json.get "playerId" selection with `Int id -> Some id | _ -> None
   in
-  let kind = League.string "kind" selection in
+  let kind =
+    League.string "kind" selection |> Engine.Audit_kind.of_string |> Option.get
+  in
   let* teams = team_ids db (involved before after) in
   let action =
     match kind with
-    | "DRAFT_PICK_PASSED" -> "pass"
-    | "DRAFT_PICK_RESOLVED" -> "ruling"
+    | Draft_pick_passed -> "pass"
+    | Draft_pick_resolved -> "ruling"
     | _ -> "selection"
   in
   let+ result = admin db season in
@@ -675,7 +679,7 @@ let reset db season req body =
   let* result = admin db season in
   let after = affected result in
   let+ teams = team_ids db (List.map2 involved before after |> List.concat) in
-  Office.change ~kind:"DRAFT_RESET" ~public:true
+  Office.change ~kind:Draft_reset ~public:true
     ~supersedes:(List.map (League.integer "auditId") selections)
     ~summary:"Reset the NBA draft selections, passes and forfeitures." ~teams
     ~before:(Json.list before) ~after:(Json.list after) result

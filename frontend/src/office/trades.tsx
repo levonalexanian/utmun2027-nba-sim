@@ -21,6 +21,8 @@ function assetKey(asset: TradeAsset) {
 function assetName(asset: BuilderAsset): ReactNode {
   if (asset.playerSlug) return asset.playerName ?? asset.playerSlug;
   if (asset.pick) return <PickDescription pick={asset.pick} />;
+  if (asset.pickId && asset.year && asset.round && asset.originalTeam)
+    return `${asset.originalTeam} ${asset.year} round ${asset.round} pick`;
   return `Pick asset #${asset.pickId}`;
 }
 
@@ -34,9 +36,9 @@ function Signature({ team, signed, disabled, onChange }: {
   </label>;
 }
 
-function TradeColumn({ item, position, participants, assets, disabled, onTeam, onSign, onAsset, onRemove }: {
+function TradeColumn({ item, position, participants, assets, atLimit, disabled, onTeam, onSign, onAsset, onRemove }: {
   item: TradeRequest["participants"][number]; position: number;
-  participants: TradeRequest["participants"]; assets: BuilderAsset[]; disabled: boolean;
+  participants: TradeRequest["participants"]; assets: BuilderAsset[]; atLimit: boolean; disabled: boolean;
   onTeam: (team: string) => void; onSign: (signed: boolean) => void; onAsset: (asset: BuilderAsset, selected: boolean) => void; onRemove?: () => void;
 }) {
   const query = useOfficeQuery(`trade-team:${item.team}`, (signal) => item.team ? api.team(item.team, signal) : Promise.resolve(null), 0, "teams");
@@ -45,7 +47,7 @@ function TradeColumn({ item, position, participants, assets, disabled, onTeam, o
     const selected = assets.find((item) => assetKey(item) === assetKey(asset));
     return <li className="grid border-t border-line" key={assetKey(asset)}>
       <label className="trade-asset-row">
-        <input type="checkbox" checked={!!selected} className="accent-accent" disabled={disabled || !destinations.length}
+        <input type="checkbox" checked={!!selected} className="accent-accent" disabled={disabled || !destinations.length || (atLimit && !selected)}
           onChange={(event) => onAsset(asset, event.target.checked)} />
         <span>{label}</span>
       </label>
@@ -185,13 +187,14 @@ function TradeEditor({ selected, ready, status, onSaved }: {
       {!selected && form.participants.length === 2 && <button type="button" className="action ml-auto" disabled={action.busy} onClick={() =>
         setForm({ ...form, participants: [...form.participants, { team: "", signed: false }] })}>Add third team</button>}
     </div>
+    {!selected && <p className="text-muted">{form.assets.length} of 64 assets selected</p>}
     <div className="trade-columns">
       {form.participants.map((item, index) => {
         const assets = form.assets.filter((asset) => asset.fromTeam === item.team);
         const sign = (signed: boolean) => setForm({ ...form, participants: form.participants.map((item, position) => position === index ? { ...item, signed } : item) });
         return selected ? <SavedTradeColumn key={item.team} team={item.team} signed={item.signed} assets={assets}
           editable={ready && open && !action.busy} onSign={sign} /> :
-          <TradeColumn key={index} item={item} position={index} participants={form.participants} assets={assets} disabled={action.busy}
+          <TradeColumn key={index} item={item} position={index} participants={form.participants} assets={assets} atLimit={form.assets.length >= 64} disabled={action.busy}
             onRemove={index === 2 ? () => {
               const removed = form.participants[2]!.team;
               setForm({ ...form, participants: form.participants.slice(0, 2), assets: form.assets.filter((asset) => asset.fromTeam !== removed && asset.toTeam !== removed) });

@@ -119,12 +119,22 @@ let create_private_copy ~next_path work =
     remove_private_file path;
     Printexc.raise_with_backtrace error trace
 
-let make_snapshot ?(next_key = checkpoint_key) office =
+let file_digest path =
+  In_channel.with_open_bin path (fun file ->
+      let buffer = Bytes.create 65536 in
+      let rec read hash =
+        match In_channel.input file buffer 0 (Bytes.length buffer) with
+        | 0 -> Digestif.SHA256.(get hash |> to_hex)
+        | len -> read (Digestif.SHA256.feed_bytes hash ~len buffer)
+      in
+      read Digestif.SHA256.empty)
+
+let make_snapshot office =
   Lwt_preemptive.detach
     (fun () ->
       mkdir office.snapshot_dir;
       create_private_copy
-        ~next_path:(fun () -> checkpoint_path office (next_key ()))
+        ~next_path:(fun () -> checkpoint_path office (checkpoint_key ()))
         (fun path ->
           vacuum office.db_path path;
           let fd = Unix.openfile path [ Unix.O_RDONLY ] 0 in
@@ -135,7 +145,7 @@ let make_snapshot ?(next_key = checkpoint_key) office =
           Fun.protect
             ~finally:(fun () -> Unix.close fd)
             (fun () -> Unix.fsync fd);
-          Filename.basename path))
+          (Filename.basename path, file_digest path)))
     ()
 
 type change = {
@@ -160,10 +170,7 @@ let change ?before ?after ?(public = false) ?(teams = []) ?player ?trade ?pick
     ?bid ?expansion ?reverts ?(supersedes = []) ?(revealed_games = []) ~kind
     ~summary result =
   {
-    kind =
-      (match Engine.Audit_kind.of_string kind with
-      | Some kind -> kind
-      | None -> invalid_arg ("Invalid audit kind " ^ kind));
+    kind;
     summary;
     before;
     after;
@@ -180,6 +187,10 @@ let change ?before ?after ?(public = false) ?(teams = []) ?player ?trade ?pick
     result;
   }
 
+let record_digest db (key, digest) =
+  exec db "UPDATE LeagueTransaction SET snapshotDigest=? WHERE snapshotFile=?"
+    [ text digest; text key ]
+
 let audit db season ~actor ~snapshot change =
   let* audit_id =
     Engine_backend.unwrap
@@ -193,7 +204,7 @@ let audit db season ~actor ~snapshot change =
            sim_day = season.public_day;
            public = change.public;
            actor;
-           snapshot;
+           snapshot = Option.map fst snapshot;
            player = change.player;
            trade = change.trade;
            pick = change.pick;
@@ -202,6 +213,11 @@ let audit db season ~actor ~snapshot change =
            reverts = change.reverts;
            teams = change.teams;
          })
+  in
+  let* () =
+    match snapshot with
+    | Some point -> record_digest db point
+    | None -> Lwt.return_unit
   in
   let+ () =
     Lwt_list.iter_s
@@ -259,7 +275,7 @@ let publish_injuries db season ~source games =
       in
       let season = { season with public_day = key "simDay" } in
       let notice =
-        change ~kind:"INJURY_EDIT" ~public:true ~summary ~after
+        change ~kind:Injury_edit ~public:true ~summary ~after
           ~player:(key "playerId")
           ~teams:[ key "teamId" ]
           Json.null
@@ -281,7 +297,7 @@ let prune office req =
   Lwt.catch
     (fun () ->
       Lwt_mutex.with_lock office.checkpoint_lock (fun () ->
-          let* expired, referenced =
+          let* expired =
             Db.use req (fun db ->
                 transaction ~write:true db (fun db ->
                     let* expired =
@@ -307,41 +323,21 @@ let prune office req =
                         )
                         [ int office.snapshot_limit ]
                     in
-                    let* () =
+                    let+ () =
                       Lwt_list.iter_s
                         (fun row ->
                           exec db
-                            "UPDATE LeagueTransaction SET snapshotFile=NULL \
-                             WHERE id=?"
+                            "UPDATE LeagueTransaction SET \
+                             snapshotFile=NULL,snapshotDigest=NULL WHERE id=?"
                             [ int (League.integer "id" row) ])
                         expired
                     in
-                    let+ referenced =
-                      query db
-                        "SELECT json_quote(snapshotFile) FROM \
-                         LeagueTransaction WHERE snapshotFile IS NOT NULL"
-                        []
-                    in
-                    (expired, List.map Json.as_string referenced)))
+                    expired))
           in
           List.iter
             (fun row ->
               remove_snapshot office (League.string "snapshotFile" row))
             expired;
-          let live = Hashtbl.create (List.length referenced) in
-          List.iter (fun key -> Hashtbl.replace live key ()) referenced;
-          (if Sys.file_exists office.snapshot_dir then
-             let cutoff = Unix.gettimeofday () -. 3600. in
-             Sys.readdir office.snapshot_dir
-             |> Array.iter (fun key ->
-                 if valid_key key && not (Hashtbl.mem live key) then
-                   let path = checkpoint_path office key in
-                   match Unix.lstat path with
-                   | stat
-                     when stat.st_kind = Unix.S_REG && stat.st_mtime < cutoff ->
-                       remove_snapshot office key
-                   | _ -> ()
-                   | exception Unix.Unix_error (Unix.ENOENT, _, _) -> ()));
           Lwt.return_unit))
     (fun error ->
       Dream.warning (fun log ->
@@ -353,7 +349,7 @@ let without_lost_snapshot office work =
   Lwt.catch
     (fun () -> work key)
     (fun error ->
-      remove_snapshot office key;
+      remove_snapshot office (fst key);
       Lwt.fail error)
 
 let change_request ?(status = `OK) office handler req body =
@@ -371,6 +367,11 @@ let change_request ?(status = `OK) office handler req body =
                        (* The snapshot reader sees the committed state while this write is uncommitted. *)
                        let* key = make_snapshot office in
                        snapshot := Some key;
+                       let* season =
+                         match change.kind with
+                         | Phase_change | Postseason_reveal -> League.current db
+                         | _ -> Lwt.return season
+                       in
                        let* audit_id =
                          audit db season ~actor ~snapshot:!snapshot change
                        in
@@ -382,10 +383,14 @@ let change_request ?(status = `OK) office handler req body =
                        in
                        (audit_id, change))))
              (fun error ->
-               Option.iter (remove_snapshot office) !snapshot;
+               Option.iter
+                 (fun (key, _) -> remove_snapshot office key)
+                 !snapshot;
                Lwt.fail error)
          in
-         office.invalidate ();
+         (match change.kind with
+         | Free_agent_bid | Trade_pending | Trade_rejected -> ()
+         | _ -> office.invalidate ());
          let* () = prune office req in
          Http.json ~status (write_result audit_id change.result)))
 
@@ -404,7 +409,11 @@ let overview db =
        ORDER BY x.id DESC LIMIT 1"
       [ int season.id ]
   in
-  let+ audit = Feed.entries ~admin:true db "1 ORDER BY x.id DESC LIMIT 10" [] in
+  let+ audit =
+    Feed.entries ~admin:true db
+      (Feed.audit_visibility None ^ " ORDER BY x.id DESC LIMIT 10")
+      []
+  in
   Json.(
     obj
       [
@@ -427,13 +436,17 @@ let omit key item = Json.obj (List.remove_assoc key (Json.fields item))
 
 let get_recovery_point office db id =
   let+ entries =
-    Feed.entries ~admin:true ~extras:snapshot_extras db "x.id=?" [ int id ]
+    Feed.entries ~admin:true
+      ~extras:(("digest", "x.snapshotDigest") :: snapshot_extras)
+      db "x.id=?"
+      [ int id ]
   in
   let entry = resource "That recovery point is unavailable." entries in
   if not (League.boolean "hasSnapshot" entry) then
     Error.not_found "That recovery point is unavailable.";
   let path = recovery_path office (Json.get "snapshotFile" entry) in
-  (omit "snapshotFile" entry, path)
+  ( omit "digest" (omit "snapshotFile" entry),
+    Option.map (fun path -> (path, Json.get "digest" entry, id)) path )
 
 let state_tables =
   [
@@ -480,7 +493,32 @@ let validate_checkpoint_schema db =
         invalid_checkpoint ("Column mismatch in " ^ table))
     ("SimSeason" :: "LeagueTransaction" :: state_tables)
 
-let with_checkpoint office db path work =
+let detach_checkpoint db =
+  if usable () then
+    Lwt.catch
+      (fun () -> exec db "DETACH DATABASE checkpoint" [])
+      (discard db "SQLite checkpoint detach")
+  else Lwt.return_unit
+
+let remove_sidecars path =
+  List.iter
+    (fun suffix -> remove_private_file (path ^ suffix))
+    [ "-wal"; "-shm"; "-journal" ]
+
+let verify_history db id =
+  let fields = "id,seasonId,kind,notes,simDay,isPublic,actorNote,createdAt" in
+  let saved = "SELECT " ^ fields ^ " FROM checkpoint.LeagueTransaction" in
+  let live = "SELECT " ^ fields ^ " FROM main.LeagueTransaction WHERE id<?" in
+  let+ mismatch =
+    scalar_int db
+      ("SELECT EXISTS(" ^ saved ^ " EXCEPT " ^ live ^ ") OR EXISTS(" ^ live
+     ^ " EXCEPT " ^ saved ^ ") AS value")
+      [ int id; int id ]
+  in
+  if mismatch <> 0 then
+    invalid_checkpoint "Audit history does not precede this action."
+
+let with_checkpoint office db (path, digest, id) work =
   let inspect db_path =
     Migrate.inspect_checkpoint ~db_path ~migrations_dir:office.migrations_dir
   in
@@ -490,6 +528,10 @@ let with_checkpoint office db path work =
         Lwt.no_cancel
           (Lwt_preemptive.detach
              (fun () ->
+               (match digest with
+               | `Null -> ()
+               | `String expected when file_digest path = expected -> ()
+               | _ -> invalid_checkpoint "Checkpoint digest mismatch.");
                if not (inspect path) then None
                else
                  create_private_copy
@@ -505,10 +547,7 @@ let with_checkpoint office db path work =
                        Some copy
                      in
                      Fun.protect
-                       ~finally:(fun () ->
-                         List.iter
-                           (fun suffix -> remove_private_file (copy ^ suffix))
-                           [ "-wal"; "-shm"; "-journal" ])
+                       ~finally:(fun () -> remove_sidecars copy)
                        upgrade))
              ()))
       (function
@@ -526,15 +565,15 @@ let with_checkpoint office db path work =
       Lwt.finalize
         (fun () ->
           let* () = validate_checkpoint_schema db in
+          let* () = verify_history db id in
           work ())
-        (fun () ->
-          Lwt.catch
-            (fun () ->
-              if usable () then exec db "DETACH DATABASE checkpoint" []
-              else Lwt.return_unit)
-            (discard db "SQLite checkpoint detach")))
+        (fun () -> detach_checkpoint db))
     (fun () ->
-      Option.iter remove_private_file upgraded;
+      Option.iter
+        (fun path ->
+          remove_sidecars path;
+          remove_private_file path)
+        upgraded;
       Lwt.return_unit)
 
 let snapshots office db req =
@@ -564,23 +603,33 @@ let state_diff =
        OR (live.rolledBackById IS NOT NULL AND saved.id IS NOT NULL AND saved.rolledBackById IS NULL)
   )|sql}
 
+let audit_revision db =
+  scalar_int db "SELECT COALESCE(MAX(id),0) AS value FROM LeagueTransaction" []
+
 let snapshot_info office req =
   let id = Input.param_id req in
   let limit, offset = Input.page req in
   Lwt_mutex.with_lock office.checkpoint_lock (fun () ->
       Db.read req (fun db ->
           let* entry, path = get_recovery_point office db id in
-          let+ entries =
+          let+ revision, entries =
             match path with
-            | None -> Lwt.return []
+            | None ->
+                let+ revision = audit_revision db in
+                (revision, [])
             | Some path ->
                 with_checkpoint office db path (fun () ->
                     transaction db (fun db ->
-                        Feed.entries ~admin:true
-                          ~extras:[ ("impact", "diff.impact") ]
-                          ~join:("JOIN " ^ state_diff ^ " diff ON diff.id=x.id")
-                          db "1 ORDER BY x.id DESC LIMIT ? OFFSET ?"
-                          [ int (limit + 1); int offset ]))
+                        let* revision = audit_revision db in
+                        let+ entries =
+                          Feed.entries ~admin:true
+                            ~extras:[ ("impact", "diff.impact") ]
+                            ~join:
+                              ("JOIN " ^ state_diff ^ " diff ON diff.id=x.id")
+                            db "1 ORDER BY x.id DESC LIMIT ? OFFSET ?"
+                            [ int (limit + 1); int offset ]
+                        in
+                        (revision, entries)))
           in
           let visible, next = League.page_slice limit offset entries in
           let entries kind =
@@ -596,6 +645,7 @@ let snapshot_info office req =
               ( "snapshot",
                 Json.extend entry
                   [ ("recoverable", Json.bool (Option.is_some path)) ] );
+              ("revision", Json.int revision);
               ("affectedEntries", Json.list (entries "DISCARDED"));
               ("reactivatedEntries", Json.list (entries "REACTIVATED"));
               ("nextOffset", Json.option Json.int next);
@@ -603,6 +653,7 @@ let snapshot_info office req =
 
 let manual_snapshot office req body =
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
+  let actor = Input.actor body in
   let reason = Input.require "reason" Input.note body in
   write_lock office (fun () ->
       Lwt.no_cancel
@@ -612,12 +663,10 @@ let manual_snapshot office req body =
                    transaction ~write:true db (fun db ->
                        let* season = League.current db in
                        let change =
-                         change ~kind:"SNAPSHOT_CREATED" ~summary:reason
-                           Json.null
+                         change ~kind:Snapshot_created ~summary:reason Json.null
                        in
                        let* audit_id =
-                         audit db season ~actor:(Input.actor body)
-                           ~snapshot:(Some key) change
+                         audit db season ~actor ~snapshot:(Some key) change
                        in
                        let+ entry = get_audit db audit_id in
                        (audit_id, entry))))
@@ -639,30 +688,37 @@ let restore_state db =
       (fun table -> exec db ("DELETE FROM main." ^ table) [])
       (List.rev state_tables)
   in
-  let copy table =
-    let* names =
+  let* () =
+    exec db "CREATE UNIQUE INDEX temp.pre_restore_id ON pre_restore_audit(id)"
+      []
+  in
+  let columns table =
+    let+ names =
       query db
         {sql|SELECT json_quote(name) FROM pragma_table_xinfo(?, 'main')
           WHERE hidden=0 ORDER BY cid|sql}
         [ text table ]
     in
-    let columns =
-      List.map (fun name -> Printf.sprintf "\"%s\"" (Json.as_string name)) names
-      |> String.concat ","
-    in
+    names |> List.map Json.as_string
+    |> List.filter (fun name ->
+        table <> "SimSeason" || not (List.mem name [ "id"; "startYear" ]))
+    |> List.map (fun name ->
+        "\"" ^ String.concat "\"\"" (String.split_on_char '"' name) ^ "\"")
+    |> String.concat ","
+  in
+  let copy table =
+    let* columns = columns table in
     exec db
       ("INSERT INTO main." ^ table ^ "(" ^ columns ^ ") SELECT " ^ columns
      ^ " FROM checkpoint." ^ table)
       []
   in
   let* () = Lwt_list.iter_s copy state_tables in
+  let* fields = columns "SimSeason" in
   let* () =
     exec db
-      {sql|UPDATE SimSeason SET (seed, lotterySeed, lotteryRevealedCount, phase, salaryCap,
-        maxIndividualSalary, tradeDeadlinePassed, regularSeasonDay) =
-        (SELECT seed, lotterySeed, lotteryRevealedCount, phase, salaryCap,
-          maxIndividualSalary, tradeDeadlinePassed, regularSeasonDay FROM checkpoint.SimSeason saved
-         WHERE saved.id = SimSeason.id)|sql}
+      ("UPDATE SimSeason SET (" ^ fields ^ ") = (SELECT " ^ fields
+     ^ " FROM checkpoint.SimSeason saved WHERE saved.id=SimSeason.id)")
       []
   in
   let* () =
@@ -681,14 +737,45 @@ let restore_state db =
   in
   exec db "DROP TABLE pre_restore_audit" []
 
+let rollback_diff db ~undo entry before after =
+  let+ changes =
+    rows db
+      [ "id"; "summary"; "impact" ]
+      ("SELECT diff.id,live.notes AS summary,diff.impact FROM " ^ state_diff
+     ^ " diff JOIN LeagueTransaction live ON live.id=diff.id ORDER BY diff.id \
+        DESC")
+      []
+  in
+  let describe status impact field =
+    let entries =
+      List.filter_map
+        (fun change ->
+          if League.string "impact" change = impact then
+            Some (omit "impact" change)
+          else None)
+        changes
+    in
+    let value =
+      if undo && League.string "kind" entry <> "ROLLBACK" then
+        [ ("value", Json.get field entry) ]
+      else []
+    in
+    Json.extend status (("actions", Json.list entries) :: value)
+  in
+  (describe before "DISCARDED" "after", describe after "REACTIVATED" "before")
+
 let rollback office req body ~undo =
   let entry_id = Input.param_id req in
   let body =
     Input.object_ ~allow_actor:true
-      (if undo then [] else [ "confirmation"; "reason" ])
+      (if undo then [] else [ "confirmation"; "reason"; "revision" ])
       "body" body
   in
+  let actor = Input.actor body in
   if not undo then Input.confirmation "ROLLBACK" body;
+  let revision =
+    if undo then None else Some (Input.require "revision" Input.int_field body)
+  in
   let reason =
     if undo then "Undo the latest change."
     else Input.require "reason" Input.note body
@@ -697,7 +784,7 @@ let rollback office req body ~undo =
       Lwt.no_cancel
         (let* id, status =
            Db.use req (fun db ->
-               let* _, recovery = get_recovery_point office db entry_id in
+               let* target, recovery = get_recovery_point office db entry_id in
                let path =
                  match recovery with
                  | Some path -> path
@@ -720,29 +807,36 @@ let rollback office req body ~undo =
                    with_checkpoint office db path (fun () ->
                        let* result =
                          transaction ~write:true db (fun db ->
+                             let* current = audit_revision db in
+                             if
+                               Option.fold ~none:false ~some:(( <> ) current)
+                                 revision
+                             then
+                               Error.conflict ~code:"ROLLBACK_IMPACT_CHANGED"
+                                 "The rollback impact changed. Open the \
+                                  preview again.";
                              let* before = League.current db in
                              let* () = restore_state db in
                              let* restored = League.current db in
                              let status = League.status restored in
+                             let* before, after =
+                               rollback_diff db ~undo target
+                                 (League.status before) status
+                             in
                              let change =
-                               change ~kind:"ROLLBACK" ~summary:reason
-                                 ~before:(League.status before) ~after:status
-                                 ~reverts:entry_id status
+                               change ~kind:Rollback ~summary:reason ~before
+                                 ~after ~reverts:entry_id status
                              in
                              let* id =
-                               audit db restored ~actor:(Input.actor body)
+                               audit db restored ~actor
                                  ~snapshot:(Some rescue_key) change
                              in
                              let* () =
                                exec db
-                                 ({sql|UPDATE LeagueTransaction SET rolledBackById = ?
+                                 {sql|UPDATE LeagueTransaction SET rolledBackById = ?
                              WHERE id < ? AND rolledBackById IS NULL
-                               AND id IN (SELECT id FROM |sql}
-                                ^ state_diff
-                                ^ {sql| WHERE impact='DISCARDED')
                                AND NOT EXISTS (SELECT 1 FROM checkpoint.LeagueTransaction saved
                                  WHERE saved.id = LeagueTransaction.id)|sql}
-                                 )
                                  [ int id; int id ]
                              in
                              let+ () =

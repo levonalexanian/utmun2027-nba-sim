@@ -28,7 +28,7 @@ async function request(origin, path, body, method = body === undefined ? "GET" :
 
 const read = (path) => request(openingUrl, path);
 const admin = (path, body = {}, method = "POST") => request(openingUrl, "/admin" + path, body, method);
-const advance = (expectedPhase) => admin("/phase/advance", { confirmation: "ADVANCE", expectedPhase });
+const advance = (expectedPhase) => admin("/phase/advance", { confirmation: "ADVANCE", expectedSeasonYear: 2026, expectedPhase });
 const slots = [
   { team: "SEA", round: 1, pickNumber: 16 }, { team: "LVJ", round: 1, pickNumber: 24 },
   { team: "SEA", round: 2, pickNumber: 48 }, { team: "LVJ", round: 2, pickNumber: 56 },
@@ -107,7 +107,8 @@ await save("draft", {
 });
 while (board.onTheClock !== null) await select(false);
 await advance("DRAFT");
-let job = await admin("/simulate", { mode: "WEEK", confirmed: true });
+const { planVersion } = await admin("/simulate/preview", { mode: "WEEK" });
+let job = await admin("/simulate", { mode: "WEEK", confirmed: true, planVersion });
 while (job.status === "RUNNING") {
   await sleep(30);
   job = await request(openingUrl, "/admin/simulate/" + job.id);

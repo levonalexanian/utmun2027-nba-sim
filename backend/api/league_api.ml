@@ -5,6 +5,11 @@ type auth = Http.auth
 let auth = Http.auth
 
 let public_routes cache =
+  let memo_standings = Http.memoize cache and totals = Http.memoize cache in
+  let standings db req =
+    memo_standings req (Input.year req) (fun () -> Standings.standings db req)
+  in
+  let names = ref None in
   let get path query handler =
     ("/api" ^ path, `GET, query, Http.public cache handler)
   in
@@ -16,20 +21,22 @@ let public_routes cache =
     get "/status" [] (fun db _ ->
         let+ season = League.current db in
         League.status season);
-    get "/standings" [ "season" ] Standings.standings;
+    get "/standings" [ "season" ] standings;
     get "/schedule"
       [ "season"; "day"; "team"; "stage"; "limit"; "offset" ]
       Games.schedule;
     get "/games/:id" [] (fun db req -> Games.box db (Input.param_id req));
     get "/teams" [] (fun db _ ->
+        let* _ = League.current db in
         let+ teams = Standings.teams db in
         Json.obj [ ("teams", Json.list teams) ]);
-    get "/teams/:team" [] Feed.team_page;
-    get "/players"
-      [ "q"; "team"; "position"; "pool"; "limit"; "offset" ]
-      Catalog.players;
+    get "/teams/:team" [] (Feed.team_page standings);
+    get "/players" [ "q"; "team"; "position"; "pool"; "limit"; "offset" ]
+      (fun db req ->
+        let* _ = League.current db in
+        Catalog.players names db req);
     get "/players/:slug" [ "season" ] Catalog.profile;
-    get "/leaders" [ "season"; "stat"; "limit" ] Catalog.leaders;
+    get "/leaders" [ "season"; "stat"; "limit" ] (Catalog.leaders totals);
     get "/playoffs" [ "season" ] Games.playoffs;
     get "/draft" [ "season"; "year" ] (fun db req ->
         Catalog.draft db (Input.draft_year req));
@@ -107,7 +114,15 @@ let admin_routes office =
     mutate "/trades/:id/reject" Trades.reject_trade;
     mutate "/trades/:id/revert" Trades.revert;
     get "/expansion" [] (fun db _ ->
-        let* opening = League.find_season db (Some 2026) in
+        let* opening =
+          Lwt.catch
+            (fun () ->
+              League.find_season db (Some Engine.Draft_rules.opening_year))
+            (function
+              | Error.Api error when error.status = `Not_Found ->
+                  Error.unavailable "The opening season has not been seeded."
+              | error -> Lwt.fail error)
+        in
         Expansion.read db opening);
     put "/expansion/protections/:team" Expansion.replace_protections;
     mutate "/expansion/lock" Expansion.lock;
@@ -127,6 +142,7 @@ let admin_routes office =
       (with_season (fun db season _ -> Free_agency.read db season));
     create "/free-agents" Free_agency.list_player;
     create "/free-agents/:id/bids" Free_agency.submit_bid;
+    mutate "/free-agents/:id/reject" Free_agency.reject;
     mutate "/free-agents/:id/award" Free_agency.award;
     mutate "/free-agents/:id/close" Free_agency.close;
     mutate "/players/:slug/release" Free_agency.release;
@@ -162,6 +178,7 @@ let routes ~auth ~db_path ~migrations_dir =
   let pool = Db.pool db_path in
   let reader = Db.pool ~write:false db_path in
   let office_reader = Db.pool ~write:false db_path in
+  let preview_reader = Db.pool ~write:false db_path in
   let definitions = public_routes cache @ admin_routes office in
   let handlers_by_path = Hashtbl.create (List.length definitions) in
   List.iter
@@ -178,11 +195,12 @@ let routes ~auth ~db_path ~migrations_dir =
         (String.starts_with ~prefix:":" segment, segment))
   in
   let protect ~admin http_handler =
-    Http.handle_error (fun req ->
-        if admin then Http.authorize auth req
-        else Http.limit rate (Http.client req);
-        Http.check_target req;
-        http_handler req)
+    Http.without_head_body
+      (Http.handle_error (fun req ->
+           if admin then Http.authorize auth req
+           else Http.limit rate (Http.client req);
+           Http.check_target req;
+           http_handler req))
   in
   let known_paths =
     Hashtbl.to_seq handlers_by_path
@@ -202,7 +220,9 @@ let routes ~auth ~db_path ~migrations_dir =
                    Http.validate_queries req names;
                    Dream.set_field req Db.request_pool pool;
                    Dream.set_field req Db.reader_pool
-                     (if admin then office_reader else reader);
+                     (if path = "/api/admin/snapshots/:id" then preview_reader
+                      else if admin then office_reader
+                      else reader);
                    handler req
                | None ->
                    Error.raise

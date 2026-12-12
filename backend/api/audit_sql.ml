@@ -1,9 +1,10 @@
 let active alias = alias ^ ".rolledBackById IS NULL"
 
-let unreversed alias =
-  active alias
-  ^ " AND NOT EXISTS (SELECT 1 FROM LeagueTransaction reversal WHERE \
-     reversal.revertsId=" ^ alias ^ ".id AND " ^ active "reversal" ^ ")"
+let no_reversal alias =
+  "NOT EXISTS (SELECT 1 FROM LeagueTransaction reversal WHERE \
+   reversal.revertsId=" ^ alias ^ ".id AND " ^ active "reversal" ^ ")"
+
+let unreversed alias = active alias ^ " AND " ^ no_reversal alias
 
 let generated_injury alias =
   "(" ^ alias ^ ".kind='INJURY_EDIT' AND json_extract(" ^ alias

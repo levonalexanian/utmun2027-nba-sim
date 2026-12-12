@@ -81,23 +81,28 @@ let filter_args team kind limit offset =
     int offset;
   ]
 
+let public_entries db season team kind limit offset =
+  entries db
+    ("x.seasonId = ? AND " ^ filter_sql)
+    (int season.League.id :: filter_args team kind limit offset)
+
 let public db req =
   let* season = League.find_season db (Input.year req) in
   let* team, kind, limit, offset = filters db req in
-  let+ items =
-    entries db
-      ("x.seasonId = ? AND " ^ filter_sql)
-      (int season.id :: filter_args team kind limit offset)
-  in
+  let+ items = public_entries db season team kind limit offset in
   League.page
     [ ("seasonYear", Json.int season.year) ]
     "transactions" limit offset items
+
+let audit_visibility = function
+  | Some "INJURY_EDIT" -> "1"
+  | _ -> "NOT " ^ Audit_sql.generated_injury "x"
 
 let audit db req =
   let* team, kind, limit, offset = filters db req in
   let+ items =
     entries ~admin:true db
-      ("NOT " ^ Audit_sql.generated_injury "x" ^ " AND " ^ filter_sql)
+      (audit_visibility kind ^ " AND " ^ filter_sql)
       (filter_args team kind limit offset)
   in
   League.page [] "entries" limit offset items
@@ -114,8 +119,12 @@ let popularity_log db where args =
     args
 
 let popularity db req =
-  let* season = League.find_season db (Input.year req) in
   let* current = League.current db in
+  let* season =
+    match Input.year req with
+    | Some y when y <> current.year -> League.find_season db (Some y)
+    | _ -> Lwt.return current
+  in
   if season.year > current.year then
     Error.not_found "Popularity history is unavailable until this season opens.";
   let limit, offset = Input.page req in
@@ -148,23 +157,28 @@ let popularity db req =
       ("nextOffset", Json.option Json.int next);
     ]
 
-let team_page db req =
+let team_page standings db req =
   let abbr = Input.param_team req in
   let* season = League.current db in
   let* team = League.team db abbr in
   let id = League.integer "id" team in
-  let conference = League.string "conference" team in
-  let scope = if conference = "EAST" then Engine.East else Engine.West in
-  let* standings = Standings.data ~team:id ~conference:scope db season in
+  let* table = standings db req in
   let standing =
-    List.assoc (League.string "conference" team) standings
-    |> Standings.group_rows
+    Json.get "conferences" table
+    |> Json.as_list
+    |> List.concat_map (fun group -> Json.get "teams" group |> Json.as_list)
     |> List.find (fun row -> League.string "team" row = abbr)
   in
   let* caps = League.caps ~team:id db season in
   let* roster = Catalog.roster db id in
   let* picks =
     Catalog.picks db "d.ownerTeamId = ? AND d.draftYear >= ?"
+      [ int id; int season.year ]
+  in
+  let* unassigned =
+    Catalog.picks db
+      "d.originalTeamId = ? AND d.ownerTeamId IS NULL AND d.draftYear >= ? AND \
+       d.status='UNRESOLVED'"
       [ int id; int season.year ]
   in
   let* tactics = Catalog.tactics db id in
@@ -175,12 +189,8 @@ let team_page db req =
        g.awayTeamId = ?) ORDER BY day DESC, g.id DESC LIMIT 5"
       [ int season.id; int id; int id ]
   in
-  let+ transactions =
-    entries db
-      "x.seasonId = ? AND EXISTS (SELECT 1 FROM LeagueTransactionTeam tt WHERE \
-       tt.transactionId = x.id AND tt.teamId = ?) ORDER BY x.id DESC LIMIT 10"
-      [ int season.id; int id ]
-  in
+  let+ transactions = public_entries db season (Some id) None 10 0 in
+  let transactions = List.take 10 transactions in
   Json.(
     obj
       [
@@ -189,6 +199,7 @@ let team_page db req =
         ("cap", League.cap_json season (List.assoc id caps));
         ("roster", list roster);
         ("picks", list picks);
+        ("unassignedPicks", list unassigned);
         ("tactics", option Fun.id tactics);
         ("staff", list staff);
         ("recentGames", list games);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ApiError } from "../api/transport";
 import { Link } from "react-router";
 import type { Game, SimulationJob, SimulationMode, SimulationPreview, Status } from "../api/types";
 import { words } from "../ui/format";
@@ -35,11 +36,15 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
   const preview = useOfficeQuery(`sim-preview:${status.seasonYear}:${mode}:${scheduleKey}:${effectiveSeries}`, (signal) =>
     action.api.simulatePreview(mode, signal, effectiveSeries), 0, "simulation");
   const single = mode === "DAY" || mode === "NEXT_GAME";
-  const finish = mode === "TO_END_OF_SEASON" || mode === "FINISH_PLAYOFFS";
+  const finish = mode === "TO_DEADLINE" || mode === "TO_END_OF_SEASON" || mode === "FINISH_PLAYOFFS";
   const ready = Boolean(preview.data && !preview.error && !preview.refreshing && !preview.loading && gamesReady && !action.busy && !action.receipt);
-  async function start(detail: string) {
+  async function start(detail: string, planVersion: string) {
     await action.perform(async () => {
-      const job = await action.api.simulate({ mode, planVersion: preview.data?.planVersion, seriesId: effectiveSeries, confirmed: !single || undefined, confirmation: finish ? "FINISH" : undefined });
+      const job = await action.api.simulate({ mode, planVersion, seriesId: effectiveSeries, confirmed: !single || undefined, confirmation: finish ? "FINISH" : undefined })
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === "SIMULATION_PLAN_STALE") preview.retry();
+          throw error;
+        });
       onStart(job);
     }, single ? undefined : {
       title: "Start simulation?", detail: `${detail} The League Office records a recovery snapshot first.`, label: "Simulate", phrase: finish ? "FINISH" : undefined,
@@ -60,7 +65,7 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
         <p className="text-muted">A recovery snapshot is created before each run.</p></div>}</OfficeQueryView>
       {action.error && <ErrorPanel error={action.error} />}
       <button className="action primary justify-self-start" type="button" disabled={!ready} onClick={() => {
-        if (ready && preview.data) void start(describePreview(preview.data));
+        if (ready && preview.data) void start(describePreview(preview.data), preview.data.planVersion);
       }}>Start simulation</button>
     </div>
   </Panel>;

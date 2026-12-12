@@ -20,11 +20,13 @@ docker run --rm --platform linux/arm64 -v "$scratch/release:/release:ro,Z" \
         app=$!
         trap '\''kill "$app" 2>/dev/null || true; cat /tmp/app.log'\'' EXIT
         for attempt in {1..30}; do
-            if curl --max-time 2 -fsS http://127.0.0.1:8080/api/teams > /tmp/teams 2>/dev/null; then break; fi
+            if curl --max-time 2 -fsS http://127.0.0.1:8080/api/health > /tmp/health 2>/dev/null; then break; fi
             kill -0 "$app" 2>/dev/null || exit 1
             sleep 1
         done
-        [[ $(cat /tmp/teams) == "{\"teams\":[]}" ]]
+        [[ $(cat /tmp/health) == "{\"status\":\"ok\"}" ]]
+        [[ $(curl --max-time 5 -sS -o /tmp/teams -w "%{http_code}" http://127.0.0.1:8080/api/teams) == 503 ]]
+        grep -q "\"code\":\"UNAVAILABLE\"" /tmp/teams
         curl --max-time 5 -fsS http://127.0.0.1:8080/ >/tmp/index
         asset=$(sed -nE '\''s@.*src="(/assets/[A-Za-z0-9_.-]+\.js)".*@\1@p'\'' /tmp/index)
         [[ $(curl --max-time 5 -fsS -o /dev/null -w "%{content_type}" "http://127.0.0.1:8080$asset") == *javascript* ]]

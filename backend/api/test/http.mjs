@@ -69,8 +69,10 @@ export async function serve({ executable, dbPath, snapshotDir, migrationsDir = m
     get: async (path) => (await call(path)).value,
     admin: async (path) => (await call(`/admin${path}`, { admin: true })).value,
     write,
-    advance: (phase, code = 200) => write("/phase/advance", { confirmation: "ADVANCE", expectedPhase: phase }, code),
-    dump: () => fetch(`${origin}/api/admin/dump`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(40_000) }),
+    advance: async (phase, code = 200) => write("/phase/advance", {
+      confirmation: "ADVANCE", expectedPhase: phase, expectedSeasonYear: (await call("/status")).value.seasonYear,
+    }, code),
+    dump: (options = {}) => fetch(`${origin}/api/admin/dump`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(40_000), ...options }),
     stop,
     log,
   };

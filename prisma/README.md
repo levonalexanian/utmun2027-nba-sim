@@ -243,12 +243,13 @@ See the [API recovery guide](../docs/api.md#audit-snapshots-and-recovery).
 Preview lists the entries a restore would discard or reactivate. With writes serialized,
 the service takes a rescue checkpoint, upgrades a private copy of the target if needed,
 attaches it to the live database and validates the schema. Inside one live transaction it
-restores the selected state tables, updates season columns and reconciles audit references.
+restores the selected state tables, updates writable season columns and reconciles audit
+references.
 The live audit rows and team links remain. A private `ROLLBACK` points to the target via
 `revertsId` and to the rescue checkpoint via `snapshotFile`. Newly discarded rows reference
 the rollback in `rolledBackById`. Earlier rows recover their checkpoint flags.
 
-Review `state_tables`, the explicit `SimSeason` column list, audit link restoration and the
+Review `state_tables`, season column restoration, audit link restoration and the
 rollback tests in [the office implementation](../backend/api/office.ml) when changing
 mutable schema. Retain historical labels and IDs in audit JSON if live entities can disappear.
 

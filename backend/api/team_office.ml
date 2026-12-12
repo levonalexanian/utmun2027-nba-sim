@@ -122,7 +122,7 @@ let rotation db season req body =
   let+ after = Catalog.roster db team_id in
   if before = after then Error.conflict "The rotation is unchanged.";
   let result = Json.list after in
-  Office.change ~kind:"ROSTER_EDIT" ~teams:[ team_id ]
+  Office.change ~kind:Roster_edit ~teams:[ team_id ]
     ~summary:("Updated the " ^ team ^ " rotation.")
     ~before:(Json.list before) ~after:result result
 
@@ -236,7 +236,7 @@ let contract db season req body =
   in
   let+ after = Catalog.contract db player_id in
   let result = Option.get after in
-  Office.change ~kind:"CONTRACT_EDIT" ~player:player_id ~teams:[ team_id ]
+  Office.change ~kind:Contract_edit ~player:player_id ~teams:[ team_id ]
     ~summary:
       (Printf.sprintf "Amended %s’s contract with %s. %s"
          (League.string "name" card)
@@ -293,7 +293,7 @@ let tactics db _season req body =
   let+ after = Catalog.tactics db team in
   if before = after then Error.conflict "The tactics assignment is unchanged.";
   let result = Option.get after in
-  Office.change ?before ~after:result ~kind:"TACTICS_EDIT" ~teams:[ team ]
+  Office.change ?before ~after:result ~kind:Tactics_edit ~teams:[ team ]
     ~summary:("Updated " ^ abbr ^ " tactics.")
     result
 
@@ -331,7 +331,7 @@ let staff db _season req body =
   let+ after = get () in
   if before = after then Error.conflict "The staff assignment is unchanged.";
   let result = Option.get after in
-  Office.change ?before ~after:result ~kind:"STAFF_EDIT" ~teams:[ team ]
+  Office.change ?before ~after:result ~kind:Staff_edit ~teams:[ team ]
     ~summary:
       ("Updated " ^ abbr ^ " "
       ^ (String.lowercase_ascii role
@@ -414,7 +414,7 @@ let settings db season _req body =
   in
   let+ updated = League.current db in
   let result = League.settings updated in
-  Office.change ~kind:"SETTINGS_EDIT" ~public:true ~summary:reason
+  Office.change ~kind:Settings_edit ~public:true ~summary:reason
     ~before:(League.settings season) ~after:result result
 
 let popularity db season _req body =
@@ -439,7 +439,7 @@ let popularity db season _req body =
   let* id = id db in
   let+ rows = Feed.popularity_log db "p.id = ?" [ int id ] in
   let result = exactly_one "Read saved popularity change" rows in
-  Office.change ~kind:"POPULARITY_EDIT" ~public:true ~summary:reason
+  Office.change ~kind:Popularity_edit ~public:true ~summary:reason
     ~before:(Json.int season.popularity)
     ~after:result result
 
@@ -505,5 +505,5 @@ let move_player db season req body =
       (League.string "name" before)
       from_team to_team reason
   in
-  Office.change ~kind:"ROSTER_EDIT" ~public:true ~teams:[ source; destination ]
+  Office.change ~kind:Roster_edit ~public:true ~teams:[ source; destination ]
     ~player ~summary ~before ~after (Json.list roster)

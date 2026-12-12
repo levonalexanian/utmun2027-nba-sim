@@ -98,6 +98,7 @@ check-api: build-backend ## Verify migrations, startup and the HTTP API on a scr
 		node --disable-warning=ExperimentalWarning backend/bin/test/startup.mjs "$$scratch" backend/_build/default/bin/main.exe; \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/league.db"; \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/backend.db"; \
+		node --disable-warning=ExperimentalWarning backend/api/test/audit.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe; \
 		node --disable-warning=ExperimentalWarning backend/api/test/integration.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe
 
 e2e: e2e-build ## Exercise the full conference in Chromium against a seeded production build

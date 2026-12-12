@@ -64,7 +64,7 @@ export function TeamPage() {
   const abbr = (params.abbr ?? "").toUpperCase();
   const query = useQuery(apiUrl(`/teams/${encodeURIComponent(abbr)}`), (signal) => api.team(abbr, signal), publicPoll);
   usePageTitle(query.data?.team.name ?? "Team");
-  return <QueryView query={query}>{({ team, standing, cap, roster, picks, tactics, staff, recentGames, transactions }) => <>
+  return <QueryView query={query}>{({ team, standing, cap, roster, picks, unassignedPicks = [], tactics, staff, recentGames, transactions }) => <>
     <header className="flex flex-wrap items-center gap-4 border-l-3 pl-4" style={{ borderColor: teamColor(team.abbreviation)?.primary }}>
       <TeamChip abbr={team.abbreviation} size={40} />
       <div className="grid gap-2">
@@ -88,6 +88,10 @@ export function TeamPage() {
       </div>
       <div className="stack team-details content-start">
         <Panel title="Draft picks">{picks.length ? <RowList>{picks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList> : <Empty>Draft assets appear when assigned to this team.</Empty>}</Panel>
+        {unassignedPicks.length > 0 && <Panel title="Unassigned draft rights">
+          <p className="panel-pad text-muted">These picks originated with {team.abbreviation}. Ownership is unresolved and the picks cannot be traded.</p>
+          <RowList>{unassignedPicks.map((pick) => <li key={pick.id}><PickDescription pick={pick} /></li>)}</RowList>
+        </Panel>}
         <Panel title="Tactics &amp; staff">
           {tactics && <dl className="panel-pad grid grid-cols-[1fr_auto] gap-2 text-[13px]">
             <dt>Pace</dt><dd>{tactics.pace}</dd><dt>3-point emphasis</dt><dd>{tactics.threePointEmphasis}</dd>

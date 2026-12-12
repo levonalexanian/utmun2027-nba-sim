@@ -213,6 +213,7 @@ model Player {
   transactions         LeagueTransaction[]
 
   @@index([name])
+  @@index([name, id], map: "Player_name_nocase_id_idx")
 }
 
 model HistoricalSeasonStat {
@@ -715,6 +716,7 @@ model LeagueTransaction {
   isPublic        Boolean         @default(false)
   actorNote       String?
   snapshotFile    String?         @unique
+  snapshotDigest  String?
   playerId        Int?
   tradeId         Int?
   draftPickId     Int?

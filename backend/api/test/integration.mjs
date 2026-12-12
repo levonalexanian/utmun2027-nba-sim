@@ -43,7 +43,7 @@ async function authAndPublicLimits(context) {
   const otherIp = { "CF-Connecting-IP": "192.0.2.11" };
   await call("/standings", { headers: otherIp });
   await call("/schedule", { headers: otherIp });
-  for (const budget of [10, 600]) {
+  for (const budget of [10, 1200]) {
     for (let attempt = 0; ; attempt++) {
       assert.ok(attempt < 3, "Could not complete the HTTP burst in one window");
       const headers = { "CF-Connecting-IP": `192.0.2.${(budget === 10 ? 20 : 30) + attempt}` };
@@ -263,7 +263,7 @@ async function publicAndRecovery(context) {
   cpSync(join(snapshotDir, snapshotFile), tampered);
   setSnapshotFile("tampered.db");
   assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
-  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Invalid recovery point" }, 404);
+  await write(`/snapshots/${snap.auditId}/rollback`, { revision: preview.revision, confirmation: "ROLLBACK", reason: "Invalid recovery point" }, 404);
   assert.equal((await admin("/overview")).status.popularity, newestPopularity.value);
   rmSync(tampered);
   setSnapshotFile(snapshotFile);
@@ -271,16 +271,17 @@ async function publicAndRecovery(context) {
   renameSync(original, `${original}.missing`);
   assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
   assert.equal((await admin("/snapshots")).snapshots.find((row) => row.id === snap.auditId).recoverable, false);
-  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
+  await write(`/snapshots/${snap.auditId}/rollback`, { revision: preview.revision, confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
   writeFileSync(original, "invalid SQLite page");
+  assert.equal((await admin("/snapshots")).snapshots.find(row => row.id === snap.auditId).recoverable, true);
   const corruptPreview = await call(`/admin/snapshots/${snap.auditId}`, { admin: true, code: 409 });
   assert.equal(corruptPreview.value.error.code, "SNAPSHOT_INVALID");
   const rejected = await write(`/snapshots/${snap.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Invalid recovery point",
+    revision: preview.revision, confirmation: "ROLLBACK", reason: "Invalid recovery point",
   }, 409);
   assert.equal(rejected.error.code, "SNAPSHOT_INVALID");
   renameSync(`${original}.missing`, original);
-  const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearsal" });
+  const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { revision: preview.revision, confirmation: "ROLLBACK", reason: "Rehearsal" });
   assert.equal((await get("/status")).popularity, 50);
   assert.ok((await admin("/audit")).entries.find((entry) => entry.id === edit.auditId).rolledBackById);
   const points = [];
@@ -375,7 +376,7 @@ async function expansion(context, teams, recovery = false) {
     assert.equal(announcement.playerSlug, first.slug);
     const destination = rosterAndContract().teamId;
     database((db) => db.prepare("UPDATE RosterSpot SET teamId=? WHERE playerId=?").run(original.teamId, first.id));
-    assert.equal((await write("/expansion/picks/undo", {}, 409)).error.code, "ROSTER_CHANGED");
+    assert.equal((await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id }, 409)).error.code, "ROSTER_CHANGED");
     const blocker = database((db) => {
       db.prepare("UPDATE RosterSpot SET teamId=? WHERE playerId=?").run(destination, first.id);
       return db.prepare("SELECT * FROM RosterSpot WHERE teamId=? AND rotationOrder IS NOT NULL LIMIT 1").get(original.teamId);
@@ -383,9 +384,10 @@ async function expansion(context, teams, recovery = false) {
     const moveBlocker = (order) => database((db) => assert.equal(db.prepare("UPDATE RosterSpot SET rotationOrder=? WHERE playerId=?")
       .run(order, blocker.playerId).changes, 1));
     moveBlocker(original.rotationOrder);
-    assert.equal((await write("/expansion/picks/undo", {}, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
+    assert.equal((await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id }, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
     moveBlocker(blocker.rotationOrder);
-    const rollback = await write(`/snapshots/${checkpoint.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Before expansion pick" });
+    const { revision } = await admin(`/snapshots/${checkpoint.auditId}`);
+    const rollback = await write(`/snapshots/${checkpoint.auditId}/rollback`, { revision, confirmation: "ROLLBACK", reason: "Before expansion pick" });
     assert.equal((await admin("/expansion")).picks.length, 0);
     assert.equal((await admin(`/snapshots/${checkpoint.auditId}`)).affectedEntries.some((row) => row.id === selected.auditId), false);
     const rescue = await admin(`/snapshots/${rollback.auditId}`);
@@ -393,7 +395,7 @@ async function expansion(context, teams, recovery = false) {
     await write(`/audit/${rollback.auditId}/undo`);
     assert.equal((await admin("/expansion")).picks.length, 1);
     assert.deepEqual(await published(), announcement);
-    state = (await write("/expansion/picks/undo")).data;
+    state = (await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id })).data;
     assert.equal(state.picks.length, 0);
     assert.deepEqual(rosterAndContract(), original);
     assert.equal(state.onTheClock, state.firstTeam);
@@ -517,7 +519,7 @@ async function draftAndTrades(context) {
   await write(`/trades/${movedRookie.data.id}/revert`, { reason: "Restore drafted player" });
   assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
   await write(`/snapshots/${beforeRookieTrade.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Isolate draft and trade regression setup",
+    revision: (await admin(`/snapshots/${beforeRookieTrade.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Isolate draft and trade regression setup",
   });
   const selected = await pick(first.id, firstProspect, true);
   const beforeAmendment = await write("/snapshots", { reason: "Before rookie extension" }, 201);
@@ -525,7 +527,7 @@ async function draftAndTrades(context) {
   await write("/draft/picks/undo", {}, 409);
   await write("/draft/reset", { confirmation: "RESET" }, 409);
   assert.equal((await get(`/players/${firstSlug}`)).contract.endSeasonYear, 2027);
-  await write(`/snapshots/${beforeAmendment.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearse before amendment" });
+  await write(`/snapshots/${beforeAmendment.auditId}/rollback`, { revision: (await admin(`/snapshots/${beforeAmendment.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Rehearse before amendment" });
   database((db) => db.prepare("UPDATE Player SET openingSalaryCost=1 WHERE slug=?").run(firstSlug));
   assert.equal(selected.data.picks.find((p) => p.id === first.id).moraleBoost, true);
   assert.equal((await get("/draft")).picks.find((p) => p.id === first.id).playerName, board.prospects[0].player.name);
@@ -598,7 +600,7 @@ async function draftAndTrades(context) {
     playerSlug: lal.slug, fromTeam: "BOS", reason: "Restore the assignment",
   }, 200, "PATCH");
   assert.equal((await get(`/players/${lal.slug}`)).player.team, "LAL");
-  const { id, abbreviation } = fixture.tradablePick;
+  const { id, abbreviation, year, round, originalTeam } = fixture.tradablePick;
   const opposite = abbreviation === "LAL" ? "BOS" : "LAL";
   const proposal = {
     participants: [ { team: "BOS", signed: true }, { team: "LAL", signed: false }, { team: "NYK", signed: true } ],
@@ -624,7 +626,7 @@ async function draftAndTrades(context) {
   const unknown = await write("/trades/validate", {
     ...proposal, assets: [{ ...proposal.assets[0], playerSlug: "unknown-player" }, ...proposal.assets.slice(1)],
   }, 400);
-  assert.equal(unknown.error.details.field, "playerSlug");
+  assert.equal(unknown.error.details.field, "assets[0].playerSlug");
   await write("/trades/approve", { ...proposal, overrideReason: "A signature is still required." }, 409);
   assert.deepEqual((await admin("/trades")).trades, []);
   const signed = { ...proposal, participants: proposal.participants.map((item) => ({ ...item, signed: true })) };
@@ -682,7 +684,9 @@ async function draftAndTrades(context) {
   await write(`/audit/${firstApproval.auditId}/undo`);
   assert.equal((await admin(`/trades/${trade.id}`)).status, "PENDING");
   const approval = await write(`/trades/${trade.id}/approve`, signatures);
-  const expected = proposal.assets.map((asset, i) => asset.playerSlug ? { ...asset, playerName: [bos, lal, nyk][i].name } : asset);
+  const expected = proposal.assets.map((asset, i) => asset.playerSlug
+    ? { ...asset, playerName: [bos, lal, nyk][i].name }
+    : { ...asset, year, round, originalTeam });
   assert.deepEqual(approval.data.checklist, expected);
   assert.deepEqual(approval.data.assets, expected);
   const moved = assetState();
@@ -1024,7 +1028,11 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(cancel.toDay, afterDay.value.simDay);
   assert.equal((await get("/status")).simDay, afterDay.value.simDay);
   assert.ok((await get(`/schedule?stage=REGULAR_SEASON&day=${afterDay.value.simDay + 1}`)).games.every((game) => game.status === "SCHEDULED"));
-  await write("/simulate/preview", { mode: "TO_DEADLINE" });
+  for (const mode of ["TO_DEADLINE", "TO_END_OF_SEASON"]) {
+    const { planVersion } = await write("/simulate/preview", { mode });
+    await write("/simulate", { mode, confirmed: true, planVersion }, 400);
+    await write("/simulate", { mode, confirmation: "FINISH" }, 400);
+  }
   const signatures = proposal.participants.map((participant) => participant.team);
   const late = (await write("/trades", proposal, 201)).data;
   const listing = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
@@ -1049,7 +1057,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   const phaseTag = (await call("/status")).headers.get("etag");
   const rolledBackRun = await job(context, "NEXT_GAME");
   const rollback = await write(`/snapshots/${toPlayIn.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Replay the phase transition",
+    revision: (await admin(`/snapshots/${toPlayIn.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Replay the phase transition",
   });
   assert.equal(rollback.data.phase, "REGULAR_SEASON");
   const restored = await call("/status", { headers: { "If-None-Match": phaseTag } });
@@ -1093,15 +1101,24 @@ async function engineFlow(context, proposal, expiredSlug) {
       INSERT INTO Injury(playerId,seasonId,gameId,description,gamesOut,gamesRemaining)
       VALUES (?,?,?,'Rehearsal injury',1,1)
     `).run(row.playerId, row.seasonId, row.gameId);
-    return row;
+    const manual = db.prepare(`
+      SELECT p.id,p.slug FROM RosterSpot r JOIN Player p ON p.id=r.playerId
+      WHERE r.teamId=(SELECT homeTeamId FROM Game WHERE stage='PLAY_IN' ORDER BY day,id LIMIT 1)
+        AND NOT EXISTS (SELECT 1 FROM Injury i WHERE i.playerId=p.id AND i.gamesRemaining>0)
+      LIMIT 1`).get();
+    db.prepare("INSERT INTO Injury(playerId,seasonId,description,gamesOut,gamesRemaining) VALUES (?,?,'Manual injury',1,1)")
+      .run(manual.id, row.seasonId);
+    return { ...row, manual };
   });
   const injuredPlayer = (await get(`/players/${injured.slug}`)).player;
   assert.equal(injuredPlayer.injured, true);
   assert.equal((await get(`/games/${injured.gameId}`)).injuries.find((entry) => entry.playerSlug === injured.slug).playerName, injuredPlayer.name);
+  assert.equal((await write("/playoffs/reveal", { gameIds: [] }, 400)).error.details.field, "gameIds");
   const beforeHidden = await call("/status");
   const next = await job(context, "NEXT_GAME");
   await call("/status", { headers: { "If-None-Match": beforeHidden.headers.get("etag") }, code: 304 });
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, true);
+  assert.equal((await get(`/players/${injured.manual.slug}`)).player.injured, true);
   const held = await get(`/games/${next.gameIds[0]}`);
   assert.equal(held.game.status, "SCHEDULED");
   assert.equal(held.game.homeScore, null);
@@ -1113,8 +1130,9 @@ async function engineFlow(context, proposal, expiredSlug) {
   const revealed = await call(`/games/${held.game.id}`, { headers: { "If-None-Match": heldGameTag } });
   assert.equal(revealed.value.game.status, "FINAL");
   assert.ok((await get("/status")).simDay > beforeHidden.value.simDay);
-  assert.ok((await admin("/audit?kind=POSTSEASON_REVEAL")).entries.length > 0);
+  assert.equal((await admin("/audit?kind=POSTSEASON_REVEAL")).entries[0].simDay, (await get("/status")).simDay);
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, false);
+  assert.equal((await get(`/players/${injured.manual.slug}`)).player.injured, false);
   const rest = await job(context, "FINISH_ROUND", { confirmed: true });
   await advance("PLAY_IN", 409);
   assert.equal((await get("/status")).phase, "PLAY_IN");
@@ -1130,9 +1148,16 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(finalScope.toDay - finalScope.fromDay, 54);
   const seriesId = bracket.value.series.at(-1).id;
   const other = await write("/simulate/preview", { mode: "FINISH_SERIES", seriesId: bracket.value.series[0].id });
-  await write("/simulate", { mode: "FINISH_SERIES", seriesId, confirmed: true, planVersion: other.planVersion }, 409);
+  const selectedScope = await write("/simulate/preview", { mode: "FINISH_SERIES", seriesId });
+  assert.equal(other.fromDay, selectedScope.fromDay);
+  assert.equal(other.gameCount, selectedScope.gameCount);
+  assert.notEqual(other.planVersion, selectedScope.planVersion);
+  const staleSeries = await write("/simulate", { mode: "FINISH_SERIES", seriesId, confirmed: true, planVersion: other.planVersion }, 409);
+  assert.equal(staleSeries.error.code, "SIMULATION_PLAN_STALE");
   const series = await job(context, "FINISH_SERIES", { confirmed: true, seriesId });
-  const others = (await admin("/playoffs")).games.filter((g) => g.seriesId && g.seriesId !== seriesId);
+  const afterSeries = (await admin("/playoffs")).games;
+  assert.ok(series.gameIds.every((id) => afterSeries.find((g) => g.id === id)?.seriesId === seriesId));
+  const others = afterSeries.filter((g) => g.seriesId && g.seriesId !== seriesId);
   assert.equal(others.length, 7);
   assert.ok(others.every((g) => g.status === "SCHEDULED"));
   assert.ok(series.completedGames >= 4);
@@ -1160,6 +1185,10 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(await injuryFeedCount(), 0);
   const reveal = await write("/playoffs/reveal", { gameIds: series.gameIds });
   assert.equal(await injuryFeedCount(), 1);
+  assert.ok((await admin("/audit?kind=INJURY_EDIT")).entries.some(entry => entry.after.sourceAuditId === reveal.auditId));
+  const overview = await admin("/overview");
+  assert.deepEqual(overview.audit, (await admin("/audit?limit=10")).entries);
+  assert.equal(overview.audit[0].id, reveal.auditId);
   await write("/playoffs/reveal", { gameIds: series.gameIds }, 409);
   assert.equal(await injuryFeedCount(), 1);
   await write(`/audit/${reveal.auditId}/undo`);
@@ -1204,7 +1233,14 @@ async function engineFlow(context, proposal, expiredSlug) {
   database((db) => db.exec("UPDATE DraftPick SET ownerTeamId=2 WHERE draftYear=2027 AND originalTeamId=3 AND round=2"));
   const draft = await get("/draft?season=2027");
   assert.equal(draft.picks.find((pick) => pick.id === postseasonAsset.pickId).ownerTeam, postseasonAsset.fromTeam);
-  assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
+  const rollover = await advance("COMPLETE");
+  assert.equal(rollover.data.seasonYear, 2027);
+  const phase = (await get("/transactions")).transactions[0];
+  assert.equal(phase.id, rollover.auditId);
+  assert.equal(phase.seasonYear, 2027);
+  assert.equal(phase.simDay, 0);
+  assert.equal((await get("/transactions?season=2026")).transactions.some(entry => entry.id === phase.id), false);
+  assert.equal((await admin("/expansion")).seasonYear, 2026);
   await write("/settings", { expectedSeasonYear: 2026, rosterMax: 17, reason: "Late vote" }, 409, "PATCH");
   assert.equal((await admin("/settings")).rosterMax, 15);
   assert.equal((await get(`/players/${expiredSlug}`)).contract, null);
@@ -1348,6 +1384,7 @@ await test("Restore all mutable tables across an added-column migration", async 
   const migration = join(migrationsDir, "99991231000000_checkpoint_fixture");
   mkdirSync(migration);
   writeFileSync(join(migration, "migration.sql"),
+    "ALTER TABLE SimSeason ADD COLUMN fixtureFlag INTEGER NOT NULL DEFAULT 0;\n" +
     "ALTER TABLE RosterSpot ADD COLUMN fixtureNote TEXT NOT NULL DEFAULT 'new';\n" +
     "UPDATE RosterSpot SET fixtureNote='migrated' WHERE isStarter=1;\n");
   const after = await serve({ executable, dbPath, snapshotDir, migrationsDir });
@@ -1356,7 +1393,7 @@ await test("Restore all mutable tables across an added-column migration", async 
     withDatabase(dbPath, (db) => {
       db.exec(`
         UPDATE RosterSpot SET fixtureNote='later';
-        UPDATE SimSeason SET salaryCap=49;
+        UPDATE SimSeason SET salaryCap=49, fixtureFlag=1;
         UPDATE SeasonTeam SET lotteryWeight=1;
         UPDATE TeamTactics SET pace=1;
         UPDATE TeamStaff SET quality=6;
@@ -1377,16 +1414,20 @@ await test("Restore all mutable tables across an added-column migration", async 
         assert.notDeepEqual(live, records, table);
       }
     });
-    assert.equal((await after.admin(`/snapshots/${checkpoint.auditId}`)).snapshot.recoverable, true);
+    const files = readdirSync(snapshotDir);
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await after.admin(`/snapshots/${checkpoint.auditId}`)).snapshot.recoverable, true);
+      assert.deepEqual(readdirSync(snapshotDir), files);
+    }
     await after.write(`/snapshots/${checkpoint.auditId}/rollback`, {
-      confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",
+      revision: (await after.admin(`/snapshots/${checkpoint.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",
     });
     withDatabase(dbPath, (db) => {
       for (const [table, records] of tables) {
         const byRow = (values) => values.map((row) => JSON.stringify(row)).sort();
         const expected = table === "RosterSpot"
           ? records.map((row) => ({ ...row, fixtureNote: row.isStarter ? "migrated" : "new" }))
-          : records;
+          : table === "SimSeason" ? records.map(row => ({ ...row, fixtureFlag: 0 })) : records;
         assert.deepEqual(byRow(db.prepare(`SELECT * FROM "${table}"`).all()), byRow(expected), table);
       }
     });

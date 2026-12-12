@@ -35,6 +35,7 @@ type Injury = { playerSlug: string; playerName: string; description: string; gam
 export type GameDetail = { game: Game; home: Box; away: Box; injuries: Injury[] };
 export type PlayerCard = {
   id: number; slug: string; name: string; position: string; secondaryPosition: string | null;
+  openingSalaryCost: number; activeSalaryCost: number | null;
   team: string | null; jerseyNumber: string | null; salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
 };
 export type RosterPlayer = PlayerCard & { rotationOrder: number | null; isStarter: boolean; targetMinutes: number | null; overall: number | null };
@@ -63,7 +64,7 @@ export type Cap = { maxIndividualSalary?: number; maxStarters?: number; regulati
 export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number; developmentPlan: string; notes: string | null };
 export type Staff = { role: string; name: string | null; quality: number; plan: string | null };
 export type TeamDetail = {
-  team: Team; standing: Standing; cap: Cap; roster: RosterPlayer[]; picks: Pick[];
+  team: Team; standing: Standing; cap: Cap; roster: RosterPlayer[]; picks: Pick[]; unassignedPicks?: Pick[];
   tactics: Tactics | null; staff: Staff[]; recentGames: Game[]; transactions: Transaction[];
 };
 export type Series = {
@@ -95,6 +96,7 @@ export type Leaders = { seasonYear: number; stat: LeaderStat; minGames: number; 
 export type Write<T> = { data: T; auditId: number; undoable: boolean };
 export type Audit = Transaction & { actorNote: string | null; before: unknown; after: unknown; hasSnapshot: boolean; revertsId: number | null; rolledBackById: number | null };
 export type SnapshotPreview = {
+  revision: number;
   snapshot: Audit & { recoverable: boolean };
   affectedEntries: Audit[];
   reactivatedEntries: Audit[];
@@ -105,9 +107,10 @@ export type SimulationMode = "DAY" | "WEEK" | "TO_DEADLINE" | "TO_END_OF_SEASON"
 export type SimulationSelection =
   | { mode: "FINISH_SERIES"; seriesId?: number }
   | { mode: Exclude<SimulationMode, "FINISH_SERIES">; seriesId?: never };
-export type SimulationPreview = { planVersion?: string; mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
+type SimulationRange = { mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
 export type ApiProblem = { code: string; message: string; details: unknown };
-export type SimulationJob = SimulationPreview & {
+export type SimulationPreview = SimulationRange & { planVersion: string };
+export type SimulationJob = SimulationRange & {
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
   completedGames: number; completedBatches: number; gameIds: number[]; auditId: number | null; error: ApiProblem | null;
   stage: GameStage | null; injuries: number | null;
@@ -116,7 +119,7 @@ export type SimulationJob = SimulationPreview & {
     seasonCompleted: boolean; championTeamId: number | null;
   } | null;
 };
-export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number });
+export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number; year?: number; round?: number; originalTeam?: string });
 export type TradeRequest = { participants: { team: string; signed: boolean }[]; assets: TradeAsset[]; notes: string | null };
 export type Trade = TradeRequest & { id: number; seasonYear: number; status: "PENDING" | "APPROVED" | "REJECTED" | "REVERTED"; decisionNotes: string | null; createdAt: string; decidedAt: string | null; revertedAt: string | null };
 export type TradeValidation = {

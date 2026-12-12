@@ -27,11 +27,6 @@ let as_int = function
   | `Int value -> value
   | _ -> invalid_arg "Expected JSON integer"
 
-let as_float = function
-  | `Float value -> value
-  | `Int value -> float_of_int value
-  | _ -> invalid_arg "Expected JSON number"
-
 let as_bool = function
   | `Bool value -> value
   | _ -> invalid_arg "Expected JSON boolean"
@@ -51,3 +46,12 @@ let extend value additions =
       (List.rev fields) additions
   in
   obj (List.rev fields)
+
+let rec valid_utf8 : t -> bool = function
+  | `String value -> String.is_valid_utf_8 value
+  | `Assoc fields ->
+      List.for_all
+        (fun (key, value) -> String.is_valid_utf_8 key && valid_utf8 value)
+        fields
+  | `List items -> List.for_all valid_utf8 items
+  | _ -> true

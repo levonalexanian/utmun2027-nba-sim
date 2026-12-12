@@ -52,8 +52,9 @@ let parse ~start body =
   (if start then
      match mode with
      | Day | Next -> ()
-     | To_end_of_season | Postseason -> Input.confirmation "FINISH" body
-     | Week | To_deadline | Series | Round ->
+     | To_deadline | To_end_of_season | Postseason ->
+         Input.confirmation "FINISH" body
+     | Week | Series | Round ->
          if Input.optional "confirmed" Input.a_bool body <> Some true then
            Error.invalid ~field:"confirmed"
              "Confirm the simulation before starting it.");
@@ -323,7 +324,7 @@ let launch office jobs req body =
   let mode = parse ~start:true body in
   let actor = Input.actor body in
   let expected_version =
-    Input.optional "planVersion" (Input.string_field ~max:64) body
+    Input.require "planVersion" (Input.string_field ~max:64) body
   in
   let stale () =
     Error.conflict ~code:"SIMULATION_PLAN_STALE"
@@ -340,19 +341,12 @@ let launch office jobs req body =
                   Lwt.catch
                     (fun () -> plan db season mode)
                     (function
-                      | Error.Api error
-                        when Option.is_some expected_version
-                             && error.status = `Conflict ->
+                      | Error.Api error when error.status = `Conflict ->
                           stale ()
                       | error -> Lwt.fail error)
                 in
-                let+ () =
-                  match expected_version with
-                  | None -> Lwt.return_unit
-                  | Some expected ->
-                      let+ current = plan_version db season plan in
-                      if current <> expected then stale ()
-                in
+                let+ current = plan_version db season plan in
+                if current <> expected_version then stale ();
                 (season, plan)))
       in
       jobs.next <- jobs.next + 1;
@@ -379,7 +373,8 @@ let launch office jobs req body =
               Lwt.catch
                 (fun () ->
                   let* run =
-                    Office.without_lost_snapshot office (fun snapshot_file ->
+                    Office.without_lost_snapshot office
+                      (fun ((snapshot_file, _) as checkpoint) ->
                         Db.use req (fun db ->
                             transaction ~write:true db (fun db ->
                                 let* run =
@@ -387,6 +382,7 @@ let launch office jobs req body =
                                     ~snapshot_file ~actor_note:actor ~cancelled
                                     ~on_batch plan.command
                                 in
+                                let* () = Office.record_digest db checkpoint in
                                 let* () =
                                   if
                                     run.stage = Engine.Regular_season
@@ -443,7 +439,7 @@ let reveal db season _req body =
     Input.require "gameIds" (Input.an_array ~max:112 Input.int_field) body
     |> Input.unique "gameIds"
   in
-  if ids = [] then Error.invalid "Supply at least one game ID.";
+  if ids = [] then Error.invalid ~field:"gameIds" "Supply at least one game ID.";
   let stage = if season.League.phase = Play_in then "PLAY_IN" else "PLAYOFFS" in
   let* games =
     rows db [ "id"; "seriesId" ]
@@ -488,7 +484,7 @@ let reveal db season _req body =
   let result =
     Json.obj [ ("revealedGameIds", Json.list (List.map (Json.get "id") games)) ]
   in
-  Office.change ~kind:"POSTSEASON_REVEAL" ~revealed_games:ids
+  Office.change ~kind:Postseason_reveal ~revealed_games:ids
     ~summary:"Revealed postseason results." ~after:result result
 
 let validate_rosters db season =
@@ -639,20 +635,18 @@ let next_phase db season =
         Error.conflict "Run and reveal the full draft lottery before advancing.";
       (Draft, season.id)
   | Draft ->
-      let* unfinished =
-        scalar_int db
-          "SELECT COUNT(*) AS value FROM DraftPick WHERE draftYear=? AND \
-           status IN ('AVAILABLE','UNRESOLVED')"
+      let* counts =
+        one db [ "assets"; "unfinished" ]
+          "SELECT COUNT(*) AS assets, COUNT(*) FILTER (WHERE status IN \
+           ('AVAILABLE','UNRESOLVED')) AS unfinished FROM DraftPick WHERE \
+           draftYear=?"
           [ int season.year ]
       in
-      let* assets =
-        scalar_int db
-          "SELECT COUNT(*) AS value FROM DraftPick WHERE draftYear=?"
-          [ int season.year ]
-      in
-      if assets <> Engine.Draft_rules.picks || unfinished <> 0 then
-        Error.conflict "Complete the two-round NBA draft before advancing.";
-      if season.year = 2026 then
+      if
+        League.integer "assets" counts <> Engine.Draft_rules.picks
+        || League.integer "unfinished" counts <> 0
+      then Error.conflict "Complete the two-round NBA draft before advancing.";
+      if season.year = Engine.Draft_rules.opening_year then
         let+ phase = open_regular db season in
         (phase, season.id)
       else Lwt.return (Free_agency, season.id)
@@ -690,14 +684,18 @@ let next_phase db season =
 let validate_advance season body =
   let body =
     Input.object_ ~allow_actor:true
-      [ "confirmation"; "expectedPhase" ]
+      [ "confirmation"; "expectedPhase"; "expectedSeasonYear" ]
       "body" body
   in
   Input.confirmation "ADVANCE" body;
   let expected =
     Input.require "expectedPhase" (Input.enum_field League.phases) body
   in
-  if Some season.League.phase <> Engine.Phase.of_string expected then
+  let year = Input.require "expectedSeasonYear" Input.int_field body in
+  if
+    year <> season.League.year
+    || Some season.phase <> Engine.Phase.of_string expected
+  then
     Error.conflict ~code:"INVALID_PHASE"
       "The current phase changed. Refresh the dashboard."
 
@@ -713,6 +711,6 @@ let advance db season _req body =
   in
   let+ updated = League.current db in
   let result = League.status updated in
-  Office.change ~kind:"PHASE_CHANGE" ~public:true
+  Office.change ~kind:Phase_change ~public:true
     ~summary:("Advanced the league to " ^ phase ^ ".")
     ~before:(League.status season) ~after:result result

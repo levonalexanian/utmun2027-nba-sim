@@ -103,27 +103,25 @@ export function createClient(request: Transport) {
       }
       async function snapshotPage(id: number, signal?: AbortSignal, query?: Pagination) {
         return checked(await admin<SnapshotPreview>(`/snapshots/${id}`, { query, signal }), (value) =>
-          isRecord(value) && isRecord(value.snapshot) && value.snapshot.id === id && typeof value.snapshot.recoverable === "boolean"
+          isRecord(value) && Number.isSafeInteger(value.revision) && isRecord(value.snapshot) && value.snapshot.id === id && typeof value.snapshot.recoverable === "boolean"
           && Array.isArray(value.affectedEntries) && Array.isArray(value.reactivatedEntries) && nullableInteger(value.nextOffset));
       }
       async function snapshot(id: number, signal?: AbortSignal, query?: Pagination): Promise<SnapshotPreview> {
         const preview = await snapshotPage(id, signal, query);
         if (query || !preview.snapshot.recoverable || preview.nextOffset === null) return preview;
-        const latest = async () => (await admin<{ entries: Audit[] }>("/audit", { query: { limit: 1 }, signal })).entries[0]?.id;
-        const revision = await latest();
-        let offset: number | null = 0;
-        const affectedEntries: Audit[] = [];
-        const reactivatedEntries: Audit[] = [];
+        let offset: number | null = preview.nextOffset;
+        const affectedEntries = [...preview.affectedEntries];
+        const reactivatedEntries = [...preview.reactivatedEntries];
         while (offset !== null) {
           const page = await snapshotPage(id, signal, { limit: 100, offset });
           if (!page.snapshot.recoverable) return page;
+          if (page.revision !== preview.revision) {
+            throw new ApiError("The rollback impact changed. Open the preview again to review the changes.", 409, "ROLLBACK_IMPACT_CHANGED");
+          }
           affectedEntries.push(...page.affectedEntries);
           reactivatedEntries.push(...page.reactivatedEntries);
           if (page.nextOffset !== null && page.nextOffset <= offset) throw invalidResponse();
           offset = page.nextOffset;
-        }
-        if (await latest() !== revision) {
-          throw new ApiError("The rollback impact changed. Open the preview again to review the changes.", 409, "ROLLBACK_IMPACT_CHANGED");
         }
         return { ...preview, affectedEntries, reactivatedEntries, nextOffset: null };
       }
@@ -141,14 +139,14 @@ export function createClient(request: Transport) {
       return {
         overview: (signal?: AbortSignal) => admin<Overview>("/overview", { signal }),
         simulatePreview,
-        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; planVersion?: string; seriesId?: number; confirmed?: boolean; confirmation?: string }) {
+        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; seriesId?: number; planVersion: string; confirmed?: boolean; confirmation?: string }) {
           return admin<SimulationJob>("/simulate", { method: "POST", body: { ...simulationSelection(mode, seriesId), ...confirmation } });
         },
         job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(`/simulate/${id}`, { signal }),
         cancelJob: (id: number) => admin<SimulationJob>(`/simulate/${id}/cancel`, { method: "POST" }),
         playoffs: (signal?: AbortSignal) => admin<{ seasonYear: number; games: Game[] }>("/playoffs", { signal }),
         revealGames: (gameIds: number[]) => write<{ revealedGameIds: number[] }>("/playoffs/reveal", { gameIds }),
-        phase: (body: { confirmation: string; expectedPhase: Status["phase"] }) => write<Status>("/phase/advance", body),
+        phase: (body: { confirmation: string; expectedPhase: Status["phase"]; expectedSeasonYear: number }) => write<Status>("/phase/advance", body),
         trades: (query?: TradeQuery, signal?: AbortSignal) => admin<{ trades: Trade[]; nextOffset: number | null }>("/trades", { query, signal }),
         trade: (id: number, signal?: AbortSignal) => admin<Trade>(`/trades/${id}`, { signal }),
         validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body: tradeBody(body), signal }),
@@ -163,7 +161,7 @@ export function createClient(request: Transport) {
         lockExpansion: () => write<Expansion>("/expansion/lock"),
         coinToss: () => write<Expansion>("/expansion/coin-toss"),
         expansionPick: (playerSlug: string, team: string) => write<Expansion>("/expansion/picks", { playerSlug, team }),
-        undoExpansionPick: () => write<Expansion>("/expansion/picks/undo"),
+        undoExpansionPick: (expectedPickId: number) => write<Expansion>("/expansion/picks/undo", { expectedPickId }),
         draft: (signal?: AbortSignal) => admin<Draft>("/draft", { signal }),
         runLottery: () => write<Draft>("/lottery/run"),
         revealLottery: (expectedSeasonYear: number, expectedRevealedCount: number) => write<Draft>("/lottery/reveal", { count: 1, expectedSeasonYear, expectedRevealedCount }),
@@ -175,6 +173,7 @@ export function createClient(request: Transport) {
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
         bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
+        rejectBid: (id: number, bidId: number, reason: string) => write<Bid>(`/free-agents/${id}/reject`, { bidId, reason: optionalText(reason) }),
         award: (id: number, bidId: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
         closeFreeAgent: (id: number, reason: string, expectedBidRound: number) => write<FreeAgent>(`/free-agents/${id}/close`, { expectedBidRound, reason: optionalText(reason) }),
         release: (slug: string, reason: string, fromTeam: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason, fromTeam }),
@@ -190,7 +189,7 @@ export function createClient(request: Transport) {
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
         saveSnapshot: (reason: string) => write<Audit>("/snapshots", { reason }),
-        rollback: (id: number, confirmation: string, reason: string) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason }),
+        rollback: (id: number, confirmation: string, reason: string, revision: number) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision }),
         undo: (id: number) => write<Status>(`/audit/${id}/undo`),
       };
     },

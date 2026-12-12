@@ -18,7 +18,7 @@ const migrationNames = readdirSync(migrations, { withFileTypes: true })
   .map((entry) => entry.name)
   .sort();
 const openingData = readFileSync("prisma/seed/00_league.sql", "utf8");
-const token = "startup-fixture-admin-token";
+const token = "startup-fixture-admin-token-for-tests";
 
 function environment(path, overrides) {
   return {
@@ -317,7 +317,14 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
     db.prepare("SELECT * FROM LeagueSettings").get(),
     db.prepare("SELECT * FROM LeagueTransaction ORDER BY id").all(),
   ], { readOnly: true });
-  const live = liveState();
+  const preview = await fetch(origin + "/api/admin/snapshots/" + auditId, {
+    headers: { Authorization: "Bearer " + token },
+  });
+  assert.equal(preview.status, 200);
+  const { revision } = await preview.json();
+  const setDigest = bytes => database(path, db => db.prepare(
+    "UPDATE LeagueTransaction SET snapshotDigest=? WHERE id=?",
+  ).run(createHash("sha256").update(bytes).digest("hex"), auditId));
   for (const [sql, diagnostic] of [
     ["DELETE FROM _prisma_migrations", /checkpoint has no applied migration history/],
     ["PRAGMA ignore_check_constraints=ON; UPDATE LeagueSettings SET popularity=101",
@@ -331,12 +338,15 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
     writeFileSync(snapshot, valid);
     database(snapshot, (db) => db.exec(sql));
     const invalid = readFileSync(snapshot);
+    // Match the file digest so each fixture reaches the SQLite integrity checks.
+    setDigest(invalid);
+    const live = liveState();
     for (const rollback of [false, true]) {
       const route = `/api/admin/snapshots/${auditId}` + (rollback ? "/rollback" : "");
       const response = await fetch(origin + route, {
         method: rollback ? "POST" : "GET",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: rollback ? JSON.stringify({ confirmation: "ROLLBACK", reason: "Invalid checkpoint" }) : undefined,
+        body: rollback ? JSON.stringify({ confirmation: "ROLLBACK", reason: "Invalid checkpoint", revision }) : undefined,
       });
       assert.equal(response.status, 409, log());
       assert.equal((await response.json()).error.code, "SNAPSHOT_INVALID");
@@ -346,6 +356,7 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
     assert.match(log(), diagnostic);
   }
   writeFileSync(snapshot, valid);
+  setDigest(valid);
 }
 
 async function testCredentials() {

@@ -4,10 +4,13 @@ open Engine.Phase
 let picks_per_team = 12
 let total_picks = 2 * picks_per_team
 let protected_players = 8
+let header_keys = [ "firstTeam"; "protectionsLockedAt"; "completedAt" ]
+
+let header_fields row =
+  Json.obj (List.map (fun key -> (key, Json.get key row)) header_keys)
 
 let header db season =
-  one db
-    [ "firstTeam"; "protectionsLockedAt"; "completedAt" ]
+  one db header_keys
     ("SELECT t.abbreviation AS firstTeam,"
     ^ timestamp "d.protectionsLockedAt"
     ^ " AS protectionsLockedAt," ^ timestamp "d.completedAt"
@@ -15,7 +18,7 @@ let header db season =
     ^ " LEFT JOIN Team t ON t.id=d.firstTeamId WHERE d.seasonId=?")
     [ int season.League.id ]
 
-let picks db season where params =
+let picks db season ~latest =
   rows db
     [
       "id";
@@ -31,11 +34,16 @@ let picks db season where params =
    ^ timestamp "e.pickedAt"
    ^ " AS pickedAt FROM ExpansionPick e JOIN Team f ON f.id=e.fromTeamId"
    ^ " JOIN Team t ON t.id=e.toTeamId JOIN Player p ON p.id=e.playerId WHERE \
-      e.seasonId=? AND " ^ where)
-    (int season.League.id :: params)
+      e.seasonId=? ORDER BY e.pickNumber"
+    ^ if latest then " DESC LIMIT 1" else "")
+    [ int season.League.id ]
 
-let team_on_clock first picked =
-  if picked >= total_picks then None
+let team_on_clock header picked =
+  let first =
+    match Json.get "firstTeam" header with `String t -> Some t | _ -> None
+  in
+  if Json.get "protectionsLockedAt" header = Json.null || picked >= total_picks
+  then None
   else
     Option.map
       (fun first ->
@@ -45,25 +53,23 @@ let team_on_clock first picked =
       first
 
 let eligibility =
-  {sql| t.isExpansion=0 AND c.playerId IS NOT NULL
+  {sql| t.isExpansion=0 AND c.salaryCost<=?
     AND NOT EXISTS (SELECT 1 FROM ExpansionProtection e WHERE e.seasonId=? AND e.playerId=p.id)
     AND NOT EXISTS (SELECT 1 FROM ExpansionPick e WHERE e.seasonId=? AND e.fromTeamId=t.id)
-    AND (? IS NULL OR p.slug=?) AND (? IS NULL OR t.id=?) |sql}
+  |sql}
 
-let eligible_args season ?slug ?team () =
-  [
-    int season.League.id;
-    int season.id;
-    option text slug;
-    option text slug;
-    option int team;
-    option int team;
-  ]
+let eligible_args season =
+  [ int season.League.max_salary; int season.id; int season.id ]
 
 let eligible_players db season ?slug () =
+  let filter, args =
+    match slug with
+    | None -> ("", [])
+    | Some slug -> (" AND p.slug=?", [ text slug ])
+  in
   Catalog.player_rows db []
-    (" WHERE " ^ eligibility ^ " ORDER BY t.abbreviation,p.name,p.id")
-    (eligible_args season ?slug ())
+    (" WHERE " ^ eligibility ^ filter ^ " ORDER BY t.abbreviation,p.name,p.id")
+    (eligible_args season @ args)
 
 let completion_possible ~first_slots ~second_slots ~first_room ~second_room
     salaries =
@@ -110,10 +116,20 @@ let ensure_feasible db season =
   let* salaries =
     query db
       ("SELECT json_quote(MIN(c.salaryCost)) FROM Player p "
-     ^ Catalog.player_joins ^ " WHERE " ^ eligibility
-     ^ " AND c.salaryCost<=? GROUP BY t.id")
-      (eligible_args season () @ [ int season.max_salary ])
+     ^ Catalog.player_joins ^ " WHERE " ^ eligibility ^ " GROUP BY t.id")
+      (eligible_args season)
   in
+  let* state = header db season in
+  let remaining =
+    List.fold_left (fun n team -> n - League.integer "picks" team) 30 teams
+  in
+  if
+    Json.get "protectionsLockedAt" state <> Json.null
+    && List.length salaries < remaining
+  then
+    Error.conflict ~code:"EXPANSION_INFEASIBLE"
+      "Every team yet to lose a player must expose an eligible contract. Check \
+       the salary limits.";
   let needs team =
     let picks = League.integer "picks" team in
     let count, spent = List.assoc (League.integer "id" team) caps in
@@ -135,7 +151,7 @@ let ensure_feasible db season =
 
 let read db season =
   let* header = header db season in
-  let* picks = picks db season "1 ORDER BY e.pickNumber" [] in
+  let* picks = picks db season ~latest:false in
   let* protections =
     rows ~json:[ "playerSlugs" ] db [ "team"; "playerSlugs" ]
       {sql|
@@ -150,10 +166,7 @@ let read db season =
     if Json.get "completedAt" header <> Json.null then Lwt.return []
     else eligible_players db season ()
   in
-  let first =
-    match Json.get "firstTeam" header with `String t -> Some t | _ -> None
-  in
-  let on_clock = team_on_clock first (List.length picks) in
+  let on_clock = team_on_clock header (List.length picks) in
   Json.extend header
     [
       ("seasonYear", Json.int season.year);
@@ -180,7 +193,7 @@ let replace_protections db season req body =
     |> Input.unique "playerSlugs"
   in
   if List.length slugs <> protected_players then
-    Error.invalid "Protect exactly eight players.";
+    Error.invalid ~field:"playerSlugs" "Protect exactly eight players.";
   let* team_row = League.team db team in
   if League.boolean "isExpansion" team_row then
     Error.conflict "Expansion teams do not submit protections.";
@@ -202,6 +215,8 @@ let replace_protections db season req body =
       \       WHERE e.seasonId=? AND e.teamId=? ORDER BY e.slot"
       [ int season.id; int team_id ]
   in
+  if before = List.map Json.string slugs then
+    Error.conflict "Those protections are already saved.";
   let* () =
     exec db "DELETE FROM ExpansionProtection WHERE seasonId=? AND teamId=?"
       [ int season.id; int team_id ]
@@ -216,7 +231,7 @@ let replace_protections db season req body =
       players
   in
   let+ after = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION" ~teams:[ team_id ]
+  Office.change ~kind:Expansion_selection ~teams:[ team_id ]
     ~summary:("Updated " ^ team ^ " expansion protections.")
     ~before:(Json.list before) ~after:(Json.strings slugs) after
 
@@ -235,7 +250,7 @@ let lock db season _req body =
            OR NOT EXISTS (SELECT 1 FROM Player p |sql}
      ^ Catalog.player_joins ^ " WHERE t.id=legacy.id AND " ^ eligibility
      ^ ")) ORDER BY legacy.abbreviation")
-      ([ int protected_players; int season.id ] @ eligible_args season ())
+      ([ int protected_players; int season.id ] @ eligible_args season)
   in
   if incomplete <> [] then
     Error.conflict
@@ -250,14 +265,15 @@ let lock db season _req body =
       [ int season.id ]
   in
   let+ after = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION"
+  Office.change ~kind:Expansion_selection
     ~summary:"Locked expansion protections." ~before:current
-    ~after:(Json.get "protectionsLockedAt" after)
-    after
+    ~after:(header_fields after) after
 
 let toss db season _req body =
   let _ = Input.object_ ~allow_actor:true [] "body" body in
   let* current = header_for_write db season in
+  if Json.get "protectionsLockedAt" current = Json.null then
+    Error.conflict "Lock expansion protections first.";
   if Json.get "firstTeam" current <> Json.null then
     Error.conflict "The coin toss has already set the first team.";
   let winner =
@@ -269,11 +285,9 @@ let toss db season _req body =
       [ int team; int season.id ]
   in
   let+ after = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION" ~teams:[ team ]
+  Office.change ~kind:Expansion_selection ~teams:[ team ]
     ~summary:(winner ^ " won the expansion coin toss.")
-    ~before:current
-    ~after:(Json.get "firstTeam" after)
-    after
+    ~before:current ~after:(header_fields after) after
 
 let select db season _req body =
   let body =
@@ -281,18 +295,14 @@ let select db season _req body =
   in
   let team = Input.require "team" (Input.enum_field [ "SEA"; "LVJ" ]) body in
   let slug = Input.require "playerSlug" Input.slug_field body in
-  League.demand_phase season [ Expansion_draft ];
-  let* before = header db season in
+  let* before = header_for_write db season in
   if Json.get "protectionsLockedAt" before = Json.null then
     Error.conflict "Lock expansion protections first.";
   let* picked =
     scalar_int db "SELECT COUNT(*) AS value FROM ExpansionPick WHERE seasonId=?"
       [ int season.id ]
   in
-  let first =
-    match Json.get "firstTeam" before with `String t -> Some t | _ -> None
-  in
-  if team_on_clock first picked <> Some team then
+  if team_on_clock before picked <> Some team then
     Error.conflict
       ~details:Json.(obj [ ("field", string "team") ])
       "That expansion team is not on the clock.";
@@ -334,30 +344,36 @@ let select db season _req body =
         [ int season.id ]
     else Lwt.return_unit
   in
+  let* spot = League.roster_spot db player in
   let+ after = read db season in
   let chosen =
     List.find
       (fun row -> League.integer "id" row = pick_id)
       (Json.get "picks" after |> Json.as_list)
   in
-  Office.change ~kind:"EXPANSION_SELECTION" ~public:true
-    ~teams:[ from_id; to_id ] ~player ~expansion:pick_id
+  Office.change ~kind:Expansion_selection ~public:true ~teams:[ from_id; to_id ]
+    ~player ~expansion:pick_id
     ~summary:
       (team ^ " selected "
       ^ League.string "name" choice
       ^ " from " ^ from_team ^ ".")
-    ~before:original ~after:chosen after
+    ~before:(Json.extend original [ ("pick", Json.null) ])
+    ~after:(Json.extend (Option.get spot) [ ("pick", chosen) ])
+    after
 
 let undo db season _req body =
-  let _ = Input.object_ ~allow_actor:true [] "body" body in
+  let body = Input.object_ ~allow_actor:true [ "expectedPickId" ] "body" body in
+  let expected = Input.require "expectedPickId" Input.int_field body in
   League.demand_phase season [ Expansion_draft ];
-  let* rows = picks db season "1 ORDER BY e.pickNumber DESC LIMIT 1" [] in
+  let* rows = picks db season ~latest:true in
   let chosen =
     match rows with
     | [] -> Error.conflict "No expansion pick can be undone."
     | _ -> exactly_one "Read the latest expansion pick" rows
   in
   let pick_id = League.integer "id" chosen in
+  if pick_id <> expected then
+    Error.conflict "The latest expansion pick changed. Refresh the board.";
   let* from_id = League.team_id db (League.string "fromTeam" chosen) in
   let* to_id = League.team_id db (League.string "toTeam" chosen) in
   let* player = League.player_id db (League.string "playerSlug" chosen) in
@@ -368,6 +384,7 @@ let undo db season _req body =
       [ int pick_id ]
   in
   let before = Json.get "before" audit in
+  let* spot = League.roster_spot db player in
   let* () =
     League.restore_roster db season ~player ~from_team:to_id ~to_team:from_id
       before
@@ -377,8 +394,13 @@ let undo db season _req body =
     exec db "UPDATE ExpansionDraft SET completedAt=NULL WHERE seasonId=?"
       [ int season.id ]
   in
+  let* () = ensure_feasible db season in
+  let* restored = League.roster_spot db player in
   let+ result = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION" ~public:true ~player
+  Office.change ~kind:Expansion_selection ~public:true ~player
     ~teams:[ from_id; to_id ]
     ~reverts:(League.integer "id" audit)
-    ~summary:"Undid the last expansion pick." ~before:chosen result
+    ~summary:"Undid the last expansion pick."
+    ~before:(Json.extend (Option.get spot) [ ("pick", chosen) ])
+    ~after:(Json.extend (Option.get restored) [ ("pick", Json.null) ])
+    result
