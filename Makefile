@@ -83,6 +83,7 @@ check: check-prisma check-frontend check-backend check-terraform check-api ## Ru
 
 check-prisma: ## Run migration and seed unit tests
 	node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
+	python3 -B prisma/seed/players/test_rotation.py
 
 .PHONY: check-rotation
 check: check-rotation

@@ -13,6 +13,7 @@ as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recom
 
 source infra/toolchain/mise.env
 export PATH="/usr/local/bin:$PATH"
+download=
 mise_bin=$(command -v mise || true)
 if [[ -z $mise_bin || $("$mise_bin" --version) != "$MISE_VERSION "* ]]; then
   case $(uname -m) in
@@ -31,7 +32,7 @@ fi
 
 bashrc=$(realpath -m -- "$HOME/.bashrc")
 staged=$(mktemp "$(dirname "$bashrc")/.bashrc.nba-XXXXXXXX")
-trap 'rm -f -- "$staged" "${download:-}"' EXIT
+trap 'rm -f -- "$staged"; if [[ -n $download ]]; then rm -f -- "$download"; fi' EXIT
 managed='# NBA simulation mise shims'
 # shellcheck disable=SC2016
 printf 'eval "$(%q activate bash --shims)" %s\n' "$mise_bin" "$managed" >"$staged"

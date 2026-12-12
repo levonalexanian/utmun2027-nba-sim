@@ -15,6 +15,7 @@
     {
       "type": "pull_request",
       "parameters": {
+        "allowed_merge_methods": ["merge"],
         "dismiss_stale_reviews_on_push": false,
         "require_code_owner_review": false,
         "require_last_push_approval": false,
@@ -27,10 +28,12 @@
       "parameters": {
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
-          {
-            "context": "ci passed",
-            "integration_id": 15368
-          }
+          {"context": "ci passed", "integration_id": 15368},
+          {"context": "TruffleHog", "integration_id": 15368},
+          {"context": "Analyze (actions)", "integration_id": 15368},
+          {"context": "Analyze (javascript-typescript)", "integration_id": 15368},
+          {"context": "Analyze (python)", "integration_id": 15368},
+          {"context": "Analyze (c-cpp)", "integration_id": 15368}
         ]
       }
     }
