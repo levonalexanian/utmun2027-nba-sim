@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'jordan-miller', 1641757, 'Jordan Miller', 'SF', NULL,
     77, 194, '2000-01-23', 'USA', 'Miami', 'Miami',
-    2023, 48, 3, '22', 1101910
+    2023, 48, 3, '22', 1151558
 );
 
 INSERT INTO "HistoricalSeasonStat" (

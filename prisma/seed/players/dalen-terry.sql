@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'dalen-terry', 1631207, 'Dalen Terry', 'SG', 'PG',
     78, 210, '2002-07-12', 'USA', 'Arizona', 'Arizona',
-    2022, 18, 4, '14', 5525049
+    2022, 18, 4, '14', 5740852
 );
 
 INSERT INTO "HistoricalSeasonStat" (

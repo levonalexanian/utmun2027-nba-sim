@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'jamir-watkins', 1642364, 'Jamir Watkins', 'SG', 'SF',
     78, 210, '2001-07-06', 'USA', 'Florida State', 'Florida State',
-    2025, 43, 1, '5', 1546981
+    2025, 43, 1, '5', 1600152
 );
 
 INSERT INTO "HistoricalSeasonStat" (

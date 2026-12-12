@@ -4,11 +4,20 @@ The NBA register and the existing player citations identify the last college pro
 
 | Player | Bio evidence |
 | --- | --- |
+| Dominick Barlow | [Undrafted in 2022](https://www.nba.com/player/1631230/bio) |
+| Garrett Temple | [Brooklyn confirms his 2009 undrafted class](https://www.nba.com/nets/news/2019/07/08/brooklyn-nets-sign-garrett-temple) |
+| Gui Santos | [Santa Cruz season before his NBA signing](https://gleague.nba.com/news/golden-state-warriors-sign-forward-gui-santos) · [Golden State lists 218 lb for 2025–26](https://www.nba.com/gamenotes/warriors.pdf?id=848295#page=31). The league feed gives 185 lb. |
+| Hayden Gray | [Utah No. 33 in the April 12 box score](https://statsdmz.nba.com/pdfs/20260412/20260412_UTALAL.pdf#page=1) |
+| Jaxson Hayes | [Lakers 2025–26 listing of 242 lb](https://lalweb.blob.core.windows.net/public/lakers/media-relations/2025-26-Lakers-Media-Guide.pdf#page=38) supersedes the earlier 220 lb |
+| Jay Huff | [Indiana’s 2025–26 guide](https://cdn.nba.com/teams/uploads/sites/1610612754/2025/10/2025-26-Indiana-Pacers-Media-Guide-web.pdf#page=52) and [Basketball Reference](https://www.basketball-reference.com/players/h/huffja01.html) agree on August 25, 1998. The league feed gives 1997. |
+| Joe Ingles | [Undrafted in 2009](https://www.nba.com/news/injury-absence-snaps-joe-ingles-iron-man-streak-of-384-consecutive-games-played) |
+| Jordan Goodwin | [Capital City Go-Go stint before Washington’s call-up](https://www.nba.com/wizards/wizards-sign-jordan-goodwin-10-day-contract) |
+| Justin Edwards | [Philadelphia confirms his 2024 undrafted class](https://www.nba.com/sixers/76ers-players/justin-edwards) |
 | Jamal Shead | [Toronto's opening-night roster lists July 24, 2002](https://www.nba.com/raptors/news/raptors-set-opening-night-roster-2) |
 | D’Angelo Russell | [Career teams through 2025–26](https://www.nba.com/news/dangelo-russell-waived-grizzlies) · [Jamir Watkins wore Washington No. 5](https://statsdmz.nba.com/pdfs/20260407/20260407_CHIWAS.pdf#page=1) |
 | Gary Payton II | [Milwaukee signing from the Rio Grande Valley Vipers](https://www.nba.com/news/milwaukee-bucks-sign-gary-payton-ii-multiyear-deal-0) |
 | Haywood Highsmith | [Philadelphia signing from the Delaware Blue Coats](https://www.nba.com/sixers/news/coat-check-011119) |
-| Jamaree Bouyea | [Sioux Falls recap and Miami call-up](https://siouxfalls.gleague.nba.com/news/player-recap-jamaree-bouyea) |
+| Jamaree Bouyea | [Sioux Falls recap and Miami call-up](https://siouxfalls.gleague.nba.com/news/player-recap-jamaree-bouyea) · [Undrafted in 2022](https://www.nba.com/wizards/news/wizards-sign-jamaree-bouyea-to-10-day-contract) |
 | Javonte Green | [Boston signing after Ratiopharm Ulm](https://www.nba.com/celtics/news/pressrelease/celtics-sign-four-players) |
 | Keaton Wallace | [Ontario Clippers before the Feb 21, 2023 LA Clippers two-way](https://cpskyhawks.gleague.nba.com/news/college-park-skyhawks-acquire-returning-player-rights-to-keaton-wallace-and-brandon-randolph-in-separate-deals) · [No NBA appearances during that stint](https://gleague.nba.com/news/atlanta-hawks-sign-guard-keaton-wallace-to-a-two-way-contract) |
 | Kenrich Williams | [Undrafted in 2018 after TCU](https://www.nba.com/thunder/story/what-it-means-to-hustle-210913) |
@@ -31,6 +40,12 @@ Count each separately signed contract once, including equal-value 10-days. Use v
 | Player | 2025–26 components in USD | Sources |
 | --- | --- | --- |
 | Bryce McGowens | 446,236 for 122 days on a two-way + 710,927 standard from Feb 20 = 1,157,163 | [Conversion](https://gleague.nba.com/news/the-new-orleans-pelicans-convert-bryce-mcgowens-to-a-standard-nba-contract) · [Contract](https://www.salaryswish.com/players/bryce-mcgowens) |
+| Dalano Banton | 141,463 Clippers (Feb 7) + 141,463 Boston (Feb 19) on separate ten-days + 28,293 Boston (Apr 11) = 311,219 | [Contract](https://www.salaryswish.com/players/dalano-banton) |
+| Deandre Ayton | 35,550,814 Portland − 10,000,000 buyout concession + 8,104,000 Lakers = 33,654,814 | [Contract](https://www.salaryswish.com/players/deandre-ayton) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/deandre-ayton/1061507/) |
+| DeMar DeRozan | Fanspo and NBA Salaries agree on 24,570,000 for Sacramento. SalarySwish lists 24,750,000 before incentives. | [Contract](https://www.salaryswish.com/players/demar-derozan) · [Fanspo](https://fanspo.com/nba/players/demar-derozan/201942/contract) · [NBA Salaries](https://nbasalaries.com/players/demar-derozan/) |
+| Haywood Highsmith | 5,616,000 Brooklyn after the Feb 5 waiver + 827,984 Phoenix (Feb 18) = 6,443,984 | [Contract](https://www.salaryswish.com/players/haywood-highsmith) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/haywood-highsmith/1083019/) |
+| Jeremy Sochan | 7,096,231 San Antonio after the Feb 11 waiver + 806,628 New York (Feb 13) = 7,902,859. The waiver table shows no give-back or offset. | [Contract](https://www.salaryswish.com/players/jeremy-sochan) |
+| Jevon Carter | 6,809,524 Chicago after the Jan 31 waiver + 1,168,625 Orlando (Feb 6) = 7,978,149 | [Contract](https://www.salaryswish.com/players/jevon-carter) |
 | Damian Lillard | 21,311,053 on Milwaukee’s July 2025 waiver and stretch after set-off + 14,104,000 Portland base = 35,415,053 | [Waiver table and Portland base](https://www.salaryswish.com/players/damian-lillard) · [Stretched payout](https://apnews.com/article/978b8bd4076ca59d7bb8c3dddd25003e) |
 | JD Davison | 614,489 for 168 days on a two-way + 82,030 standard from Apr 7 = 696,519 | [Conversion](https://www.nba.com/rockets/news/rockets-convert-jd-davison-to-standard-nba-contract) · [Contract](https://www.salaryswish.com/players/jd-davison) |
 | Kobe Sanders | 398,686 for 109 two-way days + 475,497 standard from Feb 7 = 874,183. HoopsHype reports 829,383 without a breakdown, so we use the conversion date to calculate two-way pay. | [Contracts](https://www.salaryswish.com/players/kobe-sanders) · [Reported pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/kobe-sanders/1231938/) |
@@ -49,6 +64,23 @@ Count each separately signed contract once, including equal-value 10-days. Use v
 | Mike Conley | 10,774,038 original base − 857,804 Charlotte give-back on Feb 5 + 1,148,727 Minnesota base = 11,064,961 | [Buyout and Minnesota contract](https://www.salaryswish.com/players/mike-conley) |
 | Jalen Green | 33,333,333 stated pre-kicker base on the rookie extension. SalarySwish lists 33,300,000 as base and both sources give 33,584,499 after the July 2025 trade kicker. | [Pre-kicker breakdown](https://www.ldsport.com/jalen-green.html) · [Alternate contract table](https://www.salaryswish.com/players/jalen-green) |
 | Nick Smith Jr. | 2,710,680 Charlotte + 649,632 Lakers reported cash = 3,360,312. Prorating through the Apr 12 Lakers conversion yields 3,356,654, a difference of 3,658. | [Reported team cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/nick-smith-jr/1401374/) · [Conversion date](https://www.salaryswish.com/players/nick-smith-jr) |
+
+### Two-way conversions with verified contract dates
+
+These estimates use the [G League’s 636,435 annual rate](https://gleague.nba.com/about) and the dates and standard bases below. Where HoopsHype gives a different team total without a breakdown, the seed follows the day-before-conversion rule so each day counts once.
+
+| Player | 2025–26 components in USD | Sources |
+| --- | --- | --- |
+| Dalen Terry | 5,399,118 New Orleans guarantee + 215,803 for 59 Philadelphia two-way days from Feb 10 + 125,931 standard from Apr 10 = 5,740,852 | [Contract](https://www.salaryswish.com/players/dalen-terry) |
+| Daniss Jenkins | 406,002 for 111 Detroit two-way days + 3,809,524 standard from Feb 9 = 4,215,526. HoopsHype reports 4,169,843 for Detroit. | [Contract](https://www.salaryswish.com/players/daniss-jenkins) · [Signing](https://detroit.gleague.nba.com/news/detroit-pistons-sign-daniss-jenkins) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/daniss-jenkins/1182387/) |
+| Dominick Barlow | 391,371 for 107 Philadelphia two-way days + 3,415,000 standard from Feb 5 = 3,806,371. HoopsHype reports 3,765,668 for Philadelphia. | [Contract](https://www.salaryswish.com/players/dominick-barlow) · [Signing](https://gleague.nba.com/news/philadelphia-76ers-sign-dominick-barlow-to-standard-nba-contract) · [Cash](https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/dominick-barlow/1419291/) |
+| Dylan Cardwell | 391,371 for 107 Sacramento two-way days + 871,000 standard from Feb 5 = 1,262,371. HoopsHype reports 1,218,461 for Sacramento. | [Contract](https://www.salaryswish.com/players/dylan-cardwell) · [Signing](https://www.nba.com/kings/news/sacramento-kings-sign-dylan-cardwell) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/dylan-cardwell/1251665/) |
+| Jabari Walker | 442,578 for 121 Philadelphia two-way days + 724,598 standard from Feb 19 = 1,167,176 | [Contract](https://www.salaryswish.com/players/jabari-walker) · [Signing](https://gleague.nba.com/news/philadelphia-76ers-sign-jabari-walker-to-standard-nba-contract) |
+| Jahmir Young | 629,120 for 172 Miami two-way days + 23,546 standard from Apr 11 = 652,666. HoopsHype reports 656,323 for Miami. | [Contract](https://www.salaryswish.com/players/jahmir-young) · [Signing](https://gleague.nba.com/news/heat-sign-jahmir-young-to-standard-contract) · [Cash](https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jahmir-young/1176274/) |
+| Jamal Cain | 548,651 for 150 Orlando two-way days + 328,120 standard from Mar 20 = 876,771. HoopsHype reports 813,908 for Orlando. | [Contract](https://www.salaryswish.com/players/jamal-cain) · [Signing](https://gleague.nba.com/news/orlando-magic-sign-jamal-cain-to-standard-deal) · [Cash](https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jamal-cain/1060409/) |
+| Jamaree Bouyea | 77,500 Milwaukee guarantee + 380,398 for 104 Phoenix two-way days from Nov 18 + 574,210 standard from Mar 2 = 1,032,108. HoopsHype reports 878,375 for Phoenix. | [Contract](https://www.salaryswish.com/players/jamaree-bouyea) · [Signing](https://gleague.nba.com/news/phoenix-suns-sign-jamaree-bouyea-to-two-way-contract) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/jamaree-bouyea/1068236/) |
+| Jamir Watkins | 468,182 for 128 Washington two-way days + 1,131,970 standard from Feb 26 = 1,600,152. HoopsHype reports 1,546,981 for Washington. | [Contract](https://www.salaryswish.com/players/jamir-watkins) · [Signing](https://www.nba.com/wizards/news/washingtonsignsjamir-watkinsto-nba-contract) · [Cash](https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/jamir-watkins/1232056/) |
+| Jordan Miller | 438,921 for 120 Clippers two-way days + 712,637 standard from Feb 18 = 1,151,558. HoopsHype reports 1,101,910 for Clippers. | [Contract](https://www.salaryswish.com/players/jordan-miller) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/jordan-miller/1134092/) |
 
 ## Independent seed data check
 

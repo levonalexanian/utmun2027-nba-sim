@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'gui-santos', 1630611, 'Gui Santos', 'PF', 'SF',
-    79, 185, '2002-06-22', 'Brazil', 'Minas',
+    79, 218, '2002-06-22', 'Brazil', 'Santa Cruz Warriors',
     2022, 55, 3, '15', 2221677
 );
 

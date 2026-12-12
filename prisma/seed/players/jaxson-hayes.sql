@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jaxson-hayes', 1629637, 'Jaxson Hayes', 'C', 'PF',
-    84, 220, '2000-05-23', 'USA', 'Texas', 'Texas',
+    84, 242, '2000-05-23', 'USA', 'Texas', 'Texas',
     2019, 8, 7, '11', 3449323
 );
 

@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'daniss-jenkins', 1642450, 'Daniss Jenkins', 'PG', NULL,
     76, 165, '2001-08-17', 'USA', 'St. John''s', 'St. John''s',
-    NULL, NULL, 2, '24', 4169843
+    NULL, NULL, 2, '24', 4215526
 );
 
 INSERT INTO "HistoricalSeasonStat" (

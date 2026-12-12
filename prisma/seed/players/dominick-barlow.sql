@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'dominick-barlow', 1631230, 'Dominick Barlow', 'PF', 'C',
     81, 224, '2003-05-26', 'USA', 'Team Overtime (Overtime Elite)',
-    NULL, NULL, 4, '25', 3415000
+    2022, NULL, 4, '25', 3806371
 );
 
 INSERT INTO "HistoricalSeasonStat" (

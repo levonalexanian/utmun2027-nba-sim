@@ -8,7 +8,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
-    'dylan-harper', 1642844, 'Dylan Harper', 'SG', NULL,
+    'dylan-harper', 1642844, 'Dylan Harper', 'SG', 'PG',
     77, 215, '2006-03-02', 'USA', 'Rutgers', 'Rutgers',
     2025, 2, 1, '2', 12370320
 );

@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'dylan-cardwell', 1642928, 'Dylan Cardwell', 'C', 'PF',
     82, 255, '2001-12-16', 'USA', 'Auburn', 'Auburn',
-    NULL, NULL, 1, '32', 1218461
+    NULL, NULL, 1, '32', 1262371
 );
 
 INSERT INTO "HistoricalSeasonStat" (

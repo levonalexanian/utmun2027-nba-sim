@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'hayden-gray', 1643060, 'Hayden Gray', 'SG', 'PG',
     76, 190, '2003-05-11', 'USA', 'UC San Diego', 'Maine Celtics',
-    NULL, NULL, 1, '26', 14631
+    NULL, NULL, 1, '33', 14631
 );
 
 INSERT INTO "HistoricalSeasonStat" (
