@@ -128,6 +128,15 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
   });
   expect(position).toMatchObject({ deltaX: 0, deltaY: 0, top: 160, outline: "2px" });
   expect(position.left).toBeGreaterThan(0);
+  await expect(page.locator("tfoot tr td:last-child")).toHaveText(["+25", "-25"]);
+  await table.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+  for (const label of ["Starters", "Bench", /DNP ·/]) {
+    const item = table.getByText(label).first();
+    const bounds = (await table.boundingBox())!;
+    const rect = (await item.boundingBox())!;
+    expect(rect.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  }
   await page.goto("/popularity");
   await expect(page.getByText("A".repeat(1000)).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

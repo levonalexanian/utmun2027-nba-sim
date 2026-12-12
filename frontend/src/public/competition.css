@@ -5,7 +5,12 @@
     .standings-table-shell .team-link span + span { display: none; }
   }
   .game-scorebug { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 16px; gap: 12px; align-items: center; }
-  .game-scorebug-team { display: grid; gap: 8px; }
+  .game-scorebug-team { display: grid; gap: 8px; min-width: 0; }
+  .game-scorebug-name, .game-scorebug-name > div { min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 639px) {
+    .game-scorebug-team { align-self: stretch; grid-template: 1fr auto / minmax(0, 1fr); }
+    .game-scorebug-team .game-scorebug-name { align-self: start; }
+  }
   .game-scorebug-home { text-align: right; }
   .game-scorebug-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .game-scorebug-home .game-scorebug-name { flex-direction: row-reverse; }

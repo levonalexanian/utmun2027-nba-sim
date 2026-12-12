@@ -8,7 +8,7 @@ import { decimal, missing, seasonLabel, signed, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { useDesktop } from "../ui/media";
 import { publicPoll } from "../ui/polling";
-import { Empty, PageTitle, Panel, Tabs, TeamChip, usePageTitle } from "../ui/ui";
+import { Empty, PageTitle, Panel, Tabs, TeamChip } from "../ui/ui";
 import { PlayerLink, ScoreGrid, StandingTable, TeamSelect, scorePresentation } from "./components";
 import { conferenceLabel, parseInteger, recordsByTeam, useStandings, useTeamNames, withFilters } from "./data";
 import { useLeagueStatus } from "../ui/status";
@@ -159,7 +159,7 @@ function statsCells(line: GameTotals) {
   return statColumns.map(([label, cell]) => <td className="number" key={label}>{cell(line)}</td>);
 }
 
-function BoxScore({ box }: { box: Box }) {
+function BoxScore({ box, margin }: { box: Box; margin: number }) {
   const groups = [["Starters", box.lines.filter((line) => line.isStarter)], ["Bench", box.lines.filter((line) => !line.isStarter)]] satisfies [string, Line[]][];
   return <Panel title={`${box.team} box score`}>
     <div className="table-scroll table-scroll-long" role="region" aria-label={`${box.team} box score`} tabIndex={0}>
@@ -168,13 +168,14 @@ function BoxScore({ box }: { box: Box }) {
         <thead><tr><th scope="col" className="pinned">Player</th>
           {statColumns.map(([label]) => <th key={label} scope="col" className="number">{label}</th>)}</tr></thead>
         {groups.filter(([, lines]) => lines.length).map(([label, lines]) => <tbody key={label}>
-          <tr className="group-row"><th scope="rowgroup" colSpan={statColumns.length + 1}>{label}</th></tr>
+          <tr className="group-row"><th scope="rowgroup" colSpan={statColumns.length + 1}><span className="sticky left-2 inline-block">{label}</span></th></tr>
           {lines.map((line) => <tr key={line.playerSlug}>
-            <th scope="row" className="pinned"><PlayerLink slug={line.playerSlug} name={line.playerName} /></th>
-            {line.dnpReason ? <td colSpan={statColumns.length} className="text-muted">DNP · {line.dnpReason}</td> : statsCells(line)}
+            <th scope="row" className="pinned"><PlayerLink slug={line.playerSlug} name={line.playerName} />
+              {line.dnpReason && <span className="block text-muted pb-2">DNP · {line.dnpReason}</span>}</th>
+            {line.dnpReason ? <td colSpan={statColumns.length} /> : statsCells(line)}
           </tr>)}
         </tbody>)}
-        {box.totals && <tfoot><tr className="font-semibold"><th scope="row" className="pinned">Team totals</th>{statsCells(box.totals)}</tr></tfoot>}
+        {box.totals && <tfoot><tr className="font-semibold"><th scope="row" className="pinned">Team totals</th>{statsCells({ ...box.totals, plusMinus: margin })}</tr></tfoot>}
       </table>
     </div>
   </Panel>;
@@ -202,20 +203,18 @@ export function GamePage() {
   const { names } = useTeamNames();
   const query = useQuery(apiUrl(`/games/${encodeURIComponent(id)}`), (signal) => api.game(id, signal), publicPoll);
   const game = query.data?.game;
-  usePageTitle(game ? `${game.awayTeam} at ${game.homeTeam}` : "Box score");
-  return <QueryView query={query}>{({ game, home, away, injuries }) => {
-    const recordedNames = injuries.some((injury) => !injury.playerName)
-      ? new Map([...away.lines, ...home.lines].map((line) => [line.playerSlug, line.playerName]))
-      : undefined;
-    return <>
-    <PageTitle title={`${game.awayTeam} at ${game.homeTeam}`} detail={`${seasonLabel(game.seasonYear)} · ${words(game.stage)} · Day ${game.day}`}
-      actions={<Link to={`/schedule?day=${game.day}&season=${game.seasonYear}`} className="action">Day {game.day} schedule</Link>} />
+  return <>
+    <PageTitle title={game ? `${game.awayTeam} at ${game.homeTeam}` : "Box score"}
+      detail={game && `${seasonLabel(game.seasonYear)} · ${words(game.stage)} · Day ${game.day}`}
+      actions={game && <Link to={`/schedule?day=${game.day}&season=${game.seasonYear}`} className="action">Day {game.day} schedule</Link>} />
+    <QueryView query={query}>{({ game, home, away, injuries }) => <>
     <GameScorebug game={game} names={names} />
-    {scorePresentation(game).final ? <>
-      <BoxScore box={away} /><BoxScore box={home} />
+    {scorePresentation(game).final && game.awayScore !== null && game.homeScore !== null ? <>
+      <BoxScore box={away} margin={game.awayScore - game.homeScore} />
+      <BoxScore box={home} margin={game.homeScore - game.awayScore} />
       <Panel title="Injuries">{injuries.length ? <ul className="panel-pad space-y-2">{injuries.map((injury) =>
-        <li key={injury.playerSlug}><PlayerLink className="underline" slug={injury.playerSlug} name={injury.playerName ?? recordedNames?.get(injury.playerSlug)} /> · {injury.description} · {injury.gamesOut} games out</li>)}</ul> : <Empty>No injuries were reported for this game.</Empty>}</Panel>
+        <li key={injury.playerSlug}><PlayerLink className="underline inline-flex min-h-11 items-center" slug={injury.playerSlug} name={injury.playerName} /> · {injury.description} · {injury.gamesOut} {injury.gamesOut === 1 ? "game" : "games"} out</li>)}</ul> : <Empty>No injuries were reported for this game.</Empty>}</Panel>
     </> : <div className="panel"><Empty>Box scores appear after the league releases the final result.</Empty></div>}
-    </>;
-  }}</QueryView>;
+    </>}</QueryView>
+  </>;
 }
