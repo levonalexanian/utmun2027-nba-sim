@@ -16,14 +16,14 @@ description = "Install dependencies for one area or the whole project"
 shell = "bash -c"
 usage = '''
 arg "[area]" default="all" {
-  choices "all" "frontend" "backend" "prisma" "terraform"
+  choices "all" "app" "frontend" "backend" "prisma" "terraform"
 }
 '''
 run = """
 set -euo pipefail
 area=${usage_area:-all}
-if [[ $area == all || $area == backend ]]; then
-  opam init --bare --disable-sandboxing --no-setup -y >/dev/null
+if [[ $area == all || $area == app || $area == backend ]]; then
+  opam init --bare --no-setup -y >/dev/null
   switch=$(pwd -P)
   switches=$(env -u OPAMSWITCH opam switch list --short)
   if ! grep -Fxq -- "$switch" <<< "$switches"; then
@@ -36,12 +36,14 @@ if [[ $area == all || $area == backend ]]; then
   if [[ ! -x _opam/bin/ocamlc || $(_opam/bin/ocamlc -version) != 5.3.0 ]] ||
      ! opam list --installed --short 'ocaml-base-compiler.5.3.0' | grep -Fxq ocaml-base-compiler; then
     echo "The local opam switch must have a working OCaml 5.3.0 compiler." >&2
-    echo "Repair the local switch or recreate it with opam switch create . 5.3.0 --no-install." >&2
+    echo "Back up the switch. For a wrong version run opam switch set-invariant ocaml-base-compiler.5.3.0. For a missing compiler run opam reinstall ocaml-base-compiler.5.3.0. Then rerun setup." >&2
     exit 1
   fi
 fi
-if [[ $area == all ]]; then
-  make install INSTALL_EDITOR_TOOLS=1
+if [[ $area == all || $area == app ]]; then
+  target=install
+  if [[ $area == app ]]; then target=install-app; fi
+  make "$target" INSTALL_EDITOR_TOOLS=1
 else
   make "install-$area"
 fi

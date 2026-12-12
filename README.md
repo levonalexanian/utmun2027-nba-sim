@@ -16,19 +16,22 @@ The UTMUN 2027 NBA Committee simulation serves league state and League Office wo
 `mise.toml` pins the project tools. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev). The same packages are listed in the [workspace setup script](.cursor/install.sh).
 
 ```sh
-sudo apt-get install bash build-essential ca-certificates curl git m4 make pkg-config unzip xz-utils \
+sudo apt-get install bash bubblewrap psmisc build-essential ca-certificates curl git m4 make pkg-config unzip xz-utils \
   libev-dev libgmp-dev libsqlite3-dev libssl-dev sqlite3
 mise trust
 mise install
+eval "$(mise activate bash --shims)"
 mise run setup
 make db-migrate
 make db-seed
 make dev
 ```
 
+For app-only development, use `mise run setup app` to skip the Terraform plugin downloads.
+
 `mise run setup` creates an OCaml 5.3.0 switch in `_opam/` and installs the locked backend dependencies and project tools. Use `make help` to list commands. With `make dev` running, open `http://127.0.0.1:5173` and run `curl --fail http://127.0.0.1:5173/api/status`. A fresh league returns HTTP 200 with `seasonYear: 2026` and phase `EXPANSION_DRAFT`.
 
-The loopback development token defaults to `dev`. To expose Vite on a test network, set `DEV_ALLOW_NETWORK=1`, `DEV_HOST=0.0.0.0`, and a separate strong `ADMIN_TOKEN`. The backend listens on loopback.
+The loopback development token defaults to `dev`. To expose Vite on a test network, set `DEV_ALLOW_NETWORK=1`, `DEV_HOST=0.0.0.0`, and a separate strong `ADMIN_TOKEN`. Network development proxies public reads only. Use loopback for League Office. Set `PORT` and `DEV_PORT` to override the backend and Vite ports.
 
 Keep savepoints local to their migration file. The backend owns the outer transaction and rejects SQL that tries to start, commit, or roll back that transaction. It validates migration history and checks foreign keys before committing an upgrade.
 

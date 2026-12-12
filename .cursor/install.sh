@@ -8,7 +8,7 @@ as_root() {
 
 as_root apt-get update
 as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  bash build-essential ca-certificates curl git m4 make pkg-config unzip xz-utils \
+  bash bubblewrap psmisc build-essential ca-certificates curl git m4 make pkg-config unzip xz-utils \
   libev-dev libgmp-dev libsqlite3-dev libssl-dev sqlite3
 
 source infra/toolchain/mise.env
