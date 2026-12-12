@@ -25,11 +25,23 @@ function run(script, path, ...args) {
 test("constraint checker validates arguments and prints an actionable diff", (t) => {
     const path = fixture(t);
     const db = new DatabaseSync(path);
-    db.exec('CREATE TABLE "Probe" ("count" INTEGER CHECK ("count" > 0))');
+    const ddl = [
+        'CREATE INDEX "filtered" ON "Probe" ("count") WHERE "count" > 0',
+        'CREATE TABLE "Plain" (value TEXT)',
+        'CREATE TABLE "Probe" ("count" INTEGER PRIMARY KEY CHECK /* positive */ ("count" > 0)) WITHOUT ROWID',
+        'CREATE TABLE "WithCheck" (value INT CHECK /* positive */ (value > 0))',
+        'CREATE TRIGGER log AFTER INSERT ON Probe BEGIN INSERT INTO Plain VALUES (NEW.count); END',
+    ];
+    for (const index of [1, 2, 3, 0, 4]) db.exec(ddl[index]);
+    db.exec("CREATE TABLE _prisma_migrations (id INTEGER)");
     db.close();
     const badMode = run("check-constraints", path, "--pritn");
     assert.equal(badMode.status, 1);
     assert.match(badMode.stderr, /Usage:.*--print/);
+    const extra = run("check-constraints", path, "--print", "extra");
+    assert.equal(extra.status, 1);
+    assert.match(extra.stderr, /Usage:/);
+    assert.equal(extra.stdout, "");
     const noPath = run("check-constraints", "");
     assert.equal(noPath.status, 1);
     assert.match(noPath.stderr, /DB_PATH must point/);
@@ -39,7 +51,7 @@ test("constraint checker validates arguments and prints an actionable diff", (t)
     assert.match(diff.stderr, /^\+CREATE TABLE "Probe"/m);
     const printed = run("check-constraints", path, "--print");
     assert.equal(printed.status, 0);
-    assert.match(printed.stdout, /^CREATE TABLE "Probe"/);
+    assert.equal(printed.stdout, ddl.join(";\n\n") + ";\n");
 });
 
 test("migration preflight catches populated legacy teams before schema deployment", (t) => {

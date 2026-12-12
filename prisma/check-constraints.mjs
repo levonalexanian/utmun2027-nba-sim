@@ -12,14 +12,15 @@ function main([mode, ...extra], path) {
     let actual;
     try {
         const rows = db.prepare(`
-            SELECT type, sql FROM sqlite_master
-            WHERE sql IS NOT NULL ORDER BY type, name
+            SELECT sql FROM sqlite_schema
+            WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*' AND name <> '_prisma_migrations'
+                AND (type IN ('table', 'trigger') OR (type = 'index' AND (
+                    name IN (SELECT name FROM pragma_index_list(tbl_name) WHERE partial)
+                    OR EXISTS (SELECT 1 FROM pragma_index_xinfo(sqlite_schema.name) WHERE coll <> 'BINARY')
+                )))
+            ORDER BY type, name
         `).all();
-        actual = rows.filter(({type, sql}) => (
-            (type === "table" && /\b(?:CHECK\s*\(|WITHOUT\s+ROWID\b)/i.test(sql))
-            || (type === "index" && /\bWHERE\b/i.test(sql))
-            || type === "trigger"
-        )).map(({sql}) => `${sql};\n`).join("\n");
+        actual = rows.map(({sql}) => `${sql};\n`).join("\n");
     } finally {
         db.close();
     }

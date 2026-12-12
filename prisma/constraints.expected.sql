@@ -157,6 +157,15 @@ CREATE TABLE "FreeAgent" (
     CHECK (typeof("bidRound") = 'integer' AND "bidRound" >= 1)
 );
 
+CREATE TABLE "FreeAgentAllowedTeam" (
+    "freeAgentId" INTEGER NOT NULL,
+    "teamId" INTEGER NOT NULL,
+
+    PRIMARY KEY ("freeAgentId", "teamId"),
+    CONSTRAINT "FreeAgentAllowedTeam_freeAgentId_fkey" FOREIGN KEY ("freeAgentId") REFERENCES "FreeAgent" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "FreeAgentAllowedTeam_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
 CREATE TABLE "FreeAgentBid" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     "freeAgentId" INTEGER NOT NULL,
