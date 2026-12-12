@@ -31,7 +31,7 @@ propose schema changes in their PRs. The migration owner coordinates the order a
 only person who lands migration changes.
 
 1. Edit `schema.prisma`. Generate the migration on a disposable database. Use an absolute
-   `DB_PATH` without a question mark, which SQLite URLs interpret as a query delimiter.
+   `DB_PATH` without URL delimiters (`?`, `#`, `%`) so every tool opens the same file.
 2. Review the generated SQL. Preserve hand-written checks, custom collations, deferred foreign
    keys, partial indexes, triggers, sequences and `WITHOUT ROWID` during rebuilds.
 3. Deploy the reviewed files to a **different, empty** scratch path. The database used by

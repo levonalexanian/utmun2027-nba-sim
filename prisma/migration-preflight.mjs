@@ -61,7 +61,7 @@ function rehearse(db, pending) {
 }
 
 function preflight(path) {
-    if (!path || !isAbsolute(path) || path.includes("?")) throw new Error("Use an absolute DB_PATH without '?'");
+    if (!path || !isAbsolute(path) || /[?#%]/.test(path)) throw new Error("Use an absolute DB_PATH without URL delimiters (?, #, %)");
     if (!existsSync(path)) return;
     const db = new DatabaseSync(path, {readOnly: true});
     try {

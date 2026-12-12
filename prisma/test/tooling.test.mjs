@@ -86,7 +86,7 @@ function history(db, count) {
 
 test("migration commands reject ambiguous database paths before opening SQLite", (t) => {
     const path = fixture(t);
-    for (const bad of ["relative.db", path + "?mode=rwc"]) {
+    for (const bad of ["relative.db", path + "?mode=rwc", path + "#copy", path + "%20"]) {
         const result = run("migration-preflight", bad);
         assert.equal(result.status, 1);
         assert.match(result.stderr, /absolute DB_PATH/);
