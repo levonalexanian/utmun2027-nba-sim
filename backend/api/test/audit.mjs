@@ -334,6 +334,9 @@ rehearsal("Validate complete trades and refuse stale approvals and replaced cont
   };
   const publicItems = await checkFeed();
   assert.deepEqual(publicItems.map(x => x.id), [approved.auditId]);
+  assert.match(publicItems[0].summary, /Fixture BOS player 1 from BOS to LAL/);
+  assert.match(publicItems[0].summary, /BOS 2027 round 1 pick from BOS to LAL/);
+  assert.equal(pendingPick.data.assets[0].originalTeam, "BOS");
   assert.ok(!JSON.stringify(publicItems).includes("private"));
   assert.equal((await get("/admin/audit?team=BOS")).entries.length, 3);
   const release = await write("/players/" + outgoing.playerSlug + "/release", { reason: "Contract expired" });
@@ -348,4 +351,28 @@ rehearsal("Validate complete trades and refuse stale approvals and replaced cont
   assert.equal(current.salaryCost, 4);
   await write("/audit/" + signing.auditId + "/undo");
   await checkFeed();
+});
+
+rehearsal("Reversal keeps its deadline exception but rechecks lineups and season", async ({ get, write, database }) => {
+  database(db => db.exec("UPDATE SimSeason SET phase='REGULAR_SEASON' WHERE startYear=2026"));
+  const swap = {
+    participants: ["BOS", "LAL"].map(team => ({ team, signed: true })),
+    assets: [{ playerSlug: "api-fixture-bos-1", fromTeam: "BOS", toTeam: "LAL" },
+      { playerSlug: "api-fixture-lal-1", fromTeam: "LAL", toTeam: "BOS" }],
+  };
+  const trade = await write("/trades/approve", swap, 201);
+  const revert = status => write("/trades/" + trade.data.id + "/revert", { reason: "Correct the swap" }, status);
+  database(db => db.exec(`
+    UPDATE SimSeason SET phase='PLAY_IN',tradeDeadlinePassed=1 WHERE startYear=2026;
+    INSERT INTO Injury(playerId,seasonId,description,gamesOut,gamesRemaining)
+      SELECT p.id,l.currentSeasonId,'Temporary',1,1 FROM Player p,LeagueSettings l
+      WHERE p.slug LIKE 'api-fixture-bos-%' AND p.slug NOT IN ('api-fixture-bos-2','api-fixture-bos-3','api-fixture-bos-4','api-fixture-bos-5');
+  `));
+  assert.equal((await revert(409)).error.details.issues[0].code, "LINEUP_UNAVAILABLE");
+  database(db => db.exec("DELETE FROM Injury; UPDATE LeagueSettings SET currentSeasonId=(SELECT id FROM SimSeason WHERE startYear=2027)"));
+  await revert(409);
+  database(db => db.exec("UPDATE LeagueSettings SET currentSeasonId=(SELECT id FROM SimSeason WHERE startYear=2026)"));
+  await revert(200);
+  assert.match((await get("/transactions")).transactions[0].summary, /Reversed.*Fixture BOS player 1 from LAL to BOS/);
+  assert.equal((await get("/players/api-fixture-bos-1")).player.team, "BOS");
 });

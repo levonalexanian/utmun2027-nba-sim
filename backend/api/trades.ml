@@ -430,10 +430,12 @@ let select db where args =
        )) AS participants,
        (SELECT json_group_array(json(item)) FROM (
          SELECT CASE WHEN a.playerId IS NULL
-           THEN json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'pickId',a.draftPickId)
+           THEN json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'pickId',a.draftPickId,
+             'year',d.draftYear,'round',d.round,'originalTeam',o.abbreviation)
            ELSE json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'playerSlug',p.slug,'playerName',p.name) END AS item
          FROM TradeAsset a JOIN Team f ON f.id=a.fromTeamId JOIN Team r ON r.id=a.toTeamId
-         LEFT JOIN Player p ON p.id=a.playerId WHERE a.tradeId=x.id ORDER BY a.id
+         LEFT JOIN Player p ON p.id=a.playerId LEFT JOIN DraftPick d ON d.id=a.draftPickId
+         LEFT JOIN Team o ON o.id=d.originalTeamId WHERE a.tradeId=x.id ORDER BY a.id
        )) AS assets FROM Trade x JOIN SimSeason s ON s.id=x.seasonId WHERE
      |sql}
    ^ where)
@@ -590,6 +592,24 @@ let validate_approval db season proposal reason =
   check (Approve (Option.is_some reason)) validation;
   (validation, if validation.issues = [] then None else reason)
 
+let movements ~reverse trade =
+  Json.get "assets" trade |> Json.as_list
+  |> List.map (fun row ->
+      let name =
+        match Json.get "playerName" row with
+        | `String name -> name
+        | _ ->
+            Printf.sprintf "%s %d round %d pick"
+              (League.string "originalTeam" row)
+              (League.integer "year" row)
+              (League.integer "round" row)
+      in
+      let source = League.string "fromTeam" row
+      and dest = League.string "toTeam" row in
+      let source, dest = if reverse then (dest, source) else (source, dest) in
+      Printf.sprintf "%s from %s to %s" name source dest)
+  |> String.concat ", "
+
 let approve_trade db season trade_id validation reason before =
   let* () =
     match before with
@@ -610,12 +630,13 @@ let approve_trade db season trade_id validation reason before =
   in
   let+ trade = get db trade_id in
   let result = Json.extend trade [ ("checklist", Json.get "assets" trade) ] in
-  let teams = List.map fst validation.team_ids |> String.concat ", " in
   let summary =
-    match reason with
-    | None -> "Approved a trade involving " ^ teams ^ "."
-    | Some reason ->
-        "Approved a trade involving " ^ teams ^ " by override. " ^ reason
+    "Approved a trade moving "
+    ^ movements ~reverse:false trade
+    ^ "."
+    ^ Option.fold ~none:""
+        ~some:(fun reason -> " Override reason: " ^ reason)
+        reason
   in
   Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
     ~teams:(List.map snd validation.team_ids)
@@ -772,4 +793,9 @@ let revert db season req body =
   let+ result = get db trade_id in
   Office.change ~kind:"TRADE_REVERTED" ~trade:trade_id ~reverts:original_id
     ~teams:(List.map snd validation.team_ids)
-    ~public:true ~summary:reason ~before ~after:result result
+    ~public:true
+    ~summary:
+      ("Reversed a trade moving "
+      ^ movements ~reverse:true result
+      ^ ". " ^ reason)
+    ~before ~after:result result

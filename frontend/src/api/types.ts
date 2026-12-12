@@ -116,7 +116,7 @@ export type SimulationJob = SimulationPreview & {
     seasonCompleted: boolean; championTeamId: number | null;
   } | null;
 };
-export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number });
+export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number; year?: number; round?: number; originalTeam?: string });
 export type TradeRequest = { participants: { team: string; signed: boolean }[]; assets: TradeAsset[]; notes: string | null };
 export type Trade = TradeRequest & { id: number; seasonYear: number; status: "PENDING" | "APPROVED" | "REJECTED" | "REVERTED"; decisionNotes: string | null; createdAt: string; decidedAt: string | null; revertedAt: string | null };
 export type TradeValidation = {
