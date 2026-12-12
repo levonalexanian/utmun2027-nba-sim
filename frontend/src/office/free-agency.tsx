@@ -35,14 +35,14 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
       {entry.notes && <p className="text-muted">{entry.notes}</p>}
       {entry.signedTeam && <div className="cluster"><TeamChip abbr={entry.signedTeam} /><span>Signed at {entry.salaryCost} cost</span></div>}
       {action.error && <ErrorPanel error={action.error} />}
-      {entry.bids.length ? <div className="panel"><DataTable caption={`${entry.player.name} free-agent bids`} rows={entry.bids} rowKey={(bid) => bid.id} columns={[
+      {entry.bids.length ? <div className="panel min-w-0"><DataTable caption={`${entry.player.name} free-agent bids`} rows={entry.bids} rowKey={(bid) => bid.id} columns={[
         { id: "team", label: "Team", pinned: true, cell: ({ team }) => <TeamChip abbr={team} size={20} /> },
         { id: "attempt", label: "Bid", numeric: true, cell: (bid) => bid.attempt },
         { id: "salary", label: "Salary", numeric: true, cell: (bid) => bid.salaryCost },
         { id: "room", label: "Cap room after", numeric: true, cell: (bid) => bid.capRoomAfter ?? missing },
         { id: "status", label: "Status", cell: (bid) => bid.status !== "PENDING" || !available ? words(bid.status) :
           !bid.valid ? <span className="text-loss">× Invalid now</span> : bid.salaryCost === highest ? <span className="badge">Highest valid</span> : "✓ Valid" },
-        ...(entry.bids.some((bid) => bid.notes) ? [{ id: "notes", label: "Note", cell: (bid: Bid) => bid.notes ?? missing }] : []),
+        ...(entry.bids.some((bid) => bid.notes) ? [{ id: "notes", label: "Note", cell: (bid: Bid) => <div className="free-text w-48 whitespace-pre-wrap">{bid.notes ?? missing}</div> }] : []),
         ...(showDecision ? [{ id: "action", label: "Decision", cell: (bid: Bid) => bid.valid && bid.status === "PENDING" ? award(bid) : missing }] : []),
       ]} /></div> : <p className="text-muted">No bids recorded.</p>}
       {available && <>
