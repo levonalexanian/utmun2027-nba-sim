@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { OfficeFreeAgent } from "../src/api/types";
 import { test, unlock } from "./scenario";
 import { shot } from "./office";
 import regular from "../src/api/fixtures/regular.json" with { type: "json" };
@@ -53,12 +54,14 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
 
     const status = { ...regular.status, phase: "FREE_AGENCY" };
     await record(page, "admin/overview", { status, pendingTrades: 0, pendingBids: 1, lastSimulation: null, audit: [] });
-    await record(page, "admin/free-agents", { seasonYear: 2026, freeAgents: [{
-      ...regular.freeAgents.freeAgents[0], bidRound: 1, bids: [{
+    const freeAgents = [{
+      ...regular.freeAgents.freeAgents[0], status: "AVAILABLE", bidRound: 1, attemptsUsed: { SEA: 1 }, bids: [{
         id: 1, team: "SEA", attempt: 1, salaryCost: 1, status: "PENDING", valid: true, capRoomAfter: 32,
+        createdAt: "2027-07-01T00:00:00Z", decidedAt: null,
         notes: "The delegate confirmed the proposed salary for this season and requested that staff review the revised paperwork.",
       }],
-    }] });
+    }] satisfies OfficeFreeAgent[];
+    await record(page, "admin/free-agents", { seasonYear: 2026, freeAgents });
     await page.goto("/office/free-agency");
     const award = page.getByRole("button", { name: "Award", exact: true });
     await award.scrollIntoViewIfNeeded();
