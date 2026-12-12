@@ -2,6 +2,8 @@ CREATE UNIQUE INDEX "FreeAgentBid_one_approved_per_listing_round" ON "FreeAgentB
 
 CREATE INDEX "Injury_active_by_player_season" ON "Injury"("playerId", "seasonId", "gamesRemaining" DESC, "id" DESC) WHERE "gamesRemaining" > 0;
 
+CREATE INDEX "Player_name_idx" ON "Player"("name" COLLATE NOCASE);
+
 CREATE TABLE "BoxScoreLine" (
     "gameId" INTEGER NOT NULL,
     "playerId" INTEGER NOT NULL,
@@ -34,7 +36,8 @@ CREATE TABLE "BoxScoreLine" (
     CHECK (typeof("minutes") IN ('integer', 'real') AND "minutes" >= 0 AND "minutes" < 1e999),
     CHECK (typeof("plusMinus") = 'integer'),
     CHECK (("minutes" > 0 AND "dnpReason" IS NULL)
-        OR ("minutes" = 0 AND "dnpReason" IS NOT NULL AND length(trim("dnpReason")) > 0
+        OR ("minutes" = 0 AND "dnpReason" IS NOT NULL AND typeof("dnpReason") = 'text' AND instr("dnpReason", char(0)) = 0
+        AND length(trim("dnpReason", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0
             AND "isStarter" = 0 AND "plusMinus" = 0 AND "points" = 0 AND "rebounds" = 0
             AND "assists" = 0 AND "steals" = 0 AND "blocks" = 0 AND "turnovers" = 0 AND "fouls" = 0
             AND "fieldGoalsAttempted" = 0 AND "freeThrowsAttempted" = 0 AND "threesAttempted" = 0)),
@@ -84,8 +87,10 @@ CREATE TABLE "DraftPick" (
     CONSTRAINT "DraftPick_selectedProspectId_draftYear_fkey" FOREIGN KEY ("selectedProspectId", "draftYear") REFERENCES "DraftProspect" ("id", "draftYear") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK (typeof("draftYear") = 'integer' AND "draftYear" >= 2026),
     CHECK (typeof("round") = 'integer' AND "round" BETWEEN 1 AND 2),
-    CHECK ("originalPickNumber" IS NULL OR (typeof("originalPickNumber") = 'integer' AND "originalPickNumber" BETWEEN 1 AND 64)),
-    CHECK ("pickNumber" IS NULL OR (typeof("pickNumber") = 'integer' AND "pickNumber" BETWEEN 1 AND 64)),
+    CHECK ("originalPickNumber" IS NULL OR (typeof("originalPickNumber") = 'integer' AND
+        "draftYear" = 2026 AND "originalPickNumber" BETWEEN 30 * ("round" - 1) + 1 AND 30 * "round")),
+    CHECK ("pickNumber" IS NULL OR (typeof("pickNumber") = 'integer' AND
+        "pickNumber" BETWEEN 32 * ("round" - 1) + 1 AND 32 * "round")),
     CHECK ("status" IN ('AVAILABLE', 'UNRESOLVED', 'USED', 'FORFEITED')),
     CHECK ("status" NOT IN ('AVAILABLE', 'USED') OR "ownerTeamId" IS NOT NULL),
     CHECK (("status" = 'USED') = ("selectedProspectId" IS NOT NULL)),
@@ -112,6 +117,8 @@ CREATE TABLE "ExpansionDraft" (
     "completedAt" DATETIME,
     CONSTRAINT "ExpansionDraft_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "ExpansionDraft_firstTeamId_fkey" FOREIGN KEY ("firstTeamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CHECK ("protectionsLockedAt" IS NULL OR typeof("protectionsLockedAt") = 'integer'),
+    CHECK ("completedAt" IS NULL OR typeof("completedAt") = 'integer'),
     CHECK ("completedAt" IS NULL OR ("protectionsLockedAt" IS NOT NULL AND "completedAt" >= "protectionsLockedAt" AND "firstTeamId" IS NOT NULL))
 ) WITHOUT ROWID;
 
@@ -258,8 +265,9 @@ CREATE TABLE "HistoricalSeasonStat" (
 
     PRIMARY KEY ("playerId", "seasonYear", "teamCode"),
     CONSTRAINT "HistoricalSeasonStat_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT "HistoricalSeasonStat_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "HistoricalSeasonStat_teamId_teamCode_fkey" FOREIGN KEY ("teamId", "teamCode") REFERENCES "Team" ("id", "abbreviation") ON DELETE RESTRICT ON UPDATE CASCADE,
     CHECK (typeof("seasonYear") = 'integer' AND "seasonYear" >= 1946),
+    CHECK (typeof("teamCode") = 'text'),
     CHECK (("teamCode" = 'TOT' AND "teamId" IS NULL) OR ("teamCode" <> 'TOT' AND "teamId" IS NOT NULL)),
     CHECK (typeof("games") = 'integer' AND "games" >= 1),
     CHECK (typeof("starts") = 'integer' AND "starts" >= 0 AND "starts" <= "games"),
@@ -293,6 +301,11 @@ CREATE TABLE "HistoricalSeasonStat" (
     CHECK ("vorp" IS NULL OR (typeof("vorp") IN ('integer', 'real') AND abs("vorp") < 1e999)),
     CHECK ("usagePct" BETWEEN 0 AND 1),
     CHECK ("trueShootingPct" >= 0),
+    CHECK ("trueShootingPct" IS NULL OR (
+        "fieldGoalsAttempted" + 0.44 * "freeThrowsAttempted" > 0 AND
+        abs("trueShootingPct" - "points" / (2.0 * ("fieldGoalsAttempted" + 0.44 * "freeThrowsAttempted"))) <= 0.00050001)),
+    CHECK ("effectiveFieldGoalPct" IS NULL OR ("fieldGoalsAttempted" > 0 AND
+        abs("effectiveFieldGoalPct" - ("fieldGoalsMade" + 0.5 * "threesMade") / "fieldGoalsAttempted") <= 0.00050001)),
     CHECK ("effectiveFieldGoalPct" BETWEEN 0 AND 1.5)
 );
 
@@ -308,6 +321,8 @@ CREATE TABLE "Injury" (
     CONSTRAINT "Injury_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Injury_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "SimSeason" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Injury_gameId_fkey" FOREIGN KEY ("gameId") REFERENCES "Game" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "Injury_gameId_seasonId_fkey" FOREIGN KEY ("gameId", "seasonId") REFERENCES "Game" ("id", "seasonId")
+        ON DELETE NO ACTION ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED,
     CHECK (typeof("gamesOut") = 'integer' AND "gamesOut" >= 1),
     CHECK (typeof("gamesRemaining") = 'integer' AND "gamesRemaining" >= 0 AND "gamesRemaining" <= "gamesOut"),
     CHECK (length(trim("description")) > 0)
@@ -403,9 +418,11 @@ CREATE TABLE "Player" (
     "salary2025Usd" INTEGER,
     "openingSalaryCost" INTEGER NOT NULL,
     "noHistoryReason" TEXT,
-    CHECK (length("slug") > 0 AND "slug" NOT GLOB '*[^a-z0-9-]*' AND "slug" NOT LIKE '-%'
+    CHECK (typeof("slug") = 'text' AND instr("slug", char(0)) = 0 AND length("slug") BETWEEN 1 AND 80
+         AND "slug" NOT GLOB '*[^a-z0-9-]*' AND "slug" NOT LIKE '-%'
         AND "slug" NOT LIKE '%-' AND "slug" NOT LIKE '%--%'),
-    CHECK (length(trim("name")) > 0),
+    CHECK (typeof("name") = 'text' AND instr("name", char(0)) = 0
+        AND length(trim("name", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0),
     CHECK ("position" IN ('PG', 'SG', 'SF', 'PF', 'C')),
     CHECK ("secondaryPosition" IN ('PG', 'SG', 'SF', 'PF', 'C') AND "secondaryPosition" <> "position"),
     CHECK (typeof("yearsPro") = 'integer' AND "yearsPro" >= 0),
@@ -536,6 +553,7 @@ CREATE TABLE "SimSeason" (
     CHECK (typeof("seed") = 'integer' AND "seed" BETWEEN 0 AND 9007199254740991),
     CHECK ("lotterySeed" IS NULL OR (typeof("lotterySeed") = 'integer' AND "lotterySeed" BETWEEN 0 AND 9007199254740991)),
     CHECK (typeof("lotteryRevealedCount") = 'integer' AND "lotteryRevealedCount" BETWEEN 0 AND 16),
+    CHECK ("lotterySeed" IS NOT NULL OR "lotteryRevealedCount" = 0),
     CHECK ("phase" IN ('EXPANSION_DRAFT', 'DRAFT_LOTTERY', 'DRAFT', 'FREE_AGENCY', 'OFFSEASON', 'REGULAR_SEASON', 'PLAY_IN', 'PLAYOFFS', 'COMPLETE')),
     CHECK (typeof("salaryCap") = 'integer' AND "salaryCap" >= 1),
     CHECK (typeof("maxIndividualSalary") = 'integer' AND "maxIndividualSalary" BETWEEN 1 AND "salaryCap"),
@@ -555,7 +573,9 @@ CREATE TABLE "Team" (
         AND "abbreviation" <> 'TOT'),
     CHECK (("conference" = 'EAST' AND "division" IN ('ATLANTIC', 'CENTRAL', 'SOUTHEAST'))
         OR ("conference" = 'WEST' AND "division" IN ('NORTHWEST', 'PACIFIC', 'SOUTHWEST'))),
-    CHECK (length(trim("name")) > 0 AND length(trim("gmName")) > 0),
+    CHECK (typeof("name") = 'text' AND instr("name", char(0)) = 0
+        AND length(trim("name", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0 AND typeof("gmName") = 'text' AND instr("gmName", char(0)) = 0
+        AND length(trim("gmName", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0),
     CHECK ("isExpansion" IN (0, 1))
 );
 

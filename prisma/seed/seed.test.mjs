@@ -91,8 +91,8 @@ test("full seed check rejects independent changes to the opening state", (t) => 
             /expected matching ranked prospect/],
         ["UPDATE Player SET college='stale' WHERE id=(SELECT min(id) FROM Player WHERE college IS NULL)",
             /loaded bio differs/],
-        [`UPDATE HistoricalSeasonStat SET trueShootingPct=0 WHERE (playerId,seasonYear,teamCode) =
-            (SELECT playerId,seasonYear,teamCode FROM HistoricalSeasonStat WHERE trueShootingPct IS NULL LIMIT 1)`,
+        [`UPDATE HistoricalSeasonStat SET trueShootingPct=NULL WHERE (playerId,seasonYear,teamCode) =
+            (SELECT playerId,seasonYear,teamCode FROM HistoricalSeasonStat WHERE trueShootingPct IS NOT NULL LIMIT 1)`,
             /loaded historical stats differ/],
         [`UPDATE DraftPick SET protectionNotes='stale' WHERE id=(SELECT min(id) FROM DraftPick WHERE protectionNotes IS NULL)`,
             /loaded opening picks differ/],

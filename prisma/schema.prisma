@@ -173,6 +173,7 @@ model Team {
   expansionPicksTo     ExpansionPick[]         @relation("ExpansionTo")
   transactions         LeagueTransactionTeam[]
 
+  @@unique([id, abbreviation])
   @@index([conference, division, name])
 }
 
@@ -246,7 +247,7 @@ model HistoricalSeasonStat {
   vorp                  Float?
 
   player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  team   Team?  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  team   Team?  @relation(fields: [teamId, teamCode], references: [id, abbreviation], onDelete: Restrict)
 
   @@id([playerId, seasonYear, teamCode])
   @@index([teamId, seasonYear])
@@ -275,7 +276,7 @@ model PlayerContract {
 
   player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
-  @@index([status, endSeasonYear])
+  @@index([endSeasonYear])
 }
 
 model OpeningRosterSpot {
@@ -347,7 +348,7 @@ model PopularityLog {
 
   season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
 
-  @@index([seasonId, createdAt, id])
+  @@index([seasonId, id])
 }
 
 model TeamTactics {
@@ -434,7 +435,10 @@ model Game {
   awayTeam  Team           @relation("AwayGames", fields: [awayTeamId], references: [id], onDelete: Restrict)
   series    PlayoffSeries? @relation(fields: [seriesId, seasonId], references: [id, seasonId], onDelete: Restrict)
   boxScores BoxScoreLine[]
-  injuries  Injury[]
+  injuries  Injury[] @relation("InjuryGame")
+  seasonInjuries Injury[] @relation("InjuryGameSeason")
+
+  @@unique([id, seasonId])
 
   @@unique([seasonId, playInSlot])
   @@unique([seriesId, seriesGameNumber])
@@ -490,7 +494,8 @@ model Injury {
 
   player Player    @relation(fields: [playerId], references: [id], onDelete: Restrict)
   season SimSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
-  game   Game?     @relation(fields: [gameId], references: [id], onDelete: SetNull)
+  game   Game?     @relation("InjuryGame", fields: [gameId], references: [id], onDelete: SetNull)
+  seasonGame Game? @relation("InjuryGameSeason", fields: [gameId, seasonId], references: [id, seasonId], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([playerId, seasonId])
   @@index([seasonId, gameId])
@@ -511,7 +516,7 @@ model DraftProspect {
 
   player     Player      @relation(fields: [playerId], references: [id], onDelete: Restrict)
   draftClass DraftClass  @relation(fields: [draftYear], references: [draftYear], onDelete: Restrict)
-  picks      DraftPick[]
+  pick       DraftPick?
 
   @@unique([id, draftYear])
   @@unique([draftYear, scoutingRank])
@@ -529,7 +534,7 @@ model DraftPick {
   protectionNotes    String?
   resolutionNotes    String?
   resolvedAt         DateTime?
-  selectedProspectId Int?            @unique
+  selectedProspectId Int?
   moraleBoost        Boolean         @default(false)
 
   originalTeam Team                @relation("OriginalDraftPicks", fields: [originalTeamId], references: [id], onDelete: Restrict)
@@ -538,6 +543,7 @@ model DraftPick {
   tradeAssets  TradeAsset[]
   transactions LeagueTransaction[]
 
+  @@unique([selectedProspectId, draftYear])
   @@unique([draftYear, round, originalTeamId])
   @@unique([draftYear, originalPickNumber])
   @@unique([draftYear, pickNumber])
@@ -609,7 +615,8 @@ model Trade {
   participants TradeParticipant[]
   transactions LeagueTransaction[]
 
-  @@index([seasonId, status, createdAt])
+  @@index([seasonId, id])
+  @@index([seasonId, status, id])
 }
 
 model TradeParticipant {
@@ -730,7 +737,7 @@ model LeagueTransaction {
   rolledBackEntries LeagueTransaction[]     @relation("TransactionRollback")
 
   @@index([seasonId, createdAt, id])
-  @@index([seasonId, isPublic, simDay, id])
+  @@index([seasonId, isPublic, id])
   @@index([revertsId])
   @@index([rolledBackById])
   @@index([playerId, createdAt, id])
