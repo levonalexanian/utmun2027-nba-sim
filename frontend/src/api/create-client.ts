@@ -175,6 +175,7 @@ export function createClient(request: Transport) {
         undoDraftPick: () => write<Draft>("/draft/picks/undo"),
         resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
+        freeAgentCandidates: (signal?: AbortSignal) => admin<{ players: { slug: string; name: string }[] }>("/free-agent-candidates", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
         bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
         rejectBid: (id: number, bidId: number, reason: string) => write<Bid>(`/free-agents/${id}/reject`, { bidId, reason: optionalText(reason) }),

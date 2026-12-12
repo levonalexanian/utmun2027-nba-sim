@@ -256,7 +256,13 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
     expect(data).toMatchObject({ team, attempt: index + 1, salaryCost: cost });
   }
   await prepareBid(3, "Keep the rejected offer visible");
-  const { error } = await officeResponse<{ error: ApiProblem }>(office, route + "/bids", postBid, { status: 409 });
+  await expect(button(card, "Record bid")).toBeDisabled();
+  const third = await office.request.post("/api/admin" + route + "/bids", {
+    headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+    data: { team, expectedBidRound: 1, salaryCost: 3, notes: "Keep the rejected offer visible" },
+  });
+  expect(third.status()).toBe(409);
+  const { error } = await third.json() as { error: ApiProblem };
   expect(error).toMatchObject({ code: "BID_LIMIT", message: "This team already used both bids for this player." });
   await expect(card.getByRole("alert")).toContainText(error.message);
   await expect(card.getByLabel("Bid salary")).toHaveValue("3");
