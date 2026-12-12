@@ -23,10 +23,11 @@ function keepFocusVisible(event: FocusEvent) {
     if (document.activeElement !== target) return;
     const header = document.querySelector(".office-top") ?? document.querySelector(".status-strip");
     const footer = document.querySelector(".mobile-nav, .trade-verdict");
-    const start = (header?.getBoundingClientRect().bottom ?? 0) + 4;
+    const heading = target.closest(".standings-table-shell")?.querySelector("thead th");
+    const start = (header?.getBoundingClientRect().bottom ?? 0) + (heading?.getBoundingClientRect().height ?? 0) + 4;
     const end = Math.min(window.innerHeight, footer?.getBoundingClientRect().top || window.innerHeight) - 4;
     const box = target.getBoundingClientRect();
-    if (box.height > end - start) return;
+    if (!box.height || box.height > end - start) return;
     if (box.top < start) window.scrollBy(0, Math.floor(box.top - start));
     else if (box.bottom > end) window.scrollBy(0, Math.ceil(box.bottom - end));
   });

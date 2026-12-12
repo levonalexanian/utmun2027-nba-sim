@@ -63,6 +63,18 @@ export type TableColumn<Row> = {
   numeric?: boolean;
 };
 
+function followPageScroll(region: HTMLDivElement | null) {
+  if (!region?.closest(".standings-table-shell")) return;
+  const update = () => region.style.setProperty("--table-top", region.getBoundingClientRect().top + "px");
+  update();
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  return () => {
+    window.removeEventListener("scroll", update);
+    window.removeEventListener("resize", update);
+  };
+}
+
 export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass }: {
   caption: string;
   columns: TableColumn<Row>[];
@@ -80,7 +92,7 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass }: {
     const comparison = typeof left === "number" && typeof right === "number" ? left - right : String(left).localeCompare(String(right));
     return sort?.descending ? -comparison : comparison;
   }) : rows;
-  return <div className="table-scroll table-scroll-long" onFocus={({ currentTarget, target }) => {
+  return <div ref={followPageScroll} className="table-scroll table-scroll-long" onFocus={({ currentTarget, target }) => {
     if (target === currentTarget || target.closest(".pinned")) return;
     const pinned = currentTarget.querySelector("thead .pinned");
     if (!pinned) return;

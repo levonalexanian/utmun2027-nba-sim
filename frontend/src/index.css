@@ -154,6 +154,8 @@
   .stats-table tfoot th, .stats-table tfoot td { border-top: 1px solid var(--color-rule); }
   .stats-table tbody:has(+ tfoot) tr:last-child > * { border-bottom: 0; }
   .table-scroll-long { max-height: min(32rem, 64dvh); scroll-padding-block-start: 46px; }
+  .standings-table-shell .table-scroll { max-height: none; }
+  .standings-table-shell .stats-table thead th { top: max(0px, var(--strip-height, 28px) - var(--table-top, 100vh)); }
   .table-scroll:focus-visible, .stats-table :focus-visible, .pool-player:focus-visible { outline-offset: -3px; }
   .team-roster .pinned a { width: max-content; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
   .stats-table .number { text-align: right; }
