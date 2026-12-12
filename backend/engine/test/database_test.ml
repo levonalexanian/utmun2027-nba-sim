@@ -1167,27 +1167,86 @@ let season_progression
   in
   assert_sql_int 0 "SELECT count(*) FROM pragma_foreign_key_check"
 
-let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
+let lottery_persistence
+    { db; exec; in_phase; run; select_int; assert_sql_int; _ } =
+  let invalid statements =
+    temporary exec (fun () ->
+        let* () = Lwt_list.iter_s exec statements in
+        let* result = Db.run_lottery_plan db ~season_id:2 in
+        expect_conflict result;
+        Lwt.return_unit)
+  in
+  let* () =
+    invalid
+      [
+        "UPDATE SimSeason SET phase='COMPLETE' WHERE id=1";
+        "UPDATE SimSeason SET phase='DRAFT_LOTTERY' WHERE id=2";
+      ]
+  in
+  let* _ = in_phase "REGULAR_SEASON" Db.prepare_regular_season in
   let* () =
     exec
-      {|INSERT INTO SeasonTeam (seasonId, teamId, conferenceSeed, playoffSeed)
-    SELECT 1, id, ranking, CASE WHEN ranking <= 8 THEN ranking END
-    FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY conference ORDER BY id) AS ranking FROM Team) WHERE true
-      ON CONFLICT (seasonId, teamId) DO UPDATE SET conferenceSeed = excluded.conferenceSeed, playoffSeed = excluded.playoffSeed|}
+      {|WITH strength AS (SELECT id, CASE abbreviation WHEN 'UTA' THEN -2 WHEN 'WAS' THEN -1 ELSE id END AS rating FROM Team)
+    UPDATE Game SET status='FINAL',homeScore=100,awayScore=CASE WHEN
+      (SELECT rating FROM strength WHERE id=homeTeamId)>(SELECT rating FROM strength WHERE id=awayTeamId) THEN 95 ELSE 105 END,revealedAt=1|}
   in
-  let* () = exec "UPDATE SimSeason SET phase = 'COMPLETE' WHERE id = 1" in
+  let* () =
+    exec
+      "UPDATE SimSeason SET regularSeasonDay=164,tradeDeadlinePassed=1 WHERE \
+       id=1"
+  in
+  let* () = in_phase "PLAY_IN" Db.prepare_play_in in
+  let* _ = run "lottery-play-in" Db.Finish_round in
+  let* () = in_phase "PLAYOFFS" Db.prepare_playoffs in
+  let* _ = run "lottery-playoffs" Db.Finish_playoffs in
+  let* () = exec "UPDATE SimSeason SET phase='COMPLETE' WHERE id=1" in
+  let* early = Db.run_lottery_plan db ~season_id:2 in
+  expect_conflict early;
+  let* () =
+    assert_sql_int 0
+      "SELECT COUNT(*) FROM SimSeason WHERE lotterySeed IS NOT NULL"
+  in
+  let* () =
+    assert_sql_int 0
+      "SELECT COUNT(*) FROM SeasonTeam WHERE lotteryOrder IS NOT NULL OR \
+       lotteryWeight IS NOT NULL"
+  in
   let* () = exec "UPDATE SimSeason SET phase = 'DRAFT_LOTTERY' WHERE id = 2" in
+  let stray =
+    "UPDATE SeasonTeam SET lotteryWeight=1 WHERE seasonId=2 AND teamId=(SELECT \
+     teamId FROM SeasonTeam WHERE seasonId=1 AND playoffSeed=1 LIMIT 1)"
+  in
+  let* () = invalid [ stray ] in
+  let* () = invalid [ "DELETE FROM Game WHERE id=1" ] in
+  let* () =
+    invalid
+      [
+        "UPDATE SeasonTeam SET conferenceSeed=11 WHERE seasonId=1 AND \
+         conferenceSeed=10";
+      ]
+  in
+  let* () =
+    invalid
+      [
+        "UPDATE Game SET (homeScore,awayScore)=(awayScore,homeScore) WHERE \
+         playInSlot='W-8-SEED'";
+      ]
+  in
   let* () =
     exec
       {|INSERT INTO DraftPick(draftYear, round, originalTeamId, ownerTeamId, status)
       SELECT 2027, 1, teamId, 1 + (teamId % 32), 'AVAILABLE'
-      FROM SeasonTeam WHERE seasonId = 1 AND playoffSeed IS NULL ORDER BY teamId LIMIT 1|}
+      FROM SeasonTeam WHERE seasonId=1 AND teamId IN (SELECT id FROM Team WHERE abbreviation IN ('UTA','WAS'))|}
   in
   let* original =
-    select_int "SELECT originalTeamId FROM DraftPick WHERE draftYear = 2027"
+    select_int
+      "SELECT originalTeamId FROM DraftPick WHERE draftYear = 2027 ORDER BY \
+       originalTeamId LIMIT 1"
   in
   let* owner =
-    select_int "SELECT ownerTeamId FROM DraftPick WHERE draftYear = 2027"
+    select_int
+      "SELECT ownerTeamId FROM DraftPick WHERE draftYear = 2027 ORDER BY \
+       originalTeamId LIMIT 1"
   in
   assert (owner <> original);
   let* preview = Db.preview_lottery db ~year:2027 in
@@ -1199,8 +1258,11 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
        NOT NULL"
   in
   let* () = exec "BEGIN IMMEDIATE" in
-  let* picks = Db.run_lottery db ~season_id:2 in
-  let picks = engine_unwrap picks in
+  assert_int 0 (List.assoc "WAS" preview);
+  assert_int 0 (List.assoc "UTA" preview);
+  let* plan = Db.run_lottery_plan db ~season_id:2 in
+  let plan = engine_unwrap plan in
+  let picks = plan.picks in
   assert_int 16 (List.length picks);
   assert (
     List.exists
@@ -1208,6 +1270,34 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
       picks);
   let* teams = Db.standings db ~season_id:1 in
   let teams = engine_unwrap teams in
+  assert (
+    plan.worst_first
+    = List.rev_map (fun (row : Standings.standing) -> row.team.id) teams);
+  let* eligible =
+    ids db
+      "SELECT teamId FROM SeasonTeam WHERE seasonId=1 AND playoffSeed IS NULL"
+  in
+  let order = List.map (fun (p : Lottery.lottery_pick) -> p.team_id) picks in
+  let undrawn =
+    List.filter
+      (fun id -> List.mem id eligible && not (List.mem id (List.take 4 order)))
+      plan.worst_first
+  in
+  let* uta = select_int "SELECT id FROM Team WHERE abbreviation='UTA'" in
+  let expected =
+    match undrawn with
+    | a :: b :: rest when a = uta -> b :: a :: rest
+    | rest -> rest
+  in
+  assert (List.drop 4 order = expected);
+  let* () =
+    assert_sql_int 2
+      "SELECT COUNT(*) FROM SeasonTeam s JOIN Team t ON t.id=s.teamId JOIN \
+       DraftPick d ON d.originalTeamId=s.teamId WHERE \
+       d.ownerTeamId<>d.originalTeamId AND s.seasonId=2 AND s.lotteryWeight=0 \
+       AND ((t.abbreviation='WAS' AND s.lotteryOrder>=2) OR \
+       (t.abbreviation='UTA' AND s.lotteryOrder>=6))"
+  in
   List.iter
     (fun (pick : Lottery.lottery_pick) ->
       let team =
@@ -1224,21 +1314,55 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
        NOT NULL"
   in
   let* () = exec "UPDATE SimSeason SET lotteryRevealedCount = 4 WHERE id = 2" in
-  let* rerun = Db.run_lottery db ~season_id:2 in
-  assert (engine_unwrap rerun = picks);
+  let* () = exec "UPDATE SimSeason SET phase='DRAFT' WHERE id=2" in
+  let* rerun = Db.run_lottery_plan db ~season_id:2 in
+  assert (engine_unwrap rerun = plan);
+  let* () = exec "UPDATE SimSeason SET phase='DRAFT_LOTTERY' WHERE id=2" in
+  let* () = invalid [ stray ] in
+  let* () = invalid [ "UPDATE SimSeason SET lotterySeed=0 WHERE id=2" ] in
+  let* () =
+    invalid
+      [
+        "UPDATE SeasonTeam SET lotteryOrder=NULL WHERE seasonId=2 AND \
+         lotteryOrder=10";
+        "UPDATE SeasonTeam SET lotteryOrder=10 WHERE seasonId=2 AND \
+         lotteryOrder=11";
+        "UPDATE SeasonTeam SET lotteryOrder=11 WHERE seasonId=2 AND \
+         lotteryOrder IS NULL AND lotteryWeight IS NOT NULL";
+      ]
+  in
   let* () =
     assert_sql_int 4 "SELECT lotteryRevealedCount FROM SimSeason WHERE id = 2"
   in
   let* () =
     assert_sql_int owner
-      "SELECT ownerTeamId FROM DraftPick WHERE draftYear = 2027"
+      "SELECT ownerTeamId FROM DraftPick WHERE draftYear = 2027 ORDER BY \
+       originalTeamId LIMIT 1"
   in
   let* () = exec "BEGIN IMMEDIATE" in
   let* () =
     exec
-      {|UPDATE SeasonTeam SET lotteryOrder=NULL,lotteryWeight=NULL WHERE seasonId=2 AND lotteryOrder=1;
-        UPDATE SeasonTeam SET lotteryOrder=1,lotteryWeight=3 WHERE seasonId=2 AND teamId=(
-          SELECT teamId FROM SeasonTeam WHERE seasonId=1 AND playoffSeed=1 LIMIT 1)|}
+      "UPDATE SeasonTeam SET lotteryOrder=NULL,lotteryWeight=NULL WHERE \
+       seasonId=2 AND lotteryOrder=1"
+  in
+  let* () =
+    exec
+      (Printf.sprintf
+         "UPDATE SeasonTeam SET lotteryOrder=1,lotteryWeight=%d WHERE \
+          seasonId=2 AND teamId=(SELECT teamId FROM SeasonTeam WHERE \
+          seasonId=1 AND playoffSeed=1 LIMIT 1)"
+         (List.hd picks).weight)
+  in
+  let* () =
+    assert_sql_int 16
+      "SELECT COUNT(*) FROM SeasonTeam WHERE seasonId=2 AND lotteryOrder IS \
+       NOT NULL"
+  in
+  let* () =
+    assert_sql_int 1
+      "SELECT COUNT(*) FROM SeasonTeam s JOIN SeasonTeam p ON \
+       p.teamId=s.teamId WHERE s.seasonId=2 AND s.lotteryOrder IS NOT NULL AND \
+       p.seasonId=1 AND p.playoffSeed IS NOT NULL"
   in
   let* wrong_pool = Db.run_lottery db ~season_id:2 in
   expect_conflict wrong_pool;

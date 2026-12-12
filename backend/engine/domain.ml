@@ -202,6 +202,7 @@ end
 module Lottery_types = struct
   type lottery_team = {
     team_id : int;
+    abbr : string;
     conference : conference;
     conference_seed : int;
     playoff_seed : int option;

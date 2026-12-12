@@ -159,7 +159,8 @@ let calendar () =
     (fun abbr ->
       let teams =
         List.mapi
-          (fun index team -> if index = 0 then { team with abbr } else team)
+          (fun index (team : team) ->
+            if index = 0 then { team with abbr } else team)
           Fixture.teams
       in
       assert (Result.is_error (schedule ~start_year:2026 ~season_seed:0L teams)))
@@ -650,6 +651,7 @@ let lottery_fixture () =
         in
         ({
            team_id = index + 1;
+           abbr = (Fixture.team index).abbr;
            conference = (if index < 16 then East else West);
            conference_seed;
            playoff_seed;
@@ -658,6 +660,7 @@ let lottery_fixture () =
     |> List.sort (fun (a : lottery_team) b ->
         compare (b.conference_seed, a.team_id) (a.conference_seed, b.team_id))
   in
+  let lottery ~seed worst_first = lottery ~year:2027 ~seed ~worst_first in
   assert (Result.is_error (lottery ~seed:54L (List.drop 1 teams)));
   let bad_conferences =
     List.map
@@ -707,7 +710,47 @@ let lottery_fixture () =
   in
   List.iter (fun id -> assert_equal 1 (weight id)) [ 8; 24 ];
   List.iter (fun id -> assert_equal 2 (weight id)) [ 10; 26; 16; 32; 15 ];
-  List.iter (fun id -> assert_equal 3 (weight id)) [ 11; 27; 31 ]
+  List.iter (fun id -> assert_equal 3 (weight id)) [ 11; 27; 31 ];
+  let east, west =
+    List.partition (fun (t : lottery_team) -> t.conference = East) teams
+  in
+  let skewed = unwrap (lottery ~seed:54L (east @ west)) in
+  let order picks =
+    List.map (fun (pick : lottery_pick) -> pick.team_id) picks
+  in
+  let winners = order (List.take 4 skewed) in
+  assert_equal
+    (List.filter
+       (fun id -> not (List.mem id winners))
+       [ 16; 15; 14; 13; 12; 11; 10; 8; 32; 31; 30; 29; 28; 27; 26; 24 ])
+    (order (List.drop 4 skewed));
+  List.iter
+    (fun (p : lottery_pick) ->
+      if p.team_id mod 16 > 10 || p.team_id mod 16 = 0 then
+        assert_equal
+          (if List.mem p.team_id [ 16; 15; 14 ] then 2 else 3)
+          p.weight)
+    skewed;
+  let restricted =
+    List.map
+      (fun (team : lottery_team) ->
+        match team.team_id with
+        | 16 -> { team with abbr = "UTA" }
+        | 32 -> { team with abbr = "WAS" }
+        | _ -> team)
+      teams
+  in
+  let washington_drawn = ref false in
+  for i = 0 to 127 do
+    let picks = unwrap (lottery ~seed:(Int64.of_int i) restricted) in
+    let pick id = List.find (fun (p : lottery_pick) -> p.team_id = id) picks in
+    assert_equal 6 (pick 16).slot;
+    assert ((pick 32).slot >= 2);
+    assert_equal 0 (pick 16).weight;
+    assert_equal 0 (pick 32).weight;
+    if (pick 32).slot <= 4 then washington_drawn := true
+  done;
+  assert !washington_drawn
 
 let foul_out () =
   let lineup team =

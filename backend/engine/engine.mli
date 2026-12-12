@@ -305,6 +305,7 @@ end
 module Lottery : sig
   type lottery_team = {
     team_id : int;
+    abbr : string;
     conference : conference;
     conference_seed : int;
     playoff_seed : int option;
@@ -313,7 +314,10 @@ module Lottery : sig
   type lottery_pick = { team_id : int; slot : int; weight : int }
 
   val lottery :
-    seed:int64 -> lottery_team list -> (lottery_pick list, string) result
+    year:int ->
+    seed:int64 ->
+    worst_first:lottery_team list ->
+    (lottery_pick list, string) result
 end
 
 module Db : sig

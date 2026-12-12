@@ -321,9 +321,9 @@ module Q = struct
        gamesRemaining) VALUES (?, ?, ?, ?, ?, ?)"
 
   let lottery =
-    (int ->* t3 int int (option int))
+    (int ->* t3 int (option int) (option int))
       {|SELECT teamId, lotteryOrder, lotteryWeight FROM SeasonTeam
-        WHERE seasonId = ? AND lotteryOrder IS NOT NULL ORDER BY lotteryOrder|}
+        WHERE seasonId = ? AND (lotteryOrder IS NOT NULL OR lotteryWeight IS NOT NULL) ORDER BY lotteryOrder|}
 
   let update_lottery =
     (t4 int int int int ->. unit)

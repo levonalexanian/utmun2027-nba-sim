@@ -47,46 +47,35 @@ let lottery_pool db year =
         if prior.phase = Phase.Complete then ok ()
         else conflict "The prior season must be complete before the lottery"
       in
-      let* teams = teams db in
-      let* scores = regular_finals db prior in
-      let* seeds = collect db Q.seeds previous_id in
+      let* state, _ = load_postseason db prior ~initialize:false in
+      let* assignments, _ = qualification state ~initialize:false in
       let entries =
-        Rankings.standings teams scores
-        |> List.rev
-        |> List.filter_map (fun row ->
-            List.find_map
-              (fun (id, conference_seed, playoff_seed) ->
-                if id <> row.team.id then None
-                else
-                  Option.map
-                    (fun conference_seed ->
-                      ({
-                         team_id = id;
-                         conference = row.team.conference;
-                         conference_seed;
-                         playoff_seed;
-                       }
-                        : lottery_team))
-                    conference_seed)
-              seeds)
+        List.rev_map
+          (fun row ->
+            let team = row.team in
+            let conference_rank =
+              List.find (fun item -> item.team.id = team.id) state.standings
+            in
+            {
+              team_id = team.id;
+              abbr = team.abbr;
+              conference = team.conference;
+              conference_seed = conference_rank.rank;
+              playoff_seed = List.assoc_opt team.id assignments;
+            })
+          state.league
       in
-      if List.length entries <> Schedule.team_count then
-        conflict "The prior season is missing its postseason seeds"
-      else ok (teams, entries)
+      ok entries
   | None -> conflict "The prior season must be complete before the lottery"
 
 let preview_lottery db ~year =
-  let* teams, entries = lottery_pool db year in
-  match Postseason.lottery_tickets entries with
-  | Error reason -> conflict reason
-  | Ok tickets ->
-      let abbreviations =
-        List.map (fun (team : team) -> (team.id, team.abbr)) teams
-      in
-      ok
-        (List.map
-           (fun (id, weight) -> (List.assoc id abbreviations, weight))
-           tickets)
+  let* entries = lottery_pool db year in
+  let* tickets = from_database (Postseason.lottery_tickets entries) in
+  ok
+    (List.map
+       (fun ((team, _) as ticket) ->
+         (team.abbr, Postseason.weight_at year 1 ticket))
+       tickets)
 
 type lottery_plan = { picks : lottery_pick list; worst_first : int list }
 
@@ -98,42 +87,28 @@ let run_lottery_plan db ~season_id =
           "Use the published order and League Office assignments for the 2026 \
            opening draft"
       else
-        let* _, entries = lottery_pool db season.year in
+        let* entries = lottery_pool db season.year in
         let worst_first =
           List.map (fun (team : lottery_team) -> team.team_id) entries
         in
-        let* tickets = from_database (Postseason.lottery_tickets entries) in
+        let seed = game_seed season Lottery in
+        let* picks =
+          from_database
+            (Postseason.lottery ~year:season.year ~seed ~worst_first:entries)
+        in
         let* stored = collect db Q.lottery season_id in
-        let picks =
-          List.filter_map
-            (fun (team_id, slot, count) ->
-              match count with
-              | Some weight when weight >= 1 && weight <= 3 ->
-                  Some ({ team_id; slot; weight } : lottery_pick)
-              | _ -> None)
-            stored
+        let expected =
+          List.map
+            (fun (p : lottery_pick) -> (p.team_id, Some p.slot, Some p.weight))
+            picks
         in
-        let complete =
-          List.map (fun (pick : lottery_pick) -> pick.slot) picks
-          = List.init Draft_rules.lottery_slots (( + ) 1)
-          && List.length stored = List.length picks
-          && List.sort compare
-               (List.map
-                  (fun (pick : lottery_pick) -> (pick.team_id, pick.weight))
-                  picks)
-             = List.sort compare tickets
-        in
-        if complete && Option.is_some season.lottery_seed then
+        if season.lottery_seed = Some seed && stored = expected then
           ok { picks; worst_first }
         else if stored <> [] || Option.is_some season.lottery_seed then
-          conflict "The stored draft lottery is incomplete"
+          conflict "The stored draft lottery disagrees with the seeded draw"
+        else if season.phase <> Phase.Draft_lottery then
+          conflict "The draft lottery is not open"
         else
-          let seed = game_seed season Lottery in
-          let* picks =
-            match Postseason.lottery ~seed entries with
-            | Ok picks -> ok picks
-            | Error reason -> conflict reason
-          in
           let* () =
             iter
               (fun (pick : lottery_pick) ->

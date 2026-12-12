@@ -221,6 +221,9 @@ let lottery_tickets (worst_first : lottery_team list) =
     (not
        (unique
           (List.map (fun (team : lottery_team) -> team.team_id) worst_first)))
+    || (not
+          (unique
+             (List.map (fun (team : lottery_team) -> team.abbr) worst_first)))
     || (not (valid_conference East && valid_conference West))
     || not (List.for_all valid_seed worst_first)
   then
@@ -246,35 +249,41 @@ let lottery_tickets (worst_first : lottery_team list) =
              then 2
              else 3
            in
-           (team.team_id, weight))
+           (team, weight))
          eligible)
 
-let lottery ~seed worst_first =
-  match lottery_tickets worst_first with
-  | Error _ as error -> error
-  | Ok tickets ->
-      let rng = Random_stream.create seed in
-      let rec select index = function
-        | [] -> assert false
-        | (id, weight) :: rest ->
-            if index < weight then (id, weight)
-            else select (index - weight) rest
-      in
-      let rec draw remaining = function
-        | 0 -> ([], remaining)
-        | count ->
+let first_slot year (team : lottery_team) =
+  match (year, team.abbr) with 2027, "WAS" -> 2 | 2027, "UTA" -> 6 | _ -> 1
+
+let weight_at year slot (team, weight) =
+  if first_slot year team <= slot then weight else 0
+
+let lottery ~year ~seed ~worst_first =
+  let ( let* ) = Result.bind in
+  let* tickets = lottery_tickets worst_first in
+  let rng = Random_stream.create seed in
+  let rec draw slot remaining =
+    match remaining with
+    | [] -> []
+    | _ ->
+        let weight = weight_at year slot in
+        let pick =
+          if slot > Draft_rules.weighted_slots then
+            List.find (fun item -> weight item > 0) remaining
+          else
             let total =
-              List.fold_left (fun sum (_, weight) -> sum + weight) 0 remaining
+              List.fold_left (fun n item -> n + weight item) 0 remaining
             in
-            let id, weight = select (Random_stream.below rng total) remaining in
-            let drawn, remaining =
-              draw (List.remove_assoc id remaining) (count - 1)
+            let rec select index = function
+              | [] -> assert false
+              | item :: rest ->
+                  if index < weight item then item
+                  else select (index - weight item) rest
             in
-            ((id, weight) :: drawn, remaining)
-      in
-      let drawn, remaining = draw tickets Draft_rules.weighted_slots in
-      Ok
-        (List.mapi
-           (fun index (team_id, weight) ->
-             { team_id; slot = index + 1; weight })
-           (drawn @ remaining))
+            select (Random_stream.below rng total) remaining
+        in
+        let team, _ = pick in
+        { team_id = team.team_id; slot; weight = weight_at year 1 pick }
+        :: draw (slot + 1) (List.remove_assoc team remaining)
+  in
+  Ok (draw 1 tickets)
