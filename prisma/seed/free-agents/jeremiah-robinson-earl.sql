@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'jeremiah-robinson-earl', 1630526, 'Jeremiah Robinson-Earl', 'PF', 'C',
-    81, 240, '2000-11-03', 'USA', 'Villanova', NULL,
+    81, 240, '2000-11-03', 'USA', 'Villanova', 'Villanova',
     2021, 32, 5, 749754
 );
 

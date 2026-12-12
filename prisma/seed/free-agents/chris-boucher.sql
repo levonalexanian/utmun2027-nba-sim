@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'chris-boucher', 1628449, 'Chris Boucher', 'PF', 'SF',
-    80, 200, '1993-01-11', 'Saint Lucia', 'New Mexico Junior College, Northwest College, Oregon', NULL,
+    80, 200, '1993-01-11', 'Saint Lucia', 'Oregon', 'Oregon',
     NULL, NULL, 9, 3287409
 );
 

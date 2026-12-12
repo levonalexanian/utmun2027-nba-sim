@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'dariq-whitehead', 1641727, 'Dariq Whitehead', 'SF', NULL,
-    78, 220, '2004-08-01', 'USA', 'Duke', NULL,
+    78, 220, '2004-08-01', 'USA', 'Duke', 'Duke',
     2023, 22, 3, 3394530
 );
 

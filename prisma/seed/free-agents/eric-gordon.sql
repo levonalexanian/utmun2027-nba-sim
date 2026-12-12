@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'eric-gordon', 201569, 'Eric Gordon', 'SG', NULL,
-    75, 215, '1988-12-25', 'USA', 'Indiana', NULL,
+    75, 215, '1988-12-25', 'USA', 'Indiana', 'Indiana',
     2008, 7, 18, 3634153
 );
 

@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'ben-simmons', 1627732, 'Ben Simmons', 'PG', NULL,
-    81, 245, '1996-07-20', 'Australia', 'LSU', NULL,
-    2016, 1, 9, NULL
+    81, 245, '1996-07-20', 'Australia', 'LSU', 'LSU',
+    2016, 1, 7, NULL
 );
 
 INSERT INTO "HistoricalSeasonStat" (

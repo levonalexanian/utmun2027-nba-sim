@@ -1,12 +1,12 @@
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country",
-    "college", "previousTeam", "draftYear", "noHistoryReason"
+    "college", "previousTeam", "jerseyNumber", "draftYear", "noHistoryReason"
 )
 VALUES (
     'dillon-mitchell', 1641759, 'Dillon Mitchell', 'SF', NULL,
     80, 210, '2003-10-03', 'USA',
-    'St. John''s', 'St. John''s', 2026,
+    'St. John''s', 'St. John''s', '1', 2026,
     'Entered the 2026 draft from St. John''s with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/dillon-mitchell'
 );
 

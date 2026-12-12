@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'tyler-burton', 1631174, 'Tyler Burton', 'SF', NULL,
-    79, 215, '2000-02-11', 'USA', 'Richmond, Villanova', NULL,
-    NULL, NULL, 1, 146306
+    79, 215, '2000-02-11', 'USA', 'Villanova', 'Memphis Hustle',
+    2024, NULL, 1, 146306
 );
 
 INSERT INTO "HistoricalSeasonStat" (

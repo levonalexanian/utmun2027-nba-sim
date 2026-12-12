@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'james-johnson', 201949, 'James Johnson', 'PF', NULL,
-    79, 240, '1987-02-20', 'USA', 'Wake Forest', NULL,
+    79, 240, '1987-02-20', 'USA', 'Wake Forest', 'Wake Forest',
     2009, 16, 16, NULL
 );
 

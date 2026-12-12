@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'georges-niang', 1627777, 'Georges Niang', 'PF', NULL,
-    79, 245, '1993-06-17', 'USA', 'Iowa State', NULL,
-    2016, 50, 10, 8200000
+    79, 245, '1993-06-17', 'USA', 'Iowa State', 'Iowa State',
+    2016, 50, 9, 8200000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

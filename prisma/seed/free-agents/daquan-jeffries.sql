@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'daquan-jeffries', 1629610, 'DaQuan Jeffries', 'SG', NULL,
-    77, 222, '1997-08-30', 'USA', 'Oral Roberts, Tulsa', NULL,
-    NULL, NULL, 7, 165197
+    77, 222, '1997-08-30', 'USA', 'Tulsa', 'Tulsa',
+    NULL, NULL, 6, 165197
 );
 
 INSERT INTO "HistoricalSeasonStat" (

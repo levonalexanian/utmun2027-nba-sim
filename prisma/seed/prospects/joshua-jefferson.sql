@@ -1,12 +1,12 @@
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country",
-    "college", "previousTeam", "draftYear", "noHistoryReason"
+    "college", "previousTeam", "jerseyNumber", "draftYear", "noHistoryReason"
 )
 VALUES (
     'joshua-jefferson', 1643538, 'Joshua Jefferson', 'PF', 'SF',
     80, 246, '2003-11-21', 'USA',
-    'Iowa State', 'Iowa State', 2026,
+    'Iowa State', 'Iowa State', '5', 2026,
     'Entered the 2026 draft from Iowa State with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/joshua-jefferson'
 );
 

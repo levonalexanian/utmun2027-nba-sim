@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'alec-burks', 202692, 'Alec Burks', 'SG', NULL,
-    77, 214, '1991-07-20', 'USA', 'Colorado', NULL,
+    77, 214, '1991-07-20', 'USA', 'Colorado', 'Colorado',
     2011, 12, 14, NULL
 );
 

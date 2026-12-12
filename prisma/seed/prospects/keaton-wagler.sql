@@ -1,12 +1,12 @@
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "birthDate", "country",
-    "college", "previousTeam", "draftYear", "noHistoryReason"
+    "college", "previousTeam", "jerseyNumber", "draftYear", "noHistoryReason"
 )
 VALUES (
     'keaton-wagler', 1643413, 'Keaton Wagler', 'SG', 'PG',
     77, 188, '2007-02-03', 'USA',
-    'Illinois', 'Illinois', 2026,
+    'Illinois', 'Illinois', '23', 2026,
     'Entered the 2026 draft from Illinois with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/keaton-wagler'
 );
 

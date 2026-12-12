@@ -11,7 +11,7 @@ INSERT INTO "DraftPick" (
         'MEM may swap its 2029 first for the 2029 ORL first at legacy No. 3–30. If the ORL first is at legacy No. 1–2, it keeps its first and sends its 2029 second to MEM.'),
     (2029, 2, 'MEM', 'BKN', NULL, 'AVAILABLE', NULL),
     (2030, 1, 'MEM', 'MEM', NULL, 'UNRESOLVED',
-        'WAS gets the earlier 2030 WAS/PHX first. MEM may swap its 2030 first for the later WAS/PHX first. PHX gets the remaining pick.'),
+        'WAS gets the earlier 2030 WAS/PHX first. MEM gets the earlier of its own first and the remaining WAS/PHX first. PHX gets the latest of all three.'),
     (2030, 2, 'MEM', 'MEM', NULL, 'UNRESOLVED',
         'MEM keeps legacy No. 31–50. Legacy No. 51–60 goes to MIN.'),
     (2031, 1, 'MEM', 'MEM', NULL, 'AVAILABLE', NULL),

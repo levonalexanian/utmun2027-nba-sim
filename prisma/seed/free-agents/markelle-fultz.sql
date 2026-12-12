@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'markelle-fultz', 1628365, 'Markelle Fultz', 'PG', NULL,
-    76, 209, '1998-05-29', 'USA', 'Washington', NULL,
+    76, 209, '1998-05-29', 'USA', 'Washington', 'Washington',
     2017, 1, 9, 188932
 );
 

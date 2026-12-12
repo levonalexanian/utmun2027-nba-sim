@@ -5,7 +5,7 @@ INSERT INTO "Player" (
 ) VALUES (
     'dario-saric', 203967, 'Dario Šarić', 'C', 'PF',
     82, 225, '1994-04-08', 'Croatia', NULL, 'Anadolu Efes',
-    2014, 12, 10, 5426400
+    2014, 12, 9, 5426400
 );
 
 INSERT INTO "HistoricalSeasonStat" (

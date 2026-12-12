@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'malaki-branham', 1631103, 'Malaki Branham', 'SG', 'PG',
-    76, 180, '2003-05-12', 'USA', 'Ohio State', NULL,
+    76, 180, '2003-05-12', 'USA', 'Ohio State', 'Ohio State',
     2022, 20, 4, 4962033
 );
 

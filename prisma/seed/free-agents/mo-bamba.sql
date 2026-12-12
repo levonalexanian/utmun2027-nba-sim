@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'mo-bamba', 1628964, 'Mo Bamba', 'C', NULL,
-    84, 231, '1998-05-12', 'USA', 'Texas', NULL,
+    84, 231, '1998-05-12', 'USA', 'Texas', 'Texas',
     2018, 6, 8, 548899
 );
 

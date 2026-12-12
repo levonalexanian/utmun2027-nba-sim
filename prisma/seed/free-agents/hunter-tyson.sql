@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'hunter-tyson', 1641816, 'Hunter Tyson', 'PF', NULL,
-    80, 215, '2000-06-13', 'USA', 'Clemson', NULL,
+    80, 215, '2000-06-13', 'USA', 'Clemson', 'Clemson',
     2023, 37, 3, 2221677
 );
 

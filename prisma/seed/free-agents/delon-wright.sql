@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'delon-wright', 1626153, 'Delon Wright', 'PG', 'SG',
-    77, 185, '1992-04-26', 'USA', 'Utah', NULL,
+    77, 185, '1992-04-26', 'USA', 'Utah', 'Utah',
     2015, 20, 10, NULL
 );
 

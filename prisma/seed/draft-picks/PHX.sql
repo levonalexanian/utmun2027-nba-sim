@@ -14,7 +14,7 @@ INSERT INTO "DraftPick" (
         'HOU receives the two earliest 2029 HOU, DAL and PHX firsts. BKN receives the latest.'),
     (2029, 2, 'PHX', 'PHX', NULL, 'AVAILABLE', NULL),
     (2030, 1, 'PHX', 'PHX', NULL, 'UNRESOLVED',
-        'WAS gets the earlier 2030 WAS/PHX first. MEM may swap its 2030 first for the later WAS/PHX first. PHX gets the remaining pick.'),
+        'WAS gets the earlier 2030 WAS/PHX first. MEM gets the earlier of its own first and the remaining WAS/PHX first. PHX gets the latest of all three.'),
     (2030, 2, 'PHX', NULL, NULL, 'UNRESOLVED',
         'PHI gets the earlier of the 2030 PHX and POR seconds. WAS gets the later pick.'),
     (2031, 1, 'PHX', 'MEM', NULL, 'AVAILABLE', NULL),

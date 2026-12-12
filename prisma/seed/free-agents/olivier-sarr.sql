@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'olivier-sarr', 1630846, 'Olivier Sarr', 'C', NULL,
-    82, 240, '1999-02-20', 'France', 'Wake Forest, Kentucky', NULL,
-    NULL, NULL, 4, 149964
+    82, 240, '1999-02-20', 'France', 'Kentucky', 'Oklahoma City Blue',
+    2021, NULL, 4, 149964
 );
 
 INSERT INTO "HistoricalSeasonStat" (

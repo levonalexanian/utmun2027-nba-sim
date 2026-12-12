@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'marjon-beauchamp', 1630699, 'MarJon Beauchamp', 'SF', NULL,
-    79, 199, '2000-10-12', 'USA', 'Yakima Valley Community College', 'NBA G League Ignite',
+    79, 199, '2000-10-12', 'USA', 'Yakima Valley College', 'NBA G League Ignite',
     2022, 24, 4, 395028
 );
 
