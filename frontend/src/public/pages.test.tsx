@@ -147,8 +147,15 @@ describe("delegate pages", () => {
     expect(await screen.findByRole("link", { name: "Jayson Tatum" })).toBeTruthy();
     expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "Jayson", offset: 0 }), expect.any(AbortSignal));
     await user.clear(field);
-    await user.paste("é".repeat(41));
+    await user.paste("é".repeat(40));
+    await waitFor(() => expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "é".repeat(40) }), expect.any(AbortSignal)));
+    const calls = players.mock.calls.length;
+    await user.paste("é");
     expect((await screen.findByRole("alert")).textContent).toBe("Enter a search of at most 80 bytes.");
+    expect(screen.getByRole("searchbox", { name: "Search" })).toBe(field);
+    expect(screen.queryByText("Player results")).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(players).toHaveBeenCalledTimes(calls);
     expect(players).not.toHaveBeenCalledWith(expect.objectContaining({ q: "é".repeat(41) }), expect.any(AbortSignal));
   });
 

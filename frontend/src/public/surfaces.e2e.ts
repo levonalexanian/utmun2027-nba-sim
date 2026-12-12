@@ -233,3 +233,28 @@ test("keeps a pending day across a poll and steps from the edited day", async ({
   await expect(page).toHaveURL(/day=1$/);
   await expect(group.getByLabel("Previous day")).toBeDisabled();
 });
+
+test("leaves focus on Search when a slow page arrives and rejects invalid shared searches", async ({ page }) => {
+  const requests: URLSearchParams[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/players?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    if (params.get("offset") === "24") await gate;
+    await route.fulfill({ json: { players: regular.players.slice(0, 24), nextOffset: 24 } });
+  });
+  await page.goto("/players?pool=bad&position=bad&q=" + "é".repeat(41));
+  await expect(page.getByRole("alert")).toHaveText(/80 bytes/);
+  await expect(page).toHaveURL(/players\?q=/);
+  expect(requests).toHaveLength(0);
+  const field = page.getByRole("searchbox", { name: "Search", exact: true });
+  await field.clear();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect.poll(() => requests.at(-1)?.get("offset")).toBe("24");
+  await field.focus();
+  release();
+  await expect(page.getByText("25–48")).toBeVisible();
+  await expect(field).toBeFocused();
+  expect(requests.some((params) => params.has("pool") || params.has("position"))).toBe(false);
+});

@@ -110,6 +110,9 @@ export function TeamPage() {
   </>}</QueryView>;
 }
 
+const positions = ["PG", "SG", "SF", "PF", "C"];
+const pools = { ROSTER: "Rostered", FREE_AGENT: "Free agents", PROSPECT: "Prospects" };
+
 export function PlayersPage() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("q") ?? "";
@@ -119,14 +122,17 @@ export function PlayersPage() {
   const searchHelp = useId();
   const invalid = !validPlayerSearch(draft.trim());
   const team = params.get("team") ?? "";
-  const position = params.get("position") ?? "";
-  const pool = params.get("pool") ?? "";
+  const position = positions.find((item) => item === params.get("position")) ?? "";
+  const pool = Object.keys(pools).find((item) => item === params.get("pool")) ?? "";
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const teams = useTeamNames();
-  const { status } = useLeagueStatus();
-  const filters = { q: validPlayerSearch(q) ? q : "", team, position, pool, offset, limit: pageSize };
-  const query = useQuery(apiUrl("/players", filters), (signal) => api.players(filters, signal), publicPoll);
+  const filters = { q, team, position, pool, offset, limit: pageSize };
 
+  useEffect(() => {
+    if ((params.get("position") ?? "") !== position || (params.get("pool") ?? "") !== pool) {
+      setParams(withFilters(params, { position, pool }), { replace: true });
+    }
+  }, [params, position, pool, setParams]);
   useEffect(() => {
     if (ownCommit.current !== raw) setDraft(raw);
     ownCommit.current = undefined;
@@ -147,19 +153,33 @@ export function PlayersPage() {
   return <>
     <PageTitle title="Players" detail="Find rostered players, free agents and draft prospects." />
     <div className="panel panel-pad player-filters">
-      <label className="form-label">Search<input className="field" type="search" value={draft} onChange={(event) => setDraft(event.target.value)}
-        aria-invalid={invalid} aria-describedby={invalid ? searchHelp : undefined} placeholder="Player name" />
-        {invalid && <span id={searchHelp} role="alert">{playerSearchError(draft)}</span>}
-      </label>
+      <div><label className="form-label">Search<input className="field" type="search" value={draft} onChange={(event) => setDraft(event.target.value)}
+        aria-invalid={invalid} aria-describedby={invalid ? searchHelp : undefined} placeholder="Player name" /></label>
+        {invalid && <span id={searchHelp} role="alert">{playerSearchError(draft.trim())}</span>}
+      </div>
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
       <label className="form-label">Position<select className="field" value={position} onChange={(event) => change("position", event.target.value)}>
-        <option value="">All positions</option>{["PG", "SG", "SF", "PF", "C"].map((value) => <option key={value}>{value}</option>)}
+        <option value="">All positions</option>{positions.map((value) => <option key={value}>{value}</option>)}
       </select></label>
       <label className="form-label">Player pool<select className="field" value={pool} onChange={(event) => change("pool", event.target.value)}>
-        <option value="">All players</option><option value="ROSTER">Rostered</option><option value="FREE_AGENT">Free agents</option><option value="PROSPECT">Prospects</option>
+        <option value="">All players</option>{Object.entries(pools).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>
-    <ResultsPage title="Player results" offset={offset} count={query.data?.players.length ?? 0} nextOffset={query.data?.nextOffset} change={(page) => change("offset", page)}>
+    {!invalid && validPlayerSearch(q) && <PlayerResults filters={filters} change={(page) => change("offset", page)} />}
+  </>;
+}
+
+function PlayerResults({ filters, change }: {
+  filters: { q: string; team: string; position: string; pool: string; offset: number; limit: number };
+  change: (page: number) => void;
+}) {
+  const { status } = useLeagueStatus();
+  const { offset } = filters;
+  const query = useQuery(apiUrl("/players", filters), (signal) => api.players(filters, signal), publicPoll);
+  const count = query.data?.players.length;
+  return <>
+    <p role="status" className="sr-only">{count !== undefined && (count ? `${count} players on this page` : "No matching players")}</p>
+    <ResultsPage title="Player results" offset={offset} count={query.data?.players.length ?? 0} nextOffset={query.data?.nextOffset} change={change}>
       <QueryView query={query}>{({ players }) => players.length ? <div className="player-grid">{players.map((player) =>
         <PlayerLink className="portrait-link" key={player.slug} slug={player.slug} name={player.name}>
           <PlayerPortrait player={player} season={status?.seasonYear} />
