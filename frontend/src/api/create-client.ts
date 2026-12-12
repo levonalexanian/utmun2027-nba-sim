@@ -103,27 +103,25 @@ export function createClient(request: Transport) {
       }
       async function snapshotPage(id: number, signal?: AbortSignal, query?: Pagination) {
         return checked(await admin<SnapshotPreview>(`/snapshots/${id}`, { query, signal }), (value) =>
-          isRecord(value) && isRecord(value.snapshot) && value.snapshot.id === id && typeof value.snapshot.recoverable === "boolean"
+          isRecord(value) && Number.isSafeInteger(value.revision) && isRecord(value.snapshot) && value.snapshot.id === id && typeof value.snapshot.recoverable === "boolean"
           && Array.isArray(value.affectedEntries) && Array.isArray(value.reactivatedEntries) && nullableInteger(value.nextOffset));
       }
       async function snapshot(id: number, signal?: AbortSignal, query?: Pagination): Promise<SnapshotPreview> {
         const preview = await snapshotPage(id, signal, query);
         if (query || !preview.snapshot.recoverable || preview.nextOffset === null) return preview;
-        const latest = async () => (await admin<{ entries: Audit[] }>("/audit", { query: { limit: 1 }, signal })).entries[0]?.id;
-        const revision = await latest();
-        let offset: number | null = 0;
-        const affectedEntries: Audit[] = [];
-        const reactivatedEntries: Audit[] = [];
+        let offset: number | null = preview.nextOffset;
+        const affectedEntries = [...preview.affectedEntries];
+        const reactivatedEntries = [...preview.reactivatedEntries];
         while (offset !== null) {
           const page = await snapshotPage(id, signal, { limit: 100, offset });
           if (!page.snapshot.recoverable) return page;
+          if (page.revision !== preview.revision) {
+            throw new ApiError("The rollback impact changed. Open the preview again to review the changes.", 409, "ROLLBACK_IMPACT_CHANGED");
+          }
           affectedEntries.push(...page.affectedEntries);
           reactivatedEntries.push(...page.reactivatedEntries);
           if (page.nextOffset !== null && page.nextOffset <= offset) throw invalidResponse();
           offset = page.nextOffset;
-        }
-        if (await latest() !== revision) {
-          throw new ApiError("The rollback impact changed. Open the preview again to review the changes.", 409, "ROLLBACK_IMPACT_CHANGED");
         }
         return { ...preview, affectedEntries, reactivatedEntries, nextOffset: null };
       }
@@ -190,7 +188,7 @@ export function createClient(request: Transport) {
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
         saveSnapshot: (reason: string) => write<Audit>("/snapshots", { reason }),
-        rollback: (id: number, confirmation: string, reason: string) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason }),
+        rollback: (id: number, confirmation: string, reason: string, revision: number) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision }),
         undo: (id: number) => write<Status>(`/audit/${id}/undo`),
       };
     },

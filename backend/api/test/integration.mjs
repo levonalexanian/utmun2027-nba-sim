@@ -263,7 +263,7 @@ async function publicAndRecovery(context) {
   cpSync(join(snapshotDir, snapshotFile), tampered);
   setSnapshotFile("tampered.db");
   assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
-  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Invalid recovery point" }, 404);
+  await write(`/snapshots/${snap.auditId}/rollback`, { revision: preview.revision, confirmation: "ROLLBACK", reason: "Invalid recovery point" }, 404);
   assert.equal((await admin("/overview")).status.popularity, newestPopularity.value);
   rmSync(tampered);
   setSnapshotFile(snapshotFile);
@@ -271,17 +271,17 @@ async function publicAndRecovery(context) {
   renameSync(original, `${original}.missing`);
   assert.equal((await admin(`/snapshots/${snap.auditId}`)).snapshot.recoverable, false);
   assert.equal((await admin("/snapshots")).snapshots.find((row) => row.id === snap.auditId).recoverable, false);
-  await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
+  await write(`/snapshots/${snap.auditId}/rollback`, { revision: preview.revision, confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
   writeFileSync(original, "invalid SQLite page");
   assert.equal((await admin("/snapshots")).snapshots.find(row => row.id === snap.auditId).recoverable, true);
   const corruptPreview = await call(`/admin/snapshots/${snap.auditId}`, { admin: true, code: 409 });
   assert.equal(corruptPreview.value.error.code, "SNAPSHOT_INVALID");
   const rejected = await write(`/snapshots/${snap.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Invalid recovery point",
+    revision: preview.revision, confirmation: "ROLLBACK", reason: "Invalid recovery point",
   }, 409);
   assert.equal(rejected.error.code, "SNAPSHOT_INVALID");
   renameSync(`${original}.missing`, original);
-  const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearsal" });
+  const rolledBack = await write(`/snapshots/${snap.auditId}/rollback`, { revision: preview.revision, confirmation: "ROLLBACK", reason: "Rehearsal" });
   assert.equal((await get("/status")).popularity, 50);
   assert.ok((await admin("/audit")).entries.find((entry) => entry.id === edit.auditId).rolledBackById);
   const points = [];
@@ -386,7 +386,8 @@ async function expansion(context, teams, recovery = false) {
     moveBlocker(original.rotationOrder);
     assert.equal((await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id }, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
     moveBlocker(blocker.rotationOrder);
-    const rollback = await write(`/snapshots/${checkpoint.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Before expansion pick" });
+    const { revision } = await admin(`/snapshots/${checkpoint.auditId}`);
+    const rollback = await write(`/snapshots/${checkpoint.auditId}/rollback`, { revision, confirmation: "ROLLBACK", reason: "Before expansion pick" });
     assert.equal((await admin("/expansion")).picks.length, 0);
     assert.equal((await admin(`/snapshots/${checkpoint.auditId}`)).affectedEntries.some((row) => row.id === selected.auditId), false);
     const rescue = await admin(`/snapshots/${rollback.auditId}`);
@@ -518,7 +519,7 @@ async function draftAndTrades(context) {
   await write(`/trades/${movedRookie.data.id}/revert`, { reason: "Restore drafted player" });
   assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
   await write(`/snapshots/${beforeRookieTrade.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Isolate draft and trade regression setup",
+    revision: (await admin(`/snapshots/${beforeRookieTrade.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Isolate draft and trade regression setup",
   });
   const selected = await pick(first.id, firstProspect, true);
   const beforeAmendment = await write("/snapshots", { reason: "Before rookie extension" }, 201);
@@ -526,7 +527,7 @@ async function draftAndTrades(context) {
   await write("/draft/picks/undo", {}, 409);
   await write("/draft/reset", { confirmation: "RESET" }, 409);
   assert.equal((await get(`/players/${firstSlug}`)).contract.endSeasonYear, 2027);
-  await write(`/snapshots/${beforeAmendment.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Rehearse before amendment" });
+  await write(`/snapshots/${beforeAmendment.auditId}/rollback`, { revision: (await admin(`/snapshots/${beforeAmendment.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Rehearse before amendment" });
   database((db) => db.prepare("UPDATE Player SET openingSalaryCost=1 WHERE slug=?").run(firstSlug));
   assert.equal(selected.data.picks.find((p) => p.id === first.id).moraleBoost, true);
   assert.equal((await get("/draft")).picks.find((p) => p.id === first.id).playerName, board.prospects[0].player.name);
@@ -1054,7 +1055,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   const phaseTag = (await call("/status")).headers.get("etag");
   const rolledBackRun = await job(context, "NEXT_GAME");
   const rollback = await write(`/snapshots/${toPlayIn.auditId}/rollback`, {
-    confirmation: "ROLLBACK", reason: "Replay the phase transition",
+    revision: (await admin(`/snapshots/${toPlayIn.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Replay the phase transition",
   });
   assert.equal(rollback.data.phase, "REGULAR_SEASON");
   const restored = await call("/status", { headers: { "If-None-Match": phaseTag } });
@@ -1417,7 +1418,7 @@ await test("Restore all mutable tables across an added-column migration", async 
       assert.deepEqual(readdirSync(snapshotDir), files);
     }
     await after.write(`/snapshots/${checkpoint.auditId}/rollback`, {
-      confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",
+      revision: (await after.admin(`/snapshots/${checkpoint.auditId}`)).revision, confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",
     });
     withDatabase(dbPath, (db) => {
       for (const [table, records] of tables) {

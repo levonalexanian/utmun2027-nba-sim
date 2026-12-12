@@ -95,6 +95,7 @@ export type Leaders = { seasonYear: number; stat: LeaderStat; minGames: number; 
 export type Write<T> = { data: T; auditId: number; undoable: boolean };
 export type Audit = Transaction & { actorNote: string | null; before: unknown; after: unknown; hasSnapshot: boolean; revertsId: number | null; rolledBackById: number | null };
 export type SnapshotPreview = {
+  revision: number;
   snapshot: Audit & { recoverable: boolean };
   affectedEntries: Audit[];
   reactivatedEntries: Audit[];

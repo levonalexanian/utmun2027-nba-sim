@@ -277,7 +277,9 @@ rollout "$good" snapshot "$source_key" "$archive" "$before" "$restore_id"
 [[ $(curl --max-time 5 -so /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$origin/api/admin/settings") == 401 ]]
 token=$rotated
 popularity 60
-admin "/snapshots/$mutation/rollback" '{"confirmation":"ROLLBACK","reason":"Recovered Undo from S3"}' >/dev/null
+revision=$(curl -fsS -H "Authorization: Bearer $token" "$origin/api/admin/snapshots/$mutation" |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["revision"])')
+admin "/snapshots/$mutation/rollback" '{"confirmation":"ROLLBACK","reason":"Recovered Undo from S3","revision":'"$revision"'}' >/dev/null
 popularity 50
 after=$(epoch)
 printf '%s\n' "$scratch/data/datasets/$before" "$(readlink "$live")" "$restore_id" \

@@ -430,12 +430,9 @@ describe("Rollback previews", () => {
     let auditReads = 0;
     admin.mockImplementation((path, options) => {
       if (path === "/admin/overview") return overview;
-      if (path === "/admin/audit" && options?.query?.limit === 1) {
-        return { entries: [{ ...entry, id: entry.id + auditReads++ }], nextOffset: null };
-      }
       if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
       if (path === "/admin/snapshots/52") return {
-        snapshot: { ...entry, recoverable }, affectedEntries: [], reactivatedEntries: [],
+        revision: entry.id + auditReads++, snapshot: { ...entry, recoverable }, affectedEntries: [], reactivatedEntries: [],
         nextOffset: options?.query ? null : nextOffset,
       };
       return unexpected(path, options);
@@ -456,10 +453,10 @@ describe("Rollback previews", () => {
       if (path !== "/admin/snapshots/52") return unexpected(path, options);
       const snapshot = { ...entry, recoverable: true };
       if (options?.query?.offset === 100) return {
-        snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: 53, summary: "Previous setting restored" }], nextOffset: null,
+        revision: 54, snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: 53, summary: "Previous setting restored" }], nextOffset: null,
       };
       return {
-        snapshot, affectedEntries: [{ ...entry, id: 54, summary: "Later setting discarded" }], reactivatedEntries: [], nextOffset: 100,
+        revision: 54, snapshot, affectedEntries: [{ ...entry, id: 54, summary: "Later setting discarded" }], reactivatedEntries: [], nextOffset: 100,
       };
     });
     const user = open("/office/audit");

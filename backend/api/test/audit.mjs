@@ -413,8 +413,27 @@ rehearsal("Reject swapped checkpoints with and without stored digests", async ({
   for (const legacy of [false, true]) {
     if (legacy) database(db => db.exec("UPDATE LeagueTransaction SET snapshotDigest=NULL"));
     assert.equal((await request("/admin" + path, { status: 409 })).value.error.code, "SNAPSHOT_INVALID");
-    const failed = await write(path + "/rollback", { confirmation: "ROLLBACK", reason: "Restore" }, 409);
+    const failed = await write(path + "/rollback", { revision: last.auditId, confirmation: "ROLLBACK", reason: "Restore" }, 409);
     assert.equal(failed.error.code, "SNAPSHOT_INVALID");
     assert.equal((await get("/status")).popularity, 71);
   }
+});
+
+rehearsal("Reject a stale rollback and explain discarded edits in its audit", async ({ get, write }) => {
+  const snap = await write("/snapshots", { reason: "Before edit" }, 201);
+  const path = "/snapshots/" + snap.auditId;
+  const preview = await get("/admin" + path);
+  const edit = await write("/popularity", { value: 75, reason: "Another operator" });
+  const body = { confirmation: "ROLLBACK", reason: "Restore" };
+  await write(path + "/rollback", body, 400);
+  const failed = await write(path + "/rollback", { ...body, revision: preview.revision }, 409);
+  assert.equal(failed.error.code, "ROLLBACK_IMPACT_CHANGED");
+  assert.equal((await get("/status")).popularity, 75);
+  const latest = await get("/admin" + path);
+  assert.equal(latest.revision, edit.auditId);
+  await write(path + "/rollback", { ...body, revision: latest.revision });
+  const entry = (await get("/admin/audit")).entries[0];
+  assert.equal(entry.before.actions[0].id, edit.auditId);
+  assert.equal(entry.before.actions[0].summary, "Another operator");
+  assert.equal(entry.after.popularity, 50);
 });

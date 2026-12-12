@@ -603,23 +603,33 @@ let state_diff =
        OR (live.rolledBackById IS NOT NULL AND saved.id IS NOT NULL AND saved.rolledBackById IS NULL)
   )|sql}
 
+let audit_revision db =
+  scalar_int db "SELECT COALESCE(MAX(id),0) AS value FROM LeagueTransaction" []
+
 let snapshot_info office req =
   let id = Input.param_id req in
   let limit, offset = Input.page req in
   Lwt_mutex.with_lock office.checkpoint_lock (fun () ->
       Db.read req (fun db ->
           let* entry, path = get_recovery_point office db id in
-          let+ entries =
+          let+ revision, entries =
             match path with
-            | None -> Lwt.return []
+            | None ->
+                let+ revision = audit_revision db in
+                (revision, [])
             | Some path ->
                 with_checkpoint office db path (fun () ->
                     transaction db (fun db ->
-                        Feed.entries ~admin:true
-                          ~extras:[ ("impact", "diff.impact") ]
-                          ~join:("JOIN " ^ state_diff ^ " diff ON diff.id=x.id")
-                          db "1 ORDER BY x.id DESC LIMIT ? OFFSET ?"
-                          [ int (limit + 1); int offset ]))
+                        let* revision = audit_revision db in
+                        let+ entries =
+                          Feed.entries ~admin:true
+                            ~extras:[ ("impact", "diff.impact") ]
+                            ~join:
+                              ("JOIN " ^ state_diff ^ " diff ON diff.id=x.id")
+                            db "1 ORDER BY x.id DESC LIMIT ? OFFSET ?"
+                            [ int (limit + 1); int offset ]
+                        in
+                        (revision, entries)))
           in
           let visible, next = League.page_slice limit offset entries in
           let entries kind =
@@ -635,6 +645,7 @@ let snapshot_info office req =
               ( "snapshot",
                 Json.extend entry
                   [ ("recoverable", Json.bool (Option.is_some path)) ] );
+              ("revision", Json.int revision);
               ("affectedEntries", Json.list (entries "DISCARDED"));
               ("reactivatedEntries", Json.list (entries "REACTIVATED"));
               ("nextOffset", Json.option Json.int next);
@@ -726,15 +737,45 @@ let restore_state db =
   in
   exec db "DROP TABLE pre_restore_audit" []
 
+let rollback_diff db ~undo entry before after =
+  let+ changes =
+    rows db
+      [ "id"; "summary"; "impact" ]
+      ("SELECT diff.id,live.notes AS summary,diff.impact FROM " ^ state_diff
+     ^ " diff JOIN LeagueTransaction live ON live.id=diff.id ORDER BY diff.id \
+        DESC")
+      []
+  in
+  let describe status impact field =
+    let entries =
+      List.filter_map
+        (fun change ->
+          if League.string "impact" change = impact then
+            Some (omit "impact" change)
+          else None)
+        changes
+    in
+    let value =
+      if undo && League.string "kind" entry <> "ROLLBACK" then
+        [ ("value", Json.get field entry) ]
+      else []
+    in
+    Json.extend status (("actions", Json.list entries) :: value)
+  in
+  (describe before "DISCARDED" "after", describe after "REACTIVATED" "before")
+
 let rollback office req body ~undo =
   let entry_id = Input.param_id req in
   let body =
     Input.object_ ~allow_actor:true
-      (if undo then [] else [ "confirmation"; "reason" ])
+      (if undo then [] else [ "confirmation"; "reason"; "revision" ])
       "body" body
   in
   let actor = Input.actor body in
   if not undo then Input.confirmation "ROLLBACK" body;
+  let revision =
+    if undo then None else Some (Input.require "revision" Input.int_field body)
+  in
   let reason =
     if undo then "Undo the latest change."
     else Input.require "reason" Input.note body
@@ -743,7 +784,7 @@ let rollback office req body ~undo =
       Lwt.no_cancel
         (let* id, status =
            Db.use req (fun db ->
-               let* _, recovery = get_recovery_point office db entry_id in
+               let* target, recovery = get_recovery_point office db entry_id in
                let path =
                  match recovery with
                  | Some path -> path
@@ -766,14 +807,25 @@ let rollback office req body ~undo =
                    with_checkpoint office db path (fun () ->
                        let* result =
                          transaction ~write:true db (fun db ->
+                             let* current = audit_revision db in
+                             if
+                               Option.fold ~none:false ~some:(( <> ) current)
+                                 revision
+                             then
+                               Error.conflict ~code:"ROLLBACK_IMPACT_CHANGED"
+                                 "The rollback impact changed. Open the \
+                                  preview again.";
                              let* before = League.current db in
                              let* () = restore_state db in
                              let* restored = League.current db in
                              let status = League.status restored in
+                             let* before, after =
+                               rollback_diff db ~undo target
+                                 (League.status before) status
+                             in
                              let change =
-                               change ~kind:Rollback ~summary:reason
-                                 ~before:(League.status before) ~after:status
-                                 ~reverts:entry_id status
+                               change ~kind:Rollback ~summary:reason ~before
+                                 ~after ~reverts:entry_id status
                              in
                              let* id =
                                audit db restored ~actor
@@ -781,14 +833,10 @@ let rollback office req body ~undo =
                              in
                              let* () =
                                exec db
-                                 ({sql|UPDATE LeagueTransaction SET rolledBackById = ?
+                                 {sql|UPDATE LeagueTransaction SET rolledBackById = ?
                              WHERE id < ? AND rolledBackById IS NULL
-                               AND id IN (SELECT id FROM |sql}
-                                ^ state_diff
-                                ^ {sql| WHERE impact='DISCARDED')
                                AND NOT EXISTS (SELECT 1 FROM checkpoint.LeagueTransaction saved
                                  WHERE saved.id = LeagueTransaction.id)|sql}
-                                 )
                                  [ int id; int id ]
                              in
                              let+ () =

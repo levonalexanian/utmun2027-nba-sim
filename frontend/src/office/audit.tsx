@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import type { OfficeApi } from "../api/client";
-import type { Audit } from "../api/types";
+import type { Audit, SnapshotPreview } from "../api/types";
 import { missing, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
@@ -104,15 +104,8 @@ function readOffset(raw: string | null) {
   return offset <= 100_000 ? offset : 0;
 }
 
-type SnapshotImpact = {
-  snapshot: Audit & { recoverable: boolean };
-  affectedEntries: Audit[];
-  reactivatedEntries: Audit[];
-  nextOffset: number | null;
-};
-
 async function readImpact(api: OfficeApi, id: number, signal?: AbortSignal) {
-  const preview = await api.snapshot(id, signal) as SnapshotImpact;
+  const preview = await api.snapshot(id, signal);
   if (preview.snapshot.recoverable !== true) throw new Error("This checkpoint is unavailable.");
   if (preview.nextOffset !== null) throw new Error("The complete rollback impact is unavailable.");
   return preview;
@@ -125,7 +118,7 @@ async function latestUndoable(api: OfficeApi, signal: AbortSignal) {
     const latest = page.entries.find((entry) => entry.rolledBackById === null && entry.kind !== "SNAPSHOT_CREATED");
     if (latest) {
       if (!latest.hasSnapshot) return null;
-      const point = await api.snapshot(latest.id, signal) as SnapshotImpact;
+      const point = await api.snapshot(latest.id, signal);
       return point.snapshot.recoverable ? latest.id : null;
     }
     if (page.nextOffset === null || page.nextOffset > 100_000) return null;
@@ -140,7 +133,7 @@ function ImpactList({ label, entries }: { label: string; entries: Audit[] }) {
   </div>;
 }
 
-function impactIds(preview: SnapshotImpact) {
+function impactIds(preview: SnapshotPreview) {
   return JSON.stringify([preview.affectedEntries.map(({ id }) => id), preview.reactivatedEntries.map(({ id }) => id)]);
 }
 
@@ -168,8 +161,8 @@ export function AuditPage() {
     if (!preview) return;
     await action.run(async ({ reason }) => {
       const current = await readImpact(action.api, id);
-      if (impactIds(current) !== impactIds(preview)) throw new Error("The rollback impact changed. Open the preview again to review the changes.");
-      return action.api.rollback(id, "ROLLBACK", reason);
+      if (current.revision !== preview.revision || impactIds(current) !== impactIds(preview)) throw new Error("The rollback impact changed. Open the preview again to review the changes.");
+      return action.api.rollback(id, "ROLLBACK", reason, preview.revision);
     }, "Snapshot restored.", {
       title: "Roll back to this snapshot?", phrase: "ROLLBACK", label: "Roll back", danger: true,
       reason: { label: "Rollback reason" },

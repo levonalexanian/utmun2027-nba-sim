@@ -39,14 +39,14 @@ describe("league HTTP client", () => {
       .mockResolvedValueOnce(Response.json(rollback))
       .mockResolvedValueOnce(Response.json(job));
     const office = createClient(httpTransport(fetcher)).office("office-test");
-    await expect(office.rollback(3, "ROLLBACK", "Incorrect draft configuration")).resolves.toEqual(rollback);
+    await expect(office.rollback(3, "ROLLBACK", "Incorrect draft configuration", 30)).resolves.toEqual(rollback);
     await expect(office.job(8)).resolves.toEqual(job);
     const [write, read] = fetcher.mock.calls;
     expect(write?.[0]).toBe("/api/admin/snapshots/3/rollback");
     expect(write?.[1]).toMatchObject({ method: "POST", cache: "no-store" });
     expect(new Headers(write?.[1]?.headers).get("Authorization")).toBe("Bearer office-test");
     expect(new Headers(write?.[1]?.headers).get("Content-Type")).toBe("application/json");
-    expect(JSON.parse(String(write?.[1]?.body))).toEqual({ confirmation: "ROLLBACK", reason: "Incorrect draft configuration" });
+    expect(JSON.parse(String(write?.[1]?.body))).toEqual({ confirmation: "ROLLBACK", reason: "Incorrect draft configuration", revision: 30 });
     expect(read?.[0]).toBe("/api/admin/simulate/8");
     expect(read?.[1]).toMatchObject({ method: "GET", cache: "no-store", body: undefined });
     expect(new Headers(read?.[1]?.headers).get("Authorization")).toBe("Bearer office-test");
@@ -147,7 +147,7 @@ describe("rollback impact", () => {
     rolledBackById: null, createdAt: "2026-12-11T15:00:00Z",
   };
   const first = {
-    snapshot: { ...entry, recoverable: true },
+    revision: 5, snapshot: { ...entry, recoverable: true },
     affectedEntries: [{ ...entry, id: 5 }],
     reactivatedEntries: [],
     nextOffset: 1,
@@ -158,29 +158,21 @@ describe("rollback impact", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(last))
       .mockResolvedValueOnce(Response.json(first))
-      .mockResolvedValueOnce(Response.json({ entries: [{ ...entry, id: 5 }] }))
-      .mockResolvedValueOnce(Response.json(first))
-      .mockResolvedValueOnce(Response.json(last))
-      .mockResolvedValueOnce(Response.json({ entries: [{ ...entry, id: 5 }] }));
+      .mockResolvedValueOnce(Response.json(last));
     const office = createClient(httpTransport(fetcher)).office("office-test");
     await expect(office.snapshot(3, undefined, { limit: 1, offset: 1 })).resolves.toEqual(last);
     await expect(office.snapshot(3)).resolves.toEqual({ ...last, affectedEntries: first.affectedEntries });
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       "/api/admin/snapshots/3?limit=1&offset=1",
       "/api/admin/snapshots/3",
-      "/api/admin/audit?limit=1",
-      "/api/admin/snapshots/3?limit=100&offset=0",
       "/api/admin/snapshots/3?limit=100&offset=1",
-      "/api/admin/audit?limit=1",
     ]);
   });
 
   it("rejects an impact that changed while paging", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(first))
-      .mockResolvedValueOnce(Response.json({ entries: [{ ...entry, id: 5 }] }))
-      .mockResolvedValueOnce(Response.json(last))
-      .mockResolvedValueOnce(Response.json({ entries: [{ ...entry, id: 6 }] }));
+      .mockResolvedValueOnce(Response.json({ ...last, revision: 6 }));
     const office = createClient(httpTransport(fetcher)).office("office-test");
     await expect(office.snapshot(3)).rejects.toMatchObject({ status: 409, code: "ROLLBACK_IMPACT_CHANGED" });
   });
