@@ -14,7 +14,7 @@ let handler office =
   fun _req ->
     let current = Mtime_clock.elapsed () |> Mtime.Span.to_float_ns in
     let nanoseconds = 1e9 in
-    if !active then Http.rate_limited 1;
+    if !active then Http.rate_limited retry_delay;
     if current < !next_at then
       Http.rate_limited
         (int_of_float (ceil ((!next_at -. current) /. nanoseconds)));
@@ -43,17 +43,25 @@ let handler office =
                ())
         in
         owned := Some path;
-        Dream.stream
-          ~headers:
-            (("Content-Type", "application/vnd.sqlite3")
-            :: ( "Content-Disposition",
-                 Printf.sprintf "attachment; filename=\"%s\"" (filename ()) )
-            :: Http.private_headers)
-          (fun stream ->
-            Lwt.finalize
-              (fun () ->
-                Lwt_io.with_file ~mode:Lwt_io.Input path (fun file ->
-                    Office.remove_private_file path;
+        let* file = Lwt_io.open_file ~mode:Lwt_io.Input path in
+        let close () = Lwt.finalize (fun () -> Lwt_io.close file) cleanup in
+        Lwt.catch
+          (fun () ->
+            let* length = Lwt_io.length file in
+            Office.remove_private_file path;
+            owned := None;
+            Dream.stream
+              ~headers:
+                (("Content-Type", "application/vnd.sqlite3")
+                :: ("Content-Length", Int64.to_string length)
+                :: ("Connection", "close")
+                :: ( "Content-Disposition",
+                     Printf.sprintf "attachment; filename=\"%s\"" (filename ())
+                   )
+                :: Http.private_headers)
+              (fun stream ->
+                Lwt.finalize
+                  (fun () ->
                     let rec send () =
                       let* chunk = Lwt_io.read ~count:65536 file in
                       if chunk = "" then Lwt.return_unit
@@ -64,13 +72,13 @@ let handler office =
                         in
                         send ()
                     in
-                    Lwt.catch send (function
-                      | End_of_file | Lwt_unix.Timeout -> Lwt.return_unit
-                      | Unix.Unix_error ((Unix.EPIPE | Unix.ECONNRESET), _, _)
-                        ->
-                          Lwt.return_unit
-                      | exn -> Lwt.fail exn)))
-              cleanup))
+                    Lwt.catch send (fun exn ->
+                        Dream.abort_stream stream exn;
+                        Lwt.return_unit))
+                  close))
+          (fun exn ->
+            let* () = Lwt_io.close file in
+            Lwt.fail exn))
       (fun exn ->
         let* () = cleanup () in
         Lwt.fail exn)

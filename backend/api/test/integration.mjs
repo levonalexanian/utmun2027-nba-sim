@@ -1044,22 +1044,43 @@ await test("Protect playable lineups even when an override or roster correction 
     assert.equal((await write("/trades/approve", trade, 201)).data.status, "APPROVED");
   });
 });
-await test("Remove temporary SQLite exports after a client disconnect", async () => {
-  await runCase(async (context) => {
-    const { call, dump, database, dbPath } = context;
+await test("Release SQLite exports after cancellation and report stalled downloads as incomplete", async () => {
+  await Promise.all(["cancel", "stall"].map((mode) => runCase(async ({ call, dump, database, dbPath }) => {
     database((db) => db.exec("CREATE TABLE DumpFixture(data BLOB); INSERT INTO DumpFixture VALUES (zeroblob(16777216))"));
     const response = await dump();
     assert.equal(response.status, 200);
+    const size = Number(response.headers.get("content-length"));
+    assert.ok(size > 16777216);
     const reader = response.body.getReader();
-    assert.ok((await reader.read()).value.length > 0);
-    await reader.cancel();
-    const files = () => readdirSync(join(dbPath, "..")).filter((name) => /^nba-sim-.*\.db$/.test(name));
-    const until = performance.now() + 3000;
-    while (files().length && performance.now() < until) await sleep(25);
-    assert.deepEqual(files(), []);
+    const first = await reader.read();
+    assert.ok(first.value.length > 0);
     const active = await call("/admin/dump", { admin: true, code: 429 });
-    assert.ok(Number(active.headers.get("retry-after")) >= 1);
-  });
+    assert.equal(active.headers.get("retry-after"), "30");
+    const until = performance.now() + 30_100;
+    if (mode === "cancel") await reader.cancel();
+    else {
+      await sleep(17_000);
+      let received = first.value.length;
+      await assert.rejects(async () => {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          received += chunk.value.length;
+        }
+      }, { name: "TypeError" });
+      assert.ok(received < size);
+    }
+    const files = readdirSync(join(dbPath, "..")).filter((name) => /^nba-sim-.*\.db$/.test(name));
+    assert.deepEqual(files, []);
+    await sleep(Math.max(0, until - performance.now()));
+    const retry = await dump();
+    assert.equal(retry.status, 200);
+    const complete = Buffer.from(await retry.arrayBuffer());
+    assert.equal(complete.length, size);
+    const path = join(dbPath, "..", "retry.db");
+    writeFileSync(path, complete);
+    withDatabase(path, (db) => assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok"));
+  })));
 });
 await test("Reject infeasible expansion settings and trade submissions", async () => {
   await runCase(async (context) => {

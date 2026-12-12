@@ -57,7 +57,7 @@ export async function serve({ executable, dbPath, snapshotDir, migrationsDir = m
     admin: async (path) => (await call(`/admin${path}`, { admin: true })).value,
     write,
     advance: (phase, code = 200) => write("/phase/advance", { confirmation: "ADVANCE", expectedPhase: phase }, code),
-    dump: (options = {}) => fetch(`${origin}/api/admin/dump`, { headers: { Authorization: `Bearer ${token}` }, ...options }),
+    dump: () => fetch(`${origin}/api/admin/dump`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(40_000) }),
     stop,
     log,
   };
