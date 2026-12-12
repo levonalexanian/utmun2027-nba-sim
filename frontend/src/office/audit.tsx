@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import type { OfficeApi } from "../api/client";
 import { isRecord } from "../api/transport";
 import { maxOffset, parseInteger, withFilters, withPageFilter } from "../public/data";
-import type { Audit, SnapshotPreview } from "../api/types";
+import { auditKinds, type Audit, type SnapshotPreview } from "../api/types";
 import { missing, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
@@ -105,15 +105,7 @@ export function AuditRows<T extends Audit>({ entries, actions }: { entries: T[];
   ]} /> : <Empty>Audit entries appear after the first League Office action.</Empty>;
 }
 
-const kinds = [
-  "TRADE_APPROVED", "TRADE_PENDING", "TRADE_REJECTED", "TRADE_REVERTED",
-  "FREE_AGENT_SIGNED", "FREE_AGENT_LISTED", "FREE_AGENT_BID", "FREE_AGENT_CLOSED", "PLAYER_RELEASED",
-  "DRAFT_SELECTION", "DRAFT_PICK_RESOLVED", "DRAFT_PICK_PASSED", "DRAFT_RESET", "DRAFT_LOTTERY",
-  "EXPANSION_SELECTION", "ROSTER_EDIT", "CONTRACT_EDIT", "TACTICS_EDIT", "STAFF_EDIT",
-  "SETTINGS_EDIT", "PHASE_CHANGE", "POSTSEASON_REVEAL", "SNAPSHOT_CREATED", "SIM_RUN",
-  "INJURY_EDIT", "POPULARITY_EDIT", "ROLLBACK",
-].sort();
-
+const kinds = [...auditKinds].sort();
 const pageSize = 30;
 
 async function readImpact(api: OfficeApi, id: number, signal?: AbortSignal) {
@@ -139,7 +131,7 @@ export function AuditPage() {
   const [params, setParams] = useSearchParams();
   const team = params.get("team") ?? "";
   const requestedKind = params.get("kind") ?? "";
-  const kind = kinds.includes(requestedKind) ? requestedKind : "";
+  const kind = kinds.find((item) => item === requestedKind) ?? "";
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const [reason, setReason] = useState("");
   const [previewError, setPreviewError] = useState<Error>();

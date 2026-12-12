@@ -1,10 +1,12 @@
 import { ApiError, invalidResponse, isRecord, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
-  Audit, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, AuditKind, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, SimulationSelection, SnapshotPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
 } from "./types";
+
+import { phaseOrder } from "./types";
 
 const key = encodeURIComponent;
 
@@ -13,7 +15,7 @@ type SeasonalPage = Pagination & { season?: number };
 type ScheduleQuery = SeasonalPage & { day?: number; team?: string; stage?: string };
 type PlayerQuery = Pagination & { q?: string; team?: string; position?: string; pool?: string };
 type LeaderQuery = { stat?: LeaderStat; season?: number; limit?: number };
-type TransactionQuery = Pagination & { team?: string; kind?: string };
+type TransactionQuery = Pagination & { team?: string; kind?: AuditKind | "" };
 type TradeQuery = Pagination & { status?: Trade["status"] | "" };
 
 function optionalText(value: string | null | undefined) {
@@ -35,10 +37,7 @@ function nullableInteger(value: unknown) {
 function validStatus(value: unknown): value is Status {
   return isRecord(value) && Number.isSafeInteger(value.seasonYear) && Number.isSafeInteger(value.simDay)
     && Number.isSafeInteger(value.popularity) && typeof value.tradeDeadlinePassed === "boolean"
-    && typeof value.phase === "string" && [
-      "EXPANSION_DRAFT", "DRAFT_LOTTERY", "DRAFT", "FREE_AGENCY", "OFFSEASON",
-      "REGULAR_SEASON", "PLAY_IN", "PLAYOFFS", "COMPLETE",
-    ].includes(value.phase);
+    && phaseOrder.some((phase) => value.phase === phase);
 }
 
 function validSchedule(value: unknown): value is Schedule {

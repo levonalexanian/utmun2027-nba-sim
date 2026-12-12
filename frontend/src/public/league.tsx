@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import type { LeaderStat, Leaders } from "../api/types";
+import { auditKinds, type AuditKind, type LeaderStat, type Leaders } from "../api/types";
 import { apiUrl } from "../api/transport";
 import { useQuery } from "../api/use-query";
 import { fraction, seasonLabel, words } from "../ui/format";
@@ -78,10 +78,10 @@ export function TransactionsPage() {
   const [params, setParams] = useSearchParams();
   const team = params.get("team") ?? "";
   const selectedKind = params.get("kind");
-  const kind = selectedKind && Object.hasOwn(transactionKinds, selectedKind) ? selectedKind : "";
+  const kind: AuditKind | "" = auditKinds.find((kind) => kind === selectedKind && transactionKinds[kind]) ?? "";
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const teams = useTeamNames();
-  const filters = { team, kind, offset, limit: pageSize };
+  const filters = { team, kind, offset, limit: pageSize } as const;
   const query = useQuery(apiUrl("/transactions", filters), (signal) => api.transactions(filters, signal), publicPoll);
   function change(key: string, value: string | number) {
     setParams(withPageFilter(params, key, value));

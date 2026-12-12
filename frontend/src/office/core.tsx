@@ -1,13 +1,11 @@
 import { useOverview } from "./office-shell";
 import { Link } from "react-router";
-import type { Phase, Status } from "../api/types";
+import { phaseOrder, type Status } from "../api/types";
 import { seasonLabel, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { AuditRows } from "./audit";
 import { useOfficeAction } from "./context";
-
-const phaseOrder: Phase[] = ["EXPANSION_DRAFT", "OFFSEASON", "DRAFT_LOTTERY", "DRAFT", "FREE_AGENCY", "REGULAR_SEASON", "PLAY_IN", "PLAYOFFS", "COMPLETE"];
 
 function PhaseControl({ status, disabled }: { status: Status; disabled: boolean }) {
   const action = useOfficeAction();
