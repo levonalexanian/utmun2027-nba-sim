@@ -1,27 +1,10 @@
 import assert from "node:assert/strict";
-import {readdirSync, readFileSync} from "node:fs";
-import {DatabaseSync} from "node:sqlite";
+import {database, migrate, migrations} from "./fixture.mjs";
 import test from "node:test";
 import {leagueSql} from "../seed/league.mjs";
 
-const migrations = readdirSync(new URL("../migrations/", import.meta.url), {withFileTypes: true})
-    .filter((entry) => entry.isDirectory()).map(({name}) => name).sort();
 const auditMigration = "20261211153000_league_office_audit";
 const auditIndex = migrations.indexOf(auditMigration);
-
-function migrate(db, names) {
-    for (const name of names) {
-        db.exec(readFileSync(new URL(`../migrations/${name}/migration.sql`, import.meta.url), "utf8"));
-    }
-}
-
-function database(t, names = migrations) {
-    const db = new DatabaseSync(":memory:", {enableForeignKeyConstraints: false});
-    t.after(() => db.close());
-    migrate(db, names);
-    db.exec("PRAGMA foreign_keys=ON");
-    return db;
-}
 
 function setupLeague(db) {
     db.exec(leagueSql);

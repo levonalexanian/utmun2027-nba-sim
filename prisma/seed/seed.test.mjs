@@ -1,27 +1,9 @@
 import assert from "node:assert/strict";
-import {readdirSync, readFileSync} from "node:fs";
-import {DatabaseSync} from "node:sqlite";
+import {database} from "../test/fixture.mjs";
 import test from "node:test";
 import {checkSeed} from "./check.mjs";
 import {openingRosters, seedInputs} from "./inputs.mjs";
 import {applySeed} from "./seed.mjs";
-
-const migrations = readdirSync(new URL("../migrations/", import.meta.url), {withFileTypes: true})
-    .filter((entry) => entry.isDirectory()).map(({name}) => name).sort();
-
-function migrate(db) {
-    for (const name of migrations) {
-        db.exec(readFileSync(new URL(`../migrations/${name}/migration.sql`, import.meta.url), "utf8"));
-    }
-}
-
-function database(t) {
-    const db = new DatabaseSync(":memory:", {enableForeignKeyConstraints: false});
-    t.after(() => db.close());
-    migrate(db);
-    db.exec("PRAGMA foreign_keys=ON");
-    return db;
-}
 
 const rosters = openingRosters();
 const legacyTeams = new Set([...rosters.values()].map(({team}) => team));
