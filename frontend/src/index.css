@@ -205,6 +205,8 @@
   .team-link { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; font-weight: 550; }
   .team-link:hover { text-decoration: underline; text-underline-offset: 3px; }
   .score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; }
+  .score-grid:has(> :only-child), .public-main .results-rail:has(> :only-child) { max-width: 280px; }
+  .league-columns .score-tile-head { min-height: calc(3em + 13px); font-size: 12px; }
   .score-tile { display: block; overflow: hidden; }
   .score-tile:hover { background: var(--color-raised); }
   .score-tile-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--color-line); }
@@ -212,7 +214,7 @@
   .score-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
   .score-side { font-size: 12px; }
   .transaction-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; font-size: 13px; }
-  .transaction-summary { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+  .transaction-summary { min-width: 0; overflow-wrap: anywhere; }
   .transaction-player { display: inline-flex; align-items: center; margin-inline-start: 8px; min-height: 28px; }
   .transaction-date { margin-left: auto; }
   .transaction-row .team-link { min-height: 24px; padding: 0 2px; }
@@ -233,6 +235,11 @@
   .player-portrait-xl .player-number { font-size: clamp(70px, 11vw, 110px); }
   .player-portrait-xl .player-name { font-size: 42px; }
   .player-portrait-xl .player-portrait-body { padding: 16px; }
+  @media (max-width: 639px) {
+    .transaction-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+    .transaction-date { grid-column: 3; grid-row: 1; }
+    .transaction-summary { grid-column: 1 / -1; }
+  }
   @media (min-width: 640px) {
     .transaction-summary { flex: 1; }
     .team-link { min-height: 36px; }
