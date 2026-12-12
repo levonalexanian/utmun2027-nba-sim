@@ -104,24 +104,27 @@ let latest_change db =
    ^ Audit_sql.reversible "x")
     []
 
+let audit_entries ~recoverable db where args =
+  let+ items =
+    entries ~admin:true
+      ~extras:[ ("snapshotFile", "x.snapshotFile") ]
+      db where args
+  in
+  List.map
+    (fun item ->
+      let available = recoverable (Json.get "snapshotFile" item) in
+      Json.obj
+        (("recoverable", Json.bool available)
+        :: List.remove_assoc "snapshotFile" (Json.fields item)))
+    items
+
 let audit ~recoverable db req =
   let* team, kind, limit, offset = filters db req in
   let* latest = latest_change db in
   let+ items =
-    entries ~admin:true
-      ~extras:[ ("snapshotFile", "x.snapshotFile") ]
-      db
+    audit_entries ~recoverable db
       (audit_visibility kind ^ " AND " ^ filter_sql)
       (filter_args team kind limit offset)
-  in
-  let items =
-    List.map
-      (fun item ->
-        let available = recoverable (Json.get "snapshotFile" item) in
-        Json.obj
-          (("recoverable", Json.bool available)
-          :: List.remove_assoc "snapshotFile" (Json.fields item)))
-      items
   in
   League.page [ ("latestId", Json.int latest) ] "entries" limit offset items
 

@@ -92,7 +92,7 @@ let admin_routes office =
   let put = change `PUT in
   let patch = change `PATCH in
   [
-    get "/overview" [] (fun db _ -> Office.overview db);
+    get "/overview" [] (fun db _ -> Office.overview office db);
     preview "/simulate/preview" Simulation.preview;
     post "/simulate" (Simulation.launch office jobs);
     register `GET "/simulate/:id" [] (fun req ->
@@ -158,8 +158,7 @@ let admin_routes office =
     mutate "/popularity" Team_office.popularity;
     get "/audit"
       [ "kind"; "team"; "limit"; "offset" ]
-      (Feed.audit ~recoverable:(fun file ->
-           Option.is_some (Office.recovery_path office file)));
+      (Feed.audit ~recoverable:(Office.recoverable office));
     get "/snapshots" [ "limit"; "offset" ] (Office.snapshots office);
     post "/snapshots" (Office.manual_snapshot office);
     register `GET "/snapshots/:id" [ "limit"; "offset" ] (fun req ->
