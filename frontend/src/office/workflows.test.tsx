@@ -688,7 +688,7 @@ describe("Office write coordination", () => {
     expect(within(await dialog("Change league limits?")).queryByText(/Type CAPS/)).toBeNull();
     await confirm(user, "Change league limits?", "Save limits");
     await screen.findByText("League settings updated.");
-    expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ expectedSeasonYear: 2026, rosterMin: 10, reason: "Committee vote.", confirmation: undefined });
+    expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ rosterMin: 10, expectedSettings: { rosterMin: 12 }, expectedSeasonYear: 2026, reason: "Committee vote.", confirmation: undefined });
   });
 });
 
@@ -749,4 +749,76 @@ it("shows the Office fallback on direct navigation to an unknown tool", async ()
   open("/office/unknown");
   await screen.findByRole("heading", { name: "Office page unavailable" });
   expect(screen.getByRole("navigation", { name: "League Office" })).toBeTruthy();
+});
+
+describe("League limits", () => {
+  it.each([
+    ["Team salary cap", "salaryCap", 46],
+    ["Individual salary maximum", "maxIndividualSalary", 4],
+  ] as const)("publishes only %s after exact CAPS confirmation", async (label, key, value) => {
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/settings" && options?.method === "PATCH") return { data: { ...settings, [key]: value }, auditId: 22, undoable: true };
+      if (path === "/admin/settings") return settings;
+      return unexpected(path, options);
+    });
+    const user = open("/office/settings");
+    const field = await screen.findByLabelText(label);
+    await user.clear(field);
+    expect(screen.getByRole("alert").textContent).toContain("whole number");
+    await user.type(field, String(value));
+    await user.type(screen.getByLabelText("Reason"), "Public vote");
+    await user.click(get("Save league limits"));
+    const modal = await dialog("Change league limits?");
+    expect(modal.textContent).toContain(`${settings[key]} → ${value}`);
+    expect(modal.textContent).toContain("Public vote");
+    const phrase = within(modal).getByLabelText(/Type CAPS/);
+    await user.type(phrase, "caps{Enter}");
+    expect(calls("/admin/settings", "PATCH")).toHaveLength(0);
+    await user.clear(phrase);
+    await user.type(phrase, "CAPS{Enter}");
+    await screen.findByText("League settings updated.");
+    expect(calls("/admin/settings", "PATCH").map((call) => call?.body)).toEqual([{
+      [key]: value, expectedSettings: { [key]: settings[key] }, expectedSeasonYear: 2026, confirmation: "CAPS", reason: "Public vote",
+    }]);
+  });
+
+  it.each(["season", "limit"])("requires review after a concurrent %s change", async (changed) => {
+    let current = settings;
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/settings" && !options?.method) return current;
+      return unexpected(path, options);
+    });
+    const user = open("/office/settings");
+    const field = await screen.findByLabelText("Maximum roster size");
+    await user.clear(field);
+    await user.type(field, "18");
+    await user.type(screen.getByLabelText("Reason"), "Committee vote");
+    await user.click(get("Save league limits"));
+    current = { ...settings, ...(changed === "season" ? { seasonYear: 2027 } : { rosterMax: 17 }) };
+    await confirm(user, "Change league limits?", "Save limits");
+    if (changed === "season") await screen.findByRole("heading", { name: "2027–28 season limits" });
+    else {
+      await screen.findByText(/changed from 15 to 17/);
+      expect(disabled(get("Save league limits"))).toBe(true);
+      expect(field).toHaveProperty("value", "18");
+      await user.click(get("Use current value"));
+      expect(field).toHaveProperty("value", "17");
+    }
+    expect(calls("/admin/settings", "PATCH")).toHaveLength(0);
+  });
+
+  it("binds phase advancement to the season and shows the teams blocking it", async () => {
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return { ...overview, status: { ...status, phase: "DRAFT" } };
+      if (path === "/admin/phase/advance" && options?.method === "POST") throw new ApiError("Resolve rosters.", 409, "CONFLICT", { teams: ["BOS", "LAL"] });
+      return unexpected(path, options);
+    });
+    const user = open("/office");
+    await user.click(await screen.findByRole("button", { name: "Advance phase" }));
+    await user.type(await screen.findByLabelText(/Type ADVANCE/), "ADVANCE{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain("Review BOS, LAL");
+    expect(calls("/admin/phase/advance", "POST")[0]?.body).toEqual({ confirmation: "ADVANCE", expectedPhase: "DRAFT", expectedSeasonYear: 2026 });
+  });
 });

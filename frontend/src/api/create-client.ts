@@ -202,7 +202,7 @@ export function createClient(transport: Transport) {
         tactics: (team: string, body: Tactics, expected: Tactics | null) => write<Tactics>(`/teams/${key(team)}/tactics`, { ...body, expected }, "PUT"),
         staff: (team: string, { role, ...body }: Staff, expected: Staff | null) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, { ...body, expected }, "PUT"),
         settings: (signal?: AbortSignal) => admin<Settings>("/settings", { signal }),
-        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { expectedSeasonYear: number; confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
+        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { confirmation?: string; reason: string; expectedSeasonYear: number; expectedSettings: Partial<Omit<Settings, "seasonYear">> }) => write<Settings>("/settings", body, "PATCH"),
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: (Audit & { recoverable: boolean })[]; latestId: number; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,

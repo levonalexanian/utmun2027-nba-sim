@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { ApiError } from "../api/transport";
+import { publicPoll } from "../ui/polling";
 import type { Settings } from "../api/types";
 import { PopularityMeter } from "../public/league";
 import { seasonLabel } from "../ui/format";
@@ -12,18 +14,32 @@ const fields = [
   ["Minimum roster size", "rosterMin", 5, 100], ["Maximum roster size", "rosterMax", 5, 100],
 ] as const;
 
+type Key = typeof fields[number][1];
+type Edits = Partial<Record<Key, { original: number; value: number }>>;
+const salary = (key: Key) => key === "salaryCap" || key === "maxIndividualSalary";
+
 function SettingsForm({ settings, disabled }: { settings: Settings; disabled: boolean }) {
-  const [edits, setEdits] = useState<Partial<Settings>>({});
+  const [edits, setEdits] = useState<Edits>({});
   const [reason, setReason] = useState("");
   const action = useOfficeAction("settings", "teams", "free-agency", "trade-validation");
-  const values = { ...settings, ...edits };
-  const patch = Object.fromEntries(fields.filter(([, key]) => values[key] !== settings[key]).map(([, key]) => [key, values[key]]));
+  const values = { ...settings };
+  for (const [, key] of fields) values[key] = edits[key]?.value ?? settings[key];
+  const dirty = fields.filter(([, key]) => edits[key]);
+  const conflicts = dirty.filter(([, key]) => edits[key]?.original !== settings[key]);
+  const patch = Object.fromEntries(dirty.map(([, key]) => [key, values[key]]));
+  const expectedSettings = Object.fromEntries(dirty.map(([, key]) => [key, settings[key]]));
+  function update(key: Key, value: number) {
+    const next = { ...edits };
+    if (value === settings[key]) delete next[key];
+    else next[key] = { original: next[key]?.original ?? settings[key], value };
+    setEdits(next);
+  }
   const caps = "salaryCap" in patch || "maxIndividualSalary" in patch;
-  const invalid = fields.some(([, key, min, max]) => !Number.isInteger(values[key]) || values[key] < min || values[key] > max);
+  const invalid = fields.filter(([, key, min, max]) => !Number.isInteger(values[key]) || values[key] < min || values[key] > max);
   const constraint = values.rosterMin > values.rosterMax ? "The minimum roster size must be at most the maximum roster size." :
     values.salaryCap < values.rosterMin ? "The cap must cover at least one salary unit per required roster spot." :
     values.maxIndividualSalary > values.salaryCap ? "The individual maximum must be at most the team cap." : null;
-  const canSave = !disabled && !action.busy && !invalid && !constraint && Object.keys(patch).length > 0 && Boolean(reason.trim());
+  const canSave = !disabled && !action.busy && !invalid.length && !conflicts.length && !constraint && Object.keys(patch).length > 0 && Boolean(reason.trim());
   return <Panel title={`${seasonLabel(settings.seasonYear)} season limits`}>
     <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
@@ -34,20 +50,51 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
           action.refresh(["settings"]);
           throw new Error("The active season changed. Review the limits for the new season.");
         }
-        return action.api.patchSettings({ ...patch, expectedSeasonYear: settings.seasonYear, reason: reason.trim(), confirmation: caps ? "CAPS" : undefined });
+        if (dirty.some(([, key]) => current[key] !== settings[key])) {
+          action.refresh(["settings"]);
+          throw new Error("League limits changed. Review the current values.");
+        }
+        try {
+          return await action.api.patchSettings({ ...patch, expectedSettings, expectedSeasonYear: settings.seasonYear,
+            reason: reason.trim(), confirmation: caps ? "CAPS" : undefined });
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409) action.refresh(["settings"]);
+          throw error;
+        }
       },
         "League settings updated.", {
-          title: "Change league limits?", detail: "These limits apply to all teams and affect future lineup and transaction validation.",
+          title: "Change league limits?", detail: `Delegates will see this reason in the public transaction feed. “${reason.trim()}”`,
+          content: <ul>{dirty.map(([label, key]) => <li key={key}>
+            {label} · {settings[key]} → {values[key]} · {salary(key) ? seasonLabel(settings.seasonYear) : "League-wide until changed"}
+          </li>)}</ul>,
           label: "Save limits", phrase: caps ? "CAPS" : undefined,
         });
       if (saved) { setEdits({}); setReason(""); }
     }}>
       {action.error && <ErrorPanel error={action.error} />}
-      <div className="office-form-grid">{fields.map(([label, key, min, max]) => <label className="form-label" key={key}>{label}
-        <input className="field" type="number" required disabled={action.busy || disabled} min={min} max={key === "maxIndividualSalary" && Number.isFinite(values.salaryCap) ? values.salaryCap : max} value={Number.isNaN(values[key]) ? "" : values[key]} onChange={(event) => setEdits({ ...edits, [key]: event.target.valueAsNumber })} />
-      </label>)}</div>
+      {["Season salary limits", "League-wide roster limits · apply to future seasons until changed"].map((title, index) =>
+        <fieldset key={title} disabled={action.busy || disabled}>
+          <legend className="mb-2 font-semibold">{title}</legend>
+          <div className="office-form-grid">{fields.filter(([, key]) => salary(key) === (index === 0)).map(([label, key, min, max]) => {
+            const error = invalid.some(([, name]) => name === key);
+            return <div key={key} className="grid gap-2">
+              <label className="form-label">{label}
+                <input className="field" type="number" required disabled={action.busy || disabled} min={min}
+                  max={key === "maxIndividualSalary" && Number.isFinite(values.salaryCap) ? Math.min(values.salaryCap, max) : max}
+                  aria-invalid={error} aria-describedby={error ? `${key}-error` : undefined}
+                  value={Number.isNaN(values[key]) ? "" : values[key]} onChange={(event) => update(key, event.target.valueAsNumber)} />
+              </label>
+              {error && <p id={`${key}-error`} className="text-loss" role="alert">{label} must be a whole number from {min} to {max}.</p>}
+            </div>;
+          })}</div>
+        </fieldset>)}
+      {conflicts.map(([label, key]) => <div className="cluster" key={key}>
+        <p role="alert">{label} changed from {edits[key]?.original} to {settings[key]} while you were editing.</p>
+        <button type="button" className="action" onClick={() => update(key, settings[key])}>Use current value</button>
+      </div>)}
       {constraint && <p className="text-loss" role="alert">{constraint}</p>}
-      <label className="form-label">Reason<input className="field" required disabled={action.busy || disabled} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <label className="form-label">Reason<input aria-describedby="reason-visibility" className="field" required disabled={action.busy || disabled} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <p className="text-muted" id="reason-visibility">This reason will appear in the public transaction feed.</p>
       <button className="action primary justify-self-start" disabled={!canSave}>Save league limits</button>
     </form>
   </Panel>;
@@ -60,8 +107,9 @@ export function SettingsPage() {
 }
 
 export function OfficePopularity() {
-  const query = useOfficeQuery("office-popularity", api.popularity, 0, "popularity");
+  const query = useOfficeQuery("office-popularity", api.popularity, publicPoll, "popularity");
   const action = useOfficeAction("popularity");
+  const ready = query.data && !query.error && !query.stale && !query.refreshing && !query.loading;
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
   return <>
@@ -69,14 +117,21 @@ export function OfficePopularity() {
     <OfficeQueryView query={query}>{(data) => <Panel title="Current reading"><div className="panel-pad"><PopularityMeter data={data} /></div></Panel>}</OfficeQueryView>
     <Panel title="Adjust popularity"><form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
-      if (await action.run(() => action.api.popularity(Number(value), reason.trim()), "Popularity updated.", {
-        title: `Set league popularity to ${value}?`, detail: "The new reading and its reason will be public.", label: "Publish reading",
+      if (!ready) return;
+      if (await action.run(async () => {
+        if ((await api.popularity()).value !== query.data?.value) {
+          action.refresh(["popularity"]);
+          throw new Error("Popularity changed. Review the current reading.");
+        }
+        return action.api.popularity(Number(value), reason.trim());
+      }, "Popularity updated.", {
+        title: `Set league popularity to ${value}?`, detail: `${query.data?.value} → ${value}. The new reading and its reason will be public.`, label: "Publish reading",
       })) { setValue(""); setReason(""); }
     }}>
       {action.error && <ErrorPanel error={action.error} />}
       <label className="form-label max-w-48">New reading<input className="field" type="number" required disabled={action.busy} min={0} max={100} value={value} onChange={(event) => setValue(event.target.value)} /></label>
       <label className="form-label">Reason<textarea className="field" rows={2} required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-      <button className="action primary justify-self-start" disabled={action.busy || value === "" || !reason.trim()}>Publish reading</button>
+      <button className="action primary justify-self-start" disabled={!ready || action.busy || value === "" || !reason.trim()}>Publish reading</button>
     </form></Panel>
   </>;
 }

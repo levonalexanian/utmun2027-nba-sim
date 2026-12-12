@@ -1,3 +1,4 @@
+import { ApiError, isRecord } from "../api/transport";
 import { useOverview } from "./office-shell";
 import { Link } from "react-router";
 import { phaseOrder, type Status } from "../api/types";
@@ -9,6 +10,9 @@ import { useOfficeAction } from "./context";
 
 function PhaseControl({ status, disabled }: { status: Status; disabled: boolean }) {
   const action = useOfficeAction();
+  const details = action.error instanceof ApiError ? action.error.details : undefined;
+  const blocked = isRecord(details) && Array.isArray(details.teams)
+    ? details.teams.filter((team): team is string => typeof team === "string" && /^[A-Z]{2,3}$/.test(team)) : [];
   const phases = phaseOrder.filter((phase) => status.seasonYear === 2026 ?
     !["OFFSEASON", "DRAFT_LOTTERY", "FREE_AGENCY"].includes(phase) : phase !== "EXPANSION_DRAFT");
   const next = phases[phases.indexOf(status.phase) + 1];
@@ -19,7 +23,7 @@ function PhaseControl({ status, disabled }: { status: Status; disabled: boolean 
         {phases.map((phase) =>
           <li key={phase} aria-current={phase === status.phase ? "step" : undefined}>{words(phase)}</li>)}
       </ol>
-      {action.error && <ErrorPanel error={action.error} />}
+      {action.error && <ErrorPanel error={blocked.length ? `${action.error.message} Review ${blocked.join(", ")}.` : action.error} />}
       {transition ? <div className="cluster"><button className="action primary justify-self-start" type="button" disabled={action.busy || disabled} aria-describedby="next-phase" onClick={() => void action.run(
         () => action.api.phase({ confirmation: "ADVANCE", expectedPhase: status.phase, expectedSeasonYear: status.seasonYear }), "Season phase advanced.", {
           title: `Advance to ${transition}?`, phrase: "ADVANCE", label: "Advance phase",
@@ -35,7 +39,7 @@ export function Dashboard() {
   return <>
     <PageTitle title="Dashboard" />
     <OfficeQueryView query={query}>{({ status, pendingTrades, pendingBids, lastSimulation, audit }) => <>
-      <PhaseControl status={status} disabled={query.refreshing || Boolean(query.error)} />
+      <PhaseControl key={`${status.seasonYear}:${status.phase}`} status={status} disabled={query.refreshing || Boolean(query.error)} />
       <div className="office-metrics">
         <Link className="panel panel-pad" to="/office/trades"><p className="eyebrow">Pending trades</p><strong className="display text-[48px]">{pendingTrades}</strong></Link>
         <Link className="panel panel-pad" to="/office/free-agency"><p className="eyebrow">Pending bids</p><strong className="display text-[48px]">{pendingBids}</strong></Link>
