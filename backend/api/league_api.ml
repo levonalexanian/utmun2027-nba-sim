@@ -154,7 +154,7 @@ let admin_routes office =
 
 let routes ~auth ~db_path ~migrations_dir =
   let cache = Http.cache () in
-  let rate = Http.buckets ~limit:600 ~seconds:10 () in
+  let rate = Http.public_budget () in
   let office =
     Office.create ~db_path ~migrations_dir ~invalidate:(fun () ->
         Http.invalidate cache)

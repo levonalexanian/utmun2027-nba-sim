@@ -150,6 +150,13 @@ let () =
           failures = clock auth.failures;
         }
       in
+      let public = Http.public_budget ~now:(fun () -> !now) () in
+      let visit () = Http.limit public (Http.client local) in
+      for _ = 1 to 600 do
+        visit ()
+      done;
+      limited visit;
+      Http.limit public "192.0.2.11";
       let read () = Http.authorize auth local in
       let write () = Http.authorize auth (request `POST "127.0.0.1" ip) in
       for _ = 1 to 240 do
@@ -165,6 +172,7 @@ let () =
           Http.authorize auth (request meth "127.0.0.1" "192.0.2.12"))
         [ `GET; `POST ];
       now := 110;
+      visit ();
       read ();
       write ())
 
