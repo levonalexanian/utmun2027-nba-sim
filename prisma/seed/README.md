@@ -137,8 +137,8 @@ when the denominator is zero or the source value is unverified. Optional `per`,
 `winShares`, `boxPlusMinus` and `vorp` use the source's usual units.
 
 Single-team seasons use one row. Each split covers at most 82 games. Traded totals can exceed
-82. Verify any average above 48 minutes against overtime box scores before updating the
-reviewed history window. Multi-team seasons have each team split and one `TOT`
+82. The checker flags averages above 48 minutes for overtime review and rejects totals
+exceeding even [six overtimes per game](https://www.nba.com/news/history-this-date-in-nba-jan). Multi-team seasons have each team split and one `TOT`
 with aggregate totals. Normalize real team aliases (`BRK` → `BKN`, `CHO` → `CHA`,
 `PHO` → `PHX`) and aggregate markers (`2TM`, `3TM` → `TOT`). Use the real historical
 team for each split, including seasons before a move to the guide team. The loader uses the

@@ -55,6 +55,7 @@ const columns = {
 };
 
 export const historyYears = [2021, 2022, 2023, 2024, 2025];
+const longestGameMinutes = 48 + 6 * 5;
 
 export function historyTotals(rows, report) {
     const totals = [];
@@ -70,7 +71,8 @@ export function historyTotals(rows, report) {
         const [total = splits[0]] = aggregates;
         for (const row of entries) {
             report(row.teamCode === "TOT" || row.games <= 82, `${year} ${row.teamCode} exceeds 82 games`);
-            report(row.minutes <= 48 * row.games, `${year} ${row.teamCode} exceeds regulation minutes; verify overtime against box scores`);
+            report(row.minutes <= longestGameMinutes * row.games,
+                `${year} ${row.teamCode} minutes exceed even six overtimes per appearance`);
             const tsAttempts = row.fieldGoalsAttempted + 0.44 * row.freeThrowsAttempted;
             const ts = tsAttempts ? row.points / (2 * tsAttempts) : null;
             const efg = row.fieldGoalsAttempted ? (row.fieldGoalsMade + 0.5 * row.threesMade) / row.fieldGoalsAttempted : null;
@@ -214,7 +216,8 @@ export function readLiteralInserts(file, allowedTables, directory = seedDir) {
                     number: Number.isFinite(literal),
                 }[type];
                 if (!valid || (literal !== null && min !== undefined && literal < min)) {
-                    const expected = type === "text" ? "a quoted string" : min === 0 ? "a nonnegative integer" : type === "integer" ? "an integer" : "a number";
+                    const descriptions = {text: "a quoted string", integer: "an integer", number: "a number"};
+                    const expected = min === 0 ? "a nonnegative integer" : descriptions[type];
                     fail(`${table}.${key} requires ${expected}${nullable ? " or NULL" : ""}`, offset);
                 }
                 row[key] = literal;

@@ -95,6 +95,7 @@ const historyInsert = `INSERT INTO HistoricalSeasonStat (${Object.keys(line).joi
 test("team workloads, aggregate rounding and shooting denominators are checked independently", () => {
     const totals = (...rows) => historyTotals(rows, (valid, message) => assert.ok(valid, message));
     for (const games of [83, 560]) assert.throws(() => totals({...line, games}), /82 games/);
+    totals({...line, games: 1, minutes: 51});
     assert.throws(() => totals({...line, minutes: 9000}), /minutes/);
     const split = {...line, teamCode: "LAL", games: 82};
     const total = Object.fromEntries(Object.entries(line).map(([key, value]) => [key, value * 2]));

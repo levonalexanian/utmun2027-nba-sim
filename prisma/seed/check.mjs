@@ -133,7 +133,10 @@ function checkPeople(db, people, rosters, openingSeason, team, report) {
         report(sameHistory(rows, stats), `${file}: loaded historical stats differ from file; rebuild the scratch DB`);
         report(player.openingSalaryCost === salaryTier(player.salary2025Usd),
             `${slug}: incorrect computed opening salary cost`);
-        for (const {seasonYear, teamCode, abbreviation, isExpansion} of rows) {
+        for (const {seasonYear, teamCode, abbreviation, isExpansion, games, minutes} of rows) {
+            if (minutes > games * 48) {
+                console.warn(`${slug}: verify overtime minutes for ${seasonYear} ${teamCode} against the box scores`);
+            }
             report(teamCode === "TOT" || (teamCode === abbreviation && !isExpansion),
                 `${slug}: ${seasonYear} has invalid historical team ${teamCode}`);
         }
