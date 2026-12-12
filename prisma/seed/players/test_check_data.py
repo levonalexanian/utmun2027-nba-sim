@@ -67,6 +67,15 @@ class OpeningAuditTest(unittest.TestCase):
                     audit["check_player_facts"](self.db)
                 self.db.rollback()
 
+    def test_experience_excludes_missed_seasons_and_counts_trades_once(self):
+        audit["check_experience"](self.db)
+        for slug, inflated, expected in (("ej-liddell", 4, 3), ("ben-simmons", 9, 7), ("collin-sexton", 10, 8)):
+            with self.subTest(slug=slug):
+                self.db.execute("UPDATE Player SET yearsPro=? WHERE slug=?", (inflated, slug))
+                with self.assertRaisesRegex(ValueError, f"{slug}: yearsPro should be {expected}"):
+                    audit["check_experience"](self.db)
+                self.db.rollback()
+
     def test_age_floor(self):
         self.db.execute("UPDATE Player SET birthDate='2010-01-01' WHERE slug='jeremy-jenkins'")
         with self.assertRaisesRegex(ValueError, "jeremy-jenkins: must turn 19"):

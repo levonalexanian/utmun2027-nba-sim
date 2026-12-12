@@ -117,9 +117,15 @@ These estimates use the [G League’s 636,435 annual rate](https://gleague.nba.c
 
 ## Independent seed data check
 
-Full `make seed-check` runs the offline player, prospect and draft-pick checks. To also
-verify the rotation, build a full scratch database and download `per100.csv` and
-`box_scores.csv` from the pinned
+[Prior seasons](seasons-before-2021.tsv) counts distinct NBA seasons through 2020–21
+with games played. Match each player's Basketball-Reference ID in `sources.tsv` to
+[Player Totals.csv](https://raw.githubusercontent.com/sumitrodatta/bball-reference-datasets/2193619c0ebb671b8a3ce495edfbeaa666726e5c/Data/Player%20Totals.csv).
+Filter to `lg = NBA`, `g > 0` and ending year `season <= 2021`. Omit zero counts.
+The audit adds distinct seasons with appearances from the five seeded years.
+
+`make seed-check SEED_CHECK_MODE=full` runs the offline player, prospect and draft-pick
+checks. To also verify the rotation, build a full scratch database and download
+`per100.csv` and `box_scores.csv` from the pinned
 2025–26 dataset into that scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
 
 ```sh

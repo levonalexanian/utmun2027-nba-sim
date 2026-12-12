@@ -89,6 +89,24 @@ def check_player_facts(db):
     validate(row == (0.530,), "cj-mccollum: expected .530 effective FG for 2024 NOP")
 
 
+def check_experience(db):
+    prior = {row["slug"]: int(row["seasons"])
+             for row in read_rows(SEED / "players" / "seasons-before-2021.tsv", "\t")}
+    players = db.execute("""
+        SELECT p.slug, p.yearsPro, COUNT(DISTINCT s.seasonYear)
+        FROM Player p LEFT JOIN HistoricalSeasonStat s
+            ON s.playerId = p.id AND s.games > 0 AND s.seasonYear BETWEEN 2021 AND 2025
+        WHERE NOT EXISTS (SELECT 1 FROM DraftProspect WHERE playerId = p.id)
+        GROUP BY p.id
+    """)
+    errors = []
+    for slug, years, recent in players:
+        expected = prior.get(slug, 0) + recent
+        if years != expected:
+            errors.append(f"{slug}: yearsPro should be {expected}, got {years}")
+    validate(not errors, "\n".join(errors))
+
+
 def check_board(year, board, actual):
     validate(len(board) >= 64, f"{year}: expected at least 64 ranked prospects")
     previous = 0
@@ -185,6 +203,7 @@ def main():
         if not args.database_only:
             check_rotations(db, args.source_directory)
         check_player_facts(db)
+        check_experience(db)
         check_prospects(db)
         check_picks(db)
     print("Seed data audit passed for player facts, prospect boards and draft picks.")
