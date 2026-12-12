@@ -218,6 +218,8 @@ jobs:
         run: mise exec terraform python aws-cli -- infra/tests/validate.sh
 
       - name: Exercise rollouts with the built application
+        env:
+          ROLLOUT_SKIP_FRONTEND_TESTS: ${{ needs.changes.outputs.frontend }}
         run: mise exec node python opam aws-cli terraform -- infra/tests/rollout.sh
 
   release:
@@ -235,8 +237,31 @@ jobs:
       - name: Verify release context exclusions
         run: bash .github/scripts/test-context.sh
 
+      - name: Cache ARM64 release build layers
+        id: release-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/release-cache
+          key: release-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('infra/Dockerfile', 'backend/nba_sim.opam*', 'frontend/package-lock.json') }}-${{ hashFiles('backend/**', 'frontend/**', 'prisma/migrations/**', 'infra/host/**', 'infra/scripts/check-opam-lock.sh', '.dockerignore') }}
+          restore-keys: |
+            release-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('infra/Dockerfile', 'backend/nba_sim.opam*', 'frontend/package-lock.json') }}-
+
       - name: Build and start the release
-        run: infra/tests/release.sh
+        env:
+          RELEASE_CACHE_FROM: ${{ runner.temp }}/release-cache
+          RELEASE_CACHE_HIT: ${{ steps.release-cache.outputs.cache-hit }}
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          docker buildx create --driver docker-container --use \
+            --driver-opt image=moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          if [[ $RELEASE_CACHE_HIT != true ]]; then
+            export RELEASE_CACHE_TO="$RUNNER_TEMP/release-cache-new"
+          fi
+          infra/tests/release.sh
+          if [[ -n ${RELEASE_CACHE_TO:-} ]]; then
+            if [[ -d $RELEASE_CACHE_FROM ]]; then mv "$RELEASE_CACHE_FROM" "$RUNNER_TEMP/release-cache-old"; fi
+            mv "$RELEASE_CACHE_TO" "$RELEASE_CACHE_FROM"
+          fi
 
   e2e:
     name: Conference end to end

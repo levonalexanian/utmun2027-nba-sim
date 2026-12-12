@@ -4,7 +4,11 @@ unset PYTHONOPTIMIZE
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 if [[ $# == 0 ]]; then
-    make check-frontend
+    if [[ ${ROLLOUT_SKIP_FRONTEND_TESTS:-false} == true ]]; then
+        npm --prefix frontend run build
+    else
+        make check-frontend
+    fi
     (cd backend && opam exec -- dune build bin/main.exe)
     make db-fresh DB_PATH="$scratch/league.db" SEED_CHECK_MODE=full
     if [[ -z ${LITESTREAM_BINARY:-} ]]; then
