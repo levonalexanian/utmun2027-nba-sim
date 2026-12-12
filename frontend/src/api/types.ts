@@ -35,6 +35,7 @@ type Injury = { playerSlug: string; playerName: string; description: string; gam
 export type GameDetail = { game: Game; home: Box; away: Box; injuries: Injury[] };
 export type PlayerCard = {
   id: number; slug: string; name: string; position: string; secondaryPosition: string | null;
+  openingSalaryCost: number; activeSalaryCost: number | null;
   team: string | null; jerseyNumber: string | null; salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
 };
 export type RosterPlayer = PlayerCard & { rotationOrder: number | null; isStarter: boolean; targetMinutes: number | null; overall: number | null };

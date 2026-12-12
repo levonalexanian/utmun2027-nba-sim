@@ -27,9 +27,13 @@ it("matches display names and folded slugs and keeps the recorded catalog in liv
   for (const q of ["  Luka Dončić  ", "LUKA-DONCIC", "luka doncic"]) {
     await expect(demo.players({ q })).resolves.toMatchObject({ players: [expect.objectContaining({ slug: "luka-doncic" })] });
   }
+  const cam = (await demo.players({ q: "cam-christie" })).players[0]!;
+  expect(cam.slug).toBe("cameron-christie");
+  expect(cam.activeSalaryCost).toBe(cam.salaryCost);
   const found = await demo.players({ q: "lonzo-ball", pool: "FREE_AGENT" });
   const profile = await demo.player("lonzo-ball");
   expect(found.players[0]).toEqual(profile.player);
+  expect(profile.player.activeSalaryCost).toBeNull();
   expect((await demo.players()).players).toHaveLength(50);
   expect((await demo.players()).nextOffset).toBe(50);
   const all: PlayerCard[] = [];

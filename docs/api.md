@@ -52,6 +52,7 @@ Types in the tables refer to the shapes below. List endpoints with `limit` and `
 | `/api/popularity` | `season?, limit?, offset?` | `{value, history: PopularityChange[], nextOffset}` |
 
 - Schedule stages are `REGULAR_SEASON`, `PLAY_IN`, and `PLAYOFFS`. Game day numbers are positive and continue across stages within the same season. With neither a day nor a team, the response uses the most recent publicly revealed game day (or the first scheduled day). With only a team, the response lists that team's games in chronological order. A team page includes up to five recent finals and ten transactions for that team.
+- On a roster, `salaryCost` is the active charge or 0 for an inactive contract. Unrostered cards use `openingSalaryCost`. `activeSalaryCost` is null without an effective contract. Committee draft results supply the bio year and pick when selected. After a draft closes, unsigned players from that class can be listed by the Office.
 - Player positions are `PG`, `SG`, `SF`, `PF`, and `C`. The position filter matches primary and secondary positions. `pool` accepts `ROSTER`, `FREE_AGENT`, or `PROSPECT`. `q` matches a name or slug. Player logs return up to 25 games, newest first.
 - Leader stats are `PTS`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `MIN`, `FG_PCT`, `THREE_PCT`, and `FT_PCT`. The default is `PTS`. Counting stats are per game, percentages are fractions, and only revealed regular-season appearances count. Qualification requires at least one game and at least 50% of the average number of revealed games per team, rounded up. Percentages require at least one attempt. The leaders limit defaults to 20.
 - Popularity history pages start with the most recent changes and return each page in ascending ID order. `value` reports the current meter or the value at the end of a completed season, including a season with zero changes.
@@ -102,6 +103,7 @@ type Injury = {playerSlug: string; playerName: string; description: string; game
 type PlayerCard = {
   id: number; slug: string; name: string; position: string;
   secondaryPosition: string | null; team: string | null; jerseyNumber: string | null;
+  openingSalaryCost: number; activeSalaryCost: number | null;
   salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
 };
 type RosterPlayer = PlayerCard & {rotationOrder: number | null; isStarter: boolean;

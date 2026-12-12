@@ -29,9 +29,23 @@ type DraftRecording = Required<Pick<Recording, "status" | "teams" | "draft">> & 
   firstPick: { selection: Draft["picks"][number]; onTheClock: number | null; player: PlayerDetail };
 };
 
-const regular = regularData as Recording;
+function recording<T>(value: unknown): T {
+  // The opening recordings predate salary breakdowns and contain no contract amendments.
+  function hydrate(item: unknown) {
+    if (!item || typeof item !== "object") return;
+    if ("slug" in item && "salaryCost" in item && "team" in item && !("openingSalaryCost" in item)) {
+      Object.assign(item, { openingSalaryCost: item.salaryCost, activeSalaryCost: item.team ? item.salaryCost : null });
+    } else {
+      Object.values(item).forEach(hydrate);
+    }
+  }
+  hydrate(value);
+  return value as T;
+}
+
+const regular = recording<Recording>(regularData);
 const playoffs = playoffsData as Recording;
-const opening = draftData as DraftRecording;
+const opening = recording<DraftRecording>(draftData);
 const { selection, onTheClock, player } = opening.firstPick;
 const draft = {
   status: opening.status, teams: opening.teams, draft: opening.draft,
@@ -91,7 +105,7 @@ function readPlayers(players: PlayerCard[], query: Query) {
   const name = String(query.q ?? "").trim();
   const slug = foldSlug(name);
   const matches = players.filter((player) =>
-    (!name || player.name.toLowerCase().includes(name.toLowerCase()) || slug !== "" && player.slug.includes(slug)) &&
+    (!name || player.name.toLowerCase().includes(name.toLowerCase()) || slug !== "" && (player.slug.includes(slug) || foldSlug(player.name).includes(slug))) &&
     (!query.team || player.team === query.team) &&
     (!query.position || [player.position, player.secondaryPosition].includes(String(query.position))) &&
     (!query.pool || query.pool === "ROSTER" && player.team || query.pool === "FREE_AGENT" && player.freeAgent || query.pool === "PROSPECT" && player.prospect));

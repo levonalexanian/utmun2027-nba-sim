@@ -610,7 +610,10 @@ describe("Office refreshes", () => {
   it("keeps a sibling tactics draft when saving a staff assignment refreshes the team", async () => {
     const baseline = recording.teamProfiles.BOS;
     const coach = { role: "HEAD_COACH", name: "Rehearsal coach", quality: 5, plan: null };
-    let team = { ...baseline, tactics: null, staff: [] } as TeamDetail;
+    const roster = baseline.roster.map(player => ({
+      ...player, openingSalaryCost: player.salaryCost, activeSalaryCost: player.salaryCost,
+    }));
+    let team = { ...baseline, roster, tactics: null, staff: [] } as TeamDetail;
     const fallback = publicRead.getMockImplementation()!;
     publicRead.mockImplementation((path, options) => path === "/teams/BOS" ? team : fallback(path, options));
     admin.mockImplementation((path, options) => {
