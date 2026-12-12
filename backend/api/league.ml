@@ -260,16 +260,25 @@ let cap_json season (count, used) =
         ("rosterMax", int season.roster_max);
       ])
 
-let room season (count, used) ~salary ~abbr =
-  if salary > season.max_salary then
-    Error.conflict "The salary exceeds the individual maximum.";
-  if count >= season.roster_max then
-    Error.conflict ("The roster is full for " ^ abbr ^ ".");
-  if used + salary > season.salary_cap then
-    let over = used + salary - season.salary_cap in
-    Error.conflict ~code:"CAP_EXCEEDED"
-      ~details:Json.(obj [ ("team", string abbr); ("overBy", int over) ])
-      (Printf.sprintf "%s would exceed its salary cap by %d." abbr over)
+type capacity_issue = Individual | Full | Cap of int
+
+let capacity season (count, used) ~salary =
+  if salary > season.max_salary then Some Individual
+  else if count >= season.roster_max then Some Full
+  else if used + salary > season.salary_cap then
+    Some (Cap (used + salary - season.salary_cap))
+  else None
+
+let reject_capacity ~abbr = function
+  | Individual -> Error.conflict "The salary exceeds the individual maximum."
+  | Full -> Error.conflict ("The roster is full for " ^ abbr ^ ".")
+  | Cap over ->
+      Error.conflict ~code:"CAP_EXCEEDED"
+        ~details:Json.(obj [ ("team", string abbr); ("overBy", int over) ])
+        (Printf.sprintf "%s would exceed its salary cap by %d." abbr over)
+
+let room season payroll ~salary ~abbr =
+  Option.iter (reject_capacity ~abbr) (capacity season payroll ~salary)
 
 let ensure_draft_salary season salary =
   if salary > season.max_salary then

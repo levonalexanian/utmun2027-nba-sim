@@ -837,35 +837,72 @@ async function editTeams(context) {
   return roster[0].slug;
 }
 
-async function freeAgency(context) {
-  const { get, admin, write } = context;
-  const listed = (await write("/free-agents", { playerSlug: fixturePlayers[2], allowedTeams: ["SEA"] }, 201)).data;
-  await write(`/free-agents/${listed.id}/bids`, { team: "LVJ", salaryCost: 2 }, 409);
-  await write(`/free-agents/${listed.id}/bids`, { team: "SEA", salaryCost: 9 }, 400);
-  await write(`/free-agents/${listed.id}/bids`, { team: "SEA", salaryCost: 2 }, 201);
-  const bid = (await write(`/free-agents/${listed.id}/bids`, { team: "SEA", salaryCost: 3 }, 201)).data;
-  assert.equal(bid.attempt, 2);
-  await write(`/free-agents/${listed.id}/bids`, { team: "SEA", salaryCost: 4 }, 409);
-  const adminListing = (await admin("/free-agents")).freeAgents.find((a) => a.id === listed.id);
-  assert.equal(adminListing.bids.length, 2);
-  assert.equal(adminListing.bids[1].valid, true);
+async function freeAgency({ get, admin, write, database }) {
+  const slug = fixturePlayers[2];
+  const listed = (await write("/free-agents", { playerSlug: slug, allowedTeams: ["SEA", "LVJ"] }, 201)).data;
+  const route = "/free-agents/" + listed.id;
+  const listing = async () => (await admin("/free-agents")).freeAgents.find((a) => a.id === listed.id);
+  const note = "Private negotiation";
+  const offer = (team, salaryCost, code, expectedBidRound = 1) =>
+    write(route + "/bids", { team, salaryCost, notes: note, expectedBidRound }, code);
+  await offer("BOS", 2, 409);
+  await offer("SEA", 9, 400);
+  const first = await offer("SEA", 1, 201);
+  assert.equal(first.data.capRoomAfter, 44);
+  assert.equal((await offer("SEA", 3, 409)).error.code, "BID_UNAVAILABLE");
+  const tie = await offer("LVJ", 1, 201);
+  await offer("SEA", 3, 409);
+  await write(`/audit/${tie.auditId}/undo`);
+  const competing = await offer("LVJ", 2, 201);
+  const rebid = await offer("SEA", 3, 201);
+  assert.equal(rebid.data.attempt, 2);
+  assert.equal((await offer("SEA", 4, 409)).error.code, "BID_LIMIT");
+  const adminListing = await listing();
+  assert.deepEqual(adminListing.bids.map((b) => b.valid), [false, true, true]);
+  assert.equal(adminListing.bids[0].status, "WITHDRAWN");
+  const privateIds = [first, competing, rebid].map((item) => item.auditId);
+  const audit = (await admin("/audit?kind=FREE_AGENT_BID")).entries;
+  for (const id of privateIds) assert.equal(audit.find((item) => item.id === id).after.notes, note);
+  for (const endpoint of ["/transactions", "/transactions?kind=FREE_AGENT_BID", "/teams/SEA", "/teams/LVJ", "/players/" + slug, "/free-agents"]) {
+    const view = await get(endpoint);
+    assert.ok(!JSON.stringify(view).includes(note));
+    assert.ok(!(view.transactions ?? []).some((e) => privateIds.includes(e.id)));
+  }
   const publicListing = (await get("/free-agents")).freeAgents.find((a) => a.id === listed.id);
   assert.equal(publicListing.salaryCost, null);
   assert.equal(publicListing.bids, undefined);
-  const signing = await write(`/free-agents/${listed.id}/award`, { bidId: bid.id });
+  assert.equal(publicListing.attemptsUsed, undefined);
+  assert.equal((await write(route + "/award", { bidId: first.data.id }, 409)).error.code, "BID_UNAVAILABLE");
+  const signing = await write(route + "/award", { bidId: rebid.data.id });
   assert.equal(signing.data.salaryCost, 3);
-  assert.equal((await get(`/players/${fixturePlayers[2]}`)).player.team, "SEA");
-  const released = await write(`/players/${fixturePlayers[2]}/release`, { fromTeam: "SEA", reason: "Fixture release" });
+  assert.equal((await get("/transactions")).transactions[0].id, signing.auditId);
+  assert.equal((await get("/players/" + slug)).player.team, "SEA");
+  const settled = await listing();
+  assert.deepEqual(settled.bids.map((b) => b.status), ["WITHDRAWN", "REJECTED", "APPROVED"]);
+  assert.ok(settled.bids.every((b) => b.decidedAt && b.capRoomAfter === null));
+  const released = await write(`/players/${slug}/release`, { fromTeam: "SEA", reason: "Fixture release" });
   assert.equal(released.data.status, "AVAILABLE");
   assert.equal(released.data.id, listed.id);
-  const reopened = (await admin("/free-agents")).freeAgents.find((a) => a.id === released.data.id);
+  const reopened = await listing();
+  assert.equal(reopened.bidRound, 2);
+  assert.deepEqual(reopened.attemptsUsed, { SEA: 2, LVJ: 1 });
   assert.deepEqual(reopened.bids, []);
-  await write(`/free-agents/${released.data.id}/award`, { bidId: bid.id }, 400);
-  await write(`/free-agents/${released.data.id}/bids`, { team: "SEA", salaryCost: 2 }, 409);
-  const other = await write(`/free-agents/${released.data.id}/bids`, { team: "LVJ", salaryCost: 2 }, 201);
-  assert.equal(other.data.attempt, 1);
-  assert.ok((await admin("/audit?kind=FREE_AGENT_BID")).entries.length >= 3);
-  await write(`/free-agents/${released.data.id}/close`, { reason: "Fixture closure" });
+  await write(route + "/award", { bidId: rebid.data.id }, 400);
+  assert.equal((await offer("SEA", 2, 409, 2)).error.code, "BID_LIMIT");
+  await offer("LVJ", 2, 409);
+  const other = await offer("LVJ", 2, 201, 2);
+  assert.equal(other.data.attempt, 2);
+  await write(route + "/close", { expectedBidRound: 1 }, 409);
+  assert.equal((await listing()).bids[0].status, "PENDING");
+  await write(route + "/close", { expectedBidRound: 2, reason: "Fixture closure" });
+  const closed = await listing();
+  assert.equal(closed.status, "WITHDRAWN");
+  assert.equal(closed.bids[0].status, "WITHDRAWN");
+  assert.ok(closed.bids[0].decidedAt);
+  database((db) => db.prepare("UPDATE FreeAgentBid SET status='PENDING', decidedAt=NULL WHERE id=?").run(first.data.id));
+  assert.equal((await admin("/overview")).pendingBids, 0);
+  await write("/free-agents", { playerSlug: slug }, 201);
+  assert.equal(database((db) => db.prepare("SELECT status FROM FreeAgentBid WHERE id=?").get(first.data.id).status), "WITHDRAWN");
 }
 
 async function job(context, mode, confirmation = {}, { cancel = false, atStart, whileRunning, expectedPreview } = {}) {
@@ -1164,7 +1201,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal((await advance("DRAFT")).data.phase, "FREE_AGENCY");
   const restricted = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
   assert.deepEqual(restricted.allowedTeams, ["SEA"]);
-  await write(`/free-agents/${restricted.id}/bids`, { team: "LVJ", salaryCost: 1 }, 409);
+  await write(`/free-agents/${restricted.id}/bids`, { team: "LVJ", salaryCost: 1, expectedBidRound: restricted.bidRound }, 409);
 }
 
 
@@ -1455,7 +1492,7 @@ await test("Reject a legacy bid history containing only attempt two", async () =
       INSERT INTO FreeAgentBid(freeAgentId,teamId,attempt,salaryCost)
       SELECT ?,id,2,1 FROM Team WHERE abbreviation='SEA'
     `).run(id));
-    const denied = await write(`/free-agents/${id}/bids`, { team: "SEA", salaryCost: 1 }, 409);
+    const denied = await write(`/free-agents/${id}/bids`, { team: "SEA", salaryCost: 1, expectedBidRound: 1 }, 409);
     assert.equal(denied.error.code, "BID_LIMIT");
     assert.equal(denied.error.details.field, "team");
   });
@@ -1512,3 +1549,44 @@ await test("Settle and trade a future Denver first without changing the current 
     }, 201);
     assert.deepEqual(await admin("/draft"), before);
   }, { synthetic: false }));
+
+await test("Publish offseason eligibility before accepting bids", () => runCase(async ({ get, database, write }) => {
+  database((db) => db.exec("UPDATE SimSeason SET phase='OFFSEASON' WHERE startYear=2026"));
+  const announced = await write("/free-agents", { playerSlug: fixturePlayers[2] }, 201);
+  const listing = await write("/free-agents", { playerSlug: fixturePlayers[2], allowedTeams: ["SEA"] }, 201);
+  assert.equal(announced.data.id, listing.data.id);
+  assert.deepEqual((await get("/free-agents")).freeAgents.find((a) => a.id === listing.data.id).allowedTeams, ["SEA"]);
+  await write(`/free-agents/${listing.data.id}/bids`, { expectedBidRound: 2, team: "SEA", salaryCost: 1 }, 409);
+  await write(`/free-agents/${listing.data.id}/award`, { bidId: 1 }, 409);
+}));
+
+for (const constraint of ["salaryCap", "rosterMax"]) {
+  await test("Recheck " + constraint + " before awarding competing offers", () => runCase(async ({ admin, database, get, write }) => {
+    database((db) => db.exec(`
+      UPDATE SimSeason SET phase='FREE_AGENCY' WHERE startYear=2026;
+      DELETE FROM RosterSpot WHERE teamId=1 AND rotationOrder=15;
+      DELETE FROM FreeAgentAllowedTeam;
+      UPDATE SimSeason SET salaryCap=${constraint === "salaryCap" ? 18 : 45};
+      UPDATE LeagueSettings SET rosterMax=${constraint === "rosterMax" ? 15 : 16};
+    `));
+    const [a, b] = (await admin("/free-agents")).freeAgents;
+    const bid = async (agent, team) => (await write(`/free-agents/${agent.id}/bids`, { expectedBidRound: 1, team, salaryCost: 3 }, 201)).data;
+    const prior = await bid(a, "BOS");
+    const stale = await bid(b, "BOS");
+    const alternate = await bid(b, "LVJ");
+    assert.equal(stale.valid, true);
+    await write(`/free-agents/${a.id}/award`, { bidId: prior.id });
+    const listing = async () => (await admin("/free-agents")).freeAgents.find((row) => row.id === b.id);
+    const before = await listing();
+    assert.equal(before.bids[0].valid, false);
+    assert.equal((await write(`/free-agents/${b.id}/award`, { bidId: stale.id }, 409)).error.code, "BID_UNAVAILABLE");
+    assert.deepEqual(await listing(), before);
+    assert.equal((await get("/players/" + b.player.slug)).contract, null);
+    await write(`/free-agents/${b.id}/award`, { bidId: alternate.id });
+    assert.deepEqual((await listing()).bids.map((e) => e.status), ["REJECTED", "APPROVED"]);
+    assert.equal((await get("/players/" + b.player.slug)).contract.salaryCost, 3);
+    const team = await get("/teams/LVJ");
+    assert.equal(team.cap.used, 3);
+    assert.equal(team.roster[0].slug, b.player.slug);
+  }));
+}

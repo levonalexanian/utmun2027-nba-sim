@@ -129,6 +129,6 @@ export type Expansion = {
   picks: { id: number; pickNumber: number; fromTeam: string; toTeam: string; playerSlug: string; playerName: string; pickedAt: string }[];
 };
 export type Bid = { id: number; team: string; attempt: number; salaryCost: number; status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"; notes: string | null; createdAt: string; decidedAt: string | null; capRoomAfter: number | null; valid: boolean };
-export type OfficeFreeAgent = FreeAgent & { bids: Bid[] };
+export type OfficeFreeAgent = FreeAgent & { bidRound: number; attemptsUsed: Record<string, number>; bids: Bid[] };
 export type Settings = { seasonYear: number; salaryCap: number; maxIndividualSalary: number; rosterMin: number; rosterMax: number };
 export type Rotation = { playerSlug: string; rotationOrder: number | null; isStarter: boolean; targetMinutes: number | null };

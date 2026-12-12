@@ -12,7 +12,9 @@ let pending = function
 let count db scope =
   let where, args = pending scope in
   scalar_int db
-    ("SELECT COUNT(*) AS value FROM FreeAgentBid b WHERE " ^ where)
+    ("SELECT COUNT(*) AS value FROM FreeAgentBid b JOIN FreeAgent current ON \
+      current.id=b.freeAgentId AND current.bidRound=b.bidRound AND \
+      current.status='AVAILABLE' WHERE " ^ where)
     args
 
 let withdraw db scope =
