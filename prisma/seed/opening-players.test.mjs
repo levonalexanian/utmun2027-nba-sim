@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readLiteralInserts} from "./inputs.mjs";
+
+function records(slug) {
+    return readLiteralInserts(`players/${slug}.sql`, ["Player", "HistoricalSeasonStat"]);
+}
+
+function player(slug) {
+    return records(slug).get("Player")[0];
+}
+
+test("opening bios distinguish college appearances from the last pre-NBA team", () => {
+    const schools = {
+        "naz-reid": "LSU", "neemias-queta": "Utah State", "sam-merrill": "Utah State",
+        "tari-eason": "LSU", "thomas-sorber": "Georgetown", "trendon-watford": "LSU",
+    };
+    for (const [slug, college] of Object.entries(schools)) {
+        assert.equal(player(slug).college, college, slug);
+        assert.equal(player(slug).previousTeam, college, slug);
+    }
+    const teams = {
+        "gary-payton-ii": "Rio Grande Valley Vipers",
+        "haywood-highsmith": "Delaware Blue Coats",
+        "jamaree-bouyea": "Sioux Falls Skyforce",
+        "javonte-green": "Ratiopharm Ulm",
+        "micah-potter": "Sioux Falls Skyforce",
+        "mouhamadou-gueye": "Raptors 905",
+        "naeqwan-tomlin": "Cleveland Charge",
+        "nikola-vucevic": "Budućnost VOLI",
+        "pat-spencer": "Santa Cruz Warriors",
+        "pete-nance": "Cleveland Charge",
+        "quenton-jackson": "Capital City Go-Go",
+        "royce-oneale": "Gran Canaria",
+        "seth-curry": "Santa Cruz Warriors",
+        "shaedon-sharpe": "Dream City Christian Academy",
+        "tolu-smith": "Motor City Cruise",
+    };
+    for (const [slug, previousTeam] of Object.entries(teams)) {
+        assert.equal(player(slug).previousTeam, previousTeam, slug);
+    }
+    assert.equal(player("nikola-vucevic").college, "USC");
+    assert.equal(player("royce-oneale").college, "Baylor");
+    assert.equal(player("shaedon-sharpe").college, null);
+    assert.equal(player("pat-spencer").college, "Northwestern");
+});
+
+test("known undrafted classes carry a year without a pick", () => {
+    const classes = {
+        "naeqwan-tomlin": 2024, "naz-reid": 2019, "pat-spencer": 2020,
+        "pete-nance": 2023, "quenton-jackson": 2022, "sam-hauser": 2021,
+        "seth-curry": 2013, "spencer-jones": 2024, "tolu-smith": 2024,
+    };
+    for (const [slug, year] of Object.entries(classes)) {
+        const {draftYear, draftPickNumber} = player(slug);
+        assert.equal(draftYear, year, slug);
+        assert.equal(draftPickNumber, null, slug);
+    }
+});

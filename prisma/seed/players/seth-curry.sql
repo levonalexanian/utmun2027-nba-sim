@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'seth-curry', 203552, 'Seth Curry', 'SG', 'PG',
     73, 185, '1990-08-23', 'USA', 'Duke', 'Santa Cruz Warriors',
-    NULL, NULL, 12, '31', 2777830
+    2013, NULL, 12, '31', 2777830
 );
 
 INSERT INTO "HistoricalSeasonStat" (

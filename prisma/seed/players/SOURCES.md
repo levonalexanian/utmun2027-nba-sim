@@ -1,6 +1,6 @@
 # Opening player sources
 
-The NBA register and the existing player citations identify the last college program played for. `previousTeam` records the last team or school played for before the player's first regular-season NBA roster stint. Training camp and summer league alone do not start that stint. College can match `previousTeam` when there was no intervening team. `yearsPro` counts completed seasons with at least one NBA regular-season appearance through 2025–26. [NBA 2025–26 roster archive](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_rosters) · [Pinned Basketball-Reference career and season exports](https://github.com/sumitrodatta/bball-reference-datasets/tree/2193619c0ebb671b8a3ce495edfbeaa666726e5c/Data)
+The NBA register and the existing player citations identify the last college program played for. `previousTeam` records the last team or school played for before the player's first regular-season NBA roster stint. Training camp and summer league alone do not start that stint. For a known undrafted class, record the year in `draftYear` and leave `draftPickNumber` null. Leave both fields null for an unknown draft history. College can match `previousTeam` when there was no intervening team. `yearsPro` counts completed seasons with at least one NBA regular-season appearance through 2025–26. [NBA 2025–26 roster archive](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_rosters) · [Pinned Basketball-Reference career and season exports](https://github.com/sumitrodatta/bball-reference-datasets/tree/2193619c0ebb671b8a3ce495edfbeaa666726e5c/Data)
 
 | Player | Bio evidence |
 | --- | --- |
@@ -26,12 +26,21 @@ The NBA register and the existing player citations identify the last college pro
 | Malachi Smith | [Undrafted in 2023 and spent two seasons in the G League before his NBA debut](https://gleague.nba.com/news/raptors-convert-malachi-smith-to-two-way-contract) |
 | Micah Potter | [Sioux Falls–Detroit call-up](https://siouxfalls.gleague.nba.com/news/behind-the-scenes-of-an-nba-call-up-part-one-the-rookies) |
 | Mouhamadou Gueye | [Toronto signing from Raptors 905](https://www.nba.com/raptors/news/raptors-sign-gueye-to-two-way-contract) |
-| Nae’Qwan Tomlin | [Cleveland Charge season and Cavaliers call-up](https://www.nba.com/cavaliers/news/features-naeqwan-tomlin-250724) |
+| Nae’Qwan Tomlin | [Cleveland Charge season and Cavaliers call-up](https://www.nba.com/cavaliers/news/features-naeqwan-tomlin-250724) · [Undrafted in 2024](https://www.nba.com/news/starting-5-july-14-2025) |
 | Pat Spencer | [Santa Cruz, Northwestern and undrafted in 2020](https://gleague.nba.com/news/warriors-sign-guard-pat-spencer-to-two-way-contract) |
 | Pete Nance | [Cleveland Charge call-up after going undrafted in 2023](https://cleveland.gleague.nba.com/news/nance-earns-nba-call-up-from-cavaliers) |
 | Quenton Jackson | [Capital City Go-Go and undrafted in 2022](https://www.nba.com/wizards/news/wizards-sign-quenton-jackson-to-two-way-contract) |
-| Seth Curry | [Memphis signing from Santa Cruz after Duke](https://www.nba.com/grizzlies/news/grizzlies-sign-seth-curry-131224) |
+| Seth Curry | [Memphis signing from Santa Cruz after Duke, undrafted in 2013](https://www.nba.com/grizzlies/news/grizzlies-sign-seth-curry-131224) |
 | Tolu Smith | [Detroit and Motor City career after going undrafted in 2024](https://detroit.gleague.nba.com/news/detroit-pistons-sign-tolu-smith) |
+| Naz Reid | [Undrafted out of LSU in 2019](https://www.nba.com/news/naz-reid-timberwolves-agree-on-3-year-deal) |
+| Neemias Queta | [Utah State from 2018 to 2021](https://www.nba.com/player/1629674/neemias-queta/bio) |
+| Nikola Vučević | [Budućnost VOLI game log](https://www.aba-liga.com/player/2109/11/1/nikola-vucevic/) · [After USC, before Philadelphia in December 2011](https://www.shamsports.com/players/nikola-vucevic) |
+| Royce O’Neale | [Gran Canaria in 2016–17 before signing with Utah](https://www.nba.com/jazz/news/jazz-sign-royce-oneale-contract-extension) |
+| Sam Hauser | [Undrafted in 2021](https://www.nba.com/news/sam-hauser-celtics-contract-extension) |
+| Shaedon Sharpe | [Finished at Dream City Christian Academy](https://www.nba.com/pacers/news/shaedon-sharpe-2022-draft-prospect) · [Enrolled at Kentucky without playing a game](https://www.nba.com/player/1631101/shaedon-sharpe/bio) |
+| Spencer Jones | [Undrafted in 2024](https://gleague.nba.com/news/nuggets-sign-spencer-jones-to-two-way-contract) |
+| Tari Eason | [LSU before the 2022 draft](https://www.nba.com/draft/2022/prospects/tari-eason) |
+| Thomas Sorber | [24 games for Georgetown](https://guhoyas.com/sports/mens-basketball/roster/thomas-sorber/16078) |
 
 ## 2025–26 contract reconciliation
 
