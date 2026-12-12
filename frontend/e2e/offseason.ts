@@ -73,7 +73,6 @@ export async function expansion(office: Page, delegate: Page) {
       assert(available, "Expected the ninth player from " + source + " to be eligible.");
       const eligible = board.available.filter((player) => player.team === source);
       expect(available.team).toBe(source);
-      const eligible = board.available.filter((player) => player.team === source);
       await search.fill(available.name);
       const selection = button(panel(office, "Available pool"), `${source} ${available.name} ${String(available.salaryCost)} cost`);
       async function choose() {

@@ -76,13 +76,13 @@ describe("league HTTP client", () => {
     await expect(office.simulatePreview(selection, controller.signal)).resolves.toEqual(preview);
     controller.abort();
     expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-    const [previewBody, launchBody] = fetcher.mock.calls.map(([, options]) => options?.body);
-    if (typeof previewBody !== "string" || typeof launchBody !== "string") throw new Error("Expected JSON simulation requests.");
+    const [previewBody, launchBody, alternatePreviewBody] = fetcher.mock.calls.map(([, options]) => options?.body);
+    if (typeof previewBody !== "string" || typeof launchBody !== "string" || typeof alternatePreviewBody !== "string") throw new Error("Expected JSON simulation requests.");
     expect(JSON.parse(previewBody)).toEqual(selection);
     expect(JSON.parse(launchBody)).toEqual({ ...selection, planVersion: preview.planVersion, confirmed: true });
     await expect(office.simulatePreview("DAY", undefined, 12)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     await expect(office.simulate({ mode: "WEEK", planVersion: "week", seriesId: 12 })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-    expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual(selection);
+    expect(JSON.parse(alternatePreviewBody)).toEqual(selection);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
