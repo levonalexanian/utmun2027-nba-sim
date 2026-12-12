@@ -1,5 +1,6 @@
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { OfficeShortcuts, ignoreShortcut, useOverview } from "./office-shell";
+import { ApiError } from "../api/transport";
 import type { PickRuling } from "../api/create-client";
 import { words } from "../ui/format";
 import type { OfficeDraft as Draft, Phase, Pick } from "../api/types";
@@ -19,7 +20,14 @@ function Lottery({ draft, active }: { draft: Draft; active: boolean }) {
   const lottery = draft.lottery;
   const totalWeight = lottery.teams.reduce((sum, item) => sum + item.weight, 0);
   const remaining = lottery.total - lottery.revealedCount;
-  const reveal = () => action.run(() => action.api.revealLottery(draft.year, lottery.revealedCount), `Lottery slot #${remaining} revealed.`, undefined, ["draft"]);
+  const reveal = () => action.run(async () => {
+    try {
+      return await action.api.revealLottery(draft.year, lottery.revealedCount);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) action.refresh(["draft"]);
+      throw error;
+    }
+  }, `Lottery slot #${remaining} revealed.`, undefined, ["draft"]);
 
   const revealNext = useEffectEvent(() => { if (!action.busy) void reveal(); });
   useEffect(() => {

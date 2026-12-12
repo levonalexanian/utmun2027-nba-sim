@@ -18,7 +18,7 @@ test.describe("lottery disclosure", () => {
     } },
   });
 
-  test("reveals each slot to an already-open projector", async ({ page: office, baseURL, browser }) => {
+  test.beforeEach(async ({ page: office }) => {
     await unlock(office);
     await advance(office, 2026, "Regular season");
     await simulate(office, "To end of season", { games: 1312 });
@@ -28,6 +28,27 @@ test.describe("lottery disclosure", () => {
     await release(office, (await simulate(office, "Finish playoffs")).gameIds);
     await advance(office, 2026, "Complete");
     await advance(office, 2027, "Offseason");
+  });
+
+  test("refreshes a stale lottery without revealing a second slot", async ({ page: office }) => {
+    await advance(office, 2027, "Draft lottery");
+    await office.goto("/office/draft");
+    await button(office, "Run lottery").click();
+    await officeResponse(office, "/lottery/run", () => confirm(office, "Run lottery"));
+    const reveal = button(office, /^Reveal pick #16 /);
+    await expect(reveal).toBeEnabled();
+    const competing = await office.request.post("/api/admin/lottery/reveal", {
+      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      data: { count: 1, expectedSeasonYear: 2027, expectedRevealedCount: 0 },
+    });
+    expect(competing.status()).toBe(200);
+    const { error } = await officeResponse<{ error: ApiProblem }>(office, "/lottery/reveal", () => reveal.click(), { status: 409 });
+    expect(error.message).toContain("The lottery has changed.");
+    await expect(button(office, /^Reveal pick #15 /)).toBeEnabled();
+    expect((await officeGet<Draft>(office, "/draft")).lottery.revealedCount).toBe(1);
+  });
+
+  test("reveals each slot to an already-open projector", async ({ page: office, baseURL, browser }) => {
     const audience = await browser.newContext({ baseURL });
     try {
       const delegate = await audience.newPage();
