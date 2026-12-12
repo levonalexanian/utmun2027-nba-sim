@@ -12,7 +12,10 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
   await page.setViewportSize({ width: 768, height: 900 });
   await record(page, "/standings", regular.standings);
   await record(page, "/teams", regular.teams);
-  await record(page, "/players", { players: [regular.playerProfiles["jayson-tatum"].player], nextOffset: null });
+  await page.route("**/api/players*", (route) => {
+    const query = new URL(route.request().url()).searchParams.get("q");
+    return route.fulfill({ json: { players: query === "Jayson" ? [regular.playerProfiles["jayson-tatum"].player] : [], nextOffset: null } });
+  });
   await page.goto("/standings");
 
   const panel = page.getByRole("tabpanel");
@@ -21,6 +24,13 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
   await page.getByRole("tab", { name: "Eastern" }).press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "Western" })).toBeFocused();
   await expect(panel).toHaveAccessibleName("Western");
+  await page.getByRole("button", { name: "Division", exact: true }).click();
+  await expect(page).toHaveURL(/conference=WEST&view=division/);
+  await page.reload();
+  await expect(panel).toHaveAccessibleName("Western");
+  await expect(page.getByRole("button", { name: "Division" })).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Conference" })).toHaveAttribute("aria-pressed", "true");
 
   const more = page.getByRole("button", { name: "More", exact: true });
   await more.press("Enter");
@@ -49,20 +59,25 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
 test("renders one connected bracket on desktop and round tabs on a phone", async ({ page }) => {
   const fixture = playoffs.playoffs;
   const first = fixture.series[0];
-  const semifinal = {
-    ...first, id: 900, slot: "E-SF2", round: "CONFERENCE_SEMIFINALS", higherSeedTeam: "TOR", lowerSeedTeam: "NYK",
-    higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: null, revealed: false,
-  };
-  await record(page, "/playoffs", { ...fixture, series: [{ ...first, higherSeedWins: 4, lowerSeedWins: 2, winnerTeam: first.higherSeedTeam, revealed: true }, semifinal] });
+  const semifinal = fixture.series.find((item) => item.slot === "E-SF1")!;
+  await record(page, "/playoffs", fixture);
   await page.goto("/playoffs");
   const opener = page.getByRole("article", { name: `${first.higherSeedTeam} versus ${first.lowerSeedTeam}` });
   await expect(opener).toHaveCount(1);
-  await expect(opener.getByText("4", { exact: true })).toBeVisible();
+  await expect(opener.locator("strong").first().filter({ hasText: "4" })).toBeVisible();
   await expect(opener.getByRole("img", { name: "Series winner" })).toBeAttached();
-  const semi = page.getByRole("article", { name: "TOR versus NYK" });
+  const semi = page.getByRole("article", { name: `${semifinal.higherSeedTeam} versus ${semifinal.lowerSeedTeam}` });
   await expect(semi).toBeVisible();
-  const [firstBounds, semiBounds] = await Promise.all([opener.boundingBox(), semi.boundingBox()]);
-  expect(semiBounds!.y).toBeGreaterThan(firstBounds!.y);
+  await checkBracket(page, 1);
+  for (const prefix of ["E", "W"]) {
+    const group = page.getByRole("heading", { name: prefix === "E" ? "Eastern Conference play-in" : "Western Conference play-in" }).locator("..");
+    const games = fixture.playIn.filter((game) => game.playInSlot?.startsWith(prefix));
+    await expect(group.getByRole("link")).toHaveCount(3);
+    for (const [i, game] of games.entries()) {
+      await expect(group.getByRole("link").nth(i)).toHaveAttribute("href", `/games/${game.id}`);
+      await expect(group.getByRole("link").nth(i)).toHaveAccessibleName([/Seeds 7–8/, /Seeds 9–10/, /Eighth-seed game/][i]);
+    }
+  }
   await expect(page.getByRole("tablist")).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -70,7 +85,16 @@ test("renders one connected bracket on desktop and round tabs on a phone", async
   await expect(semi).toBeHidden();
   await page.getByRole("tab", { name: "Semifinals", exact: true }).click();
   await expect(semi).toBeVisible();
-  await expect(semi.getByRole("img", { name: "Series winner" })).toHaveCount(0);
+  await expect(semi.getByRole("img", { name: "Series winner" })).toHaveCount(1);
+  await expect(page).toHaveURL(/round=CONFERENCE_SEMIFINALS/);
+  await page.reload();
+  await expect(semi).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByRole("heading")).toHaveText(["Eastern Conference", "Western Conference"]);
+  await semi.getByRole("button", { name: /View games/ }).press("Enter");
+  await expect(semi.getByRole("link").first()).toHaveAttribute("href", `/games/${semifinal.games[0].id}`);
+  await page.keyboard.press("Escape");
+  await page.goBack();
+  await expect(opener).toBeVisible();
 });
 
 test("guards theme storage and loads exact routes with recoverable chunk failures", async ({ page }) => {
@@ -257,4 +281,35 @@ test("leaves focus on Search when a slow page arrives and rejects invalid shared
   await expect(page.getByText("25–48")).toBeVisible();
   await expect(field).toBeFocused();
   expect(requests.some((params) => params.has("pool") || params.has("position"))).toBe(false);
+});
+
+async function checkBracket(page: Page, stroke: number) {
+  await expect(page.locator(".series-card")).toHaveCount(15);
+  await page.evaluate(() => document.fonts.ready);
+  const final = (await page.locator(".bracket-final article").boundingBox())!;
+  for (const side of ["E", "W"]) {
+    const slots = page.locator(`[data-side="${side}"] .bracket-slot`);
+    const boxes = await slots.evaluateAll((elements) => elements.map((e) => {
+      const rect = e.querySelector("article")!.getBoundingClientRect();
+      const line = getComputedStyle(e, "::after");
+      return { x: rect.x, y: rect.y + rect.height / 2, vertical: parseFloat(line.borderLeftWidth) + parseFloat(line.borderRightWidth),
+        horizontal: parseFloat(line.borderTopWidth) + parseFloat(line.borderBottomWidth) };
+    }));
+    for (const [a, b, next] of [[0, 1, 4], [2, 3, 5], [4, 5, 6]]) {
+      expect(Math.abs(boxes[next].y - (boxes[a].y + boxes[b].y) / 2)).toBeLessThan(1);
+      expect((boxes[next].x - boxes[a].x) * (side === "E" ? 1 : -1)).toBeGreaterThan(0);
+      for (const i of [a, b]) expect(boxes[i]).toMatchObject({ vertical: stroke, horizontal: stroke });
+    }
+    expect(Math.abs(boxes[6].y - final.y - final.height / 2)).toBeLessThan(1);
+    expect(boxes[6].horizontal).toBe(stroke);
+  }
+}
+
+test("aligns the projector bracket with scaled connectors", async ({ page }) => {
+  await record(page, "/playoffs", playoffs.playoffs);
+  await page.goto("/screen/bracket");
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: width * 9 / 16 });
+    await checkBracket(page, 2);
+  }
 });

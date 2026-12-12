@@ -8,7 +8,7 @@ import type { Draft, Game, PlayerDetail, Series } from "../api/types";
 import regular from "../api/fixtures/regular.json";
 import { fieldGoalRate, perGame, seasonAge, CapMeter, SalaryPips, StandingTable } from "./components";
 import { DraftBoard } from "./draft-board";
-import { Bracket } from "./playoffs";
+import { Bracket, PublicBracket } from "./playoffs";
 
 function open(path: string) {
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
@@ -92,7 +92,7 @@ describe("delegate pages", () => {
     const series: Series = {
       id: 1, slot: "E-1-8", round: "FIRST_ROUND", conference: "EAST",
       higherSeedTeam: "BOS", lowerSeedTeam: "TOR", higherSeed: 1, lowerSeed: 8,
-      higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: null, revealed: false, games: [],
+      higherSeedWins: 1, lowerSeedWins: 0, winnerTeam: "BOS", revealed: false, games: [],
     };
     const view = render(<Bracket projector series={[series]} />);
     const card = screen.getByRole("article", { name: "BOS versus TOR" });
@@ -102,11 +102,20 @@ describe("delegate pages", () => {
     expect(row("BOS").getByText("1", { selector: "strong" })).toBeTruthy();
     expect(row("TOR").getByText("0", { selector: "strong" })).toBeTruthy();
     expect(within(card).queryByRole("img", { name: "Series winner" })).toBeNull();
-    view.rerender(<Bracket projector series={[{ ...series, higherSeedWins: 4, lowerSeedWins: 2, winnerTeam: "BOS", revealed: true }]} />);
+    view.rerender(<Bracket projector series={[{ ...series, higherSeedWins: 4, lowerSeedWins: 2, revealed: true }]} />);
     expect(row("BOS").getByText("4", { selector: "strong" })).toBeTruthy();
     expect(row("TOR").getByText("2", { selector: "strong" })).toBeTruthy();
     expect(row("BOS").getByRole("img", { name: "Series winner" })).toBeTruthy();
     expect(row("TOR").queryByRole("img", { name: "Series winner" })).toBeNull();
+    const final = { ...series, higherSeedWins: 4, lowerSeedWins: 2 };
+    const bracket = (revealed: boolean) => <MemoryRouter><PublicBracket series={[{ ...final, revealed }]} /></MemoryRouter>;
+    view.rerender(bracket(false));
+    expect(screen.queryByRole("img", { name: "Series winner" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+    view.rerender(bracket(true));
+    expect(screen.getByRole("status").textContent).toBe("BOS won the series 4–2.");
+    view.rerender(bracket(true));
+    expect(screen.getByRole("status").textContent).toBe("BOS won the series 4–2.");
   });
 
   it("shows an accessible numeric salary and bounds decoration for large contracts", () => {
