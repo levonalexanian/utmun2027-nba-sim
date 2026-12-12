@@ -153,12 +153,17 @@ let read db season =
   let* header = header db season in
   let* picks = picks db season ~latest:false in
   let* protections =
-    rows ~json:[ "playerSlugs" ] db [ "team"; "playerSlugs" ]
+    rows
+      ~json:[ "playerSlugs"; "playerNames" ]
+      db
+      [ "team"; "playerSlugs"; "playerNames" ]
       {sql|
-        SELECT t.abbreviation AS team,(SELECT json_group_array(slug) FROM (
-          SELECT p.slug FROM ExpansionProtection e JOIN Player p ON p.id=e.playerId
-          WHERE e.seasonId=? AND e.teamId=t.id ORDER BY e.slot)) AS playerSlugs
-        FROM Team t WHERE t.isExpansion=0 ORDER BY t.abbreviation
+        SELECT team, json_group_array(slug) FILTER (WHERE slug IS NOT NULL) AS playerSlugs,
+          json_group_object(slug,name) FILTER (WHERE slug IS NOT NULL) AS playerNames
+        FROM (SELECT t.abbreviation AS team,e.slot,p.slug,p.name FROM Team t
+          LEFT JOIN ExpansionProtection e ON e.teamId=t.id AND e.seasonId=?
+          LEFT JOIN Player p ON p.id=e.playerId WHERE t.isExpansion=0 ORDER BY t.abbreviation,e.slot)
+        GROUP BY team ORDER BY team
       |sql}
       [ int season.id ]
   in
@@ -181,7 +186,11 @@ let header_for_write db season =
   header db season
 
 let replace_protections db season req body =
-  let body = Input.object_ ~allow_actor:true [ "playerSlugs" ] "body" body in
+  let body =
+    Input.object_ ~allow_actor:true
+      [ "playerSlugs"; "expectedPlayerSlugs" ]
+      "body" body
+  in
   let* header = header_for_write db season in
   if Json.get "protectionsLockedAt" header <> Json.null then
     Error.conflict "Expansion protections are locked.";
@@ -215,6 +224,15 @@ let replace_protections db season req body =
       \       WHERE e.seasonId=? AND e.teamId=? ORDER BY e.slot"
       [ int season.id; int team_id ]
   in
+  (match
+     Input.optional "expectedPlayerSlugs"
+       (Input.an_array ~max:protected_players Input.slug_field)
+       body
+   with
+  | Some expected when Json.strings expected <> Json.list before ->
+      Error.conflict
+        "Protections changed. Review the saved players before editing again."
+  | _ -> ());
   if before = List.map Json.string slugs then
     Error.conflict "Those protections are already saved.";
   let* () =

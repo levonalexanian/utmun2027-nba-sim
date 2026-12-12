@@ -194,14 +194,28 @@ test.describe("free-agent privacy", () => {
       const cap = await bid<{ error: ApiProblem }>(unrestricted, "BOS", 1, 409);
       expect(cap.error).toMatchObject({ code: "CAP_EXCEEDED", details: { team: "BOS", overBy: 1 } });
 
+      const search = office.getByLabel("Find a free agent");
+      await search.fill("Simmons");
+      await search.clear();
+      await expect(panel(office, "Lonzo Ball").getByLabel("Bid salary")).toHaveValue("1");
+      await expect(panel(office, "Lonzo Ball").getByLabel("Bid note")).toHaveValue("Scenario offer");
+      await expect(panel(office, "Lonzo Ball").getByRole("alert")).toBeVisible();
       for (const amount of [1, 2]) {
         if (amount === 2) await bid<Write<Bid>>(unrestricted, "LVJ", 2, 201);
         const { data } = await bid<Write<Bid>>(unrestricted, "SEA", amount, 201);
         expect(data).toMatchObject({ team: "SEA", attempt: amount, salaryCost: amount });
       }
-      const rejected = await bid<{ error: ApiProblem }>(unrestricted, "SEA", 3, 409);
-      expect(rejected.error).toMatchObject({ code: "BID_LIMIT", message: "This team already used both bids for this player." });
       const card = panel(office, unrestricted.player.name);
+      await card.getByLabel("Bid salary").fill("3");
+      await card.getByLabel("Bid note").fill("Scenario offer");
+      await expect(button(card, "Record bid")).toBeDisabled();
+      const third = await office.request.post(`/api/admin/free-agents/${unrestricted.id}/bids`, {
+        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+        data: { expectedBidRound: 1, team: "SEA", salaryCost: 3, notes: "Scenario offer" },
+      });
+      expect(third.status()).toBe(409);
+      const rejected = await third.json() as { error: ApiProblem };
+      expect(rejected.error).toMatchObject({ code: "BID_LIMIT", message: "This team already used both bids for this player." });
       await expect(card.getByLabel("Bid salary")).toHaveValue("3");
       await expect(card.getByLabel("Bid note")).toHaveValue("Scenario offer");
       await expect(card.getByRole("combobox", { name: "Team", ...exact })).toHaveValue("SEA");

@@ -100,6 +100,21 @@ let bids db season where args =
 let hide_listing_id bid =
   Json.obj (List.remove_assoc "listingId" (Json.fields bid))
 
+let candidates db season _req =
+  let+ players =
+    rows db [ "slug"; "name" ]
+      {sql|SELECT p.slug,p.name FROM Player p
+      WHERE NOT EXISTS (SELECT 1 FROM RosterSpot WHERE playerId=p.id)
+        AND NOT EXISTS (SELECT 1 FROM PlayerContract WHERE playerId=p.id)
+        AND NOT EXISTS (SELECT 1 FROM FreeAgent f WHERE f.playerId=p.id AND f.seasonId=? AND f.status='AVAILABLE'
+          AND (? = 0 OR EXISTS (SELECT 1 FROM FreeAgentBid WHERE freeAgentId=f.id)))
+        AND NOT EXISTS (SELECT 1 FROM DraftProspect dp WHERE dp.playerId=p.id AND
+          NOT EXISTS (SELECT 1 FROM DraftPick WHERE selectedProspectId=dp.id))
+      ORDER BY p.name COLLATE NOCASE,p.id|sql}
+      [ int season.League.id; bool (season.phase = Offseason) ]
+  in
+  Json.obj [ ("players", Json.list players) ]
+
 let read db season =
   let* agents = Catalog.free_agents db season in
   let* bids = bids db season "1 ORDER BY b.id" [] in

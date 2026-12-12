@@ -1,3 +1,4 @@
+import { useOverview } from "./office-shell";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Draft, Phase, Pick } from "../api/types";
 import type { PickRuling } from "../api/create-client";
@@ -231,7 +232,7 @@ function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; r
 export function OfficeDraftPage() {
   const { api } = useOffice();
   const query = useOfficeQuery("office-draft", api.draft, 5000, "draft");
-  const overview = useOfficeQuery("office-draft-overview", api.overview, 15_000);
+  const overview = useOverview();
   return <>
     <PageTitle title="Draft" detail="Run the draw, reveal lottery slots, and enter selections." />
     <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>

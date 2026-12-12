@@ -395,11 +395,23 @@ let validate ?(reversal = false) db season proposal =
   in
   { team_ids; resolved; issues; details }
 
+let validation_version validation =
+  Digestif.SHA256.(digest_string (Json.to_string validation.details) |> to_hex)
+
+let validation_details validation =
+  Json.extend validation.details
+    [
+      ("validationVersion", Json.string (validation_version validation));
+      ( "canSubmit",
+        Json.bool (not (List.exists (blocks Submit) validation.issues)) );
+    ]
+
 let check action validation =
   match List.find_opt (blocks action) validation.issues with
   | None -> ()
   | Some issue ->
-      Error.conflict ~code:"TRADE_INVALID" ~details:validation.details
+      Error.conflict ~code:"TRADE_INVALID"
+        ~details:(validation_details validation)
         issue.message
 
 let select_fields =
@@ -431,7 +443,8 @@ let select db where args =
        (SELECT json_group_array(json(item)) FROM (
          SELECT CASE WHEN a.playerId IS NULL
            THEN json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'pickId',a.draftPickId,
-             'year',d.draftYear,'round',d.round,'originalTeam',o.abbreviation)
+             'year',d.draftYear,'round',d.round,'originalTeam',o.abbreviation,
+             'pickNumber',d.pickNumber,'protectionNotes',d.protectionNotes,'resolutionNotes',d.resolutionNotes)
            ELSE json_object('fromTeam',f.abbreviation,'toTeam',r.abbreviation,'playerSlug',p.slug,'playerName',p.name) END AS item
          FROM TradeAsset a JOIN Team f ON f.id=a.fromTeamId JOIN Team r ON r.id=a.toTeamId
          LEFT JOIN Player p ON p.id=a.playerId LEFT JOIN DraftPick d ON d.id=a.draftPickId
@@ -496,7 +509,7 @@ let stored_proposal trade =
 
 let validate_request db season _req body =
   let+ validation = validate db season (parse body) in
-  validation.details
+  validation_details validation
 
 let participant_rows db validation trade_id participants =
   Lwt_list.iteri_s
@@ -587,8 +600,16 @@ let move ?(spots = []) db season validation =
             [ int team; int item.entity_id ])
     validation.resolved
 
-let validate_approval db season proposal reason =
+let validate_approval db season proposal reason body =
   let+ validation = validate db season proposal in
+  (match
+     Input.optional "validationVersion" (Input.string_field ~max:64) body
+   with
+  | Some expected when expected <> validation_version validation ->
+      Error.conflict ~code:"TRADE_CHANGED"
+        "The trade checks changed. Review the current exceptions before \
+         approving."
+  | _ -> ());
   check (Approve (Option.is_some reason)) validation;
   (validation, if validation.issues = [] then None else reason)
 
@@ -648,16 +669,16 @@ let approve_trade db season trade_id validation reason before =
     ~after:trade result
 
 let approve_new db season _req body =
-  let proposal = parse ~fields:[ "overrideReason" ] body in
+  let proposal = parse ~fields:[ "overrideReason"; "validationVersion" ] body in
   let reason = Input.optional "overrideReason" Input.note body in
-  let* validation, reason = validate_approval db season proposal reason in
+  let* validation, reason = validate_approval db season proposal reason body in
   let* trade_id = insert db season proposal validation in
   approve_trade db season trade_id validation reason None
 
 let approve db season req body =
   let body =
     Input.object_ ~allow_actor:true
-      [ "signatures"; "overrideReason" ]
+      [ "signatures"; "overrideReason"; "validationVersion" ]
       "body" body
   in
   let trade_id = Input.param_id req in
@@ -687,7 +708,7 @@ let approve db season req body =
         }
   in
   let reason = Input.optional "overrideReason" Input.note body in
-  let* validation, reason = validate_approval db season proposal reason in
+  let* validation, reason = validate_approval db season proposal reason body in
   approve_trade db season trade_id validation reason (Some before)
 
 let reject_trade db season req body =

@@ -138,6 +138,7 @@ let admin_routes office =
     mutate "/draft/picks/:id/select" Draft_office.select;
     mutate "/draft/picks/undo" Draft_office.undo;
     mutate "/draft/reset" Draft_office.reset;
+    get "/free-agent-candidates" [] (with_season Free_agency.candidates);
     get "/free-agents" []
       (with_season (fun db season _ -> Free_agency.read db season));
     create "/free-agents" Free_agency.list_player;

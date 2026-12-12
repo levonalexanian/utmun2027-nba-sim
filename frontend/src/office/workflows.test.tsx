@@ -76,8 +76,8 @@ function setupTrade({ override = false, pending = false, rejectApproval = false 
   };
   let saved = pending ? base : undefined;
   const result: TradeValidation = override ? {
-    valid: false, issues: [{ code: "ROSTER_LIMIT", message: "LAL would have 16 players, outside the 12–15 range.", team: "LAL", overridable: true }], teams: [],
-  } : { valid: true, issues: [], teams: [] };
+    canSubmit: true, validationVersion: "limit", valid: false, issues: [{ code: "ROSTER_LIMIT", message: "LAL would have 16 players, outside the 12–15 range.", team: "LAL", overridable: true }], teams: [],
+  } : { canSubmit: true, validationVersion: "valid", valid: true, issues: [], teams: [] };
   admin.mockImplementation((path, options) => {
     switch (`${options?.method ?? "GET"} ${path}`) {
       case "GET /admin/overview": return overview;
@@ -140,7 +140,7 @@ describe("Trade recovery", () => {
     await user.click(await screen.findByRole("button", { name: "Add third team" }));
     expect(await screen.findByRole("combobox", { name: "Team 3" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add third team" })).toBeNull();
-    await user.click(get("Remove team"));
+    await user.click(get("Remove Team 3 and its transfers"));
     await user.click(get("Add third team"));
     await enterTrade(user, true);
     await screen.findByText("✓ League checks passed");
@@ -196,7 +196,7 @@ describe("Trade recovery", () => {
     const confirm = await dialog("Approve with an override?");
     const apply = within(confirm).getByRole("button", { name: "Approve with override" });
     expect(disabled(apply)).toBe(true);
-    await user.type(within(confirm).getByRole("textbox", { name: "Override reason" }), "Temporary roster exception.");
+    await user.type(within(confirm).getByRole("textbox", { name: "Public override reason" }), "Temporary roster exception.");
     await user.click(apply);
     await screen.findByText("Trade approved.");
     expect(calls("/admin/trades/approve", "POST")[0]?.body).toEqual(expect.objectContaining({ overrideReason: "Temporary roster exception." }));
@@ -242,8 +242,8 @@ describe("Simulation recovery", () => {
         case "GET /admin/overview": return overview;
         case "POST /admin/simulate/preview":
           return (options?.body as { mode: string }).mode === "DAY" ?
-            { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false } :
-            { mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
+            { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false, planVersion: "a".repeat(64) } :
+            { mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false, planVersion: "a".repeat(64) };
         case "POST /admin/simulate": return running;
         case "POST /admin/simulate/4/cancel":
           finish(committed);
@@ -269,16 +269,17 @@ describe("Simulation recovery", () => {
     await user.type(within(confirm).getByRole("textbox", { name: /Type FINISH/ }), "FINISH");
     await user.click(submit);
     await screen.findByText("Running · 1 batch processed");
-    expect(screen.getByRole("progressbar").hasAttribute("value")).toBe(false);
+    expect(screen.getByRole("progressbar").getAttribute("value")).toBe("1");
     if (cancelled) await user.click(get("Cancel after this batch"));
     else finish(committed);
+    await waitFor(() => expect(polls).toBeGreaterThanOrEqual(2), { timeout: 2_000 });
     await screen.findByText(cancelled ? "Cancelled · 2 games committed" : "Completed · 3 games committed");
     expect(screen.queryByRole("progressbar")).toBeNull();
     await user.click(screen.getByText(`Committed box scores · ${committed.gameIds.length}`));
     const links = panel("Simulation result").getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
     expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
-    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), confirmation: "FINISH" }));
+    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH", planVersion: "a".repeat(64) }));
   });
 
   it("clears a missing job receipt, links to the audit log, and allows another run", async () => {
@@ -287,7 +288,7 @@ describe("Simulation recovery", () => {
     const response = new Promise((_resolve, fail) => { reject = fail; });
     admin.mockImplementation((path, options) => {
       if (path === "/admin/overview") return overview;
-      if (path === "/admin/simulate/preview") return { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 12, upperBound: false };
+      if (path === "/admin/simulate/preview") return { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 12, upperBound: false, planVersion: "a".repeat(64) };
       if (path === "/admin/simulate/77") return response;
       return unexpected(path, options);
     });
@@ -520,12 +521,12 @@ describe("Roster corrections", () => {
     const edit = await screen.findByRole("spinbutton", { name: "Final season" }) as HTMLInputElement;
     await user.clear(edit);
     await user.type(edit, "2027");
-    await user.type(screen.getByLabelText("Reason"), "Correct the paper contract.");
+    await user.type(screen.getByLabelText("Private reason"), "Correct the paper contract.");
     await user.click(get("Amend contract"));
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
     expect((await screen.findByRole("alert")).textContent).toContain("The active roster changed.");
     expect(edit.value).toBe("2027");
-    expect((screen.getByLabelText("Reason") as HTMLInputElement).value).toBe("Correct the paper contract.");
+    expect((screen.getByLabelText("Private reason") as HTMLInputElement).value).toBe("Correct the paper contract.");
     accepted = true;
     await user.click(get("Amend contract"));
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
@@ -629,8 +630,8 @@ describe("Office refreshes", () => {
     await user.type(await screen.findByLabelText("Tactics notes"), "Try a bigger lineup.");
     const coachName = panel("Head coach").getByLabelText("Staff name") as HTMLInputElement;
     await user.type(coachName, coach.name);
-    await user.click(panel("Head coach").getByRole("button", { name: "Save staff" }));
-    await confirm(user, "Apply staff assignment?", "Apply staff");
+    await user.click(panel("Head coach").getByRole("button", { name: "Save staff · BOS Head coach" }));
+    await confirm(user, "Apply BOS · Head coach assignment?", "Apply staff");
     await screen.findByText("Staff assignment saved.");
     await waitFor(() => expect(panel("Head coach").getByLabelText("Staff name")).toHaveProperty("value", coach.name));
     expect((screen.getByLabelText("Tactics notes") as HTMLTextAreaElement).value).toBe("Try a bigger lineup.");

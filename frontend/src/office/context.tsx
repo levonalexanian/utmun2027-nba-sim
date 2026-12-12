@@ -14,7 +14,7 @@ export type Confirmation = {
   label?: string;
   phrase?: string;
   danger?: boolean;
-  reason?: { label: string };
+  reason?: { label: string; initial?: string };
 };
 type Approval = { approved: true; reason: string };
 type ConfirmationResult = Approval | { approved: false };
@@ -90,6 +90,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     setSimulationMissing(false);
   }
   function refresh(changes: Changes) {
+    if (changes === "all") dismissSimulation();
     const resources = changes === "all" ? ["all" as const] : new Set<Resource>(["overview", "audit", ...changes]);
     setVersions((current) => {
       const next = { ...current };
@@ -103,7 +104,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     return new Promise((resolve) => {
       resolver.current = resolve;
       setTyped("");
-      setReason("");
+      setReason(options.reason?.initial ?? "");
       setPending(options);
     });
   }
@@ -200,6 +201,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     job, result: simulationResult, missing: simulationMissing, error: jobQuery.error,
     retry: jobQuery.retry, dismiss: dismissSimulation,
   };
+  const reasonTooLong = new TextEncoder().encode(reason.trim()).length > 1000;
   return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, invalidateUndo }}>
     <div className="office-top">
       {header}
@@ -221,7 +223,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
       onCancel={(event) => { event.preventDefault(); finish(false); }}>
       {pending && <form className="stack" onSubmit={(event) => {
         event.preventDefault();
-        if ((!pending.phrase || typed === pending.phrase) && (!pending.reason || reason.trim())) finish(true);
+        if ((!pending.phrase || typed === pending.phrase) && (!pending.reason || (reason.trim() && !reasonTooLong))) finish(true);
       }}>
         <div className="grid gap-3">
           <h2 id="confirm-title" className="text-[32px]">{pending.title}</h2>
@@ -232,12 +234,13 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
           <input className="field" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} />
         </label>}
         {pending.reason && <label className="form-label">{pending.reason.label}
-          <input className="field" value={reason} onChange={(event) => setReason(event.target.value)} required />
+          <input className="field" aria-invalid={reasonTooLong} value={reason} onChange={(event) => setReason(event.target.value)} required />
         </label>}
+        {reasonTooLong && <p role="alert" className="text-loss">Reasons are limited to 1,000 bytes.</p>}
         <div className="cluster justify-end">
           <button className="action" ref={cancel} type="button" onClick={() => finish(false)}>Cancel</button>
           <button className={`action ${pending.danger ? "danger" : "primary"}`} type="submit"
-            disabled={Boolean((pending.phrase && typed !== pending.phrase) || (pending.reason && !reason.trim()))}>{pending.label ?? "Confirm"}</button>
+            disabled={Boolean((pending.phrase && typed !== pending.phrase) || (pending.reason && (!reason.trim() || reasonTooLong)))}>{pending.label ?? "Confirm"}</button>
         </div>
       </form>}
     </dialog>

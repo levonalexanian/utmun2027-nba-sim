@@ -50,6 +50,7 @@ type Ratings = {
 };
 type ContractStatus = "ACTIVE" | "EXPIRING";
 export type Contract = { status: ContractStatus; salaryCost: number; startSeasonYear: number; endSeasonYear: number | null };
+export type ContractPatch = Partial<Omit<Contract, "startSeasonYear">> & { reason: string; fromTeam: string };
 export type SeasonStats = Totals & { seasonYear: number; games: number; starts: number };
 type HistoricalStats = SeasonStats & {
   teamCode: string; trueShootingPct: number | null; effectiveFieldGoalPct: number | null;
@@ -111,6 +112,7 @@ type SimulationRange = { mode: SimulationMode; fromDay: number; toDay: number; g
 export type ApiProblem = { code: string; message: string; details: unknown };
 export type SimulationPreview = SimulationRange & { planVersion: string };
 export type SimulationJob = SimulationRange & {
+  matchups?: { id: number; day: number; awayTeam: string; homeTeam: string }[];
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
   completedGames: number; completedBatches: number; gameIds: number[]; auditId: number | null; error: ApiProblem | null;
   stage: GameStage | null; injuries: number | null;
@@ -119,16 +121,17 @@ export type SimulationJob = SimulationRange & {
     seasonCompleted: boolean; championTeamId: number | null;
   } | null;
 };
-export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number; year?: number; round?: number; originalTeam?: string });
+export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number; year?: number; round?: number; originalTeam?: string; pickNumber?: number | null; protectionNotes?: string | null; resolutionNotes?: string | null });
 export type TradeRequest = { participants: { team: string; signed: boolean }[]; assets: TradeAsset[]; notes: string | null };
 export type Trade = TradeRequest & { id: number; seasonYear: number; status: "PENDING" | "APPROVED" | "REJECTED" | "REVERTED"; decisionNotes: string | null; createdAt: string; decidedAt: string | null; revertedAt: string | null };
 export type TradeValidation = {
+  canSubmit: boolean; validationVersion: string;
   valid: boolean; issues: { code: string; message: string; team: string | null; overridable: boolean }[];
   teams: { team: string; capBefore: number; capAfter: number; salaryCap: number; rosterBefore: number; rosterAfter: number; rosterMin: number; rosterMax: number }[];
 };
 export type Expansion = {
   seasonYear: number; firstTeam: string | null; onTheClock: string | null; protectionsLockedAt: string | null; completedAt: string | null;
-  protections: { team: string; playerSlugs: string[] }[]; available: PlayerCard[];
+  protections: { team: string; playerSlugs: string[]; playerNames?: Record<string, string> }[]; available: PlayerCard[];
   picks: { id: number; pickNumber: number; fromTeam: string; toTeam: string; playerSlug: string; playerName: string; pickedAt: string }[];
 };
 export type Bid = { id: number; team: string; attempt: number; salaryCost: number; status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"; notes: string | null; createdAt: string; decidedAt: string | null; capRoomAfter: number | null; valid: boolean };

@@ -1,3 +1,4 @@
+import { foldSlug } from "../ui/player-search";
 import { ApiError, type Query, type RequestOptions, type Transport } from "./transport";
 import { leaderStats, type Draft, type Game, type GameDetail, type LeaderStat, type Leaders, type PlayerCard,
   type PlayerDetail, type Playoffs, type Popularity, type Schedule, type Standings, type Status, type Team,
@@ -84,12 +85,6 @@ function page<T>(items: T[], query: Query) {
   const offset = integer(query, "offset", 0, 100_000) ?? 0;
   const limit = integer(query, "limit", 1, 100) ?? 50;
   return { items: items.slice(offset, offset + limit), nextOffset: offset + limit < items.length ? offset + limit : null };
-}
-
-const transliterations: Record<string, string> = { đ: "d", ø: "o", ł: "l", ß: "ss", ı: "i", æ: "ae", œ: "oe" };
-function foldSlug(value: string) {
-  return value.normalize("NFKD").toLowerCase().replace(/[đøłßıæœ]/g, (letter) => transliterations[letter]!)
-    .replace(/[.'’\p{Mark}]/gu, "").replace(/[^a-z\d]+/g, "-").replace(/^-|-$/g, "");
 }
 
 function readSchedule(games: Game[], query: Query, seasonYear: number) {

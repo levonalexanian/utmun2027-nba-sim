@@ -1,6 +1,6 @@
 import { ApiError, invalidResponse, isRecord, type Query, type RequestOptions, type Transport } from "./transport";
 import type {
-  Audit, Bid, Contract, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, SimulationSelection, SnapshotPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
@@ -20,7 +20,7 @@ function optionalText(value: string | null | undefined) {
   return value?.trim() || undefined;
 }
 
-function tradeBody({ participants, assets, notes }: TradeRequest) {
+export function tradeBody({ participants, assets, notes }: TradeRequest) {
   return {
     participants,
     assets: assets.map(({ fromTeam, toTeam, playerSlug, pickId }) => ({ fromTeam, toTeam, playerSlug, pickId })),
@@ -88,10 +88,14 @@ export function createClient(request: Transport) {
     freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; maxIndividualSalary?: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
     transactions: (query?: TransactionQuery & { season?: number }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>("/transactions", query, signal),
     popularity: (signal?: AbortSignal, query?: SeasonalPage) => get<Popularity>("/popularity", query, signal),
-    office(token: string, unauthorized?: () => void) {
+    office(token: string, unauthorized?: () => void, session?: AbortSignal) {
       async function admin<T>(path: string, options: RequestOptions = {}) {
+        session?.throwIfAborted();
+        const signal = session && options.signal ? AbortSignal.any([session, options.signal]) : session ?? options.signal;
         try {
-          return await request<T>(`/admin${path}`, { ...options, token });
+          const response = await request<T>(`/admin${path}`, { ...options, signal, token });
+          signal?.throwIfAborted();
+          return response;
         } catch (error) {
           options.signal?.throwIfAborted();
           if (error instanceof ApiError && error.status === 401) unauthorized?.();
@@ -151,13 +155,13 @@ export function createClient(request: Transport) {
         trade: (id: number, signal?: AbortSignal) => admin<Trade>(`/trades/${id}`, { signal }),
         validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body: tradeBody(body), signal }),
         proposeTrade: (body: TradeRequest) => write<Trade>("/trades", tradeBody(body)),
-        approveNewTrade: (body: TradeRequest, overrideReason?: string) =>
-          write<Trade & { checklist: TradeAsset[] }>("/trades/approve", { ...tradeBody(body), overrideReason }),
-        approveTrade: (id: number, signatures: string[], overrideReason?: string) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures, overrideReason }),
+        approveNewTrade: (body: TradeRequest, overrideReason?: string, validationVersion?: string) =>
+          write<Trade & { checklist: TradeAsset[] }>("/trades/approve", { ...tradeBody(body), overrideReason, validationVersion }),
+        approveTrade: (id: number, signatures: string[], overrideReason?: string, validationVersion?: string) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures, overrideReason, validationVersion }),
         rejectTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/reject`, { reason: optionalText(reason) }),
         revertTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/revert`, { reason }),
         expansion: (signal?: AbortSignal) => admin<Expansion>("/expansion", { signal }),
-        protections: (team: string, playerSlugs: string[]) => write<Expansion>(`/expansion/protections/${key(team)}`, { playerSlugs }, "PUT"),
+        protections: (team: string, playerSlugs: string[], expectedPlayerSlugs: string[]) => write<Expansion>(`/expansion/protections/${key(team)}`, { playerSlugs, expectedPlayerSlugs }, "PUT"),
         lockExpansion: () => write<Expansion>("/expansion/lock"),
         coinToss: () => write<Expansion>("/expansion/coin-toss"),
         expansionPick: (playerSlug: string, team: string) => write<Expansion>("/expansion/picks", { playerSlug, team }),
@@ -171,6 +175,7 @@ export function createClient(request: Transport) {
         undoDraftPick: () => write<Draft>("/draft/picks/undo"),
         resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
+        freeAgentCandidates: (signal?: AbortSignal) => admin<{ players: { slug: string; name: string }[] }>("/free-agent-candidates", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
         bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
         rejectBid: (id: number, bidId: number, reason: string) => write<Bid>(`/free-agents/${id}/reject`, { bidId, reason: optionalText(reason) }),
@@ -201,5 +206,4 @@ export type PickRuling = { reason: string } & (
   | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
   | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }
 );
-type ContractPatch = { fromTeam: string; status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;
