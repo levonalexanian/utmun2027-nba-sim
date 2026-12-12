@@ -298,13 +298,33 @@ let transaction db run =
      with Sqlite3.Error _ | Sqlite3.SqliteError _ -> ());
     Printexc.raise_with_backtrace exn backtrace
 
+let copy_checkpoint src dst =
+  let backup =
+    Sqlite3.Backup.init ~src ~src_name:"main" ~dst ~dst_name:"main"
+  in
+  let operation = "copy checkpoint for validation" in
+  match Sqlite3.Backup.step backup (-1) with
+  | Sqlite3.Rc.DONE -> check dst operation (Sqlite3.Backup.finish backup)
+  | rc ->
+      ignore (Sqlite3.Backup.finish backup);
+      bad_rc dst operation rc
+  | exception exn ->
+      ignore (Sqlite3.Backup.finish backup);
+      raise exn
+
 let inspect_checkpoint ~db_path ~migrations_dir =
   let migrations = read_migrations migrations_dir in
-  with_database ~mode:`READONLY db_path (fun db ->
+  (* SQLite skips CHECK constraints on a read-only handle. *)
+  with_database "" (fun db ->
+      with_database ~mode:`READONLY db_path (fun src -> copy_checkpoint src db);
       let operation = "check checkpoint integrity" in
-      with_statement db operation "PRAGMA quick_check" (fun stmt ->
+      exec db operation "PRAGMA query_only=ON";
+      with_statement db operation "PRAGMA integrity_check(1)" (fun stmt ->
           match Sqlite3.step stmt with
-          | Sqlite3.Rc.ROW when Sqlite3.column_text stmt 0 = "ok" -> ()
+          | Sqlite3.Rc.ROW ->
+              let message = Sqlite3.column_text stmt 0 in
+              if message <> "ok" then fail "%s: %s" operation message
+          | Sqlite3.Rc.DONE -> fail "%s: SQLite returned no result" operation
           | rc -> bad_rc db operation rc);
       check_foreign_keys db;
       let pending = pending_migrations db migrations in

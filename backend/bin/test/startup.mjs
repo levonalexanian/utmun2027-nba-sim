@@ -39,7 +39,7 @@ function environment(path, overrides) {
 async function withApp(path, overrides, use, cwd) {
   const app = await launchServer(executable, environment(path, overrides), cwd);
   try {
-    await use(app.origin);
+    await use(app.origin, app.log);
   } finally {
     await app.stop();
   }
@@ -310,6 +310,43 @@ async function testConcurrentStartup(filename, lock) {
   }
 }
 
+async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
+  const valid = readFileSync(snapshot);
+  const liveState = () => database(path, (db) => [
+    db.prepare("SELECT * FROM LeagueSettings").get(),
+    db.prepare("SELECT * FROM LeagueTransaction ORDER BY id").all(),
+  ], { readOnly: true });
+  const live = liveState();
+  for (const [sql, diagnostic] of [
+    ["DELETE FROM _prisma_migrations", /checkpoint has no applied migration history/],
+    ["PRAGMA ignore_check_constraints=ON; UPDATE LeagueSettings SET popularity=101",
+      /CHECK constraint failed in LeagueSettings/],
+    [`DROP INDEX Team_abbreviation_key;
+      CREATE UNIQUE INDEX Team_abbreviation_key ON Team(lower(abbreviation));
+      PRAGMA writable_schema=ON;
+      UPDATE sqlite_schema SET sql='CREATE UNIQUE INDEX Team_abbreviation_key ON Team(abbreviation)'
+      WHERE name='Team_abbreviation_key';`, /missing from index Team_abbreviation_key/],
+  ]) {
+    writeFileSync(snapshot, valid);
+    database(snapshot, (db) => db.exec(sql));
+    const invalid = readFileSync(snapshot);
+    for (const rollback of [false, true]) {
+      const route = `/api/admin/snapshots/${auditId}` + (rollback ? "/rollback" : "");
+      const response = await fetch(origin + route, {
+        method: rollback ? "POST" : "GET",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: rollback ? JSON.stringify({ confirmation: "ROLLBACK", reason: "Invalid checkpoint" }) : undefined,
+      });
+      assert.equal(response.status, 409, log());
+      assert.equal((await response.json()).error.code, "SNAPSHOT_INVALID");
+      assert.deepEqual(liveState(), live);
+      assert.deepEqual(readFileSync(snapshot), invalid);
+    }
+    assert.match(log(), diagnostic);
+  }
+  writeFileSync(snapshot, valid);
+}
+
 async function testServing() {
   const staticDir = join(scratch, "static");
   mkdirSync(join(staticDir, "assets"), { recursive: true });
@@ -331,7 +368,7 @@ async function testServing() {
   assert.equal(existsSync(unused), false);
 
   const path = join(scratch, "league space ?#%2F&=.db");
-  await withApp(relative(process.cwd(), path), { STATIC_DIR: staticDir }, async (origin) => {
+  await withApp(relative(process.cwd(), path), { STATIC_DIR: staticDir }, async (origin, log) => {
     database(path, (db) => {
       assert.deepEqual(migrationHistory(db), migrationNames);
       db.exec(openingData);
@@ -357,6 +394,8 @@ async function testServing() {
       assert.equal(db.prepare("SELECT COUNT(*) AS total FROM Team").get().total, 32);
     });
     assert.equal(existsSync(join(scratch, "league space ")), false);
+
+    await testInvalidCheckpoints(origin, log, path, snapshot, auditId);
 
     const dumpDir = join(scratch, "dump");
     const refused = await dumpDatabase("http://example.invalid", dumpDir);
