@@ -241,7 +241,9 @@ let enable_wal path migrations on_busy =
           match journal_mode db operation "PRAGMA journal_mode" with
           | "wal" -> ()
           | _ -> (
-              preflight_history db migrations;
+              (try preflight_history db migrations
+               with Error _ when Sqlite3.errcode db = Sqlite3.Rc.BUSY ->
+                 raise Wal_busy);
               match journal_mode db operation "PRAGMA journal_mode=WAL" with
               | "wal" -> ()
               | mode ->
