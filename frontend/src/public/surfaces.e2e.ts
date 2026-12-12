@@ -313,3 +313,63 @@ test("aligns the projector bracket with scaled connectors", async ({ page }) => 
     await checkBracket(page, 2);
   }
 });
+
+test.describe("touch layouts", () => {
+  test.use({ hasTouch: true });
+  test("keeps complete player cards and focused filters visible at narrow widths", async ({ page }) => {
+    await page.goto("/players");
+    const cards = page.locator(".player-grid .player-portrait");
+    await expect(cards).toHaveCount(24);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [324, 360, 480, 640, 768, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      const search = page.getByRole("searchbox", { name: "Search", exact: true });
+      await search.press("Tab");
+      const team = page.getByRole("combobox", { name: "Team", exact: true });
+      await expect(team).toBeFocused();
+      expect(await team.evaluate((e) => {
+        const box = e.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === e;
+      })).toBe(true);
+      expect(await cards.evaluateAll((items) => items.every((card) => {
+        const bottom = card.getBoundingClientRect().bottom;
+        return [".salary-cost", ".badge"].every((item) => card.querySelector(item)!.getBoundingClientRect().bottom <= bottom);
+      }))).toBe(true);
+    }
+    await page.setViewportSize({ width: 320, height: 750 });
+    await page.goto("/players/giannis-antetokounmpo");
+    await expect(page.locator(".player-portrait dd")).toHaveCount(6);
+    await page.evaluate(() => document.fonts.ready);
+    const card = (await page.locator(".player-portrait").boundingBox())!;
+    const metric = (await page.locator(".player-portrait dd").last().boundingBox())!;
+    expect(metric.y + metric.height).toBeLessThan(card.y + card.height);
+    await page.goto("/players/tyrone-jamison-jr");
+    await expect(page.getByRole("link", { name: "Player history source" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
+  test("keeps streaks visible and aligns long team names with their scores", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await record(page, "/standings", { ...regular.standings, conferences: regular.standings.conferences.map((group) => ({
+      ...group, teams: group.teams.map((row) => ({ ...row, wins: 40, losses: 21, gamesBack: 12.5, streak: "W12" })),
+    })) });
+    await page.goto("/standings");
+    const table = page.getByRole("table");
+    const area = (await table.locator("..").boundingBox())!;
+    const streak = (await table.getByRole("columnheader", { name: "Strk" }).boundingBox())!;
+    expect(streak.x + streak.width).toBeLessThanOrEqual(area.x + area.width);
+    await record(page, "/games/49", { ...box, game: { ...box.game, homeTeam: "MIN", awayTeam: "PHI" } });
+    await page.goto("/games/49");
+    await expect(page.getByText("Minnesota Timberwolves")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const panel = (await page.locator(".game-scorebug").boundingBox())!;
+    for (const selector of [".team-chip", ".game-scorebug-score"]) {
+      const items = page.locator(".game-scorebug " + selector);
+      const left = (await items.first().boundingBox())!;
+      const right = (await items.last().boundingBox())!;
+      expect(left.y).toBeCloseTo(right.y, 0);
+      expect(left.x).toBeGreaterThan(panel.x);
+      expect(right.x + right.width).toBeLessThan(panel.x + panel.width);
+    }
+  });
+});

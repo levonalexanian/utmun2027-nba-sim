@@ -34,7 +34,7 @@ function SeriesCard({ series, projector }: { series: Series; projector: boolean 
     {teams.map(([team, seed, wins]) => <div key={team} className="series-team">
       <span className="text-muted"><span className="sr-only">Seed </span>{seed ?? missing}</span><TeamChip abbr={team} size={20} />
       <span>{series.revealed && series.winnerTeam === team && <span role="img" aria-label="Series winner"><span aria-hidden="true">✓</span></span>}</span>
-      <strong className="score"><span className="sr-only">Series wins </span>{wins}</strong>
+      <span className="sr-only">Series wins </span><strong className="score">{wins}</strong>
     </div>)}
     {!projector && !!series.games.length && <>
       <button type="button" className="series-open" popoverTarget={id} aria-label={`View games for ${series.higherSeedTeam} versus ${series.lowerSeedTeam}`} />

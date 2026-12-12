@@ -190,7 +190,7 @@ function GameScorebug({ game, names }: { game: Game; names: Record<string, strin
   return <div className="panel game-scorebug" role="group" aria-label={label}>
     {rows.map(([abbr, score, location, opponent], index) => <div key={abbr} className={`game-scorebug-team ${index === 1 ? "game-scorebug-home" : ""}`}>
       <Link to={`/teams/${abbr}`} className="game-scorebug-name"><TeamChip abbr={abbr} size={40} />
-        <div><span className="eyebrow">{location}</span><strong className="display block text-[24px]">{names[abbr] ?? abbr}</strong></div>
+        <div><span className="eyebrow">{location}</span><strong className="display block text-[18px] sm:text-[24px]">{names[abbr] ?? abbr}</strong></div>
       </Link>
       {final && <strong className={`display game-scorebug-score ${score !== null && opponent !== null && score < opponent ? "text-muted" : ""}`}>{score ?? missing}</strong>}
     </div>)}
