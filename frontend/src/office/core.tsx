@@ -43,7 +43,7 @@ export function Dashboard() {
         <Link className="panel panel-pad" to="/office/free-agency"><p className="eyebrow">Pending bids</p><strong className="display text-[48px]">{pendingBids}</strong></Link>
         <Link className="panel panel-pad" to="/office/simulate"><p className="eyebrow">Last simulation</p><p className="mt-2">{lastSimulation?.summary ?? "No simulation runs in this season."}</p></Link>
       </div>
-      <Panel title="Recent audit entries" actions={<Link className="action" to="/office/audit">Full audit log</Link>}><AuditRows entries={audit.slice(0, 10)} /></Panel>
+      <Panel title="Recent audit entries" actions={<Link className="action" to="/office/audit">Full audit log</Link>}><AuditRows entries={audit} /></Panel>
     </>}</OfficeQueryView>
   </>;
 }

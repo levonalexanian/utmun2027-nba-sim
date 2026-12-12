@@ -112,7 +112,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
       const origin = focusTarget();
       resolver.current = (result) => {
         options.signal?.removeEventListener("abort", cancel);
-        if (!result.approved && document.activeElement === document.body && origin?.isConnected) origin.focus();
+        if (!result.approved && (document.activeElement === document.body || dialog.current?.contains(document.activeElement)) && origin?.isConnected) origin.focus();
         resolve(result);
       };
       setTyped("");
@@ -262,7 +262,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
       }}>
         <div className="grid gap-3">
           <h2 id="confirm-title" className="text-[32px]">{pending.title}</h2>
-          {pending.detail && <p id="confirm-detail" className="text-muted">{pending.detail}</p>}
+          {pending.detail && <p id="confirm-detail" tabIndex={pending.detail.length > 100 ? 0 : undefined} className="text-muted">{pending.detail}</p>}
           {pending.content && <div className="text-muted">{pending.content}</div>}
         </div>
         {pending.phrase && <label className="form-label">Type {pending.phrase} to continue

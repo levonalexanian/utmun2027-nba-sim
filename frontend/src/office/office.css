@@ -23,6 +23,11 @@
   .phase-stepper li { border: 1px solid var(--color-line); border-radius: 4px; padding: 6px 9px; color: var(--color-muted); font-size: 12px; }
   .phase-stepper li[aria-current="step"] { border-color: var(--color-accent); color: var(--color-accent); }
   .audit-details { max-width: min(470px, 52vw); white-space: normal; }
+  .stats-table .audit-details { min-width: min(32ch, 52vw); }
+  .audit-summary { display: block; }
+  .audit-details:not([open]) .audit-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .office dialog #confirm-detail { max-height: 14dvh; overflow: auto; }
+  .office :is(.office-scroll-list, .audit-items, #confirm-detail):focus-visible { outline-offset: -2px; }
   .audit-details summary { padding-block: 8px; }
   .stats-table .audit-diff { width: 100%; margin-bottom: 8px; text-align: left; background: var(--color-raised); }
   .stats-table .audit-diff :is(th,td) { position: static; vertical-align: top; height: auto; padding: 6px; background: var(--color-raised); overflow-wrap: anywhere; }

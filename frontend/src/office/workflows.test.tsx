@@ -431,7 +431,7 @@ describe("Rollback previews", () => {
     let auditReads = 0;
     admin.mockImplementation((path, options) => {
       if (path === "/admin/overview") return overview;
-      if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
+      if (path === "/admin/audit") return { entries: [{ ...entry, recoverable: true }], latestId: 0, nextOffset: null };
       if (path === "/admin/snapshots/52") return {
         revision: entry.id + auditReads++, snapshot: { ...entry, recoverable }, affectedEntries: [], reactivatedEntries: [],
         nextOffset: options?.query ? null : nextOffset,
@@ -439,7 +439,7 @@ describe("Rollback previews", () => {
       return unexpected(path, options);
     });
     const user = open("/office/audit?offset=3.5&kind=legacy");
-    await user.click(await screen.findByRole("button", { name: "Roll back to here" }));
+    await user.click(await screen.findByRole("button", { name: "Roll back to here · #52" }));
     expect((await screen.findByRole("alert")).textContent).toContain(message);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(calls("/admin/snapshots/52/rollback", "POST")).toHaveLength(0);
@@ -447,25 +447,110 @@ describe("Rollback previews", () => {
   });
 
   it("shows changes from later pages before allowing rollback confirmation", async () => {
+    let restored = 51;
     const entry = auditEntry();
     admin.mockImplementation((path, options) => {
       if (path === "/admin/overview") return overview;
-      if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
+      if (path === "/admin/audit") return { entries: [{ ...entry, recoverable: true }], latestId: 0, nextOffset: null };
       if (path !== "/admin/snapshots/52") return unexpected(path, options);
       const snapshot = { ...entry, recoverable: true };
       if (options?.query?.offset === 100) return {
-        revision: 54, snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: 53, summary: "Previous setting restored" }], nextOffset: null,
+        revision: 54, snapshot, affectedEntries: [], reactivatedEntries: [{ ...entry, id: restored, rolledBackById: 53, summary: "Previous setting restored" }], nextOffset: null,
       };
       return {
         revision: 54, snapshot, affectedEntries: [{ ...entry, id: 54, summary: "Later setting discarded" }], reactivatedEntries: [], nextOffset: 100,
       };
     });
     const user = open("/office/audit");
-    await user.click(await screen.findByRole("button", { name: "Roll back to here" }));
+    await user.click(await screen.findByRole("button", { name: "Roll back to here · #52" }));
     const preview = within(await dialog("Roll back to this snapshot?"));
-    expect(preview.getByText("Later setting discarded")).toBeTruthy();
-    expect(preview.getByText("Previous setting restored")).toBeTruthy();
+    expect(within(preview.getByRole("list", { name: "Changes to discard" })).getByText("Later setting discarded")).toBeTruthy();
+    expect(within(preview.getByRole("list", { name: "Changes to reactivate" })).getByText("Previous setting restored")).toBeTruthy();
     expect(disabled(preview.getByRole("button", { name: "Roll back" }))).toBe(true);
+    expect(preview.getByRole("region", { name: "Rollback impact" }).tabIndex).toBe(0);
+    restored = 50;
+    await user.type(preview.getByLabelText(/Type ROLLBACK/), "ROLLBACK");
+    await user.type(preview.getByLabelText("Rollback reason"), "Restore settings");
+    await user.click(preview.getByRole("button", { name: "Roll back" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("impact changed");
+    expect(calls("/admin/snapshots/52/rollback", "POST")).toHaveLength(0);
+    const trigger = get("Roll back to here · #52");
+    await user.click(trigger);
+    const retry = within(await dialog("Roll back to this snapshot?"));
+    expect(retry.getByLabelText("Rollback reason")).toHaveProperty("value", "Restore settings");
+    expect(retry.getByLabelText(/Type ROLLBACK/)).toHaveProperty("value", "");
+    await user.click(retry.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("cancels a preview on navigation and reports a failed write on the destination page", async () => {
+    const entry = { ...auditEntry(), recoverable: true, rolledBackById: 55 };
+    let resolve!: (value: unknown) => void;
+    let reject!: (error: Error) => void;
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/audit") return { entries: [entry], latestId: 55, nextOffset: null };
+      if (path === "/admin/snapshots/52") return new Promise((done) => { resolve = done; });
+      if (path === "/admin/snapshots" && options?.method === "POST") return new Promise((_, fail) => { reject = fail; });
+      return unexpected(path, options);
+    });
+    const user = open("/office/audit");
+    await user.click(await screen.findByRole("button", { name: "Roll back to here · #52" }));
+    await user.click(screen.getByRole("link", { name: "Dashboard" }));
+    expect(calls("/admin/snapshots/52")[0]?.signal?.aborted).toBe(true);
+    resolve({ snapshot: entry, revision: 55, affectedEntries: [], reactivatedEntries: [], nextOffset: null });
+    await screen.findByRole("button", { name: "Advance phase" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Audit Log" }));
+    await user.type(await screen.findByLabelText("Reason"), "Checkpoint");
+    await user.click(get("Save snapshot"));
+    await user.click(screen.getByRole("link", { name: "Dashboard" }));
+    reject(new Error("Disk unavailable"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Save snapshot failed. Disk unavailable");
+  });
+
+  it("shows only recoverable actions and matches nested rows by player", async () => {
+    const entry = {
+      ...auditEntry(), kind: "CONTRACT_EDIT", teams: ["BOS"], playerSlug: "jayson-tatum", recoverable: true,
+      before: [{ slug: "first", cost: 1 }, { slug: "second", cost: 2 }],
+      after: [{ slug: "second", cost: 3 }, { slug: "first", cost: 1 }],
+    };
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/audit") return { entries: [entry, { ...entry, id: 49, recoverable: false }], latestId: 52, nextOffset: null };
+      if (path === "/admin/audit/52/undo" && options?.method === "POST") return { data: status, auditId: 53, undoable: true };
+      return unexpected(path, options);
+    });
+    const user = open("/office/audit");
+    const subject = await screen.findByText("#52 · BOS · jayson-tatum");
+    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Roll back/ })).toBeNull();
+    expect(document.querySelector(".audit-diff")).toBeNull();
+    await user.click(subject);
+    const changes = within(await screen.findByRole("table", { name: "Audit field changes" }));
+    expect(changes.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Second · cost"]);
+    expect(changes.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["2", "3"]);
+    await user.click(get("Undo change #52"));
+    expect((await dialog("Undo the latest change?")).textContent).toContain("#52 · BOS · jayson-tatum");
+    await confirm(user, "Undo the latest change?", "Undo");
+    await screen.findByText("Change undone.");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("keeps keyboard position and stops before the pagination limit", async () => {
+    admin.mockImplementation((path, options) => {
+      if (path === "/admin/overview") return overview;
+      if (path === "/admin/audit") {
+        const last = options?.query?.offset === 99990;
+        return { entries: last ? [] : [auditEntry()], nextOffset: last ? 100020 : 99990, latestId: 0 };
+      }
+      return unexpected(path, options);
+    });
+    const user = open("/office/audit?offset=99960");
+    await user.click(await screen.findByRole("button", { name: "Next entries" }));
+    await screen.findByText("There are no entries on this page.");
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: /Audit results/ }));
+    expect(disabled(get("Next entries"))).toBe(true);
   });
 });
 
@@ -547,7 +632,7 @@ describe("Office write coordination", () => {
       if (path === "/admin/overview") return overview;
       if (path === "/admin/settings" && options?.method === "PATCH") return pending;
       if (path === "/admin/settings") return settings;
-      if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
+      if (path === "/admin/audit") return { entries: [{ ...entry, recoverable: true }], latestId: 0, nextOffset: null };
       if (path === "/admin/snapshots" && options?.method === "POST") return { data: entry, auditId: 52, undoable: false };
       if (path === "/admin/audit/11/undo" && options?.method === "POST") throw new ApiError("Only the latest change can be undone.", 409, "STALE_UNDO");
       return unexpected(path, options);
