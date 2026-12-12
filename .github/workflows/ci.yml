@@ -61,7 +61,7 @@ jobs:
                 .cursor/*|.dockerignore|infra/*) ops=true ;;
               esac
               case "$path" in
-                .dockerignore|infra/Dockerfile|infra/host/*|infra/scripts/release.sh|infra/scripts/check-opam-lock.sh|frontend/*|backend/*|prisma/migrations/*)
+                .dockerignore|infra/Dockerfile|infra/host/*|infra/tests/release.sh|infra/scripts/release.sh|infra/scripts/check-opam-lock.sh|frontend/*|backend/*|prisma/migrations/*)
                   release=true ;;
               esac
             done < "$changed"
@@ -156,7 +156,7 @@ jobs:
           mise exec node -- make db-status
 
       - name: Test Prisma migrations and seed loading
-        run: mise exec node -- node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
+        run: mise exec node -- make check-prisma
 
   ops:
     name: Operations
@@ -175,7 +175,7 @@ jobs:
           area: terraform
 
       - name: Validate host configuration and operations
-        run: mise exec terraform -- infra/tests/validate.sh
+        run: mise exec terraform aws-cli -- infra/tests/validate.sh
 
       - uses: ./.github/actions/mise-env
         with:
@@ -190,7 +190,7 @@ jobs:
           area: prisma
 
       - name: Exercise rollouts with the built application
-        run: mise exec node opam aws-cli -- infra/tests/rollout.sh
+        run: mise exec node opam aws-cli terraform -- infra/tests/rollout.sh
 
   release:
     name: ARM64 release

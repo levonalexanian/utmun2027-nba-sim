@@ -20,17 +20,20 @@ docker run --rm --platform linux/arm64 -v "$scratch/release:/release:ro,Z" \
         app=$!
         trap '\''kill "$app" 2>/dev/null || true; cat /tmp/app.log'\'' EXIT
         for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:8080/api/teams > /tmp/teams 2>/dev/null; then break; fi
+            if curl --max-time 2 -fsS http://127.0.0.1:8080/api/teams > /tmp/teams 2>/dev/null; then break; fi
             kill -0 "$app" 2>/dev/null || exit 1
             sleep 1
         done
         [[ $(cat /tmp/teams) == "{\"teams\":[]}" ]]
-        curl -fsS http://127.0.0.1:8080/ >/tmp/index
+        curl --max-time 5 -fsS http://127.0.0.1:8080/ >/tmp/index
         asset=$(sed -nE '\''s@.*src="(/assets/[A-Za-z0-9_.-]+\.js)".*@\1@p'\'' /tmp/index)
-        [[ $(curl -fsS -o /dev/null -w "%{content_type}" "http://127.0.0.1:8080$asset") == *javascript* ]]
-        printf "Authorization: Bearer %s\n" "$ADMIN_TOKEN" |
-            curl -fsS -H @- http://127.0.0.1:8080/api/admin/dump -o /tmp/dump.db
-        [[ $(sqlite3 /tmp/dump.db "PRAGMA quick_check;") == ok ]]
+        [[ $(curl --max-time 5 -fsS -o /dev/null -w "%{content_type}" "http://127.0.0.1:8080$asset") == *javascript* ]]
+        code=$(printf "Authorization: Bearer %s\n" "$ADMIN_TOKEN" |
+            curl --max-time 45 -fsS -H @- http://127.0.0.1:8080/api/admin/dump -o /tmp/dump.db -w "%{http_code}")
+        [[ $code == 200 && -s /tmp/dump.db ]]
+        [[ $(sqlite3 -readonly -bail /tmp/dump.db "PRAGMA quick_check; SELECT count(*) FROM Team;") == "$(printf "ok\n0")" ]]
+        history=$(sqlite3 -readonly -bail /tmp/dump.db "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name")
+        [[ $history == "$(for dir in /release/migrations/*/; do basename "$dir"; done)" ]]
         /release/cloudflared --version
         /release/litestream version
     '
