@@ -30,7 +30,11 @@ test.describe("lottery disclosure", () => {
     await advance(office, 2027, "Offseason");
     const audience = await browser.newContext();
     try {
-      await lottery(office, await audience.newPage(), await audience.newPage(), 2027);
+      const delegate = await audience.newPage();
+      const projector = await audience.newPage();
+      await delegate.clock.install();
+      await projector.clock.install();
+      await lottery(office, delegate, projector, 2027);
     } finally {
       await audience.close();
     }

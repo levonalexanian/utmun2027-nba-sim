@@ -1,7 +1,8 @@
+import { projectorPoll, publicPoll } from "../src/ui/polling";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import type { ApiProblem, Bid, Draft, Expansion, FreeAgent, Pick, Write } from "../src/api/types";
-import { advance, button, confirm, exact, officeResponse, panel, phase, publicRead, shot } from "./office";
+import type { ApiProblem, Bid, OfficeFreeAgent, Draft, Expansion, FreeAgent, Pick, Write } from "../src/api/types";
+import { advance, button, confirm, exact, officeGet, officeResponse, panel, phase, publicRead, shot } from "./office";
 
 const openingRosters = new Map<string, string[]>();
 for (const row of readFileSync(new URL("../../prisma/seed/opening-rosters.tsv", import.meta.url), "utf8").trim().split("\n").slice(1)) {
@@ -39,6 +40,8 @@ export async function expansion(office: Page, delegate: Page) {
   const sorted = (items: Expansion["protections"]) => items.map(({ team, playerSlugs }) => [team, [...playerSlugs].sort()]).sort();
   expect(sorted(locked.data.protections)).toEqual(sorted(expectedProtections));
   expect(protectedPlayers.size).toBe(240);
+  expect(locked.data.available).toHaveLength(210);
+  expect(locked.data.available.filter(({ slug }) => protectedPlayers.has(slug))).toEqual([]);
   await expect(panel(office, "Protections").getByRole("checkbox", { checked: true })).toHaveCount(8);
   await expect(panel(office, "Protections").getByRole("checkbox", { checked: true }).first()).toBeDisabled();
 
@@ -59,6 +62,7 @@ export async function expansion(office: Page, delegate: Page) {
       const slug = openingRosters.get(source)![8]!;
       const available = board.available.find((player) => player.slug === slug)!;
       expect(available.team).toBe(source);
+      const eligible = board.available.filter((player) => player.team === source);
       await search.fill(available.name);
       const selection = button(panel(office, "Available pool"), `${source} ${available.name} ${available.salaryCost} cost`);
       async function choose() {
@@ -66,16 +70,24 @@ export async function expansion(office: Page, delegate: Page) {
         const { data } = await officeResponse<Write<Expansion>>(office, "/expansion/picks",
           () => confirm(office, "Confirm pick"), { status: 201 });
         expect(data.picks.at(-1)).toMatchObject({ pickNumber: index + 1, fromTeam: source, toTeam: destination, playerSlug: slug });
+        const lost = new Set(data.picks.map(({ fromTeam }) => fromTeam));
+        expect(data.available.filter(({ team, slug }) => lost.has(team!) || protectedPlayers.has(slug))).toEqual([]);
         return data;
       }
       board = await choose();
       expect(protectedPlayers.has(slug)).toBe(false);
       await expect(selection).toHaveCount(0);
       if (index === 0) {
+        const teammate = eligible.find((player) => player.slug !== slug)!;
+        await search.fill(teammate.name);
+        const other = button(panel(office, "Available pool"), `${source} ${teammate.name} ${teammate.salaryCost} cost`);
+        await expect(other).toHaveCount(0);
         await button(office, "Undo last pick").click();
         const { data: undone } = await officeResponse<Write<Expansion>>(office, "/expansion/picks/undo", () => confirm(office, "Undo pick"));
         expect(undone.onTheClock).toBe(destination);
-        expect(undone.available).toContainEqual(available);
+        expect(undone.available.filter((player) => player.team === source)).toEqual(eligible);
+        await expect(other).toBeVisible();
+        await search.fill(available.name);
         await expect(selection).toBeVisible();
         await delegate.goto("/teams/" + source);
         await expect(panel(delegate, "Roster").getByRole("link", { name: available.name, ...exact })).toBeVisible();
@@ -98,27 +110,37 @@ export async function expansion(office: Page, delegate: Page) {
   await shot(delegate, "02-expansion-delegate-roster");
 }
 
+export async function saveOpeningOrder(office: Page) {
+  for (const [label, number] of Object.entries({ "SEA · Round 1": 16, "LVJ · Round 1": 24, "SEA · Round 2": 48, "LVJ · Round 2": 56 })) {
+    await office.getByLabel(label).fill(String(number));
+  }
+  await button(office, "Save pick order").click();
+  const result = await officeResponse<Write<Draft>>(office, "/draft/order",
+    () => confirm(office, "Save pick order"), { method: "PUT" });
+  const board = result.data;
+  expect(board.picks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ originalTeam: "SEA", pickNumber: 16 }),
+    expect.objectContaining({ originalTeam: "LVJ", pickNumber: 24 }),
+    expect.objectContaining({ originalTeam: "SEA", pickNumber: 48 }),
+    expect.objectContaining({ originalTeam: "LVJ", pickNumber: 56 }),
+  ]));
+  const published = readFileSync(new URL("../../prisma/seed/draft-picks/published-2026.tsv", import.meta.url), "utf8")
+    .trim().split("\n").slice(1).map((line) => line.split("\t"));
+  for (const round of [1, 2]) {
+    const legacy = board.picks.filter((pick) => pick.round === round && !["SEA", "LVJ"].includes(pick.originalTeam))
+      .sort((a, b) => a.pickNumber! - b.pickNumber!);
+    expect(legacy.map((pick) => [pick.originalPickNumber, pick.originalTeam])).toEqual(
+      published.filter(([, r]) => Number(r) === round).map(([number, , team]) => [Number(number), team]));
+  }
+  return board;
+}
+
 export async function draft(office: Page, delegate: Page, projector: Page, year: number) {
   let board = await officeResponse<Draft>(office, "/draft", () => office.goto("/office/draft"), { method: "GET" });
-  if (year === 2026) {
-    for (const [label, number] of Object.entries({ "SEA · Round 1": 16, "LVJ · Round 1": 24, "SEA · Round 2": 48, "LVJ · Round 2": 56 })) {
-      await office.getByLabel(label).fill(String(number));
-    }
-    await button(office, "Save pick order").click();
-    const result = await officeResponse<Write<Draft>>(office, "/draft/order",
-      () => confirm(office, "Save pick order"), { method: "PUT" });
-    board = result.data;
-    expect(board.picks).toEqual(expect.arrayContaining([
-      expect.objectContaining({ originalTeam: "SEA", pickNumber: 16 }),
-      expect.objectContaining({ originalTeam: "LVJ", pickNumber: 24 }),
-      expect.objectContaining({ originalTeam: "SEA", pickNumber: 48 }),
-      expect.objectContaining({ originalTeam: "LVJ", pickNumber: 56 }),
-    ]));
-  }
+  if (year === 2026) board = await saveOpeningOrder(office);
   await projector.goto("/screen/draft");
   await expect(projector.getByText("Pick 1 · Round 1", exact)).toBeVisible();
   const picker = panel(office, "Prospect selection");
-  const choose = picker.getByRole("button", { pressed: false, name: /^#\d+ / }).first();
   const names = new Set<string>();
   for (let number = 1; number <= 64; number++) {
     await test.step(`${year} rookie selection ${number}`, async () => {
@@ -136,17 +158,18 @@ export async function draft(office: Page, delegate: Page, projector: Page, year:
           () => confirm(office, "Resolve pick"), { method: "PATCH" });
       }
       const keyboardPick = year === 2026 && number === 1;
-      const first = button(picker, "#1 AJ Dybantsa SF");
-      await (keyboardPick ? first : choose).click();
+      const { scoutingRank, player } = board.prospects[number === 2 ? 1 : 0]!;
+      const choice = button(picker, `#${scoutingRank} ${player.name} ${player.position}`);
+      await choice.click();
       if (number === 1) await picker.getByLabel("Morale boost").check();
-      if (keyboardPick) await first.press("Enter");
+      if (keyboardPick) await choice.press("Enter");
       else await button(picker, /^Select /).click();
       board = (await officeResponse<Write<Draft>>(office, `/draft/picks/${pick!.id}/select`,
         () => confirm(office, "Confirm pick"))).data;
       const selected = board.picks.find(({ pickNumber }) => pickNumber === number)!;
       expect(selected.status).toBe("USED");
       expect(selected.moraleBoost).toBe(number === 1);
-      expect(selected.playerSlug).toBeTruthy();
+      expect(selected.playerSlug).toBe(player.slug);
       expect(names.has(selected.playerSlug!)).toBe(false);
       names.add(selected.playerSlug!);
       if (number === 1) {
@@ -194,15 +217,33 @@ export async function lottery(office: Page, delegate: Page, projector: Page, yea
   const { data: draw } = await officeResponse<Write<Draft>>(office, "/lottery/run", () => confirm(office, "Run lottery"));
   expect(draw.lottery.slots).toHaveLength(16);
 
+  for (const slot of draw.lottery.slots) {
+    const picks = draw.picks.filter((pick) => pick.round === 1 && pick.pickNumber === slot.pickNumber);
+    expect(picks).toHaveLength(1);
+    expect(picks[0]?.originalTeam).toBe(slot.team);
+  }
   expectLotteryDisclosure(draw, await publicRead<Draft>(delegate, "/draft", "/api/draft"), 17);
   await expect(delegate.getByText("Lottery results are awaiting the first reveal.")).toBeVisible();
   await projector.goto("/screen/draft");
   await expect(projector.getByRole("heading", { name: "Awaiting reveal" })).toBeVisible();
   await shot(projector, year + "-lottery-hidden");
 
+  const clock = projector.locator(".screen-clock");
+  await clock.evaluate((element) => {
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      const label = element.querySelector(".screen-reveal p")?.textContent;
+      const team = element.querySelector(".team-chip")?.textContent;
+      const pair = label + " " + team;
+      if (label && seen.at(-1) !== pair) {
+        seen.push(pair);
+        element.dataset.reveals = seen.join(",");
+      }
+    }).observe(element, { childList: true, subtree: true, characterData: true });
+  });
+  const order = [...draw.lottery.slots].sort((a, b) => b.pickNumber - a.pickNumber);
   for (let number = 16; number >= 1; number--) {
     await test.step(`${year} lottery reveals No. ${number}`, async () => {
-      await projector.bringToFront();
       const trigger = button(office, new RegExp("^Reveal pick #" + number + " "));
       await expect(trigger).toBeEnabled();
       await officeResponse(office, "/lottery/reveal", async () => {
@@ -213,10 +254,16 @@ export async function lottery(office: Page, delegate: Page, projector: Page, yea
       });
       const revealed = await publicRead<Draft>(delegate, "/draft", "/api/draft");
       expectLotteryDisclosure(draw, revealed, number);
+      const slots = order.slice(0, 17 - number);
       await delegate.bringToFront();
-      await delegate.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await expect(panel(delegate, "Lottery results").getByRole("listitem")).toHaveCount(17 - number);
-      if (number % 3 === 1 || number === 8) {
+      await delegate.clock.fastForward(publicPoll + 500);
+      await expect(panel(delegate, "Lottery results").getByRole("listitem")).toHaveText(
+        slots.map(({ pickNumber, team }) => "#" + pickNumber + team));
+      await projector.bringToFront();
+      await projector.clock.fastForward(projectorPoll + 500);
+      await expect(clock).toHaveAttribute("data-reveals", slots.map(({ pickNumber, team }) =>
+        "Lottery reveal · No. " + pickNumber + " " + team).join(","));
+      if (number === 16 || number % 3 === 1 || number === 8) {
         await projector.bringToFront();
         const label = projector.getByText("Lottery reveal · No. " + number, exact);
         await expect(label).toBeVisible();
@@ -240,22 +287,20 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   const listed = freeAgents.find(({ player }) => player.name === name)!;
   expect(listed.allowedTeams).toEqual([]);
   const route = `/free-agents/${listed.id}`;
-  const prepareBid = async (cost: number, notes = "", bidder = team) => {
-    await card.getByRole("combobox", { name: "Team", ...exact }).selectOption(bidder);
+  const prepareBid = async (team: string, cost: number, notes = "") => {
+    await card.getByRole("combobox", { name: "Team", ...exact }).selectOption(team);
     await card.getByLabel("Bid salary").fill(String(cost));
     await card.getByLabel("Bid note").fill(notes);
   };
   const postBid = () => button(card, "Record bid").click();
-  for (const [index, cost] of [1, 3].entries()) {
-    if (index === 1) {
-      await prepareBid(2, "", "LVJ");
-      await officeResponse<Write<Bid>>(office, route + "/bids", postBid, { status: 201 });
-    }
-    await prepareBid(cost);
+  await expect(panel(delegate, "Available pool").getByRole("link", { name, ...exact })).toBeVisible();
+  const offers = [["SEA", 1, 1], ["LVJ", 1, 2], ["SEA", 2, 3]] as const;
+  for (const [bidder, attempt, salaryCost] of offers) {
+    await prepareBid(bidder, salaryCost);
     const { data } = await officeResponse<Write<Bid>>(office, route + "/bids", postBid, { status: 201 });
-    expect(data).toMatchObject({ team, attempt: index + 1, salaryCost: cost });
+    expect(data).toMatchObject({ team: bidder, attempt, salaryCost, valid: true });
   }
-  await prepareBid(3, "Keep the rejected offer visible");
+  await prepareBid(team, 3, "Keep the rejected offer visible");
   await expect(button(card, "Record bid")).toBeDisabled();
   const third = await office.request.post("/api/admin" + route + "/bids", {
     headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
@@ -268,6 +313,10 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   await expect(card.getByLabel("Bid salary")).toHaveValue("3");
   await expect(card.getByLabel("Bid note")).toHaveValue("Keep the rejected offer visible");
   await expect(card.getByRole("table").locator("tbody tr")).toHaveText([/SEA.*1.*1/, /LVJ.*1.*2/, /SEA.*2.*3/]);
+  const rows = card.getByRole("table").locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  expect(await rows.evaluateAll((items) => items.map((row) => Array.from(row.children).slice(0, 3)
+    .map((cell) => cell.textContent)))).toEqual(offers.map((offer) => offer.map(String)));
 
   const publicListings = await publicRead<{ freeAgents: FreeAgent[] }>(delegate, "/free-agents", "/api/free-agents");
   const current = publicListings.freeAgents.find(({ id }) => id === listed.id);
@@ -278,6 +327,8 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   await shot(office, year + "-free-agency-bids");
 
   const winner = card.getByRole("row").filter({ hasText: "Highest valid" });
+  await expect(winner.locator("th")).toHaveText(team);
+  await expect(winner.locator("td").nth(1)).toHaveText("3");
   await button(winner, "Award").click();
   await officeResponse(office, route + "/award", () => confirm(office, "Award bid"));
   await expect(card.getByText("Signed at 3 cost")).toBeVisible();
@@ -285,6 +336,11 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   expect(signed.freeAgents.find(({ id }) => id === listed.id)).toMatchObject({
     status: "SIGNED", signedTeam: team, salaryCost: 3,
   });
+  const after = await officeGet<{ freeAgents: OfficeFreeAgent[] }>(office, "/free-agents");
+  expect(after.freeAgents.find(({ id }) => id === listed.id)?.bids.find(({ team }) => team === "LVJ")?.status).toBe("REJECTED");
+  const row = panel(delegate, "Signed results").getByRole("listitem").filter({ hasText: name });
+  await expect(row).toContainText("Salary cost 3", { timeout: publicPoll + 5000 });
+  await expect(row.getByText(team, exact)).toBeVisible();
   await delegate.goto("/teams/" + team);
   await expect(panel(delegate, "Roster").getByRole("link", { name, ...exact })).toBeVisible();
   await shot(delegate, year + "-free-agency-signing");

@@ -6,10 +6,11 @@ import { draft, expansion, freeAgency, lottery } from "./offseason";
 import { postseason, regularSeason, setRosterLimit } from "./season";
 
 test("the League Office runs all three conference days with paced public releases", async ({ page: office, browser, baseURL }) => {
-  test.setTimeout(900_000);
   const audience = await browser.newContext({ baseURL });
   const delegate = await audience.newPage();
   const projector = await audience.newPage();
+  await delegate.clock.install();
+  await projector.clock.install();
   try {
     await test.step("Unlock the production League Office", async () => {
       await office.goto("/office");
