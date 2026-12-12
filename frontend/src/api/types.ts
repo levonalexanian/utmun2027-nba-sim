@@ -59,7 +59,7 @@ export type PlayerDetail = {
   historicalStats: HistoricalStats[]; currentSeasonStats: SeasonStats | null; seasonStats: SeasonStats[];
   gameLog: { game: Game; line: Line }[];
 };
-export type Cap = { used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
+export type Cap = { maxIndividualSalary?: number; maxStarters?: number; regulationMinutes?: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
 export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number; developmentPlan: string; notes: string | null };
 export type Staff = { role: string; name: string | null; quality: number; plan: string | null };
 export type TeamDetail = {

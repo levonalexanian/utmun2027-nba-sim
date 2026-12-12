@@ -44,6 +44,9 @@ let schedule = Schedule.schedule
 let day_of_date = Schedule.day_of_date
 
 module Game = struct
+  let lineup_size = Basketball.lineup_size
+  let regulation_minutes = Basketball.regulation_minutes
+
   include Domain.Game_types
 
   type calibration = Basketball.calibration

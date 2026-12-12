@@ -190,9 +190,9 @@ let active_salary season = function
       Some (integer "salaryCost" row)
   | _ -> None
 
-let minimum_lineup = 5
-let max_starters = 5
-let regulation_minutes = 48
+let minimum_lineup = Engine.Game.lineup_size
+let max_starters = minimum_lineup
+let regulation_minutes = Engine.Game.regulation_minutes
 let max_rotation_minutes = regulation_minutes * max_starters
 
 let healthy_roster db season team =
@@ -210,8 +210,7 @@ let healthy_roster db season team =
     [ int season.year; int season.year; int team; int season.id ]
   |> Lwt.map (List.map Json.as_int)
 
-let playable season =
-  List.mem season.phase [ Phase.Regular_season; Phase.Play_in; Phase.Playoffs ]
+let playable season = Option.is_some (Phase.stage season.phase)
 
 let worsens_lineup season ~before ~after =
   playable season && after < minimum_lineup && after < before
@@ -222,6 +221,12 @@ let demand_roster_move season =
   demand_phase season roster_moves;
   if season.phase = Phase.Regular_season && season.deadline then
     Error.conflict "The regular-season roster deadline has passed."
+
+let check_source body team =
+  if Input.require "fromTeam" Input.team_field body <> team then
+    Error.conflict
+      ~details:Json.(obj [ ("field", string "fromTeam") ])
+      "The player is no longer on the specified source roster."
 
 let require_source_minimum ~allow_offseason_departure season count team =
   if
@@ -246,6 +251,9 @@ let cap_json season (count, used) =
       [
         ("used", int used);
         ("limit", int season.salary_cap);
+        ("maxIndividualSalary", int season.max_salary);
+        ("maxStarters", int max_starters);
+        ("regulationMinutes", int regulation_minutes);
         ("room", int (season.salary_cap - used));
         ("rosterCount", int count);
         ("rosterMin", int season.roster_min);
@@ -322,8 +330,10 @@ let restore_roster db season ~player ~from_team ~to_team spot =
     || integer "minutes" rotation + assigned > max_rotation_minutes
   then
     Error.conflict ~code:"ROTATION_LIMIT"
-      "The original rotation would exceed five starters or 240 assigned \
-       minutes.";
+      (Printf.sprintf
+         "The original rotation would exceed %d starters or %d assigned \
+          minutes."
+         max_starters max_rotation_minutes);
   let+ moved =
     returning_int db
       "UPDATE RosterSpot SET \

@@ -136,6 +136,9 @@ val schedule :
 val day_of_date : start_year:int -> string -> int option
 
 module Game : sig
+  val lineup_size : int
+  val regulation_minutes : int
+
   type position = PG | SG | SF | PF | C
 
   type rating = {
