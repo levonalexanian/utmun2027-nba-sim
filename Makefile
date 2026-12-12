@@ -198,6 +198,9 @@ schema-check: ## Compare the live SQLite schema with Prisma and the constraint s
 
 seed-check: ## Validate present seeds (partial) or all required seeds (full)
 	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs check
+ifeq ($(SEED_CHECK_MODE),full)
+	python3 prisma/seed/players/check-data.py "$$DB_PATH" --database-only
+endif
 
 db-studio: ## Browse and edit the data in Prisma Studio (:5555)
 	export DATABASE_URL=$$(node -p 'require("node:url").pathToFileURL(process.env.DB_PATH).href'); $(PRISMA) studio --port 5555 --browser none

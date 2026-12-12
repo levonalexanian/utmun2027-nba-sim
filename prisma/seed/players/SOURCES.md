@@ -117,7 +117,9 @@ These estimates use the [G League’s 636,435 annual rate](https://gleague.nba.c
 
 ## Independent seed data check
 
-Build a full scratch database. Download `per100.csv` and `box_scores.csv` from the pinned
+Full `make seed-check` runs the offline player, prospect and draft-pick checks. To also
+verify the rotation, build a full scratch database and download `per100.csv` and
+`box_scores.csv` from the pinned
 2025–26 dataset into that scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
 
 ```sh
@@ -128,4 +130,4 @@ The Python check recomputes all 30 opening rotations from published minutes and 
 It also checks selected player facts, known prospect ages, the three pinned boards, linked protections
 and the published 2026 picks. Run `node --test prisma/seed/opening-players.test.mjs` to check the
 reviewed bios, undrafted classes, Holland’s minutes and salary components above against independent
-expectations. The ordinary seed check validates the loaded database against the SQL.
+expectations. The partial seed check validates the loaded database against the SQL.
