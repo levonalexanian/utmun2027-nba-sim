@@ -4,6 +4,8 @@ The NBA register and the existing player citations identify the last college pro
 
 | Slug | Player | Bio evidence |
 | --- | --- | --- |
+| amen-thompson | Amen Thompson | [City Reapers in his last Overtime Elite season](https://www.nba.com/draft/2023/prospects/amen-thompson) |
+| austin-reaves | Austin Reaves | [Undrafted in 2021](https://www.nba.com/news/austin-reaves-lakers-free-agency-2026) |
 | dominick-barlow | Dominick Barlow | [Undrafted in 2022](https://www.nba.com/player/1631230/bio) |
 | garrett-temple | Garrett Temple | [Brooklyn confirms his 2009 undrafted class](https://www.nba.com/nets/news/2019/07/08/brooklyn-nets-sign-garrett-temple) |
 | gui-santos | Gui Santos | [Santa Cruz season before his NBA signing](https://gleague.nba.com/news/golden-state-warriors-sign-forward-gui-santos) · [Golden State lists 218 lb for 2025–26](https://www.nba.com/gamenotes/warriors.pdf?id=848295#page=31). The league feed gives 185 lb. |
@@ -44,12 +46,21 @@ The NBA register and the existing player citations identify the last college pro
 | tari-eason | Tari Eason | [LSU before the 2022 draft](https://www.nba.com/draft/2022/prospects/tari-eason) |
 | thomas-sorber | Thomas Sorber | [24 games for Georgetown](https://guhoyas.com/sports/mens-basketball/roster/thomas-sorber/16078) |
 
+## Historical minutes
+
+For Anthony Davis in 2024–25, use the [NBA box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_boxscores/player_boxscores_2025.csv) for the Lakers split. Filter to player 203076, regular season (`season_type_id = 2`), LAL and games played. The 42 appearances sum to 1,439 minutes and 29 seconds, which rounds to 1,439. The pinned Basketball-Reference export lists 1,440. The [NBA season total](https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_season_stats/player_season_stats_2025.csv) rounds to 1,705 across both teams.
+
 ## 2025–26 contract reconciliation
 
 Count each separately signed contract once, including equal-value 10-days. Use verified season cash after releases, buyouts and offsets. Exclude cap-only charges and bonuses. On conversion, the day-count estimates use the two-way amount earned through the previous day plus the new standard base from its effective date. The regular season began October 21, 2025, and ran 174 days. Use the [NBA G League’s $636,435 annual rate](https://gleague.nba.com/about), half the $1,272,870 rookie minimum. The [October 21 salary schedule](https://www.salaryswish.com/minimum-salary-calculator/2026) lists the same minimum but shows $636,434 for a two-way. Round $636,435 × days / 174 once before adding the standard base. Where the team dates and standard base are available for the conversions below, the calculation shows how much each contract contributed. HoopsHype’s unsplit team totals are included for comparison. [CBA](https://nbpa.com/cba)
 
 | Slug | Player | 2025–26 components in USD | Sources |
 | --- | --- | --- | --- |
+| aj-lawson | A.J. Lawson | 629,120 for 172 days on a two-way + 27,343 standard from Apr 11 = 656,463 | [Conversion](https://gleague.nba.com/news/raptors-convert-lawson-to-standard-contract) · [Contract](https://www.salaryswish.com/players/aj-lawson) |
+| amari-williams | Amari Williams | 391,371 for 107 days on a two-way + 490,128 standard from Feb 5 = 881,499 | [Conversion](https://maine.gleague.nba.com/news/boston-celtics-sign-amari-williams-02052026) · [Contract](https://www.salaryswish.com/players/amari-williams) |
+| bez-mbeng | Bez Mbeng | 0 from the waived Miami deal + 73,153 each for Utah’s Mar 13 and Mar 23 ten-days and Apr 3 rest-of-season deal = 219,459 | [Contract history](https://www.salaryswish.com/players/bez-mbeng) |
+| bradley-beal | Bradley Beal | 19,383,010 from the Phoenix buyout and stretch in July 2025 + 5,354,000 Clippers base = 24,737,010 | [Buyout and contract](https://www.salaryswish.com/players/bradley-beal) |
+| charles-bassey | Charles Bassey | Five ten-days at 141,463 each (one Memphis, two Philadelphia, two Boston) + 113,171 Golden State = 820,486 | [Contract history](https://www.salaryswish.com/players/charles-bassey) |
 | bryce-mcgowens | Bryce McGowens | 446,236 for 122 days on a two-way + 710,927 standard from Feb 20 = 1,157,163 | [Conversion](https://gleague.nba.com/news/the-new-orleans-pelicans-convert-bryce-mcgowens-to-a-standard-nba-contract) · [Contract](https://www.salaryswish.com/players/bryce-mcgowens) |
 | dalano-banton | Dalano Banton | 141,463 Clippers (Feb 7) + 141,463 Boston (Feb 19) on separate ten-days + 28,293 Boston (Apr 11) = 311,219 | [Contract](https://www.salaryswish.com/players/dalano-banton) |
 | deandre-ayton | Deandre Ayton | 35,550,814 Portland − 10,000,000 buyout concession + 8,104,000 Lakers = 33,654,814 | [Contract](https://www.salaryswish.com/players/deandre-ayton) · [Cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/deandre-ayton/1061507/) |
@@ -106,7 +117,15 @@ These estimates use the [G League’s 636,435 annual rate](https://gleague.nba.c
 
 ## Independent seed data check
 
-Build a full scratch database. Download `per100.csv` and `box_scores.csv` from the pinned
+[Prior seasons](seasons-before-2021.tsv) counts distinct NBA seasons through 2020–21
+with games played. Match each player's Basketball-Reference ID in `sources.tsv` to
+[Player Totals.csv](https://raw.githubusercontent.com/sumitrodatta/bball-reference-datasets/2193619c0ebb671b8a3ce495edfbeaa666726e5c/Data/Player%20Totals.csv).
+Filter to `lg = NBA`, `g > 0` and ending year `season <= 2021`. Omit zero counts.
+The audit adds distinct seasons with appearances from the five seeded years.
+
+`make seed-check SEED_CHECK_MODE=full` runs the offline player, prospect and draft-pick
+checks. To also verify the rotation, build a full scratch database and download
+`per100.csv` and `box_scores.csv` from the pinned
 2025–26 dataset into that scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
 
 ```sh
@@ -117,4 +136,4 @@ The Python check recomputes all 30 opening rotations from published minutes and 
 It also checks selected player facts, known prospect ages, the three pinned boards, linked protections
 and the published 2026 picks. Run `node --test prisma/seed/opening-players.test.mjs` to check the
 reviewed bios, undrafted classes, Holland’s minutes and salary components above against independent
-expectations. The ordinary seed check validates the loaded database against the SQL.
+expectations. The partial seed check validates the loaded database against the SQL.

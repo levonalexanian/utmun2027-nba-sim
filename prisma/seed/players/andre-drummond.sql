@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'andre-drummond', 203083, 'Andre Drummond', 'C', NULL,
-    83, 279, '1993-08-10', 'USA', 'UConn', 'UConn',
+    83, 279, '1993-08-10', 'USA', 'Connecticut', 'Connecticut',
     2012, 9, 14, '1', 5000000
 );
 

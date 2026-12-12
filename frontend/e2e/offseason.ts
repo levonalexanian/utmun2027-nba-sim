@@ -46,6 +46,11 @@ export async function expansion(office: Page, delegate: Page) {
   const { data: draw } = await officeResponse<Write<Expansion>>(office, "/expansion/coin-toss", () => confirm(office, "Toss coin"));
   expect(["SEA", "LVJ"]).toContain(draw.firstTeam);
   const draftOrder = [draw.firstTeam!, draw.firstTeam === "SEA" ? "LVJ" : "SEA"];
+  const search = office.getByRole("searchbox", { name: "Search available players" });
+  for (const name of ["Cam Christie", "Cameron Christie"]) {
+    await search.fill(name);
+    await expect(panel(office, "Available pool").getByRole("button", { name: /LAC Cam Christie/ })).toBeEnabled();
+  }
   let board = draw;
   for (const [index, source] of abbreviations.slice().sort().slice(0, 24).entries()) {
     await test.step(`2026 expansion selection ${index + 1} from ${source}`, async () => {
@@ -54,7 +59,6 @@ export async function expansion(office: Page, delegate: Page) {
       const slug = openingRosters.get(source)![8]!;
       const available = board.available.find((player) => player.slug === slug)!;
       expect(available.team).toBe(source);
-      const search = office.getByRole("searchbox", { name: "Search available players" });
       await search.fill(available.name);
       const selection = button(panel(office, "Available pool"), `${source} ${available.name} ${available.salaryCost} cost`);
       async function choose() {

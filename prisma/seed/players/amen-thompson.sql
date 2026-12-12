@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1641708
 -- https://www.basketball-reference.com/players/t/thompam01.html
 -- https://www.salaryswish.com/players/amen-thompson
+-- https://www.nba.com/draft/2023/prospects/amen-thompson
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
@@ -9,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'amen-thompson', 1641708, 'Amen Thompson', 'PG', 'SF',
-    79, 200, '2003-01-30', 'USA', 'Overtime Elite',
+    79, 200, '2003-01-30', 'USA', 'City Reapers (Overtime Elite)',
     2023, 4, 3, '1', 9690600
 );
 

@@ -1,6 +1,7 @@
 -- https://www.basketball-reference.com/players/w/william01.html
 -- https://www.nba.com/stats/player/1642873
 -- https://www.salaryswish.com/players/amari-williams
+-- https://maine.gleague.nba.com/news/boston-celtics-sign-amari-williams-02052026
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
@@ -10,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'amari-williams', 1642873, 'Amari Williams', 'PF', 'C',
     83, 250, '2002-01-28', 'United Kingdom', 'Kentucky', 'Kentucky',
-    2025, 46, 1, '77', 490128
+    2025, 46, 1, '77', 881499
 );
 
 INSERT INTO "HistoricalSeasonStat" (

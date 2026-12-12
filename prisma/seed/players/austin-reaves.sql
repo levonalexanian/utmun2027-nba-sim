@@ -1,6 +1,7 @@
 -- https://www.nba.com/stats/player/1630559
 -- https://www.basketball-reference.com/players/r/reaveau01.html
 -- https://www.salaryswish.com/players/austin-reaves
+-- https://www.nba.com/news/austin-reaves-lakers-free-agency-2026
 
 INSERT INTO "Player" (
     "slug", "nbaPlayerId", "name", "position", "secondaryPosition",
@@ -10,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'austin-reaves', 1630559, 'Austin Reaves', 'SG', NULL,
     77, 197, '1998-05-29', 'USA', 'Oklahoma', 'Oklahoma',
-    NULL, NULL, 5, '15', 13937574
+    2021, NULL, 5, '15', 13937574
 );
 
 INSERT INTO "HistoricalSeasonStat" (

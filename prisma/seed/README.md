@@ -109,7 +109,8 @@ Use regular-season **totals** for all appearances in 2021–22 through 2025–26
 `seasonYear` is the first year (2021–2025), and `minutes` is total minutes rounded to the
 nearest whole minute. Use NBA's published season totals for full-season minutes and the pinned
 Basketball-Reference `Player Totals.csv` for team splits or historical rows sourced there. Round
-once per row. The opening rotation uses the separate pinned NBA totals described above.
+once per row. See the [Davis split exception](players/SOURCES.md#historical-minutes).
+The opening rotation uses the separate pinned NBA totals described above.
 The explicit column list determines the order of values in each insert. Each stats row requires
 the fields below. See the [LeBron seed](players/lebron-james.sql) for a worked example.
 
