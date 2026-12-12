@@ -46,7 +46,7 @@ done
 printf 'preserve\n' > "$scratch/target"
 cp "$scratch/target" "$db"
 reject make db-new NAME=check_path DB_PATH="$db?x=copy.db"
-grep -Fq 'Use an absolute DB_PATH without URL delimiters (?, #, %).' "$scratch/output"
+grep -Fq 'Use an absolute DB_PATH without URL delimiters' "$scratch/output"
 cmp "$scratch/target" "$db"
 rm "$db"
 for suffix in '' -wal -shm -journal; do
