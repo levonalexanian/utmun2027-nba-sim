@@ -8,8 +8,8 @@ import { DataTable, Empty, TeamChip, type TableColumn } from "../ui/ui";
 export { PickDescription } from "./pick-description";
 export { publicPoll } from "../ui/polling";
 
-export function PlayerLink({ slug, name, className, children }: { slug: string; name?: string | null; className?: string; children?: ReactNode }) {
-  return <Link to={`/players/${encodeURIComponent(slug)}`} className={className} aria-label={children ? name ?? undefined : undefined}>
+export function PlayerLink({ slug, name, className, children, summary }: { slug: string; name?: string | null; className?: string; children?: ReactNode; summary?: string }) {
+  return <Link to={`/players/${encodeURIComponent(slug)}`} className={className} aria-label={summary ? `Player profile · ${summary}` : children ? name ?? undefined : undefined}>
     {children ?? name ?? "Player profile"}
   </Link>;
 }
@@ -132,7 +132,7 @@ export function TransactionFeed({ entries }: { entries: Transaction[] }) {
       <span className="badge uppercase">{transactionKinds[entry.kind]?.[0] ?? "League"}</span>
       <div className="flex flex-wrap gap-1">{entry.teams.map((abbr) => <TeamLink key={abbr} abbr={abbr} />)}</div>
       <div className="transaction-summary">{entry.summary}
-        {entry.playerSlug && <PlayerLink className="transaction-player underline" slug={entry.playerSlug} />}
+        {entry.playerSlug && <PlayerLink className="transaction-player underline" slug={entry.playerSlug} summary={entry.summary} />}
       </div>
       <span className="transaction-date text-xs whitespace-nowrap text-muted">Day {entry.simDay}</span>
     </li>)}

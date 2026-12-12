@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import { auditKinds, type AuditKind, type LeaderStat, type Leaders } from "../api/types";
+import { auditKinds, type AuditKind, type LeaderStat, type Leaders, type Popularity } from "../api/types";
 import { apiUrl } from "../api/transport";
 import { useQuery } from "../api/use-query";
 import { fraction, seasonLabel, words } from "../ui/format";
@@ -9,7 +9,7 @@ import { useLeagueStatus } from "../ui/status";
 import { Empty, PageTitle, Panel, TeamChip, usePageTitle } from "../ui/ui";
 import { PlayerLink, ScoreTile, StandingTable, TeamLink, TeamSelect, TransactionFeed, publicPoll, releasedResults, transactionKinds } from "./components";
 import { conferenceLabel, maxOffset, pageSize, parseInteger, useStandings, recordsByTeam, useLatestResults, useTeamNames, withFilters, withPageFilter } from "./data";
-import { ResultsPage } from "./pagination";
+import { ResultsPage, usePageFocus } from "./pagination";
 import { PopularityChart, PopularityDelta, PopularityMeter } from "./popularity";
 import "./competition.css";
 import "./league.css";
@@ -25,7 +25,7 @@ function LeaderList({ data, compact = false }: { data: Leaders; compact?: boolea
     {data.leaders.map(({ rank, player, games, value }) => <li key={player.slug}>
       <span className="leader-rank">{rank}</span>
       <PlayerLink className="leader-name" name={player.name} slug={player.slug}><TeamChip abbr={player.team} size={20} /><span>{player.name}</span></PlayerLink>
-      {!compact && <span className="leader-games text-muted">{games} GP</span>}
+      {!compact && <span className="text-muted">{games} GP</span>}
       <div className="leader-value">
         <span aria-hidden="true" style={{ width: `${Math.max(0, 100 * value / maximum)}%` }} />
         <strong className="score">{data.stat.endsWith("PCT") ? fraction(value) : value.toFixed(1)}</strong>
@@ -48,28 +48,73 @@ export function LeadersPage() {
   </>;
 }
 
+function useFeedSeason(params: URLSearchParams) {
+  const { status } = useLeagueStatus();
+  const current = status?.seasonYear;
+  const season = parseInteger(params.get("season"), 2026, current ?? 2028);
+  return { season, current };
+}
+
+function SeasonSelect({ season, current, change }: {
+  season?: number; current?: number; change: (value: string) => void;
+}) {
+  return <label className="form-label">Season
+    <select className="field" value={season ?? ""} onChange={(event) => change(event.target.value)}>
+      <option value="">Current season</option>
+      {Array.from({ length: (current ?? season ?? 2025) - 2025 }, (_, i) =>
+        <option key={i} value={2026 + i}>{seasonLabel(2026 + i)}</option>)}
+    </select>
+  </label>;
+}
+
+const historySize = 50;
+
+function usePopularity(season?: number, offset = 0) {
+  const filters = { season, offset: offset || undefined, limit: historySize };
+  return useQuery(apiUrl("/popularity", filters), (signal) => api.popularity(signal, filters), publicPoll);
+}
+
+function CurrentReading({ data }: { data: Popularity }) {
+  return <Panel title="Current reading"><div className="panel-pad"><PopularityMeter data={data} /></div></Panel>;
+}
+
+function LiveMeter() {
+  const query = usePopularity();
+  return <QueryView query={query}>{(data) => <CurrentReading data={data} />}</QueryView>;
+}
+
 export function PopularityPage() {
   const [params, setParams] = useSearchParams();
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
-  const current = useQuery("/api/popularity", api.popularity, publicPoll);
-  const query = useQuery(apiUrl("/popularity", { offset }), (signal) => api.popularity(signal, { offset }), publicPoll);
+  const { season, current } = useFeedSeason(params);
+  const historySeason = season === current ? undefined : season;
+  const query = usePopularity(historySeason, offset);
+  const live = historySeason === undefined && !offset;
+  const { heading, goTo } = usePageFocus(offset, !!query.data, (page) =>
+    setParams(withFilters(params, { offset: page || undefined })));
+  const year = season ?? current;
   return <>
-    <PageTitle title="League popularity" detail="The League Office records a reason for every change." />
-    <QueryView query={current}>{(data) => <Panel title="Current reading"><div className="panel-pad"><PopularityMeter data={data} /></div></Panel>}</QueryView>
-    <QueryView query={query}>{(data) => <Panel title="Popularity history" actions={<span className="eyebrow">Changes on this page</span>}>
-      <div className="panel-pad"><PopularityChart data={data} /></div>
-    </Panel>}</QueryView>
-    <Panel title="Logged changes"><QueryView query={query}>{(data) => <>
-      {data.history.length ? <ol className="divide-y divide-line">{[...data.history].reverse().map((entry) =>
-        <li key={entry.id} className="panel-pad flex items-start gap-3">
-          <PopularityDelta value={entry.newValue - entry.previousValue} />
-          <div className="free-text"><strong>{entry.reason}</strong><p className="text-muted text-sm">{entry.previousValue} → {entry.newValue} · <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time></p></div>
-        </li>)}</ol> : <Empty>{offset ? "This page has no changes." : "No popularity changes have been recorded."}</Empty>}
-      {(offset > 0 || data.nextOffset != null) && <div className="panel-pad cluster">
-        {offset > 0 && <button className="action" type="button" onClick={() => setParams(offset <= 50 ? {} : { offset: String(offset - 50) })}>Newer changes</button>}
-        {data.nextOffset != null && data.nextOffset <= maxOffset && <Link className="action" to={`?offset=${data.nextOffset}`}>Older changes</Link>}
-      </div>}
-    </>}</QueryView></Panel>
+    <PageTitle title="League popularity" detail="The League Office records a reason for every change."
+      actions={<SeasonSelect season={season} current={current} change={(value) => setParams(withPageFilter(params, "season", value))} />} />
+    {!live && <LiveMeter />}
+    <QueryView query={query}>{(data) => <>
+      {live && <CurrentReading data={data} />}
+      <h2 className="text-[24px]" tabIndex={-1} ref={heading}>Popularity history{year && ` · ${seasonLabel(year)}`}</h2>
+      {!!data.history.length && <Panel title="Changes on this page">
+        <div className="panel-pad"><PopularityChart data={data} /></div>
+      </Panel>}
+      <Panel title="Logged changes">
+        {data.history.length ? <ol className="divide-y divide-line">{[...data.history].reverse().map((entry) =>
+          <li key={entry.id} className="panel-pad flex items-start gap-3">
+            <PopularityDelta value={entry.newValue - entry.previousValue} />
+            <div className="free-text"><strong>{entry.reason}</strong><p className="text-muted text-sm">{entry.previousValue} → {entry.newValue} · <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time></p></div>
+          </li>)}</ol> : <Empty>{offset ? "This page has no changes." : "No popularity changes were recorded this season."}</Empty>}
+        {(offset > 0 || data.nextOffset != null) && <div className="panel-pad cluster">
+          {offset > 0 && <button className="action" type="button" onClick={() => goTo(Math.max(0, offset - historySize))}>Newer changes</button>}
+          {data.nextOffset != null && data.nextOffset <= maxOffset && <button className="action" type="button" onClick={() => goTo(data.nextOffset!)}>Older changes</button>}
+        </div>}
+      </Panel>
+    </>}</QueryView>
   </>;
 }
 
@@ -80,14 +125,16 @@ export function TransactionsPage() {
   const kind: AuditKind | "" = auditKinds.find((kind) => kind === selectedKind && transactionKinds[kind]) ?? "";
   const offset = parseInteger(params.get("offset"), 0, maxOffset) ?? 0;
   const teams = useTeamNames();
-  const filters = { team, kind, offset, limit: pageSize } as const;
+  const { season, current } = useFeedSeason(params);
+  const filters = { season, team, kind, offset, limit: pageSize };
   const query = useQuery(apiUrl("/transactions", filters), (signal) => api.transactions(filters, signal), publicPoll);
   function change(key: string, value: string | number) {
     setParams(withPageFilter(params, key, value));
   }
   return <>
-    <PageTitle title="Transactions" detail="Official league activity and roster moves." />
+    <PageTitle title="Transactions" detail={query.data && `${seasonLabel(query.data.seasonYear)} · Official league activity and roster moves.`} />
     <div className="panel panel-pad flex flex-wrap items-end gap-3">
+      <SeasonSelect season={season} current={current} change={(value) => change("season", value)} />
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
       <label className="form-label">Transaction type<select className="field" value={kind} onChange={(event) => change("kind", event.target.value)}>
         <option value="">All types</option>{Object.entries(transactionKinds).map(([key, [, label]]) => <option key={key} value={key}>{label}</option>)}
@@ -108,22 +155,25 @@ export function TransactionsPage() {
 }
 
 export function FreeAgentsPage() {
+  const { status } = useLeagueStatus();
+  const bidsOpen = status?.phase === "FREE_AGENCY" && !status.tradeDeadlinePassed;
   const query = useQuery("/api/free-agents", api.freeAgents, publicPoll);
   return <>
-    <PageTitle title="Free agents" detail={`Available players, team eligibility and announced signings.${query.data?.maxIndividualSalary ? " Individual maximum " + query.data.maxIndividualSalary + "." : ""}`} />
+    <PageTitle title="Free agents" detail={!status ? "Checking bidding window…" : bidsOpen ? "Bids are open." : "Bids are closed."}
+      actions={query.data?.maxIndividualSalary && <span className="eyebrow">Individual maximum {query.data.maxIndividualSalary}</span>} />
     <QueryView query={query}>{({ freeAgents }) => ["AVAILABLE", "SIGNED"].map((status) => {
       const entries = freeAgents.filter((entry) => entry.status === status);
       return <Panel key={status} title={status === "AVAILABLE" ? "Available pool" : "Signed results"}>
         {entries.length ? <ul className="divide-y divide-line">{entries.map((entry) =>
-          <li key={entry.id} className="panel-pad flex flex-wrap items-center gap-3">
+          <li key={entry.id} className="agent-row">
             <PlayerLink className="min-h-11 inline-flex items-center font-semibold hover:underline" slug={entry.player.slug} name={entry.player.name} />
             <span className="badge">{entry.player.position}</span>
             <span className="text-muted">Salary cost {entry.salaryCost ?? entry.player.salaryCost}</span>
             {entry.signedTeam ? <TeamLink abbr={entry.signedTeam} /> : entry.allowedTeams.length ?
               <div className="cluster"><span className="text-muted">Eligible</span>{entry.allowedTeams.map((abbr) => <TeamLink key={abbr} abbr={abbr} />)}</div> :
               <span className="text-muted">Unrestricted</span>}
-            {entry.notes && status === "AVAILABLE" && <span className="free-text basis-full text-muted">{entry.notes}</span>}
-          </li>)}</ul> : <Empty>{status === "AVAILABLE" ? "The available pool fills when free agency opens." : "Signings appear here when the League Office awards a contract."}</Empty>}
+            {entry.notes && status === "AVAILABLE" && <span className="free-text col-span-full text-muted">{entry.notes}</span>}
+          </li>)}</ul> : <Empty>{status === "AVAILABLE" ? (bidsOpen ? "No available players remain in this bidding window." : "No free agents are listed.") : "Signings appear here when the League Office awards a contract."}</Empty>}
       </Panel>;
     })}</QueryView>
   </>;
@@ -141,7 +191,7 @@ export function HomePage() {
   const standings = useStandings();
   const results = useLatestResults(publicPoll);
   const transactions = useQuery(apiUrl("/transactions", { limit: 10 }), (signal) => api.transactions({ limit: 10 }, signal), publicPoll);
-  const popularity = useQuery("/api/popularity", api.popularity, publicPoll);
+  const popularity = usePopularity();
   const records = recordsByTeam(standings.data?.seasonYear === results.data?.seasonYear ? standings.data : undefined);
   return <>
     <header className="home-header panel">

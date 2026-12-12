@@ -188,3 +188,18 @@ describe("delegate pages", () => {
     expect(within(table).queryByText("TOR")).toBeNull();
   });
 });
+
+it("shows only one retry for a failed popularity page", async () => {
+  vi.spyOn(api, "popularity").mockRejectedValue(new Error("History unavailable"));
+  open("/popularity");
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+});
+
+it("labels an exhausted open bidding window", async () => {
+  vi.spyOn(api, "status").mockResolvedValue({ ...regular.status, phase: "FREE_AGENCY" });
+  vi.spyOn(api, "freeAgents").mockResolvedValue({ seasonYear: 2027, freeAgents: [] });
+  open("/free-agents");
+  expect(await screen.findByText("Bids are open.")).toBeTruthy();
+  expect(await screen.findByText(/No available players remain/)).toBeTruthy();
+});
