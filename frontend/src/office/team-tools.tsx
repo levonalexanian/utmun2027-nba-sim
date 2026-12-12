@@ -124,6 +124,10 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
   const publicTooLong = textSize(publicReason.trim()) > 1000;
   const ready = !action.busy && !current.refreshing && !current.error;
   const canAct = ready && Boolean(reason.trim()) && !tooLong;
+  async function ensureTeam() {
+    const latest = await api.player(player.slug);
+    if (latest.player.team !== fromTeam) throw new Error(`${player.name} has moved. Reopen the player from the current roster.`);
+  }
   return <OfficeQueryView query={current}>{({ contract }) => {
     const initialSalary = contract?.salaryCost ?? player.salaryCost;
     const initialStatus = contract?.status ?? "ACTIVE";
@@ -140,7 +144,10 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
     return <form onSubmit={async (event) => {
       event.preventDefault();
       if (!amend) return;
-      if (await action.run(() => saveTeam(action, () => action.api.contract(player.slug, patch)), "Contract amended.", { title: `Amend ${player.name}’s contract?`, label: "Amend contract" })) {
+      if (await action.run(() => saveTeam(action, async () => {
+        await ensureTeam();
+        return action.api.contract(player.slug, patch);
+      }), "Contract amended.", { title: `Amend ${player.name}’s contract?`, label: "Amend contract" })) {
         setReason("");
         setSalary(undefined);
         setStatus(undefined);
@@ -165,7 +172,10 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
         <div className="cluster">
           {canAmend && <button className="action primary" type="submit" disabled={!amend}>Amend contract</button>}
           {canMove && <button className="action danger" type="button" disabled={!canAct} onClick={async () => {
-            if (await action.run(() => saveTeam(action, () => action.api.release(player.slug, reason.trim(), fromTeam)), "Player released to free agency.", {
+            if (await action.run(() => saveTeam(action, async () => {
+              await ensureTeam();
+              return action.api.release(player.slug, reason.trim(), fromTeam);
+            }), "Player released to free agency.", {
               title: `Release ${player.name}?`, detail: "The player will leave the roster and enter the free-agent pool.", label: "Release player", danger: true,
             })) onRelease();
           }}>Release player</button>}
