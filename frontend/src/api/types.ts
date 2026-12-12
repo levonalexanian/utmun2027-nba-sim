@@ -57,9 +57,9 @@ type HistoricalStats = SeasonStats & {
 export type PlayerDetail = {
   player: PlayerCard; bio: Bio; ratings: Ratings | null; contract: Contract | null;
   historicalStats: HistoricalStats[]; currentSeasonStats: SeasonStats | null; seasonStats: SeasonStats[];
-  gameLog: { game: Game; line: Line }[];
+  gameLog: { game: Game; team?: string; line: Line }[];
 };
-export type Cap = { used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
+export type Cap = { maxIndividualSalary?: number; maxStarters?: number; regulationMinutes?: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
 export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number; developmentPlan: string; notes: string | null };
 export type Staff = { role: string; name: string | null; quality: number; plan: string | null };
 export type TeamDetail = {
@@ -105,7 +105,7 @@ export type SimulationMode = "DAY" | "WEEK" | "TO_DEADLINE" | "TO_END_OF_SEASON"
 export type SimulationSelection =
   | { mode: "FINISH_SERIES"; seriesId?: number }
   | { mode: Exclude<SimulationMode, "FINISH_SERIES">; seriesId?: never };
-export type SimulationPreview = { mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
+export type SimulationPreview = { planVersion?: string; mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
 export type ApiProblem = { code: string; message: string; details: unknown };
 export type SimulationJob = SimulationPreview & {
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
@@ -129,6 +129,6 @@ export type Expansion = {
   picks: { id: number; pickNumber: number; fromTeam: string; toTeam: string; playerSlug: string; playerName: string; pickedAt: string }[];
 };
 export type Bid = { id: number; team: string; attempt: number; salaryCost: number; status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"; notes: string | null; createdAt: string; decidedAt: string | null; capRoomAfter: number | null; valid: boolean };
-export type OfficeFreeAgent = FreeAgent & { bids: Bid[] };
+export type OfficeFreeAgent = FreeAgent & { bidRound: number; attemptsUsed: Record<string, number>; bids: Bid[] };
 export type Settings = { seasonYear: number; salaryCap: number; maxIndividualSalary: number; rosterMin: number; rosterMax: number };
 export type Rotation = { playerSlug: string; rotationOrder: number | null; isStarter: boolean; targetMinutes: number | null };

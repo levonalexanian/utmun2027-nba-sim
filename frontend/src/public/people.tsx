@@ -49,11 +49,11 @@ export function TeamsPage() {
   </>;
 }
 
-const rosterColumns: TableColumn<RosterPlayer>[] = [
+const rosterColumns = (maximum?: number): TableColumn<RosterPlayer>[] => [
   { id: "player", label: "Player", pinned: true, rowHeader: true, cell: (p) => <PlayerLink slug={p.slug} name={p.name} />, sort: (p) => p.name },
   { id: "position", label: "Pos", cell: (p) => p.position },
   { id: "role", label: "Role", cell: (p) => p.isStarter ? "Starter" : "Bench" },
-  { id: "cost", label: "Cost", numeric: true, cell: (p) => <SalaryPips cost={p.salaryCost} />, sort: (p) => p.salaryCost },
+  { id: "cost", label: "Cost", numeric: true, cell: (p) => maximum && maximum !== 4 ? `${p.salaryCost} / ${maximum}` : <SalaryPips cost={p.salaryCost} />, sort: (p) => p.salaryCost },
   { id: "minutes", label: "Min target", numeric: true, cell: (p) => p.targetMinutes ?? missing, sort: (p) => p.targetMinutes },
   { id: "overall", label: "OVR", numeric: true, cell: (p) => p.overall ?? missing, sort: (p) => p.overall },
   { id: "status", label: "Status", cell: (p) => p.injured ? <span className="text-loss">Injured</span> : missing },
@@ -77,10 +77,10 @@ export function TeamPage() {
       </div>
     </header>
     <div className="team-detail-layout" style={{ "--team-primary": teamColor(team.abbreviation)?.primary } as CSSProperties}>
-      <Panel title="Salary cap" className="team-cap"><div className="panel-pad"><CapMeter cap={cap} abbr={team.abbreviation} /></div></Panel>
+      <Panel title="Salary cap" actions={cap.maxIndividualSalary && <span className="eyebrow">Individual max {cap.maxIndividualSalary}</span>} className="team-cap"><div className="panel-pad"><CapMeter cap={cap} abbr={team.abbreviation} /></div></Panel>
       <div className="stack team-games content-start">
         <Panel title="Roster" className="team-roster" actions={<span className="eyebrow">{roster.length} players</span>}>
-          {roster.length ? <DataTable caption={`${team.name} roster`} columns={rosterColumns} rows={roster} rowKey={(player) => player.slug} /> :
+          {roster.length ? <DataTable caption={`${team.name} roster`} columns={rosterColumns(cap.maxIndividualSalary)} rows={roster} rowKey={(player) => player.slug} /> :
             <Empty>{team.isExpansion ? "The roster fills through the expansion draft and later signings." : "Players appear once the opening roster is loaded."}</Empty>}
         </Panel>
         <Panel title="Recent games"><div className="p-3"><ScoreGrid games={recentGames} empty="Results appear after the team plays its first game." /></div></Panel>
@@ -209,6 +209,7 @@ export function PlayerPage() {
             <Empty>{bio.noHistoryReason ?? "Season statistics appear after the player logs minutes."}</Empty>}</Panel>
           <Panel title="Simulation game log" actions={<span className="eyebrow">Latest 25 games of the current season</span>}>{gameLog.length ? <DataTable caption="Simulation game log" rows={gameLog} rowKey={({ game }) => game.id} columns={[
             { id: "game", label: "Game", pinned: true, rowHeader: true, cell: ({ game }) => <Link to={`/games/${game.id}`}>Day {game.day} · {game.awayTeam} at {game.homeTeam}</Link> },
+            { id: "team", label: "Team", cell: ({ team }) => team ?? missing },
             { id: "minutes", label: "MIN", numeric: true, cell: ({ line }) => line.dnpReason ? `DNP · ${line.dnpReason}` : decimal(line.minutes) },
             { id: "points", label: "PTS", numeric: true, cell: ({ line }) => line.dnpReason ? missing : line.points },
             { id: "rebounds", label: "REB", numeric: true, cell: ({ line }) => line.dnpReason ? missing : line.rebounds },

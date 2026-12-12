@@ -243,7 +243,7 @@ describe("Simulation recovery", () => {
         case "POST /admin/simulate/preview":
           return (options?.body as { mode: string }).mode === "DAY" ?
             { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false } :
-            { mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
+            { mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
         case "POST /admin/simulate": return running;
         case "POST /admin/simulate/4/cancel":
           finish(committed);
@@ -278,7 +278,7 @@ describe("Simulation recovery", () => {
     const links = panel("Simulation result").getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
     expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
-    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH" }));
+    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), confirmation: "FINISH" }));
   });
 
   it("clears a missing job receipt, links to the audit log, and allows another run", async () => {
@@ -403,7 +403,10 @@ describe("Draft rulings", () => {
     await user.click(panel(`${label} 1`).getByRole("button", { name: label }));
     await confirm(user, initial === "AVAILABLE" ? "Pass the on-the-clock pick?" : "Apply this pick ruling?", label);
     await screen.findByText(initial === "AVAILABLE" ? "Draft pick passed." : "Draft pick resolved.");
-    expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({ status: "FORFEITED", reason: "No valid selection." });
+    expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({
+      status: "FORFEITED", reason: "No valid selection.", expectedStatus: initial,
+      ...(initial === "AVAILABLE" ? { expectedOwnerTeam: "BOS" } : {}),
+    });
     await waitFor(() => expect(disabled(get("Undo last pick"))).toBe(false));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Draft board" }));
     expect(screen.queryByRole("heading", { name: "Draft lottery" })).toBeNull();
@@ -469,6 +472,30 @@ describe("Rollback previews", () => {
 });
 
 describe("Roster corrections", () => {
+  it("uses the league limits at the individual and total rotation boundaries", async () => {
+    const team = recording.teamProfiles.BOS;
+    const fallback = publicRead.getMockImplementation()!;
+    publicRead.mockImplementation((path, options) => path === "/teams/BOS" ? {
+      ...team, cap: { ...team.cap, maxStarters: 5, regulationMinutes: 48 },
+      roster: team.roster.map((p, i) => ({ ...p, targetMinutes: i < 5 ? 48 : null })),
+    } : fallback(path, options));
+    admin.mockImplementation((path, options) => path === "/admin/overview" ? overview : unexpected(path, options));
+    const user = open("/office/rosters");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
+    const minutes = await screen.findAllByRole("spinbutton", { name: /target minutes/ }) as HTMLInputElement[];
+    expect(minutes[0].checkValidity()).toBe(true);
+    await user.clear(minutes[0]);
+    await user.type(minutes[0], "49");
+    expect(minutes[0].checkValidity()).toBe(false);
+    expect(disabled(get("Save rotation"))).toBe(true);
+    await user.clear(minutes[0]);
+    await user.type(minutes[0], "47");
+    await user.type(minutes[5], "1");
+    expect(disabled(get("Save rotation"))).toBe(false);
+    await user.type(minutes[6], "1");
+    expect(disabled(get("Save rotation"))).toBe(true);
+  });
+
   it("sends only the changed contract term and keeps the form on rejection", async () => {
     const team = recording.teamProfiles.BOS;
     const tatum = recording.playerProfiles["jayson-tatum"];
@@ -507,8 +534,8 @@ describe("Roster corrections", () => {
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
     await screen.findByText("Contract amended.");
     expect(calls("/admin/players/jayson-tatum/contract", "PATCH").map((call) => call?.body)).toEqual([
-      { endSeasonYear: 2027, reason: "Correct the paper contract." },
-      { endSeasonYear: 2027, reason: "Correct the paper contract." },
+      { fromTeam: "BOS", endSeasonYear: 2027, reason: "Correct the paper contract." },
+      { fromTeam: "BOS", endSeasonYear: 2027, reason: "Correct the paper contract." },
     ]);
   });
 });
@@ -578,7 +605,7 @@ describe("Office write coordination", () => {
     expect(within(await dialog("Change league limits?")).queryByText(/Type CAPS/)).toBeNull();
     await confirm(user, "Change league limits?", "Save limits");
     await screen.findByText("League settings updated.");
-    expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ rosterMin: 10, reason: "Committee vote.", confirmation: undefined });
+    expect(calls("/admin/settings", "PATCH")[0]?.body).toEqual({ expectedSeasonYear: 2026, rosterMin: 10, reason: "Committee vote.", confirmation: undefined });
   });
 });
 

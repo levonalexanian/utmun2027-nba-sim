@@ -49,6 +49,8 @@ module Sqlite_path : sig
 end
 
 module Game_sql : sig
+  val milliseconds : string -> string
+  val now : string
   val regular_final : string -> string
   val published_final : string -> string
   val published_regular : string -> string
@@ -134,6 +136,9 @@ val schedule :
 val day_of_date : start_year:int -> string -> int option
 
 module Game : sig
+  val lineup_size : int
+  val regulation_minutes : int
+
   type position = PG | SG | SF | PF | C
 
   type rating = {

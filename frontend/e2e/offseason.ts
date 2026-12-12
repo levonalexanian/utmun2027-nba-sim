@@ -236,13 +236,17 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   const listed = freeAgents.find(({ player }) => player.name === name)!;
   expect(listed.allowedTeams).toEqual([]);
   const route = `/free-agents/${listed.id}`;
-  const prepareBid = async (cost: number, notes = "") => {
-    await card.getByRole("combobox", { name: "Team", ...exact }).selectOption(team);
+  const prepareBid = async (cost: number, notes = "", bidder = team) => {
+    await card.getByRole("combobox", { name: "Team", ...exact }).selectOption(bidder);
     await card.getByLabel("Bid salary").fill(String(cost));
     await card.getByLabel("Bid note").fill(notes);
   };
   const postBid = () => button(card, "Record bid").click();
-  for (const [index, cost] of [1, 2].entries()) {
+  for (const [index, cost] of [1, 3].entries()) {
+    if (index === 1) {
+      await prepareBid(2, "", "LVJ");
+      await officeResponse<Write<Bid>>(office, route + "/bids", postBid, { status: 201 });
+    }
     await prepareBid(cost);
     const { data } = await officeResponse<Write<Bid>>(office, route + "/bids", postBid, { status: 201 });
     expect(data).toMatchObject({ team, attempt: index + 1, salaryCost: cost });
@@ -253,7 +257,7 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   await expect(card.getByRole("alert")).toContainText(error.message);
   await expect(card.getByLabel("Bid salary")).toHaveValue("3");
   await expect(card.getByLabel("Bid note")).toHaveValue("Keep the rejected offer visible");
-  await expect(card.getByRole("table").locator("tbody tr")).toHaveText([/SEA.*1.*1/, /SEA.*2.*2/]);
+  await expect(card.getByRole("table").locator("tbody tr")).toHaveText([/SEA.*1.*1/, /LVJ.*1.*2/, /SEA.*2.*3/]);
 
   const publicListings = await publicRead<{ freeAgents: FreeAgent[] }>(delegate, "/free-agents", "/api/free-agents");
   const current = publicListings.freeAgents.find(({ id }) => id === listed.id);
@@ -266,10 +270,10 @@ export async function freeAgency(office: Page, delegate: Page, year: number) {
   const winner = card.getByRole("row").filter({ hasText: "Highest valid" });
   await button(winner, "Award").click();
   await officeResponse(office, route + "/award", () => confirm(office, "Award bid"));
-  await expect(card.getByText("Signed at 2 cost")).toBeVisible();
+  await expect(card.getByText("Signed at 3 cost")).toBeVisible();
   const signed = await publicRead<{ freeAgents: FreeAgent[] }>(delegate, "/free-agents", "/api/free-agents");
   expect(signed.freeAgents.find(({ id }) => id === listed.id)).toMatchObject({
-    status: "SIGNED", signedTeam: team, salaryCost: 2,
+    status: "SIGNED", signedTeam: team, salaryCost: 3,
   });
   await delegate.goto("/teams/" + team);
   await expect(panel(delegate, "Roster").getByRole("link", { name, ...exact })).toBeVisible();

@@ -2,10 +2,22 @@ open Db
 open Engine.Phase
 module Players = Map.Make (String)
 
+let check_expected body current =
+  if
+    Json.has "expected" body
+    && not (Yojson.Safe.equal (Json.get "expected" body) current)
+  then
+    Error.conflict
+      "This team changed. Refresh and review your edits before saving."
+
 let rotation db season req body =
   League.demand_phase season (League.roster_moves @ [ Play_in; Playoffs ]);
-  let body = Input.object_ ~allow_actor:true [ "players" ] "body" body in
+  let body =
+    Input.object_ ~allow_actor:true [ "players"; "expected" ] "body" body
+  in
   let team = Input.param_team req in
+  let* team_id = League.team_id db team in
+  let* before = Catalog.roster db team_id in
   let decode name row =
     let row =
       Input.object_
@@ -27,7 +39,9 @@ let rotation db season req body =
     (slug, order, starter, minutes)
   in
   let requested =
-    Input.require "players" (Input.an_array ~max:100 decode) body
+    Input.require "players"
+      (Input.an_array ~max:(List.length before) decode)
+      body
   in
   let slugs =
     List.map (fun (slug, _, _, _) -> slug) requested |> Input.unique "players"
@@ -47,7 +61,10 @@ let rotation db season req body =
   if
     List.length (List.filter (fun (_, _, starter, _) -> starter) requested)
     > League.max_starters
-  then Error.invalid "The rotation can have at most five starters.";
+  then
+    Error.invalid
+      (Printf.sprintf "The rotation can have at most %d starters."
+         League.max_starters);
   let target =
     List.fold_left
       (fun total (_, _, _, minutes) -> total + Option.value ~default:0 minutes)
@@ -55,18 +72,13 @@ let rotation db season req body =
   in
   if target > League.max_rotation_minutes then
     Error.invalid
-      "The rotation can assign at most 240 total regulation minutes.";
-  let* team_id = League.team_id db team in
-  let* membership =
-    rows db [ "id"; "slug" ]
-      "SELECT p.id,p.slug FROM RosterSpot r JOIN Player p ON p.id=r.playerId \
-       WHERE r.teamId=?"
-      [ int team_id ]
-  in
+      (Printf.sprintf
+         "The rotation can assign at most %d total regulation minutes."
+         League.max_rotation_minutes);
   let players =
     List.map
       (fun row -> (League.string "slug" row, League.integer "id" row))
-      membership
+      before
     |> List.to_seq |> Players.of_seq
   in
   if List.exists (fun slug -> not (Players.mem slug players)) slugs then
@@ -74,26 +86,41 @@ let rotation db season req body =
       "A submitted player is absent from this roster.";
   if Players.cardinal players <> List.length slugs then
     Error.conflict "Send the complete current roster when editing the rotation.";
-  let* before = Catalog.roster db team_id in
+  check_expected body
+    (Json.list
+       (List.map
+          (fun row ->
+            Json.obj
+              (List.map
+                 (fun key -> (key, Json.get key row))
+                 [ "slug"; "rotationOrder"; "isStarter"; "targetMinutes" ]))
+          before));
+  let assignments =
+    List.map
+      (fun (slug, order, starter, minutes) ->
+        Json.(
+          list
+            [
+              int (Players.find slug players);
+              option int order;
+              bool starter;
+              option int minutes;
+            ]))
+      requested
+  in
   let* () =
     exec db "UPDATE RosterSpot SET rotationOrder = NULL WHERE teamId = ?"
       [ int team_id ]
   in
   let* () =
-    Lwt_list.iter_s
-      (fun (slug, order, starter, minutes) ->
-        exec db
-          "UPDATE RosterSpot SET rotationOrder = ?, isStarter = ?, \
-           targetMinutes = ? WHERE playerId = ?"
-          [
-            option int order;
-            bool starter;
-            option int minutes;
-            int (Players.find slug players);
-          ])
-      requested
+    exec db
+      {sql|UPDATE RosterSpot SET rotationOrder=json_extract(value,'$[1]'),
+        isStarter=json_extract(value,'$[2]'),targetMinutes=json_extract(value,'$[3]')
+        FROM json_each(?) WHERE teamId=? AND playerId=json_extract(value,'$[0]')|sql}
+      [ text Json.(to_string (list assignments)); int team_id ]
   in
   let+ after = Catalog.roster db team_id in
+  if before = after then Error.conflict "The rotation is unchanged.";
   let result = Json.list after in
   Office.change ~kind:"ROSTER_EDIT" ~teams:[ team_id ]
     ~summary:("Updated the " ^ team ^ " rotation.")
@@ -103,9 +130,15 @@ let contract db season req body =
   League.demand_phase season League.roster_moves;
   let body =
     Input.object_ ~allow_actor:true
-      [ "salaryCost"; "status"; "endSeasonYear"; "reason" ]
+      [ "salaryCost"; "status"; "endSeasonYear"; "reason"; "fromTeam" ]
       "body" body
   in
+  if
+    not
+      (List.exists
+         (fun key -> Json.has key body)
+         [ "salaryCost"; "status"; "endSeasonYear" ])
+  then Error.invalid "Supply at least one contract term.";
   let slug = Input.param_slug req in
   let reason = Input.require "reason" Input.note body in
   let* card = Catalog.player db slug in
@@ -115,6 +148,7 @@ let contract db season req body =
     | `String team -> team
     | _ -> Error.conflict "This player is not on a roster."
   in
+  League.check_source body team;
   let* team_id = League.team_id db team in
   let* contract = Catalog.contract db player_id in
   let before = Option.value contract ~default:Json.null in
@@ -158,11 +192,13 @@ let contract db season req body =
   let proposed =
     Json.obj
       [
+        ("status", Json.string status);
         ("salaryCost", Json.int salary);
         ("startSeasonYear", Json.int start_year);
         ("endSeasonYear", Json.option Json.int end_year);
       ]
   in
+  if before = proposed then Error.conflict "The contract is unchanged.";
   let new_salary = League.active_salary season (Some proposed) in
   let new_total =
     used
@@ -175,14 +211,14 @@ let contract db season req body =
   let previous_salary =
     Option.fold ~none:0 ~some:(League.integer "salaryCost") contract
   in
-  if salary > season.max_salary && salary > previous_salary then
-    Error.conflict "The salary exceeds the individual maximum.";
-  let* () =
-    if Option.is_some active_salary && Option.is_none new_salary then
-      League.ensure_lineup_after_departure db season ~team:team_id ~abbr:team
-        ~player:player_id
-    else Lwt.return_unit
+  let extended =
+    match (Json.get "endSeasonYear" before, end_year) with
+    | `Int old, Some year -> year > old
+    | `Int _, None -> true
+    | _ -> false
   in
+  if salary > season.max_salary && (salary > previous_salary || extended) then
+    Error.conflict "The salary exceeds the individual maximum.";
   let* () =
     exec db
       {sql|
@@ -201,11 +237,17 @@ let contract db season req body =
   let+ after = Catalog.contract db player_id in
   let result = Option.get after in
   Office.change ~kind:"CONTRACT_EDIT" ~player:player_id ~teams:[ team_id ]
-    ~summary:reason ~before ~after:result result
+    ~summary:
+      (Printf.sprintf "Amended %s’s contract with %s. %s"
+         (League.string "name" card)
+         team reason)
+    ~before ~after:result result
 
 let tactics db _season req body =
   let body =
-    Input.object_ ~allow_actor:true Catalog.tactics_fields "body" body
+    Input.object_ ~allow_actor:true
+      ("expected" :: Catalog.tactics_fields)
+      "body" body
   in
   let abbr = Input.param_team req in
   let pace = Input.require "pace" (Input.int_field ~min:(-2) ~max:2) body in
@@ -229,6 +271,7 @@ let tactics db _season req body =
   let notes = Input.optional "notes" Input.note body in
   let* team = League.team_id db abbr in
   let* before = Catalog.tactics db team in
+  check_expected body (Option.value ~default:Json.null before);
   let* () =
     exec db
       {sql|
@@ -248,6 +291,7 @@ let tactics db _season req body =
       ]
   in
   let+ after = Catalog.tactics db team in
+  if before = after then Error.conflict "The tactics assignment is unchanged.";
   let result = Option.get after in
   Office.change ?before ~after:result ~kind:"TACTICS_EDIT" ~teams:[ team ]
     ~summary:("Updated " ^ abbr ^ " tactics.")
@@ -255,11 +299,13 @@ let tactics db _season req body =
 
 let staff db _season req body =
   let body =
-    Input.object_ ~allow_actor:true [ "name"; "quality"; "plan" ] "body" body
+    Input.object_ ~allow_actor:true
+      [ "name"; "quality"; "plan"; "expected" ]
+      "body" body
   in
   let abbr = Input.param_team req in
   let role =
-    Input.choice "staff role"
+    Input.choice "role"
       [ "HEAD_COACH"; "DEVELOPMENT"; "NUTRITION" ]
       (Dream.param req "role")
   in
@@ -273,6 +319,7 @@ let staff db _season req body =
       [ int team; text role ]
   in
   let* before = get () in
+  check_expected body (Option.value ~default:Json.null before);
   let* () =
     exec db
       {sql|
@@ -282,19 +329,28 @@ let staff db _season req body =
       [ int team; text role; option text name; int quality; option text plan ]
   in
   let+ after = get () in
+  if before = after then Error.conflict "The staff assignment is unchanged.";
   let result = Option.get after in
   Office.change ?before ~after:result ~kind:"STAFF_EDIT" ~teams:[ team ]
-    ~summary:("Updated " ^ abbr ^ " staff.")
+    ~summary:
+      ("Updated " ^ abbr ^ " "
+      ^ (String.lowercase_ascii role
+        |> String.map (function '_' -> ' ' | c -> c))
+      ^ ".")
     result
 
 let settings_values season body =
   let keys = [ "salaryCap"; "maxIndividualSalary"; "rosterMin"; "rosterMax" ] in
   let body =
     Input.object_ ~allow_actor:true
-      ("reason" :: "confirmation" :: keys)
+      ("expectedSeasonYear" :: "reason" :: "confirmation" :: keys)
       "body" body
   in
   let reason = Input.require "reason" Input.note body in
+  if
+    Input.require "expectedSeasonYear" Input.int_field body
+    <> season.League.year
+  then Error.conflict "The active season changed. Review the current settings.";
   if not (List.exists (fun key -> Json.has key body) keys) then
     Error.invalid "Supply at least one setting.";
   if Json.has "salaryCap" body || Json.has "maxIndividualSalary" body then
@@ -329,6 +385,10 @@ let settings db season _req body =
         { season with salary_cap = cap; max_salary; roster_max }
     else Lwt.return_unit
   in
+  if cap < roster_min then
+    Error.invalid
+      ~field:(if Json.has "salaryCap" body then "salaryCap" else "rosterMin")
+      "The cap must cover at least one salary unit per required roster spot.";
   let* () =
     if roster_max >= season.League.roster_max then Lwt.return_unit
     else
@@ -393,7 +453,7 @@ let move_player db season req body =
   let from_team = Input.require "fromTeam" Input.team_field body in
   let to_team = Input.param_team req in
   if from_team = to_team then
-    Error.invalid "Choose a different destination team.";
+    Error.invalid ~field:"fromTeam" "Choose a different destination team.";
   let slug = Input.require "playerSlug" Input.slug_field body in
   let reason = Input.require "reason" Input.note body in
   let* source =
@@ -423,9 +483,23 @@ let move_player db season req body =
     League.ensure_lineup_after_departure db season ~team:source ~abbr:from_team
       ~player
   in
+  let* spot = League.roster_spot db player in
   let* () = League.move_roster db ~team:destination ~player in
   let* after = Catalog.player db slug in
   let+ roster = Catalog.roster db destination in
+  let before = Json.extend before [ ("rosterSpot", Option.get spot) ] in
+  let moved = List.find (fun row -> League.integer "id" row = player) roster in
+  let after =
+    Json.extend after
+      [
+        ( "rosterSpot",
+          Json.obj
+            (("teamId", Json.int destination)
+            :: List.map
+                 (fun key -> (key, Json.get key moved))
+                 [ "rotationOrder"; "targetMinutes"; "isStarter" ]) );
+      ]
+  in
   let summary =
     Printf.sprintf "%s moved from %s to %s. %s"
       (League.string "name" before)

@@ -21,6 +21,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
   const caps = "salaryCap" in patch || "maxIndividualSalary" in patch;
   const invalid = fields.some(([, key, min, max]) => !Number.isInteger(values[key]) || values[key] < min || values[key] > max);
   const constraint = values.rosterMin > values.rosterMax ? "The minimum roster size must be at most the maximum roster size." :
+    values.salaryCap < values.rosterMin ? "The cap must cover at least one salary unit per required roster spot." :
     values.maxIndividualSalary > values.salaryCap ? "The individual maximum must be at most the team cap." : null;
   const canSave = !disabled && !action.busy && !invalid && !constraint && Object.keys(patch).length > 0 && Boolean(reason.trim());
   return <Panel title={`${seasonLabel(settings.seasonYear)} season limits`}>
@@ -33,7 +34,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
           action.refresh(["settings"]);
           throw new Error("The active season changed. Review the limits for the new season.");
         }
-        return action.api.patchSettings({ ...patch, reason: reason.trim(), confirmation: caps ? "CAPS" : undefined });
+        return action.api.patchSettings({ ...patch, expectedSeasonYear: settings.seasonYear, reason: reason.trim(), confirmation: caps ? "CAPS" : undefined });
       },
         "League settings updated.", {
           title: "Change league limits?", detail: "These limits apply to all teams and affect future lineup and transaction validation.",

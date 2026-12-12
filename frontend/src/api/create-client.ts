@@ -85,7 +85,7 @@ export function createClient(request: Transport) {
     leaders: (query?: LeaderQuery, signal?: AbortSignal) => get<Leaders>("/leaders", query, signal),
     playoffs: (signal?: AbortSignal) => get<Playoffs>("/playoffs", undefined, signal),
     draft: (signal?: AbortSignal) => get<Draft>("/draft", undefined, signal),
-    freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
+    freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; maxIndividualSalary?: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
     transactions: (query?: TransactionQuery & { season?: number }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>("/transactions", query, signal),
     popularity: (signal?: AbortSignal, query?: SeasonalPage) => get<Popularity>("/popularity", query, signal),
     office(token: string, unauthorized?: () => void) {
@@ -141,7 +141,7 @@ export function createClient(request: Transport) {
       return {
         overview: (signal?: AbortSignal) => admin<Overview>("/overview", { signal }),
         simulatePreview,
-        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; seriesId?: number; confirmed?: boolean; confirmation?: string }) {
+        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; planVersion?: string; seriesId?: number; confirmed?: boolean; confirmation?: string }) {
           return admin<SimulationJob>("/simulate", { method: "POST", body: { ...simulationSelection(mode, seriesId), ...confirmation } });
         },
         job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(`/simulate/${id}`, { signal }),
@@ -166,26 +166,26 @@ export function createClient(request: Transport) {
         undoExpansionPick: () => write<Expansion>("/expansion/picks/undo"),
         draft: (signal?: AbortSignal) => admin<Draft>("/draft", { signal }),
         runLottery: () => write<Draft>("/lottery/run"),
-        revealLottery: () => write<Draft>("/lottery/reveal", { count: 1 }),
+        revealLottery: (expectedSeasonYear: number, expectedRevealedCount: number) => write<Draft>("/lottery/reveal", { count: 1, expectedSeasonYear, expectedRevealedCount }),
         draftOrder: (expansionPicks: { team: string; round: number; pickNumber: number }[]) => write<Draft>("/draft/order", { expansionPicks }, "PUT"),
-        resolvePick: (id: number, body: { status: string; ownerTeam: string | null; reason: string }) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
-        draftPick: (id: number, prospectId: number, moraleBoost: boolean) => write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost }),
+        resolvePick: (id: number, body: PickRuling) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
+        draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string) => write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam }),
         undoDraftPick: () => write<Draft>("/draft/picks/undo"),
         resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
-        bid: (id: number, body: { team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
+        bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
         award: (id: number, bidId: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
-        closeFreeAgent: (id: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/close`, { reason: optionalText(reason) }),
-        release: (slug: string, reason: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason }),
-        rotation: (team: string, players: Rotation[]) => write<RosterPlayer[]>(`/teams/${key(team)}/rotation`, { players }, "PUT"),
+        closeFreeAgent: (id: number, reason: string, expectedBidRound: number) => write<FreeAgent>(`/free-agents/${id}/close`, { expectedBidRound, reason: optionalText(reason) }),
+        release: (slug: string, reason: string, fromTeam: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason, fromTeam }),
+        rotation: (team: string, players: Rotation[], roster: RosterPlayer[]) => write<RosterPlayer[]>(`/teams/${key(team)}/rotation`, { players, expected: roster.map(({ slug, rotationOrder, isStarter, targetMinutes }) => ({ slug, rotationOrder, isStarter, targetMinutes })) }, "PUT"),
         correctRoster: (team: string, body: { playerSlug: string; fromTeam: string; reason: string }) =>
           write<RosterPlayer[]>(`/teams/${key(team)}/roster`, body, "PATCH"),
         contract: (slug: string, body: ContractPatch) => write<Contract>(`/players/${key(slug)}/contract`, body, "PATCH"),
-        tactics: (team: string, body: Tactics) => write<Tactics>(`/teams/${key(team)}/tactics`, body, "PUT"),
-        staff: (team: string, { role, ...body }: Staff) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, body, "PUT"),
+        tactics: (team: string, body: Tactics, expected: Tactics | null) => write<Tactics>(`/teams/${key(team)}/tactics`, { ...body, expected }, "PUT"),
+        staff: (team: string, { role, ...body }: Staff, expected: Staff | null) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, { ...body, expected }, "PUT"),
         settings: (signal?: AbortSignal) => admin<Settings>("/settings", { signal }),
-        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
+        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { expectedSeasonYear: number; confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
@@ -197,5 +197,10 @@ export function createClient(request: Transport) {
   };
 }
 
-type ContractPatch = { status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
+export type PickRuling = { reason: string } & (
+  | { expectedStatus: "UNRESOLVED"; status: "AVAILABLE"; ownerTeam: string }
+  | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
+  | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }
+);
+type ContractPatch = { fromTeam: string; status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;

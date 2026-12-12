@@ -190,12 +190,7 @@ let resolve db season proposal =
                 (Printf.sprintf "Unknown pick %d." pick_id)))
     proposal.assets
 
-let teams db =
-  let+ rows = query db "SELECT json_array(abbreviation,id) FROM Team" [] in
-  List.map
-    (function
-      | `List [ `String abbr; `Int id ] -> (abbr, id) | _ -> assert false)
-    rows
+let teams = League.team_directory
 
 let team_projection season caps teams assets healthy participant =
   let abbr = participant.abbr in

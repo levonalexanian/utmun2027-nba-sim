@@ -355,11 +355,13 @@ async function testCredentials() {
   const file = join(directory, "admin-token");
   const production = { APP_ENV: "production", ADMIN_TOKEN: "e".repeat(32) };
   const weak = " " + "w".repeat(31) + "\n";
-  const message = /Production ADMIN_TOKEN must have at least 32 characters/;
+  const message = /League Office authentication: Production ADMIN_TOKEN must have at least 32 characters/;
+  await failedStartup(path, { ...production, ADMIN_TOKEN: "dev" }, message);
   await failedStartup(path, { ...production, ADMIN_TOKEN: weak }, message);
   const credentials = { ...production, CREDENTIALS_DIRECTORY: directory };
   writeFileSync(file, weak);
   await failedStartup(path, credentials, message);
+  await failedStartup(path, { ...credentials, APP_ENV: "development" }, message);
   assert.equal(existsSync(path), false);
 
   const authenticate = async (origin, value) => (await fetch(origin + "/api/admin/snapshots", {
@@ -367,6 +369,13 @@ async function testCredentials() {
   })).status;
   await withApp(path, { ...production, ADMIN_TOKEN: "  " + production.ADMIN_TOKEN + "  " }, async (origin) => {
     assert.equal(await authenticate(origin, production.ADMIN_TOKEN), 200);
+    for (const route of ["admin/settings", "standings", "standings?season=2026", "schedule?season=2026"]) {
+      const result = await fetch(origin + "/api/" + route, {
+        headers: { Authorization: "Bearer " + production.ADMIN_TOKEN }, signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(result.status, 503);
+      assert.equal((await result.json()).error.code, "UNAVAILABLE");
+    }
   });
   const fromFile = "f".repeat(32);
   writeFileSync(file, "  " + fromFile + "\n");
@@ -558,7 +567,7 @@ async function testServing() {
   await failedStartup(unused, { STATIC_DIR: scratch }, /STATIC_DIR:.*index.html/);
   await failedStartup(unused, { STATIC_DIR: join(staticDir, "index.html") }, /STATIC_DIR:.*not a directory/);
   for (const value of [undefined, "", "dev"]) {
-    await failedStartup(unused, { BIND_ADDRESS: "0.0.0.0", ADMIN_TOKEN: value }, /non-loopback listener requires an explicit ADMIN_TOKEN/);
+    await failedStartup(unused, { BIND_ADDRESS: "0.0.0.0", ADMIN_TOKEN: value }, /League Office authentication: A non-loopback listener requires an explicit ADMIN_TOKEN/);
   }
   assert.equal(existsSync(unused), false);
 

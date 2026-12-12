@@ -20,7 +20,8 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
   const available = biddingOpen && entry.status === "AVAILABLE";
   const pending = entry.bids.filter((bid) => bid.status === "PENDING");
   const highest = pending.filter((bid) => bid.valid).reduce((max, bid) => Math.max(max, bid.salaryCost), 0);
-  const eligible = (team: string) => entry.allowedTeams.length === 0 || entry.allowedTeams.includes(team);
+  const eligible = (team: string) => (entry.allowedTeams.length === 0 || entry.allowedTeams.includes(team)) &&
+    (entry.bidRound === 1 || (entry.attemptsUsed[team] ?? 0) < 2);
   const showDecision = available && pending.some((bid) => bid.valid);
   function award(bid: Bid) {
     return <><button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`}
@@ -44,12 +45,13 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
           !bid.valid ? <span className="text-loss">× Invalid now</span> : bid.salaryCost === highest ? <span className="badge">Highest valid</span> : "✓ Valid" },
         ...(entry.bids.some((bid) => bid.notes) ? [{ id: "notes", label: "Note", cell: (bid: Bid) => bid.notes ?? missing }] : []),
         ...(showDecision ? [{ id: "action", label: "Decision", cell: (bid: Bid) => bid.valid && bid.status === "PENDING" ? award(bid) : missing }] : []),
-      ]} /></div> : <p className="text-muted">No bids recorded.</p>}
+      ]} /></div> : <p className="text-muted">No bids recorded in round {entry.bidRound}.</p>}
       {available && <>
+        {Object.keys(entry.attemptsUsed).length > 0 && <p className="text-muted">Bids left this season · {Object.entries(entry.attemptsUsed).map(([abbr, used]) => `${abbr} ${2 - used}`).join(" · ")}</p>}
         <form onSubmit={async (event) => {
           event.preventDefault();
           if (disabled || !team || !eligible(team) || !cost) return;
-          if (await action.run(() => action.api.bid(entry.id, { team, salaryCost: Number(cost), notes: notes.trim() }), "Free-agent bid recorded.", undefined, ["free-agency"])) {
+          if (await action.run(() => action.api.bid(entry.id, { expectedBidRound: entry.bidRound, team, salaryCost: Number(cost), notes: notes.trim() }), "Free-agent bid recorded.", undefined, ["free-agency"])) {
             setCost("");
             setNotes("");
           }
@@ -64,7 +66,7 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
         <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
           <label className="form-label flex-1 min-w-36">Decision reason<input className="field" disabled={disabled} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <button className="action danger" type="button" disabled={disabled} onClick={() => void action.run(
-            () => action.api.closeFreeAgent(entry.id, reason.trim()), "Listing closed.", { title: "Close this listing without signing?", label: "Close listing", danger: true },
+            () => action.api.closeFreeAgent(entry.id, reason.trim(), entry.bidRound), "Listing closed.", { title: "Close this listing without signing?", label: "Close listing", danger: true },
             ["free-agency"],
           )}>Close without signing</button>
         </div>
@@ -73,7 +75,7 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
   </Panel>;
 }
 
-function AnnouncePlayer({ refreshing }: { refreshing: boolean }) {
+function AnnouncePlayer({ refreshing, preseason }: { refreshing: boolean; preseason: boolean }) {
   const action = useOfficeAction("free-agency");
   const [search, setSearch] = useState("");
   const [slug, setSlug] = useState("");
@@ -81,17 +83,17 @@ function AnnouncePlayer({ refreshing }: { refreshing: boolean }) {
   const [notes, setNotes] = useState("");
   const term = search.trim();
   const validTerm = validPlayerSearch(term);
-  const candidates = useOfficeQuery(`listing-search:${term}`, async (signal) => {
+  const candidates = useOfficeQuery(`listing-search:${preseason}:${term}`, async (signal) => {
     if (term.length < 2 || !validTerm) return [];
     const found = await api.players({ q: term, limit: 50 }, signal);
-    const eligible = found.players.filter((player) => !player.team && !player.prospect && !player.freeAgent);
+    const eligible = found.players.filter((player) => !player.team && !player.prospect && (preseason || !player.freeAgent));
     const contracts = await Promise.all(eligible.map(async (player) => ({
       player, contract: (await api.player(player.slug, signal)).contract,
     })));
     return contracts.filter(({ contract }) => !contract).map(({ player }) => player);
   }, 0, "free-agency");
   const player = candidates.data?.find((player) => player.slug === slug);
-  return <Panel title="Announce a free agent">
+  return <Panel title={preseason ? "Announce or replace a free-agent listing" : "Announce a free agent"}>
     <form className="panel-pad" onSubmit={async (event) => {
       event.preventDefault();
       if (!player || candidates.error || candidates.refreshing || refreshing || action.busy) return;
@@ -131,17 +133,18 @@ export function FreeAgencyPage() {
   const [search, setSearch] = useState("");
   const status = overview.data?.status;
   return <>
-    <PageTitle title="Free agency" detail="Record up to two bids per team and award signings." />
+    <PageTitle title="Free agency" detail="Teams may rebid once after a higher competing offer." />
     {overview.error && <ErrorPanel error={overview.error} retry={overview.retry} />}
     <label className="form-label">Find a free agent<input type="search" className="field" data-office-search value={search} onChange={(event) => setSearch(event.target.value)} /></label>
     <OfficeQueryView query={query}>{({ freeAgents, seasonYear }) => {
       const open = !overview.error && !query.error && status?.seasonYear === seasonYear &&
         status.phase === "FREE_AGENCY" && !status.tradeDeadlinePassed;
+      const preseason = !overview.error && !query.error && status?.seasonYear === seasonYear && status.phase === "OFFSEASON";
       const filtered = freeAgents.filter(({ player }) => searchText(player.name).includes(searchText(search)));
       return <>
-        {open ? <AnnouncePlayer key={seasonYear} refreshing={query.refreshing || overview.refreshing} /> : status && <p className="text-muted">Free-agent negotiations are closed.</p>}
+        {open || preseason ? <AnnouncePlayer key={seasonYear} preseason={preseason} refreshing={query.refreshing || overview.refreshing} /> : status && <p className="text-muted">Free-agent negotiations are closed.</p>}
         {open && settings.error && <ErrorPanel error={settings.error} retry={settings.retry} />}
-        {filtered.length ? filtered.map((entry) => <AgentBids key={entry.id} entry={entry} biddingOpen={open} refreshing={query.refreshing || overview.refreshing}
+        {filtered.length ? filtered.map((entry) => <AgentBids key={`${entry.id}-${entry.bidRound}`} entry={entry} biddingOpen={open} refreshing={query.refreshing || overview.refreshing}
           maxSalary={settings.data?.seasonYear === seasonYear ? settings.data.maxIndividualSalary : undefined} />) :
           <Panel><Empty>{search.trim() ? "No free agents match this search." : "Players appear after the League Office opens a listing."}</Empty></Panel>}
       </>;

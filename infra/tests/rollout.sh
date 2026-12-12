@@ -211,7 +211,7 @@ rollout "$release" snapshot "$source_key" '' "$(epoch)"
 [[ -f $scratch/run/tunnel && ! -e $scratch/run/permit ]]
 grep -Fxq "$(epoch)" "$scratch/run/blocked-trial-writes"
 popularity 50
-mutation=$(admin /settings '{"salaryCap":46,"reason":"Preserved through keep release","confirmation":"CAPS"}' PATCH | audit_id)
+mutation=$(admin /settings '{"expectedSeasonYear":2026,"salaryCap":46,"reason":"Preserved through keep release","confirmation":"CAPS"}' PATCH | audit_id)
 cp -R "$release" "$good"
 cp "$release/static/$chunk" "$release/static/assets/previous-fixture.js"
 rollout "$good" keep

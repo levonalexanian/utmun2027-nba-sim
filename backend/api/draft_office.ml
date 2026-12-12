@@ -61,14 +61,22 @@ let initial_order db season _req body =
   let expansion =
     Input.require "expansionPicks" (Input.an_array ~max:4 decode) body
   in
-  let teams =
-    List.map fst expansion |> Input.unique "Expansion team/round pairs"
-  in
-  let positions =
-    List.map snd expansion |> Input.unique "Expansion pick numbers"
-  in
-  if List.length teams <> 4 then
-    Error.invalid "Assign both rounds for Seattle and Las Vegas.";
+  if List.length expansion <> 4 then
+    Error.invalid ~field:"expansionPicks"
+      "Assign both rounds for Seattle and Las Vegas.";
+  List.iteri
+    (fun index (team, position) ->
+      let prior = List.take index expansion in
+      if List.mem_assoc team prior then
+        Error.invalid
+          ~field:(Printf.sprintf "expansionPicks[%d].team" index)
+          "Assign each expansion team once per round.";
+      if List.exists (fun (_, slot) -> slot = position) prior then
+        Error.invalid
+          ~field:(Printf.sprintf "expansionPicks[%d].pickNumber" index)
+          "Assign each expansion pick number only once.")
+    expansion;
+  let positions = List.map snd expansion in
   let* before = admin db season in
   let picks = Json.get "picks" before |> Json.as_list in
   if List.length picks <> Rules.picks then
@@ -114,7 +122,15 @@ let initial_order db season _req body =
            existing)
         existing_slots
   in
-  let* () = set_positions db season.year (round_order 1 @ round_order 2) in
+  let positions = round_order 1 @ round_order 2 in
+  if
+    List.for_all
+      (fun pick ->
+        Json.get "pickNumber" pick
+        = Json.int (List.assoc (League.integer "id" pick) positions))
+      picks
+  then Error.conflict "The draft order is unchanged.";
+  let* () = set_positions db season.year positions in
   let+ after = admin db season in
   Office.change ~kind:"DRAFT_PICK_RESOLVED"
     ~summary:"Set Seattle and Las Vegas draft slots."
@@ -181,7 +197,11 @@ let run_lottery db season _req body =
 
 let reveal_lottery db season _req body =
   League.demand_phase season [ Draft_lottery ];
-  let body = Input.object_ ~allow_actor:true [ "count" ] "body" body in
+  let body =
+    Input.object_ ~allow_actor:true
+      [ "count"; "expectedRevealedCount"; "expectedSeasonYear" ]
+      "body" body
+  in
   let count =
     Input.optional "count" (Input.int_field ~max:Rules.lottery_slots) body
     |> Option.value ~default:1
@@ -190,7 +210,18 @@ let reveal_lottery db season _req body =
   let lottery = Json.get "lottery" before in
   if not (League.boolean "ran" lottery) then
     Error.conflict "Run the lottery before revealing slots.";
-  let next = League.integer "revealedCount" lottery + count in
+  let revealed = League.integer "revealedCount" lottery in
+  if
+    Input.require "expectedSeasonYear" Input.int_field body <> season.year
+    || Input.require "expectedRevealedCount"
+         (Input.int_field ~min:0 ~max:Rules.lottery_slots)
+         body
+       <> revealed
+  then
+    Error.conflict
+      "The lottery has changed. Refresh the board before revealing another \
+       slot.";
+  let next = revealed + count in
   if next > League.integer "total" lottery then
     Error.conflict "That many lottery slots are not left to reveal.";
   let* () =
@@ -220,11 +251,39 @@ let require_on_clock db season pick_id =
   if on_clock <> Json.int pick_id then
     Error.conflict "This pick is not on the clock."
 
+let involved before after =
+  match
+    [ Json.get "ownerTeam" before; Json.get "ownerTeam" after ]
+    |> List.filter_map (function `String team -> Some team | _ -> None)
+  with
+  | [] -> [ League.string "originalTeam" before ]
+  | owners -> owners
+
+let team_ids db teams =
+  List.sort_uniq String.compare teams |> Lwt_list.map_s (League.team_id db)
+
+let describe pick =
+  Printf.sprintf "%d %s round %d pick%s"
+    (League.integer "year" pick)
+    (League.string "originalTeam" pick)
+    (League.integer "round" pick)
+    (match Json.get "pickNumber" pick with
+    | `Int n -> Printf.sprintf " #%d" n
+    | _ -> "")
+
+let check_owner body pick =
+  if
+    Input.require "expectedOwnerTeam" Input.team_field body
+    <> League.string "ownerTeam" pick
+  then
+    Error.conflict
+      "The pick changed hands. Refresh the board and confirm the new owner."
+
 let resolve db season req body =
   ensure_draft season;
   let body =
     Input.object_ ~allow_actor:true
-      [ "status"; "ownerTeam"; "reason" ]
+      [ "status"; "ownerTeam"; "reason"; "expectedStatus"; "expectedOwnerTeam" ]
       "body" body
   in
   let new_status =
@@ -241,11 +300,33 @@ let resolve db season req body =
   in
   let reason = Input.require "reason" Input.note body in
   let pick_id = Input.param_id req in
-  let* before = pick db season pick_id in
+  let ruling_pick () =
+    let+ results =
+      Catalog.picks ~admin:true db "d.id=? AND d.draftYear>=?"
+        [ int pick_id; int season.League.year ]
+    in
+    resource "That pick does not exist in this or a future draft." results
+  in
+  let* before = ruling_pick () in
   let status = League.string "status" before in
+  if
+    League.integer "year" before <> season.year
+    && (status <> "UNRESOLVED" || new_status <> "AVAILABLE")
+  then
+    Error.conflict "Only ownership of unresolved future picks may be settled.";
+  if
+    Input.require "expectedStatus"
+      (Input.enum_field [ "AVAILABLE"; "UNRESOLVED" ])
+      body
+    <> status
+  then
+    Error.conflict
+      "The pick status changed. Refresh the board and review the ruling.";
   let pass = status = "AVAILABLE" && new_status = "FORFEITED" in
   let* () =
-    if pass then require_on_clock db season pick_id
+    if pass then (
+      check_owner body before;
+      require_on_clock db season pick_id)
     else if status = "UNRESOLVED" then Lwt.return_unit
     else Error.conflict "Only unresolved picks can be adjudicated."
   in
@@ -269,10 +350,18 @@ let resolve db season req body =
         resolvedAt ELSE " ^ now ^ " END WHERE id=?")
       [ text new_status; option int team; text reason; bool pass; int pick_id ]
   in
-  let* result = pick db season pick_id in
+  let* result = ruling_pick () in
+  let* teams = team_ids db (involved before result) in
   let+ adjudicated = resolution_state db pick_id in
   let kind = if pass then "DRAFT_PICK_PASSED" else "DRAFT_PICK_RESOLVED" in
-  Office.change ~kind ~pick:pick_id ~teams:(Option.to_list team) ~summary:reason
+  let decision =
+    match owner with
+    | Some team -> "awarded to " ^ team
+    | None when pass -> "passed by " ^ League.string "ownerTeam" before
+    | None -> "forfeited"
+  in
+  Office.change ~kind ~pick:pick_id ~teams
+    ~summary:(describe before ^ " " ^ decision ^ ". " ^ reason)
     ~public:true
     ~before:(Json.extend before [ ("resolutionState", prior) ])
     ~after:(Json.extend result [ ("resolutionState", adjudicated) ])
@@ -281,7 +370,9 @@ let resolve db season req body =
 let select db season req body =
   ensure_draft season;
   let body =
-    Input.object_ ~allow_actor:true [ "prospectId"; "moraleBoost" ] "body" body
+    Input.object_ ~allow_actor:true
+      [ "prospectId"; "moraleBoost"; "expectedOwnerTeam" ]
+      "body" body
   in
   let prospect = Input.require "prospectId" Input.int_field body in
   let morale =
@@ -289,10 +380,11 @@ let select db season req body =
     |> Option.value ~default:false
   in
   let pick_id = Input.param_id req in
-  let* () = require_on_clock db season pick_id in
   let* before = pick db season pick_id in
+  let* () = require_on_clock db season pick_id in
   if League.string "status" before <> "AVAILABLE" then
     Error.conflict "Resolve this pick before selecting a prospect.";
+  check_owner body before;
   let abbr = League.string "ownerTeam" before in
   let* team = League.team_id db abbr in
   let* player =
@@ -341,17 +433,28 @@ let undo_selection db season row =
   let saved = Json.get "after" row in
   let* roster = League.roster_spot db player in
   let* contract = Catalog.contract db player in
+  let* blocker =
+    maybe db [ "tradeId" ]
+      "SELECT tradeId FROM TradeAsset t JOIN Trade r ON r.id=t.tradeId WHERE \
+       t.playerId=? AND r.status='PENDING' ORDER BY tradeId LIMIT 1"
+      [ int player ]
+  in
+  Option.iter
+    (fun details ->
+      Error.conflict ~code:"TRADE_DEPENDENCY" ~details
+        "A pending trade depends on this drafted player.")
+    blocker;
   let* edits =
     scalar_int db
-      {sql|SELECT EXISTS(SELECT 1 FROM LeagueTransaction a
-        WHERE a.id>? AND a.rolledBackById IS NULL AND
+      ({sql|SELECT EXISTS(SELECT 1 FROM LeagueTransaction a
+        WHERE a.id>? AND |sql}
+     ^ Audit_sql.unreversed "a"
+     ^ {sql| AND
         ((a.playerId=? AND a.kind IN ('ROSTER_EDIT','CONTRACT_EDIT','PLAYER_RELEASED','FREE_AGENT_SIGNED'))
           OR (a.kind='TRADE_APPROVED' AND EXISTS (
             SELECT 1 FROM TradeAsset t JOIN Trade r ON r.id=t.tradeId
-            WHERE t.tradeId=a.tradeId AND t.playerId=? AND r.status='APPROVED')
-            AND NOT EXISTS (
-              SELECT 1 FROM LeagueTransaction reversal
-              WHERE reversal.revertsId=a.id AND reversal.rolledBackById IS NULL)))) AS value|sql}
+            WHERE t.tradeId=a.tradeId AND t.playerId=? AND r.status='APPROVED')))) AS value|sql}
+      )
       [ int (League.integer "auditId" row); int player; int player ]
   in
   let* expected_roster, expected_contract =
@@ -531,19 +634,19 @@ let undo db season _req body =
     match Json.get "playerId" selection with `Int id -> Some id | _ -> None
   in
   let kind = League.string "kind" selection in
-  let* teams =
-    [ Json.get "ownerTeam" before; Json.get "ownerTeam" after ]
-    |> List.sort_uniq compare
-    |> Lwt_list.filter_map_s (function
-      | `String team ->
-          let+ id = League.team_id db team in
-          Some id
-      | _ -> Lwt.return_none)
+  let* teams = team_ids db (involved before after) in
+  let action =
+    match kind with
+    | "DRAFT_PICK_PASSED" -> "pass"
+    | "DRAFT_PICK_RESOLVED" -> "ruling"
+    | _ -> "selection"
   in
   let+ result = admin db season in
   Office.change ~kind ~pick:pick_id ?player ~teams
     ~reverts:(League.integer "auditId" selection)
-    ~public:true ~summary:"Undid the last NBA draft pick." ~before ~after result
+    ~public:true
+    ~summary:("Undid the " ^ action ^ " for the " ^ describe before ^ ".")
+    ~before ~after result
 
 let reset_actions db season _req body =
   ensure_draft season;
@@ -562,10 +665,17 @@ let reset_actions db season _req body =
 
 let reset db season req body =
   let* selections = reset_actions db season req body in
+  let affected board =
+    let ids = List.map (Json.get "id") selections in
+    Json.get "picks" board |> Json.as_list
+    |> List.filter (fun row -> List.mem (Json.get "id" row) ids)
+  in
+  let* before = admin db season |> Lwt.map affected in
   let* () = Lwt_list.iter_s (undo_pick db season) selections in
-  let+ result = admin db season in
+  let* result = admin db season in
+  let after = affected result in
+  let+ teams = team_ids db (List.map2 involved before after |> List.concat) in
   Office.change ~kind:"DRAFT_RESET" ~public:true
     ~supersedes:(List.map (League.integer "auditId") selections)
-    ~summary:"Reset the NBA draft selections, passes and forfeitures."
-    ~before:(Json.list (List.map (Json.get "id") selections))
-    ~after:(Json.list []) result
+    ~summary:"Reset the NBA draft selections, passes and forfeitures." ~teams
+    ~before:(Json.list before) ~after:(Json.list after) result

@@ -26,7 +26,7 @@ let integer key row = Json.(get key row |> as_int)
 let boolean key row = Json.(get key row |> as_bool)
 
 let find_season db year =
-  let+ row =
+  let* row =
     maybe ~booleans:[ "tradeDeadlinePassed" ] db
       [
         "id";
@@ -55,23 +55,31 @@ let find_season db year =
       [ option int year; option int year ]
   in
   match row with
-  | None when year = None ->
-      Error.unavailable "The league database has not been seeded."
-  | None -> Error.not_found "That season does not exist."
+  | None ->
+      let+ ready =
+        scalar_int db
+          "SELECT EXISTS(SELECT 1 FROM LeagueSettings l JOIN SimSeason s ON \
+           s.id=l.currentSeasonId WHERE l.id=1) AS value"
+          []
+      in
+      if ready = 0 then
+        Error.unavailable "The league database has not been seeded."
+      else Error.not_found "That season does not exist."
   | Some row ->
-      {
-        id = integer "id" row;
-        year = integer "startYear" row;
-        phase = string "phase" row |> Phase.of_string |> Option.get;
-        day = integer "regularSeasonDay" row;
-        public_day = integer "simDay" row;
-        deadline = boolean "tradeDeadlinePassed" row;
-        popularity = integer "popularity" row;
-        salary_cap = integer "salaryCap" row;
-        max_salary = integer "maxIndividualSalary" row;
-        roster_min = integer "rosterMin" row;
-        roster_max = integer "rosterMax" row;
-      }
+      Lwt.return
+        {
+          id = integer "id" row;
+          year = integer "startYear" row;
+          phase = string "phase" row |> Phase.of_string |> Option.get;
+          day = integer "regularSeasonDay" row;
+          public_day = integer "simDay" row;
+          deadline = boolean "tradeDeadlinePassed" row;
+          popularity = integer "popularity" row;
+          salary_cap = integer "salaryCap" row;
+          max_salary = integer "maxIndividualSalary" row;
+          roster_min = integer "rosterMin" row;
+          roster_max = integer "rosterMax" row;
+        }
 
 let current db = find_season db None
 
@@ -112,6 +120,13 @@ let team_fields =
     "gmName";
     "isExpansion";
   ]
+
+let team_directory db =
+  let+ rows = query db "SELECT json_array(abbreviation,id) FROM Team" [] in
+  List.map
+    (function
+      | `List [ `String abbr; `Int id ] -> (abbr, id) | _ -> assert false)
+    rows
 
 let team db abbr =
   let+ teams =
@@ -182,9 +197,9 @@ let active_salary season = function
       Some (integer "salaryCost" row)
   | _ -> None
 
-let minimum_lineup = 5
-let max_starters = 5
-let regulation_minutes = 48
+let minimum_lineup = Engine.Game.lineup_size
+let max_starters = minimum_lineup
+let regulation_minutes = Engine.Game.regulation_minutes
 let max_rotation_minutes = regulation_minutes * max_starters
 
 let healthy_roster db season team =
@@ -202,8 +217,7 @@ let healthy_roster db season team =
     [ int season.year; int season.year; int team; int season.id ]
   |> Lwt.map (List.map Json.as_int)
 
-let playable season =
-  List.mem season.phase [ Phase.Regular_season; Phase.Play_in; Phase.Playoffs ]
+let playable season = Option.is_some (Phase.stage season.phase)
 
 let worsens_lineup season ~before ~after =
   playable season && after < minimum_lineup && after < before
@@ -214,6 +228,12 @@ let demand_roster_move season =
   demand_phase season roster_moves;
   if season.phase = Phase.Regular_season && season.deadline then
     Error.conflict "The regular-season roster deadline has passed."
+
+let check_source body team =
+  if Input.require "fromTeam" Input.team_field body <> team then
+    Error.conflict
+      ~details:Json.(obj [ ("field", string "fromTeam") ])
+      "The player is no longer on the specified source roster."
 
 let require_source_minimum ~allow_offseason_departure season count team =
   if
@@ -238,22 +258,34 @@ let cap_json season (count, used) =
       [
         ("used", int used);
         ("limit", int season.salary_cap);
+        ("maxIndividualSalary", int season.max_salary);
+        ("maxStarters", int max_starters);
+        ("regulationMinutes", int regulation_minutes);
         ("room", int (season.salary_cap - used));
         ("rosterCount", int count);
         ("rosterMin", int season.roster_min);
         ("rosterMax", int season.roster_max);
       ])
 
-let room season (count, used) ~salary ~abbr =
-  if salary > season.max_salary then
-    Error.conflict "The salary exceeds the individual maximum.";
-  if count >= season.roster_max then
-    Error.conflict ("The roster is full for " ^ abbr ^ ".");
-  if used + salary > season.salary_cap then
-    let over = used + salary - season.salary_cap in
-    Error.conflict ~code:"CAP_EXCEEDED"
-      ~details:Json.(obj [ ("team", string abbr); ("overBy", int over) ])
-      (Printf.sprintf "%s would exceed its salary cap by %d." abbr over)
+type capacity_issue = Individual | Full | Cap of int
+
+let capacity season (count, used) ~salary =
+  if salary > season.max_salary then Some Individual
+  else if count >= season.roster_max then Some Full
+  else if used + salary > season.salary_cap then
+    Some (Cap (used + salary - season.salary_cap))
+  else None
+
+let reject_capacity ~abbr = function
+  | Individual -> Error.conflict "The salary exceeds the individual maximum."
+  | Full -> Error.conflict ("The roster is full for " ^ abbr ^ ".")
+  | Cap over ->
+      Error.conflict ~code:"CAP_EXCEEDED"
+        ~details:Json.(obj [ ("team", string abbr); ("overBy", int over) ])
+        (Printf.sprintf "%s would exceed its salary cap by %d." abbr over)
+
+let room season payroll ~salary ~abbr =
+  Option.iter (reject_capacity ~abbr) (capacity season payroll ~salary)
 
 let ensure_draft_salary season salary =
   if salary > season.max_salary then
@@ -314,8 +346,10 @@ let restore_roster db season ~player ~from_team ~to_team spot =
     || integer "minutes" rotation + assigned > max_rotation_minutes
   then
     Error.conflict ~code:"ROTATION_LIMIT"
-      "The original rotation would exceed five starters or 240 assigned \
-       minutes.";
+      (Printf.sprintf
+         "The original rotation would exceed %d starters or %d assigned \
+          minutes."
+         max_starters max_rotation_minutes);
   let+ moved =
     returning_int db
       "UPDATE RosterSpot SET \

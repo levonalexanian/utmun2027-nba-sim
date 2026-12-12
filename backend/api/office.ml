@@ -529,7 +529,9 @@ let with_checkpoint office db path work =
           work ())
         (fun () ->
           Lwt.catch
-            (fun () -> exec db "DETACH DATABASE checkpoint" [])
+            (fun () ->
+              if usable () then exec db "DETACH DATABASE checkpoint" []
+              else Lwt.return_unit)
             (discard db "SQLite checkpoint detach")))
     (fun () ->
       Option.iter remove_private_file upgraded;

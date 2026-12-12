@@ -116,7 +116,7 @@ lose one player. SEA and LVJ alternate starting with the coin toss winner until 
   `DEFENSE`, or `REBOUNDING`. Staff quality is 0–10, with neutral value 5. Keep staff
   and tactic effects small. Use roughly ±2 possessions per 100 for pace, at most 2
   efficiency points per 100 for staff quality, and at most a 25% injury-risk reduction
-  for load management and nutrition combined. Staff plan text is an office note.
+  for load management and nutrition combined. Staff plan text is public on team pages. Keep private Office notes in `actorNote`.
 - `Game.day` is a positive stage-local index. Both team slots count toward a team's
   single game per season, stage and day. Set the next stage's start after the previous
   stage's last game. Final games have two unequal scores. Public standings derive from
@@ -139,7 +139,7 @@ Use these 15 season-unique playoff slots, with game numbers 1–7 in a best-of-s
 | Conference finals | `E-CF` | `W-CF` | Both winners feed `FINALS`. |
 | Finals | | | `FINALS`, with a NULL conference and home-court advantage based on regular-season record and tiebreakers. |
 
-The API renders placeholders for unfilled slots using the slot vocabulary. Insert the
+The frontend renders placeholders for unfilled slots using the slot vocabulary. Insert the
 `PlayoffSeries` row when both teams are known. Set `Game.revealedAt` to release a final
 postseason game and `PlayoffSeries.revealedAt` to release a series winner. Regular-season
 finalization normally sets the reveal timestamp in the same transaction. Until an office reveal, projector and public

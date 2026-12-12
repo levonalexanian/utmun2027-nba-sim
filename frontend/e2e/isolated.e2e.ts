@@ -183,7 +183,7 @@ test.describe("free-agent privacy", () => {
       await expect(options.nth(1)).toHaveAttribute("value", "SEA");
       const ineligible = await office.request.post(`/api/admin/free-agents/${restricted.id}/bids`, {
         headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
-        data: { team: "BOS", salaryCost: 1, notes: "Scenario offer" },
+        data: { expectedBidRound: 1, team: "BOS", salaryCost: 1, notes: "Scenario offer" },
       });
       expect(ineligible.status()).toBe(409);
       const invalid = await ineligible.json() as { error: ApiProblem };
@@ -192,6 +192,7 @@ test.describe("free-agent privacy", () => {
       expect(cap.error).toMatchObject({ code: "CAP_EXCEEDED", details: { team: "BOS", overBy: 1 } });
 
       for (const amount of [1, 2]) {
+        if (amount === 2) await bid<Write<Bid>>(unrestricted, "LVJ", 2, 201);
         const { data } = await bid<Write<Bid>>(unrestricted, "SEA", amount, 201);
         expect(data).toMatchObject({ team: "SEA", attempt: amount, salaryCost: amount });
       }
@@ -201,10 +202,10 @@ test.describe("free-agent privacy", () => {
       await expect(card.getByLabel("Bid salary")).toHaveValue("3");
       await expect(card.getByLabel("Bid note")).toHaveValue("Scenario offer");
       await expect(card.getByRole("combobox", { name: "Team", ...exact })).toHaveValue("SEA");
-      await expect(card.getByRole("table").locator("tbody tr")).toHaveCount(2);
+      await expect(card.getByRole("table").locator("tbody tr")).toHaveCount(3);
       await expect(card.getByRole("alert")).toContainText(rejected.error.message);
 
-      expect(await readListings()).toEqual({ seasonYear: 2027, freeAgents });
+      expect(await readListings()).toEqual({ seasonYear: 2027, maxIndividualSalary: 4, freeAgents });
       await expect(delegate.getByRole("heading", { name: "Free agents" })).toBeVisible();
       await expect(delegate.getByRole("table", { name: /bid/i })).toHaveCount(0);
     } finally {

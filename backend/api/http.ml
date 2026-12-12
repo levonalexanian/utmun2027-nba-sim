@@ -57,6 +57,8 @@ let buckets ?(now = fun () -> int_of_float (Unix.gettimeofday ())) ~limit
     ~seconds () =
   { counts = Hashtbl.create 64; window = 0; limit; seconds; now }
 
+let public_budget ?now () = buckets ?now ~limit:600 ~seconds:10 ()
+
 let rate_limited delay =
   Error.raise
     ~headers:[ ("Retry-After", string_of_int delay) ]

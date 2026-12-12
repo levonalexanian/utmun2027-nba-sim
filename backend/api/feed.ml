@@ -155,7 +155,7 @@ let team_page db req =
   let id = League.integer "id" team in
   let conference = League.string "conference" team in
   let scope = if conference = "EAST" then Engine.East else Engine.West in
-  let* standings = Standings.data ~conference:scope db season in
+  let* standings = Standings.data ~team:id ~conference:scope db season in
   let standing =
     List.assoc (League.string "conference" team) standings
     |> Standings.group_rows

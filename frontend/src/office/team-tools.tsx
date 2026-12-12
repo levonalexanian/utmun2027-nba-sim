@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { Contract, Rotation, Staff, Status, Tactics, TeamDetail, Write } from "../api/types";
+import type { Contract, Rotation, Staff, Status, Tactics, TeamDetail } from "../api/types";
 import { CapMeter } from "../public/components";
 import { words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
@@ -41,7 +41,9 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
     if (order !== null) orderCounts.set(order, (orderCounts.get(order) ?? 0) + 1);
   }
   const duplicates = [...orderCounts].filter(([, count]) => count > 1).map(([order]) => order).sort((a, b) => a - b);
-  const valid = starters <= 5 && minutes <= 240 && !duplicates.length;
+  const { maxStarters = 5, regulationMinutes = 48 } = cap;
+  const totalMinutes = maxStarters * regulationMinutes;
+  const valid = starters <= maxStarters && minutes <= totalMinutes && !duplicates.length;
   const changed = rows.some(({ player, rotation }) => player.rotationOrder !== rotation.rotationOrder ||
     player.isStarter !== rotation.isStarter || player.targetMinutes !== rotation.targetMinutes);
   function update(slug: string, values: Partial<Rotation>) {
@@ -50,7 +52,7 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
   async function save(event: FormEvent) {
     event.preventDefault();
     if (action.busy || !canRotate || !valid || !changed) return;
-    if (await action.run(() => action.api.rotation(team.abbreviation, rows.map(({ rotation }) => rotation)), "Rotation saved.", {
+    if (await action.run(() => action.api.rotation(team.abbreviation, rows.map(({ rotation }) => rotation), roster), "Rotation saved.", {
       title: "Save rotation?", label: "Save rotation",
     })) setEdits({});
   }
@@ -69,14 +71,14 @@ function RosterEditor({ team, cap, roster, status }: TeamDetail & { status: Stat
                 onChange={(event) => update(player.slug, { rotationOrder: event.target.value ? event.target.valueAsNumber : null })} /></td>
               <td><label className="rotation-starter flex w-11 items-center justify-center"><input type="checkbox" className="accent-accent" checked={rotation.isStarter} aria-label={`${player.name} starter`}
                 onChange={(event) => update(player.slug, { isStarter: event.target.checked })} /></label></td>
-              <td><input className="field rotation-field max-w-24" type="number" min="0" max="48" value={rotation.targetMinutes ?? ""}
+              <td><input className="field rotation-field max-w-24" type="number" min="0" max={regulationMinutes} value={rotation.targetMinutes ?? ""}
                 aria-label={`${player.name} target minutes`} onChange={(event) => update(player.slug, { targetMinutes: event.target.value ? event.target.valueAsNumber : null })} /></td>
             </tr>)}</tbody>
           </table>
         </div>
         <div className="panel-pad stack">
           <p className={valid ? "text-muted" : "text-loss"} role="status">
-            {starters}/5 starters · {minutes}/240 assigned minutes{duplicates.length > 0 && ` · Duplicate orders ${duplicates.join(", ")}`}
+            {starters}/{maxStarters} starters · {minutes}/{totalMinutes} assigned minutes{duplicates.length > 0 && ` · Duplicate orders ${duplicates.join(", ")}`}
           </p>
           {canRotate && <button className="action primary justify-self-start" type="submit" disabled={!valid || !changed}>Save rotation</button>}
         </div>
@@ -128,10 +130,9 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
     return <form onSubmit={async (event) => {
       event.preventDefault();
       if (!amend) return;
-      const save = action.api.contract as (slug: string, body: ContractPatch) => Promise<Write<Contract>>;
       if (await action.run(async () => {
         await ensureTeam();
-        return save(player.slug, patch);
+        return action.api.contract(player.slug, { ...patch, fromTeam });
       }, "Contract amended.", { title: `Amend ${player.name}’s contract?`, label: "Amend contract" })) {
         setReason("");
         setSalary(undefined);
@@ -158,7 +159,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
           {canMove && <button className="action danger" type="button" disabled={!canAct} onClick={async () => {
             if (await action.run(async () => {
               await ensureTeam();
-              return action.api.release(player.slug, reason.trim());
+              return action.api.release(player.slug, reason.trim(), fromTeam);
             }, "Player released to free agency.", {
               title: `Release ${player.name}?`, detail: "The player will leave the roster and enter the free-agent pool.", label: "Release player", danger: true,
             })) onRelease();
@@ -205,7 +206,7 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics | nul
     <form className="panel-pad" onSubmit={async (event) => {
       event.preventDefault();
       if (!dirty || tooLong || action.busy) return;
-      if (await action.run(() => action.api.tactics(abbr, request), "Tactics saved.", { title: "Apply team tactics?", label: "Apply tactics" })) setEdits({});
+      if (await action.run(() => action.api.tactics(abbr, request, initial), "Tactics saved.", { title: "Apply team tactics?", label: "Apply tactics" })) setEdits({});
     }}>
       <fieldset className="stack" disabled={action.busy}>
         {action.error && <ErrorPanel error={action.error} />}
@@ -239,7 +240,7 @@ function StaffEditor({ abbr, role, initial }: { abbr: string; role: typeof staff
     <form className="panel-pad" onSubmit={async (event) => {
       event.preventDefault();
       if (!dirty || nameTooLong || planTooLong || action.busy) return;
-      if (await action.run(() => action.api.staff(abbr, request), "Staff assignment saved.", { title: "Apply staff assignment?", label: "Apply staff" })) setEdits({});
+      if (await action.run(() => action.api.staff(abbr, request, initial ?? null), "Staff assignment saved.", { title: "Apply staff assignment?", label: "Apply staff" })) setEdits({});
     }}>
       <fieldset className="stack" disabled={action.busy}>
         {action.error && <ErrorPanel error={action.error} />}
@@ -247,7 +248,7 @@ function StaffEditor({ abbr, role, initial }: { abbr: string; role: typeof staff
           <label className="form-label">Staff name<input className="field" aria-invalid={nameTooLong} maxLength={100} value={form.name ?? ""} onChange={(event) => setEdits({ ...edits, name: event.target.value })} /></label>
           <label className="form-label">Quality<input className="field" type="number" min={0} max={10} required value={Number.isNaN(form.quality) ? "" : form.quality} onChange={(event) => setEdits({ ...edits, quality: event.target.valueAsNumber })} /></label>
         </div>
-        <label className="form-label">Plan<textarea className="field" aria-invalid={planTooLong} maxLength={1000} value={form.plan ?? ""} onChange={(event) => setEdits({ ...edits, plan: event.target.value })} /></label>
+        <label className="form-label">Plan (public)<textarea className="field" aria-invalid={planTooLong} maxLength={1000} value={form.plan ?? ""} onChange={(event) => setEdits({ ...edits, plan: event.target.value })} /></label>
         {(nameTooLong || planTooLong) && <p className="text-loss" role="alert">Staff names are limited to 100 bytes and plans to 1,000 bytes.</p>}
         <button className="action justify-self-start" type="submit" disabled={!dirty || nameTooLong || planTooLong}>Save staff</button>
       </fieldset>
