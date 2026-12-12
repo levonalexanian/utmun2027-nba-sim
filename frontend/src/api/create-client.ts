@@ -141,7 +141,7 @@ export function createClient(request: Transport) {
       return {
         overview: (signal?: AbortSignal) => admin<Overview>("/overview", { signal }),
         simulatePreview,
-        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; seriesId?: number; confirmed?: boolean; confirmation?: string }) {
+        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; planVersion?: string; seriesId?: number; confirmed?: boolean; confirmation?: string }) {
           return admin<SimulationJob>("/simulate", { method: "POST", body: { ...simulationSelection(mode, seriesId), ...confirmation } });
         },
         job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(`/simulate/${id}`, { signal }),

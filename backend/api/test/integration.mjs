@@ -908,7 +908,13 @@ async function freeAgency({ get, admin, write, database }) {
 
 async function job(context, mode, confirmation = {}, { cancel = false, atStart, whileRunning, expectedPreview } = {}) {
   const { admin, write } = context;
-  const { planVersion, ...preview } = await write("/simulate/preview", { mode });
+  const { planVersion, ...preview } = await write("/simulate/preview", { mode, seriesId: confirmation.seriesId });
+  const phase = (await context.get("/status")).phase;
+  const scheduled = phase === "REGULAR_SEASON" ? context.database((db) => db.prepare(`
+    SELECT id FROM Game WHERE seasonId=(SELECT currentSeasonId FROM LeagueSettings)
+      AND status='SCHEDULED' AND stage='REGULAR_SEASON' AND day BETWEEN ? AND ? ORDER BY id
+  `).all(preview.fromDay, preview.toDay).map((g) => g.id)) : null;
+  if (scheduled) assert.equal(scheduled.length, preview.gameCount);
   assert.match(planVersion, /^[0-9a-f]{64}$/);
   if (expectedPreview) assert.deepEqual(preview, expectedPreview);
   else assert.ok(preview.gameCount > 0);
@@ -928,12 +934,27 @@ async function job(context, mode, confirmation = {}, { cancel = false, atStart, 
   }
   assert.equal(result.status, cancel ? "CANCELLED" : "COMPLETED", JSON.stringify(result));
   assert.equal(result.completedGames, result.gameIds.length);
+  if (!cancel) {
+    assert.equal(new Set(result.gameIds).size, result.completedGames);
+    if (preview.upperBound) assert.ok(result.completedGames > 0 && result.completedGames <= preview.gameCount);
+    else assert.equal(result.completedGames, preview.gameCount);
+    if (scheduled) assert.deepEqual(result.gameIds.toSorted((a, b) => a - b), scheduled);
+    const committed = context.database((db) => db.prepare(`
+      SELECT COUNT(*) AS n FROM Game WHERE id IN (SELECT value FROM json_each(?))
+        AND seasonId=(SELECT currentSeasonId FROM LeagueSettings) AND stage=? AND status='FINAL'
+        AND (? IS NULL OR seriesId=?)
+    `).get(JSON.stringify(result.gameIds), phase, confirmation.seriesId ?? null, confirmation.seriesId ?? null));
+    assert.equal(committed.n, result.completedGames);
+  }
   assert.ok(result.auditId);
   return result;
 }
 
 async function engineFlow(context, proposal, expiredSlug) {
   const { call, get, admin, write, advance, database, dbPath } = context;
+  const opening = await get("/schedule");
+  assert.equal(opening.day, 1);
+  assert.ok(opening.games.length && opening.games.every((g) => g.day === 1 && g.status === "SCHEDULED"));
   database((db) => db.exec(`
     UPDATE Game SET day = (SELECT MAX(day) + 1 FROM Game WHERE stage='REGULAR_SEASON')
     WHERE stage='REGULAR_SEASON' AND day=1
@@ -1102,7 +1123,13 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(finalScope.upperBound, true);
   assert.equal(finalScope.gameCount, 105);
   assert.equal(finalScope.toDay - finalScope.fromDay, 54);
-  const series = await job(context, "FINISH_SERIES", { confirmed: true });
+  const seriesId = bracket.value.series.at(-1).id;
+  const other = await write("/simulate/preview", { mode: "FINISH_SERIES", seriesId: bracket.value.series[0].id });
+  await write("/simulate", { mode: "FINISH_SERIES", seriesId, confirmed: true, planVersion: other.planVersion }, 409);
+  const series = await job(context, "FINISH_SERIES", { confirmed: true, seriesId });
+  const others = (await admin("/playoffs")).games.filter((g) => g.seriesId && g.seriesId !== seriesId);
+  assert.equal(others.length, 7);
+  assert.ok(others.every((g) => g.status === "SCHEDULED"));
   assert.ok(series.completedGames >= 4);
   const nextHidden = (await admin("/playoffs")).games.find((game) => game.id === series.gameIds[1]);
   await call(`/games/${nextHidden.id}`, { code: 404 });

@@ -105,7 +105,7 @@ export type SimulationMode = "DAY" | "WEEK" | "TO_DEADLINE" | "TO_END_OF_SEASON"
 export type SimulationSelection =
   | { mode: "FINISH_SERIES"; seriesId?: number }
   | { mode: Exclude<SimulationMode, "FINISH_SERIES">; seriesId?: never };
-export type SimulationPreview = { mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
+export type SimulationPreview = { planVersion?: string; mode: SimulationMode; fromDay: number; toDay: number; gameCount: number; upperBound: boolean };
 export type ApiProblem = { code: string; message: string; details: unknown };
 export type SimulationJob = SimulationPreview & {
   id: number; status: "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";

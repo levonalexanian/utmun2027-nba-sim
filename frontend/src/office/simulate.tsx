@@ -39,7 +39,7 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
   const ready = Boolean(preview.data && !preview.error && !preview.refreshing && !preview.loading && gamesReady && !action.busy && !action.receipt);
   async function start(detail: string) {
     await action.perform(async () => {
-      const job = await action.api.simulate({ mode, seriesId: effectiveSeries, confirmed: !single || undefined, confirmation: finish ? "FINISH" : undefined });
+      const job = await action.api.simulate({ mode, planVersion: preview.data?.planVersion, seriesId: effectiveSeries, confirmed: !single || undefined, confirmation: finish ? "FINISH" : undefined });
       onStart(job);
     }, single ? undefined : {
       title: "Start simulation?", detail: `${detail} The League Office records a recovery snapshot first.`, label: "Simulate", phrase: finish ? "FINISH" : undefined,

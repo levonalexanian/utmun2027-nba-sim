@@ -243,7 +243,7 @@ describe("Simulation recovery", () => {
         case "POST /admin/simulate/preview":
           return (options?.body as { mode: string }).mode === "DAY" ?
             { mode: "DAY", fromDay: 8, toDay: 8, gameCount: 0, upperBound: false } :
-            { mode: "TO_END_OF_SEASON", fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
+            { mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), fromDay: 8, toDay: 89, gameCount: 1312, upperBound: false };
         case "POST /admin/simulate": return running;
         case "POST /admin/simulate/4/cancel":
           finish(committed);
@@ -278,7 +278,7 @@ describe("Simulation recovery", () => {
     const links = panel("Simulation result").getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
     expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
-    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH" }));
+    expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", planVersion: "a".repeat(64), confirmation: "FINISH" }));
   });
 
   it("clears a missing job receipt, links to the audit log, and allows another run", async () => {
