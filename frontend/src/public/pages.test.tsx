@@ -6,7 +6,7 @@ import App from "../App";
 import { api } from "../api/client";
 import type { Game, PlayerDetail, Series } from "../api/types";
 import regular from "../api/fixtures/regular.json";
-import { CapMeter, SalaryPips, StandingTable } from "./components";
+import { fieldGoalRate, perGame, seasonAge, CapMeter, SalaryPips, StandingTable } from "./components";
 import { Bracket } from "./playoffs";
 
 function open(path: string) {
@@ -20,6 +20,21 @@ function phone() {
 }
 
 describe("delegate pages", () => {
+  it("uses simulation dates and rounds integer stat ratios half up", () => {
+    expect(seasonAge("2005-10-05", 2026, 1)).toBe(21);
+    expect(seasonAge("2005-01-01", 2026, 73)).toBe(21);
+    expect(seasonAge("2005-01-01", 2026, 74)).toBe(22);
+    const row = regular.playerProfiles["jayson-tatum"].historicalStats[0];
+    expect(perGame({ ...row, points: 1449, games: 60 }, "points")).toBe("24.2");
+    expect(fieldGoalRate({ ...row, fieldGoalsMade: 585, fieldGoalsAttempted: 1200 })).toBe(".488");
+  });
+
+  it("shows the rookie status of a selected prospect in the directory", async () => {
+    open("/players?q=dybantsa");
+    const card = await screen.findByRole("link", { name: "AJ Dybantsa" });
+    expect(within(card).getByText("Rookie")).toBeTruthy();
+  });
+
   it("scales cap overflow and marks the actual limit", () => {
     const cap = { ...regular.teamProfiles.BOS.cap, used: 60, limit: 45, room: -15 };
     const { container } = render(<CapMeter cap={cap} abbr="DET" />);

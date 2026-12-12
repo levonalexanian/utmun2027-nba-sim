@@ -174,12 +174,14 @@ export function SalaryPips({ cost }: { cost: number }) {
   </span>;
 }
 
-function seasonAge(birthDate: string | null | undefined, season: number | undefined) {
+export function seasonAge(birthDate: string | null | undefined, season: number | undefined, day = 1) {
   if (!birthDate || season === undefined) return null;
   const birth = new Date(birthDate);
   if (!Number.isFinite(birth.getTime())) return null;
-  const birthdayPassed = birth.getUTCMonth() < 9 || (birth.getUTCMonth() === 9 && birth.getUTCDate() === 1);
-  const age = season - birth.getUTCFullYear() - (birthdayPassed ? 0 : 1);
+  const today = new Date(Date.UTC(season, 9, 19 + Math.max(day, 1)));
+  const year = today.getUTCFullYear();
+  const birthday = Date.UTC(year, birth.getUTCMonth(), birth.getUTCDate());
+  const age = year - birth.getUTCFullYear() - Number(today.getTime() < birthday);
   return age >= 0 ? age : null;
 }
 
@@ -187,30 +189,34 @@ export const portraitTotals = [
   ["PTS", "points"], ["REB", "rebounds"], ["AST", "assists"], ["STL", "steals"], ["BLK", "blocks"],
 ] as const;
 
-type PerGameTotal = typeof portraitTotals[number][1] | "minutes" | "turnovers";
+type PerGameTotal = typeof portraitTotals[number][1] | "minutes";
 
 export function perGame(stats: SeasonStats | null | undefined, key: PerGameTotal) {
-  return stats?.games ? decimal(stats[key] / stats.games) : missing;
+  return stats?.games ? decimal(Math.round(stats[key] * 10 / stats.games) / 10) : missing;
 }
 
 export function fieldGoalRate(stats: SeasonStats | null | undefined) {
-  return stats?.fieldGoalsAttempted ? fraction(stats.fieldGoalsMade / stats.fieldGoalsAttempted) : missing;
+  return stats?.fieldGoalsAttempted ? fraction(Math.round(stats.fieldGoalsMade * 1000 / stats.fieldGoalsAttempted) / 1000) : missing;
 }
 
-export function PlayerPortrait({ player, bio, season, stats, simulated, className = "" }: {
-  player: Player; bio?: Bio; season?: number; stats?: SeasonStats | null; simulated?: boolean; className?: string;
+export function positionsFor(player: Player) {
+  return [player.position, player.secondaryPosition].filter(Boolean).join("/");
+}
+
+export function PlayerPortrait({ player, bio = player, season, day, stats, simulated, className = "" }: {
+  player: Player; bio?: Partial<Bio>; season?: number; day?: number; stats?: SeasonStats | null; simulated?: boolean; className?: string;
 }) {
-  const height = bio?.heightInches;
-  const age = seasonAge(bio?.birthDate, season);
-  const bioLine = [age !== null ? `Age ${age}` : null, height ? `${Math.floor(height / 12)}′ ${height % 12}″` : null, bio?.weightLbs ? `${bio.weightLbs} lb` : null].filter(Boolean).join(" · ");
+  const height = bio.heightInches;
+  const age = seasonAge(bio.birthDate, season, day);
+  const bioLine = [age !== null ? `Age ${age}` : null, height ? `${Math.floor(height / 12)}′ ${height % 12}″` : null, bio.weightLbs ? `${bio.weightLbs} lb` : null].filter(Boolean).join(" · ");
   const metrics = [...portraitTotals.map(([label, key]) => [label, perGame(stats, key)]), ["FG%", fieldGoalRate(stats)]];
   const status = player.injured ? "Injured" : player.freeAgent ? "Free agent" : player.prospect ? "Prospect" :
-    !player.team ? "Unassigned" : season !== undefined && bio?.draftYear === season ? "Rookie" : "Active";
+    !player.team ? "Unassigned" : season !== undefined && bio.draftYear === season ? "Rookie" : "Active";
   const color = teamColor(player.team);
   return <article className={`panel player-portrait ${className}`} style={{ "--team-primary": color?.primary, "--team-on": color?.onPrimary } as CSSProperties}>
     <div className="player-portrait-band">
       <TeamChip abbr={player.team ?? (player.freeAgent ? "FA" : undefined)} />
-      <span className="eyebrow">{player.position}</span>
+      <span className="eyebrow">{positionsFor(player)}</span>
     </div>
     <div className="player-portrait-body">
       <p className="player-number display">{player.jerseyNumber ?? missing}</p>

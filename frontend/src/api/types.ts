@@ -45,6 +45,7 @@ export type Box = { team: string; lines: Line[]; totals: (Totals & { plusMinus: 
 type Injury = { playerSlug: string; playerName: string; description: string; gamesOut: number };
 export type GameDetail = { game: Game; home: Box; away: Box; injuries: Injury[] };
 export type PlayerCard = {
+  draftYear?: number | null; birthDate?: string | null; heightInches?: number | null; weightLbs?: number | null;
   id: number; slug: string; name: string; position: string; secondaryPosition: string | null;
   openingSalaryCost: number; activeSalaryCost: number | null;
   team: string | null; jerseyNumber: string | null; salaryCost: number; injured: boolean; freeAgent: boolean; prospect: boolean;
