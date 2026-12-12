@@ -128,6 +128,165 @@ let ids db sql =
   let* result = Conn.collect_list ((unit ->* int) sql) () in
   sql_result result
 
+let connection_modes directory _ =
+  let path = Filename.concat directory "league.db" in
+  let* result = Caqti_lwt_unix.connect (Sqlite_path.uri ~write:false path) in
+  let* reader = sql_result result in
+  let module Reader = (val reader : Caqti_lwt.CONNECTION) in
+  let* () =
+    Lwt.finalize
+      (fun () ->
+        let* timeout = Reader.find ((unit ->! int) "PRAGMA busy_timeout") () in
+        let* timeout = sql_result timeout in
+        assert_int 5000 timeout;
+        let* teams =
+          Reader.find ((unit ->! int) "SELECT COUNT(*) FROM Team") ()
+        in
+        let* teams = sql_result teams in
+        assert_int 32 teams;
+        let* denied =
+          Reader.exec ((unit ->. unit) "UPDATE Team SET name=name") ()
+        in
+        assert (Result.is_error denied);
+        Lwt.return_unit)
+      Reader.disconnect
+  in
+  let missing = path ^ ".missing" in
+  let* denied =
+    Lwt.catch
+      (fun () ->
+        let* result = connection missing in
+        Lwt.return (Result.is_error result))
+      (function Sqlite3.Error _ -> Lwt.return_true | exn -> Lwt.fail exn)
+  in
+  assert (denied && not (Sys.file_exists missing));
+  Lwt.return_unit
+
+let store_result promise =
+  let* result = promise in
+  match result with
+  | Ok v -> Lwt.return v
+  | Error e -> failwith (Engine__Store.error_message e)
+
+let lineup_inputs { db; exec; assert_sql_int; _ } =
+  let module Store = Engine__Store in
+  let* season = store_result (Store.season db 1) in
+  let* later = store_result (Store.season db 2) in
+  let* () =
+    exec
+      "UPDATE TeamStaff SET quality=CASE role WHEN 'HEAD_COACH' THEN 3 WHEN \
+       'DEVELOPMENT' THEN 7 ELSE 9 END WHERE teamId=1"
+  in
+  let* () =
+    exec
+      "UPDATE TeamTactics SET \
+       pace=-2,threePointEmphasis=1,loadManagement=2,defensiveFocus='INTERIOR',developmentPlan='SHOOTING' \
+       WHERE teamId=1"
+  in
+  let* () =
+    exec
+      "INSERT INTO DraftProspect(id,playerId,draftYear,scoutingRank) VALUES \
+       (1,101,2026,1),(2,102,2026,2)"
+  in
+  let* () =
+    exec
+      "INSERT INTO \
+       DraftPick(draftYear,round,originalTeamId,ownerTeamId,status,pickNumber,selectedProspectId,moraleBoost) \
+       VALUES(2026,1,2,1,'USED',1,1,1),(2026,1,3,1,'USED',2,2,1)"
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun (day, morale) ->
+        let* tactics = store_result (Store.tactics db season day 1) in
+        assert (
+          tactics
+          = {
+              pace = -2;
+              three_point_emphasis = 1;
+              load_management = 2;
+              defensive_focus = Interior;
+              development = Shooting;
+              coaching = 3;
+              development_staff = 7;
+              nutrition = 9;
+              morale;
+            });
+        Lwt.return_unit)
+      [ (1, 1.); (20, 0.05); (21, 0.) ]
+  in
+  let* other = store_result (Store.tactics db season 1 2) in
+  let* next = store_result (Store.tactics db later 1 1) in
+  assert (other.morale = 0. && next.morale = 0.);
+  let* () =
+    Lwt_list.iter_s
+      (fun (stage, expected) ->
+        assert_int expected
+          (Engine__Game_sql.calendar_offset stage ~regular_length:165
+             ~play_in_length:3);
+        assert_sql_int expected
+          ("SELECT "
+          ^ Game_sql.stage_offset
+              ~stage:("'" ^ Engine__Domain.stage_name stage ^ "'")
+              ~regular_length:"165" ~play_in_length:"3"))
+      Engine__Domain.[ (Regular_season, 0); (Play_in, 165); (Playoffs, 168) ]
+  in
+  let* () =
+    exec
+      {|INSERT INTO Game(id,seasonId,stage,day,playInSlot,homeTeamId,awayTeamId,status,seed,homeScore,awayScore)
+    VALUES (1,1,'REGULAR_SEASON',163,NULL,2,3,'FINAL',1,101,99),
+    (2,1,'REGULAR_SEASON',164,NULL,2,3,'FINAL',2,101,99),
+    (3,1,'REGULAR_SEASON',165,NULL,2,3,'FINAL',3,101,99),
+    (4,1,'PLAY_IN',1,'E-7-8',2,3,'FINAL',4,101,99),
+    (5,1,'PLAY_IN',3,'E-8-SEED',2,3,'FINAL',5,101,99),
+    (6,2,'REGULAR_SEASON',165,NULL,2,3,'FINAL',6,101,99)|}
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun game_id ->
+        let line : Engine__Domain.Game_types.box_score =
+          {
+            player_id = 101;
+            team_id = 2;
+            starter = true;
+            minutes = 30 + game_id;
+            dnp_reason = None;
+            points = 34;
+            offensive_rebounds = 3;
+            defensive_rebounds = 6;
+            assists = 8;
+            steals = 2;
+            blocks = 1;
+            turnovers = 4;
+            fouls = 5;
+            field_goals_made = 11;
+            field_goals_attempted = 25;
+            threes_made = 7;
+            threes_attempted = 14;
+            free_throws_made = 5;
+            free_throws_attempted = 10;
+            plus_minus = -13;
+          }
+        in
+        store_result (Store.write_boxes db game_id [ line ]))
+      [ 1; 2; 3; 4; 5; 6 ]
+  in
+  let* () =
+    assert_sql_int 6
+      {|SELECT COUNT(*) FROM BoxScoreLine WHERE playerId=101 AND teamId=2 AND isStarter AND minutes=30+gameId AND dnpReason IS NULL
+    AND points=34 AND rebounds=9 AND offensiveRebounds=3 AND defensiveRebounds=6 AND assists=8 AND steals=2 AND blocks=1 AND turnovers=4 AND fouls=5
+    AND fieldGoalsMade=11 AND fieldGoalsAttempted=25 AND threesMade=7 AND threesAttempted=14 AND freeThrowsMade=5 AND freeThrowsAttempted=10 AND plusMinus=-13|}
+  in
+  Lwt_list.iter_s
+    (fun (calendar_day, expected) ->
+      let* lineup =
+        store_result
+          (Store.lineup db season ~regular_length:165 ~play_in_length:3
+             ~calendar_day 1)
+      in
+      assert_int expected (List.hd lineup.players).recent_minutes;
+      Lwt.return_unit)
+    [ (166, 65); (169, 35); (170, 35); (171, 0) ]
+
 let atomic_audit { db; assert_sql_int; _ } =
   let entry : Db.audit_entry =
     {
@@ -965,7 +1124,6 @@ let lottery_persistence { db; exec; select_int; assert_sql_int; _ } =
   assert_sql_int 4 "SELECT lotteryRevealedCount FROM SimSeason WHERE id = 2"
 
 let injury_seasons { db; exec; snapshot; assert_sql_int; _ } =
-  let* () = exec "UPDATE Injury SET gamesRemaining = 0 WHERE seasonId = 2" in
   let* () =
     exec {|UPDATE SimSeason SET phase = 'REGULAR_SEASON' WHERE id = 2|}
   in
@@ -1010,30 +1168,67 @@ let injury_seasons { db; exec; snapshot; assert_sql_int; _ } =
     ^ fixture_key "cancel-before-games.db"
     ^ "')")
 
-let effective_contracts { db; exec; in_phase; run; assert_sql_int; _ } =
-  let* _ = in_phase "REGULAR_SEASON" Db.prepare_regular_season in
+let effective_contracts { db; exec; snapshot; assert_sql_int; _ } =
+  let* () =
+    Lwt_list.iter_s
+      (fun (year, start_year, end_year, expected) ->
+        assert (Contract.active ~year ~start_year ~end_year = expected);
+        assert_sql_int (Bool.to_int expected)
+          (Printf.sprintf
+             "SELECT %s FROM (SELECT %d AS startSeasonYear,%s AS \
+              endSeasonYear) c"
+             (Contract.effective ~contract:"c" ~year:(string_of_int year))
+             start_year
+             (Option.fold ~none:"NULL" ~some:string_of_int end_year)))
+      [
+        (2026, 2027, None, false);
+        (2027, 2027, Some 2028, true);
+        (2028, 2027, Some 2028, true);
+        (2029, 2027, Some 2028, false);
+        (2027, 2027, Some 2027, true);
+        (2028, 2027, None, true);
+      ]
+  in
+  let* () = exec "UPDATE SimSeason SET phase='REGULAR_SEASON' WHERE id=2" in
+  let* schedule = Db.prepare_regular_season db ~season_id:2 in
+  ignore (engine_unwrap schedule);
   let* () =
     exec
-      {|UPDATE PlayerContract SET startSeasonYear=2027 WHERE playerId=(
-          SELECT homeTeamId*100+1 FROM Game WHERE day=1 ORDER BY id LIMIT 1);
-        UPDATE PlayerContract SET startSeasonYear=2025,endSeasonYear=2025 WHERE playerId=(
-          SELECT homeTeamId*100+2 FROM Game WHERE day=1 ORDER BY id LIMIT 1)|}
+      "UPDATE PlayerContract SET startSeasonYear=2028 WHERE playerId=(SELECT \
+       homeTeamId*100+1 FROM Game WHERE day=1 ORDER BY id LIMIT 1)"
   in
-  let* _ = run "active-contracts.db" (Db.Days 1) in
+  let* () =
+    exec
+      "UPDATE PlayerContract SET endSeasonYear=2026 WHERE playerId=(SELECT \
+       homeTeamId*100+2 FROM Game WHERE day=1 ORDER BY id LIMIT 1)"
+  in
+  let* () =
+    assert_sql_int 1
+      "SELECT COUNT(*) FROM PlayerContract WHERE startSeasonYear=2028"
+  in
+  let* () =
+    assert_sql_int 1
+      "SELECT COUNT(*) FROM PlayerContract WHERE endSeasonYear=2026"
+  in
+  let* () = snapshot "active-contracts.db" in
+  let* played =
+    run_command db ~season_id:2 ~snapshot_file:"active-contracts.db" (Db.Days 1)
+  in
+  assert_int 8 (List.length (engine_unwrap played).game_ids);
   let* () =
     assert_sql_int 0
       {|SELECT COUNT(*) FROM BoxScoreLine b JOIN PlayerContract c ON c.playerId=b.playerId
-        WHERE c.startSeasonYear>2026 OR c.endSeasonYear<2026|}
+        WHERE c.startSeasonYear>2027 OR c.endSeasonYear<2027|}
   in
   let* () =
     exec
-      {|UPDATE PlayerContract SET startSeasonYear=2027,endSeasonYear=NULL WHERE playerId IN (
+      {|UPDATE PlayerContract SET startSeasonYear=2028,endSeasonYear=NULL WHERE playerId IN (
         SELECT r.playerId FROM RosterSpot r
         WHERE r.teamId=(SELECT homeTeamId FROM Game WHERE day=2 ORDER BY id LIMIT 1)
           AND r.rotationOrder>4)|}
   in
   let* result =
-    run_command db ~season_id:1 ~snapshot_file:"short-lineup.db" (Db.Days 1)
+    run_command db ~season_id:2 ~snapshot_file:"short-lineup.db" (Db.Days 1)
   in
   (match result with
   | Error (Db.Invalid message)
@@ -1047,6 +1242,8 @@ let () =
   let prisma = prisma_argument () in
   let scenarios =
     [
+      ("SQLite modes", connection_modes);
+      ("lineup inputs", fun _ -> lineup_inputs);
       ("atomic audit", fun _ -> atomic_audit);
       ("schedule and storage", fun _ -> schedule_and_store);
       ("snapshots and cancellation", snapshots_and_cancellation);
