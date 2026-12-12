@@ -1,6 +1,16 @@
 open Engine
 open Engine.Game
 
+let unwrap = function Ok value -> value | Error error -> failwith error
+
+let assert_equal expected actual =
+  if expected <> actual then
+    failwith
+      ("Values differ at "
+      ^ Printexc.raw_backtrace_to_string (Printexc.get_callstack 4))
+
+let sum field rows = List.fold_left (fun acc row -> acc + field row) 0 rows
+
 let team index =
   let conference = if index < 16 then East else West in
   let member = index mod 16 in

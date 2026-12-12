@@ -3,12 +3,31 @@ open Engine.Game
 open Engine.Postseason
 open Engine.Lottery
 open Engine.Standings
+open Fixture
 
-let unwrap = function Ok value -> value | Error error -> failwith error
-let assert_equal expected actual = assert (actual = expected)
+let boundaries () =
+  for number = 1 to 64 do
+    let round = if number <= 32 then 1 else 2 in
+    assert_equal round (Draft_rules.round_for_pick number);
+    assert_equal number
+      (Draft_rules.pick_number ~round ~position:(((number - 1) mod 32) + 1))
+  done;
+  let open Checkpoint_key in
+  let key = generate () in
+  assert_equal (Some key) (of_string (to_string key));
+  let zeros = String.make 31 '0' in
+  assert (Option.is_some (of_string (zeros ^ "a.db")));
+  List.iter
+    (fun suffix -> assert_equal None (of_string (zeros ^ suffix)))
+    [ "A.db"; "g.db"; "/.db"; "0.Db"; ".db"; "00.db" ]
 
 let randomness () =
   let derive = Rng.derive ~start_year:2026 ~season_seed:202627L in
+  assert_equal 3792222370585923L (derive Schedule);
+  assert_equal 7828579897500485L (derive (Play_in_game "E-7-8"));
+  let final number = derive (Playoff_game { slot = "FINALS"; number }) in
+  assert_equal 5613107829641546L (final 7);
+  assert (final 6 <> final 7);
   let lottery = derive Lottery in
   assert_equal 7326101986014022L lottery;
   assert_equal 0x30a2cb484e5ed522L (Rng.next (Rng.create lottery));
@@ -152,8 +171,6 @@ let phases () =
       Complete;
     ];
   assert_equal None (of_string "INVALID")
-
-let sum field rows = List.fold_left (fun acc row -> acc + field row) 0 rows
 
 let check_box ~(home : lineup) ~(away : lineup) (result : game_result) =
   assert (result.home_score <> result.away_score);
@@ -661,6 +678,7 @@ let pinned_scoring () =
     [ (10, 91, 102); (50, 108, 118); (90, 132, 146) ]
 
 let () =
+  boundaries ();
   randomness ();
   calendar ();
   phases ();

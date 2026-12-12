@@ -1,10 +1,6 @@
 open Engine
 open Game
-
-let unwrap = function Ok value -> value | Error error -> failwith error
-let assert_equal expected actual = assert (actual = expected)
-let sum field rows = List.fold_left (fun total row -> total + field row) 0 rows
-
+open Fixture
 module Model = Engine__Basketball
 module Model_types = Engine__Domain.Game_types
 module Model_rng = Engine__Random_stream
@@ -115,7 +111,21 @@ let shooting_fouls () =
   assert_equal (0, 2) (run 2 0L);
   assert_equal (0, 3) (run 3 37L)
 
+let bounded_draws () =
+  let rng = Model_rng.create 0L in
+  assert_equal 3886858653415212 (Model_rng.below rng ((1 lsl 52) + 1));
+  assert_equal 0x06c45d188009454fL (Model_rng.next rng);
+  assert_equal 0 (Model_rng.below rng 1);
+  ignore (Model_rng.below rng (1 lsl 53));
+  List.iter
+    (fun bound ->
+      match Model_rng.below rng bound with
+      | exception Invalid_argument _ -> ()
+      | _ -> assert false)
+    [ 0; (1 lsl 53) + 1 ]
+
 let () =
+  bounded_draws ();
   rotation_clock ();
   whistle_appearances ();
   shooting_fouls ()
