@@ -6,7 +6,9 @@
   .player-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .player-profile-layout, .team-detail-layout { display: grid; gap: 24px; min-width: 0; align-items: start; }
   .team-roster tbody th { border-left: 3px solid var(--team-primary); }
-  .player-portrait { min-height: min-content; }
+  .portrait-link, .player-profile-layout > :first-child { container-type: inline-size; }
+  .player-portrait { aspect-ratio: auto; min-height: min(140cqi, 448px); }
+  .portrait-link .player-portrait { height: 100%; }
   .player-portrait-band { flex-wrap: wrap; }
   .player-profile-layout .player-portrait { max-width: 320px; justify-self: center; }
   @media (max-width: 639px) {

@@ -100,7 +100,7 @@ export function ScreenResults() {
       const rows = Math.ceil(finals.length / 4);
       return finals.length ? <div className="screen-results" style={{
         "--result-columns": Math.min(4, finals.length), "--result-rows": rows, "--result-score": rows > 3 ? "54px" : rows === 3 ? "72px" : "96px",
-        "--result-chip": rows > 3 ? "40px" : "54px",
+        "--result-chip": finals.length === 1 ? "144px" : rows > 3 ? "40px" : "54px",
       } as CSSProperties}>{finals.map(({ game, score }) => <article key={game.id} className="panel" aria-label={score.label}>
         <p className="eyebrow">{score.status}</p>
         <ScoreRows game={game} presentation={score} />

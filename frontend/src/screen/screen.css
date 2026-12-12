@@ -13,7 +13,6 @@
     justify-content: center;
     gap: 12px;
     min-height: 32px;
-    margin: 0;
     padding: 0 24px;
     border-radius: 0;
     font-size: 17px;
@@ -39,7 +38,7 @@
   .screen-playin { display: flex; gap: 12px; align-items: center; }
   .screen-playin > div { display: grid; grid-template-columns: auto auto auto auto; gap: 8px; align-items: center; justify-content: center; flex: 1; padding: 10px; }
   .screen-playin > div > .eyebrow { grid-column: 1 / -1; text-align: center; }
-  .bracket-projection .bracket-side h3 { font-size: 36px; }
+  .bracket-projection .bracket-side > h3 { font-size: 36px; }
   .bracket-projection .series-team { min-height: 40px; }
   .bracket-projection .series-team { --projector-chip-size: 28px; }
   .bracket-projection .series-team .score { font-size: 36px; }
@@ -62,7 +61,7 @@
     gap: 16px;
   }
   .screen-results article { display: grid; grid-template-rows: auto 1fr; padding: 12px 18px; }
-  .screen-results:has(article:only-child) { height: 770px; max-width: 1200px; width: 100%; justify-self: center; --result-chip: 144px; }
+  .screen-results:has(article:only-child) { height: 770px; max-width: 1200px; width: 100%; justify-self: center; }
   .screen-results article:only-child { padding: 40px 80px; --result-score: 192px; }
   .screen-results article:only-child .score-side { font-size: 48px; }
   .screen-results article > p { border-bottom: 1px solid var(--color-line); padding-bottom: 4px; }
