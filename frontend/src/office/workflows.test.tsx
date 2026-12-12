@@ -966,7 +966,7 @@ describe("Draft safeguards", () => {
     year: 2027, actions: [], caps: { BOS: { ...recording.teamProfiles.BOS.cap, rosterMax: 15, rosterCount: 15, used: 45, limit: 45, room: 0 } },
     lottery: { ran: true, revealedCount: 0, total: 16, teams: [], slots: [] },
     picks: [{ ...pick("AVAILABLE"), year: 2027 }], onTheClock: 88,
-    prospects: [{ id: 4, scoutingRank: 1, scoutingNotes: null, player: { ...recording.teamProfiles.BOS.roster[0], name: "Alex", salaryCost: 1 } }],
+    prospects: [{ id: 4, scoutingRank: 1, scoutingNotes: null, player: { ...recording.teamProfiles.BOS.roster[0], name: "Alex", salaryCost: 1, openingSalaryCost: 1, activeSalaryCost: null } }],
   };
 
   it("honors disabled shortcuts and binds native reveal to the displayed slot", async () => {

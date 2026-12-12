@@ -642,7 +642,6 @@ let snapshot_info office req =
           in
           Json.obj
             [
-              ("revision", Json.int revision);
               ( "snapshot",
                 Json.extend entry
                   [ ("recoverable", Json.bool (Option.is_some path)) ] );
