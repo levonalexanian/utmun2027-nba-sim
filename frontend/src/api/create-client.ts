@@ -178,7 +178,21 @@ const validSimulationPreview = object({ ...span, planVersion: (value) => typeof 
 const validOverview = object({ status: validStatus, pendingTrades: integer, pendingBids: integer, lastSimulation: nullable(audit), audit: list(recoveryEntry) });
 const tradePage = object({ trades: list(object(trade)), nextOffset: intOrNull });
 const officeAgents = object({ seasonYear: integer, freeAgents: list(object({ ...freeAgent, bidRound: id, attemptsUsed: isRecord, bids: list(bid) })) });
-export function createClient(request: Transport) {
+export function createClient(transport: Transport) {
+  async function request<T>(path: string, options: RequestOptions) {
+    if (options.signal) return transport<T>(path, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException("The request timed out.", "TimeoutError")), 30_000);
+    try {
+      return await Promise.race([
+        transport<T>(path, { ...options, signal: controller.signal }),
+        new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true })),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function get<T>(validate: Check, path: string, query?: Query, signal?: AbortSignal) {
     return request<T>(path, { query, signal, validate });
   }
@@ -302,7 +316,7 @@ export function createClient(request: Transport) {
         award: (id: number, bidId: number, reason: string) => write<FreeAgent>(object(freeAgent), `/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
         closeFreeAgent: (id: number, reason: string, expectedBidRound: number) => write<FreeAgent>(object(freeAgent), `/free-agents/${id}/close`, { expectedBidRound, reason: optionalText(reason) }),
         release: (slug: string, reason: string, fromTeam: string) => write<FreeAgent>(object(freeAgent), `/players/${key(slug)}/release`, { reason, fromTeam }),
-        rotation: (team: string, players: Rotation[], roster: RosterPlayer[]) => write<RosterPlayer[]>(roster, `/teams/${key(team)}/rotation`, { players, expected: roster.map(({ slug, rotationOrder, isStarter, targetMinutes }) => ({ slug, rotationOrder, isStarter, targetMinutes })) }, "PUT"),
+        rotation: (team: string, players: Rotation[], currentRoster: RosterPlayer[]) => write<RosterPlayer[]>(roster, `/teams/${key(team)}/rotation`, { players, expected: currentRoster.map(({ slug, rotationOrder, isStarter, targetMinutes }) => ({ slug, rotationOrder, isStarter, targetMinutes })) }, "PUT"),
         correctRoster: (team: string, body: { playerSlug: string; fromTeam: string; reason: string }) =>
           write<RosterPlayer[]>(roster, `/teams/${key(team)}/roster`, body, "PATCH"),
         contract: (slug: string, body: ContractPatch) => write<Contract>(contract, `/players/${key(slug)}/contract`, body, "PATCH"),
