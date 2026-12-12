@@ -17,6 +17,10 @@ import urllib.request
 import uuid
 
 
+os.sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "host"))
+import checkpoint
+
+
 INFRA = Path(__file__).resolve().parents[1]
 UUID = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
 TRANSIENT_SSM = re.compile(
@@ -131,12 +135,7 @@ def digest(path):
 
 
 def valid_database(path):
-    path = path.resolve()
-    with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
-        if db.execute("PRAGMA quick_check;").fetchall() != [("ok",)]:
-            raise SystemExit(f"SQLite quick_check failed for {path}.")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Team';").fetchone():
-            raise SystemExit(f"The database at {path} has no Team table.")
+    checkpoint.verify(path)
 
 
 def check_sidecars(path):
@@ -147,11 +146,9 @@ def check_sidecars(path):
 
 
 def verify_undo(path, archive, work):
-    copy = work / "checking.db"
     undo = work / "undo"
-    shutil.copyfile(path, copy)
     undo.mkdir()
-    subprocess.run(["python3", INFRA / "host/checkpoint.py", "install", copy, undo, archive], check=True)
+    checkpoint.unpack(path, archive, undo)
 
 
 def validate_bundle(bundle, work):
@@ -242,12 +239,15 @@ def restore(output, key, outputs):
             "s3api", "list-objects-v2", "--bucket", bucket, "--prefix", "snapshots/",
             "--query", "Contents[?ends_with(Key, '.db')].[LastModified, Key]", "--output", "json", region=region,
         ))
+        candidates = [item for item in candidates or [] if item[1].endswith(
+            ("-manual.db", "-nightly.db", "-predeploy.db", "-committed.db")
+        )]
         if not candidates:
             raise SystemExit("No SQLite snapshots found.")
         _, key = max(candidates)
-    if output.exists():
+    if os.path.lexists(output):
         raise SystemExit(f"Restore output already exists at {output}.")
-    output.parent.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as staging:
         work = Path(staging)
         candidate = work / "restored.db"
@@ -262,15 +262,8 @@ def restore(output, key, outputs):
             if "NoSuchKey" not in str(error):
                 raise
         if archive.is_file():
-            archive.chmod(0o600)
             verify_undo(candidate, archive, work)
-            os.link(archive, undo_target)
-        try:
-            os.link(candidate, output)
-        except OSError:
-            if archive.is_file():
-                undo_target.unlink()
-            raise
+        checkpoint.publish(candidate, output, archive if archive.is_file() else None)
     print(f"Verified {key} and restored it to {output}.")
 
 

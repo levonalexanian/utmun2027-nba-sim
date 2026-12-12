@@ -2,6 +2,9 @@ import contextlib
 from pathlib import Path
 import importlib.util
 import io
+import http.server
+import threading
+import tarfile
 import json
 import os
 import shutil
@@ -20,7 +23,7 @@ module_spec.loader.exec_module(manage)
 
 
 def make_db(path):
-    with sqlite3.connect(path) as db:
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
         db.executescript("CREATE TABLE Team (id INTEGER PRIMARY KEY); INSERT INTO Team VALUES (1);")
 
 
@@ -34,29 +37,108 @@ class OperationsTest(unittest.TestCase):
             snapshots.mkdir()
             valid, absent = "a" * 32 + ".db", "b" * 32 + ".db"
             make_db(snapshots / valid)
-            with sqlite3.connect(main_db) as db:
+            with contextlib.closing(sqlite3.connect(snapshots / valid)) as db, db:
+                db.execute("INSERT INTO Team VALUES (42)")
+            (snapshots / absent).write_bytes(b"bad database")
+            with contextlib.closing(sqlite3.connect(main_db)) as db, db:
                 db.executescript("CREATE TABLE LeagueTransaction (id INTEGER PRIMARY KEY, snapshotFile TEXT);")
                 db.executemany("INSERT INTO LeagueTransaction(snapshotFile) VALUES (?)", [(valid,), (absent,)])
             archive = root / "undo.tar.gz"
             checkpoint = INFRA / "host/checkpoint.py"
             subprocess.run(["python3", checkpoint, "pack", main_db, archive, snapshots], check=True)
+            with contextlib.closing(sqlite3.connect(main_db)) as db, db:
+                self.assertEqual(db.execute("SELECT snapshotFile FROM LeagueTransaction ORDER BY id").fetchall(),
+                                 [(valid,), (None,)])
+            with tarfile.open(root / "partial", "w:gz") as bundle:
+                digest = tarfile.TarInfo("database.sha256")
+                digest.size = 64
+                bundle.addfile(digest, io.BytesIO(manage.digest(main_db).encode()))
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                manage.checkpoint.unpack(main_db, root / "partial", root)
             for name, archive_path, expected in (("restore", archive, valid), ("replica", root / "missing", None)):
                 recovered = root / (name + ".db")
                 shutil.copyfile(main_db, recovered)
                 undo = root / name
                 undo.mkdir()
                 subprocess.run(["python3", checkpoint, "install", recovered, undo, archive_path], check=True)
-                with sqlite3.connect(recovered) as db:
+                with contextlib.closing(sqlite3.connect(recovered)) as db, db:
                     self.assertEqual(db.execute("SELECT snapshotFile FROM LeagueTransaction ORDER BY id").fetchall(),
                                      [(expected,), (None,)])
                 self.assertEqual([item.name for item in undo.iterdir()], [expected] if expected else [])
-            with sqlite3.connect(main_db) as db:
+                if expected:
+                    self.assertEqual((undo / valid).read_bytes(), (snapshots / valid).read_bytes())
+            with contextlib.closing(sqlite3.connect(main_db)) as db, db:
                 db.execute("INSERT INTO Team VALUES (2)")
-            with contextlib.redirect_stderr(io.StringIO()):
-                result = subprocess.run(["python3", checkpoint, "install", main_db, undo, archive],
+            result = subprocess.run(["python3", checkpoint, "install", main_db, undo, archive],
                                         capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("digest does not match", result.stderr)
+
+    def test_missing_legacy_undo_waits_for_audit_migration(self):
+        with tempfile.TemporaryDirectory() as staging:
+            path = Path(staging, "legacy.db")
+            migrations = sorted((INFRA.parent / "prisma/migrations").glob("*/migration.sql"))
+            with contextlib.closing(sqlite3.connect(path)) as db, db:
+                for sql in migrations:
+                    if sql.parent.name == "20261211153000_league_office_audit":
+                        break
+                    db.executescript(sql.read_text())
+                db.executescript((INFRA.parent / "prisma/seed/00_league.sql").read_text())
+                db.execute("""INSERT INTO LeagueTransaction(seasonId,kind,notes,simDay,snapshotFile)
+                              VALUES(1,'SIM_RUN','legacy',0,?)""", ("a" * 32 + ".db",))
+            manage.checkpoint.pack(path, Path(staging, "archive"), [])
+            manage.checkpoint.prune_references(path, set())
+            with contextlib.closing(sqlite3.connect(path)) as db, db:
+                self.assertEqual(len(manage.checkpoint.references(db)), 1)
+                for sql in migrations:
+                    if sql.parent.name >= "20261211153000_league_office_audit":
+                        db.executescript(sql.read_text())
+            manage.checkpoint.prune_references(path, set(), live=True)
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                self.assertFalse(manage.checkpoint.references(db))
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_database_checks_and_fingerprints(self):
+        with tempfile.TemporaryDirectory() as staging:
+            path = Path(staging, "league.db")
+            path.touch()
+            with self.assertRaises(ValueError):
+                manage.valid_database(path)
+            make_db(path)
+            hashes = []
+            with contextlib.closing(sqlite3.connect(path)) as db, db:
+                db.executescript("CREATE TABLE Notes (id INTEGER REFERENCES Team, note TEXT);")
+                for text in ("a\0b", "a\0c"):
+                    db.execute("DELETE FROM Notes")
+                    db.execute("INSERT INTO Notes VALUES (1, ?)", (text,))
+                    db.commit()
+                    with contextlib.redirect_stdout(io.StringIO()) as result:
+                        manage.checkpoint.fingerprint(path)
+                    hashes.append(result.getvalue())
+                self.assertNotEqual(*hashes)
+                db.execute("INSERT INTO Notes VALUES (2, 'invalid')")
+            with self.assertRaisesRegex(ValueError, "foreign_key_check"):
+                manage.valid_database(path)
+
+    def test_restore_refuses_stale_files_and_skips_failed_rollouts(self):
+        with tempfile.TemporaryDirectory() as staging:
+            target = Path(staging, "out.db")
+            def aws(service, action, *args, **kwargs):
+                if action == "list-objects-v2":
+                    return json.dumps([[i, "snapshots/x-" + label + ".db"] for i, label in
+                                       enumerate(["manual", "failed", "rollout", "isolated"])])
+                if action == "get-object":
+                    raise manage.AwsError("NoSuchKey")
+                self.assertEqual(args[-2], "s3://bucket/snapshots/x-manual.db")
+                make_db(args[-1])
+            with patch.object(manage, "aws", side_effect=aws):
+                for suffix in ("-wal", "-shm", "-journal", ".undo.tar.gz"):
+                    old = Path(str(target) + suffix)
+                    old.symlink_to("absent")
+                    with self.assertRaises(FileExistsError):
+                        manage.restore(target, "latest", {"backup_bucket": "bucket", "aws_region": "test"})
+                    self.assertFalse(target.exists())
+                    old.unlink()
 
     def test_ssm_poll_retries_transient_errors_and_prints_terminal_details(self):
         events = [
@@ -112,9 +194,38 @@ class OperationsTest(unittest.TestCase):
             run.assert_not_called()
             with self.assertRaisesRegex(SystemExit, "HTTP 302"):
                 dump.download(Path(staging), "http://127.0.0.1:8080", "fake-secret")
+            self.assertEqual(run.call_args.args[0][1], "-q")
             self.assertNotIn("fake-secret", " ".join(map(str, run.call_args.args[0])))
             self.assertIn("fake-secret", run.call_args.kwargs["input"])
             self.assertEqual(list(Path(staging).iterdir()), [])
+        calls = []
+        with tempfile.TemporaryDirectory() as staging:
+            root = Path(staging)
+            make_db(root / "db")
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    calls.append(self.path)
+                    if len(calls) == 1:
+                        self.send_response(302)
+                        self.send_header("Location", "/redirected")
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Disposition", "attachment; filename=out.db")
+                    self.end_headers()
+                    self.wfile.write((root / "db").read_bytes())
+            with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                try:
+                    url = f"http://127.0.0.1:{server.server_port}"
+                    with self.assertRaisesRegex(SystemExit, "302"):
+                        dump.download(root, url, "  fake+/=  ")
+                    self.assertEqual(calls, ["/api/admin/dump"])
+                    (root / "out.db-wal").touch()
+                    with self.assertRaises(FileExistsError):
+                        dump.download(root, url, "  fake+/=  ")
+                finally:
+                    server.shutdown()
 
 
 if __name__ == "__main__":
