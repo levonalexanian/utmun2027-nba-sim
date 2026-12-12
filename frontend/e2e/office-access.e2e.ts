@@ -23,8 +23,10 @@ test("restores tool focus, respects shortcut exclusions and remembers the opt-ou
   await page.keyboard.type("ga");
   await expect(page).toHaveURL(/office\/audit$/);
   await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox", { name: "Find office tools" })).toBeFocused();
   await page.keyboard.type("dash");
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/office$/);
   await expect(main).toBeFocused();
   await button(page, "Advance phase").click();
   await page.keyboard.type("gt");

@@ -171,7 +171,7 @@ function OfficeLayout({ children, pages, initial }: { children: ReactNode; pages
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const results = pages.filter(({ label }) => label.toLowerCase().includes(search.trim().toLowerCase()));
-  useEffect(() => {
+  useLayoutEffect(() => {
     const main = document.getElementById("office-main");
     main?.focus({ preventScroll: true });
     if (window.innerWidth < 640) main?.scrollIntoView?.();
