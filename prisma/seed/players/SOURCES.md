@@ -44,6 +44,10 @@ The NBA register and the existing player citations identify the last college pro
 | tari-eason | Tari Eason | [LSU before the 2022 draft](https://www.nba.com/draft/2022/prospects/tari-eason) |
 | thomas-sorber | Thomas Sorber | [24 games for Georgetown](https://guhoyas.com/sports/mens-basketball/roster/thomas-sorber/16078) |
 
+## Historical minutes
+
+For Anthony Davis in 2024–25, use the [NBA box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_boxscores/player_boxscores_2025.csv) for the Lakers split. Filter to player 203076, regular season (`season_type_id = 2`), LAL and games played. The 42 appearances sum to 1,439 minutes and 29 seconds, which rounds to 1,439. The pinned Basketball-Reference export lists 1,440. The [NBA season total](https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_season_stats/player_season_stats_2025.csv) rounds to 1,705 across both teams.
+
 ## 2025–26 contract reconciliation
 
 Count each separately signed contract once, including equal-value 10-days. Use verified season cash after releases, buyouts and offsets. Exclude cap-only charges and bonuses. On conversion, the day-count estimates use the two-way amount earned through the previous day plus the new standard base from its effective date. The regular season began October 21, 2025, and ran 174 days. Use the [NBA G League’s $636,435 annual rate](https://gleague.nba.com/about), half the $1,272,870 rookie minimum. The [October 21 salary schedule](https://www.salaryswish.com/minimum-salary-calculator/2026) lists the same minimum but shows $636,434 for a two-way. Round $636,435 × days / 174 once before adding the standard base. Where the team dates and standard base are available for the conversions below, the calculation shows how much each contract contributed. HoopsHype’s unsplit team totals are included for comparison. [CBA](https://nbpa.com/cba)
