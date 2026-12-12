@@ -18,7 +18,7 @@ const migrationNames = readdirSync(migrations, { withFileTypes: true })
   .map((entry) => entry.name)
   .sort();
 const openingData = readFileSync("prisma/seed/00_league.sql", "utf8");
-const token = "startup-fixture-admin-token";
+const token = "startup-fixture-admin-token-for-tests";
 
 function environment(path, overrides) {
   return {
