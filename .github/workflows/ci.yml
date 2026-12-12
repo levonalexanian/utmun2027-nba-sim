@@ -83,7 +83,7 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: frontend
+          job: frontend
 
       - name: Test, typecheck and build
         run: mise exec node -- make check-frontend
@@ -102,16 +102,12 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: backend
-
-      - uses: ./.github/actions/mise-env
-        with:
-          area: prisma
+          job: backend
 
       - name: Check the lock, build, and exercise the API
         run: |
           mise exec opam -- infra/scripts/check-opam-lock.sh
-          mise exec node opam -- make check-backend check-api SEED_CHECK_MODE=full
+          mise exec node python opam -- make check-backend check-api SEED_CHECK_MODE=full
 
   terraform:
     name: Terraform
@@ -127,7 +123,7 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: terraform
+          job: terraform
 
       - name: Check formatting, validate, and lint
         run: mise exec terraform tflint -- make check-terraform
@@ -146,23 +142,21 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: prisma
+          job: database
 
       - name: Apply migrations and check full seeds
         env:
           DB_PATH: ${{ runner.temp }}/ci.db
         run: |
-          mise exec node -- make db-fresh SEED_CHECK_MODE=full
-          python3 -m unittest discover -s prisma/seed/players
-          mise exec node -- make db-status
+          mise exec node python -- make db-fresh SEED_CHECK_MODE=full
+          mise exec python -- python3 -B -m unittest discover -s prisma/seed/players
+          mise exec node python -- make db-status
 
       - name: Test Prisma migrations and seed loading
-        run: mise exec node -- make check-prisma
+        run: mise exec node python -- make check-prisma
 
       - name: Test opening rotation rules
-        run: |
-          mise install python
-          mise exec python -- make check-rotation
+        run: mise exec python -- make check-rotation
 
   ops:
     name: Operations
@@ -178,25 +172,13 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: terraform
+          job: ops
 
       - name: Validate host configuration and operations
-        run: mise exec terraform aws-cli -- infra/tests/validate.sh
-
-      - uses: ./.github/actions/mise-env
-        with:
-          area: backend
-
-      - uses: ./.github/actions/mise-env
-        with:
-          area: frontend
-
-      - uses: ./.github/actions/mise-env
-        with:
-          area: prisma
+        run: mise exec terraform python aws-cli -- infra/tests/validate.sh
 
       - name: Exercise rollouts with the built application
-        run: mise exec node opam aws-cli terraform -- infra/tests/rollout.sh
+        run: mise exec node python opam aws-cli terraform -- infra/tests/rollout.sh
 
   release:
     name: ARM64 release
@@ -227,24 +209,16 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: backend
-
-      - uses: ./.github/actions/mise-env
-        with:
-          area: frontend
-
-      - uses: ./.github/actions/mise-env
-        with:
-          area: prisma
+          job: e2e
 
       - name: Cache Playwright Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/node_modules/playwright-core/browsers.json') }}
 
       - name: Install Chromium and its system dependencies
-        run: mise run setup-e2e --with-deps
+        run: mise run --skip-tools setup-e2e --with-deps
 
       - name: Build the conference app
         timeout-minutes: 8
@@ -255,9 +229,8 @@ jobs:
         env:
           E2E_RESULTS_DIR: ${{ runner.temp }}/nba-playwright
         run: |
-          set -o pipefail
           mkdir -p "$E2E_RESULTS_DIR"
-          mise exec node opam -- make e2e-run 2>&1 | tee "$E2E_RESULTS_DIR/run.log"
+          mise exec node python opam -- make e2e-run 2>&1 | tee "$E2E_RESULTS_DIR/run.log"
 
       - name: Upload browser diagnostics
         if: failure()
@@ -309,9 +282,11 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          area: lint
+          job: lint
 
       - name: Lint GitHub automation
+        env:
+          MISE_DISABLE_TOOLS: node,opam,aws-cli,gh,terraform,tflint
         run: mise run lint-workflows
 
   ci-passed:
