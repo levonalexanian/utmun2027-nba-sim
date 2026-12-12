@@ -28,7 +28,7 @@ const pages: readonly (OfficePage & { element: ReactElement })[] = [
 
 export default function OfficeRoutes() {
   return <OfficeShell pages={pages}><Routes>
-    {pages.map(({ path, element }) => <Route key={path} path={path ? `/office/${path}` : "/office"} element={element} />)}
+    {pages.map(({ path, element }) => path ? <Route key={path} path={path} element={element} /> : <Route key={path} index element={element} />)}
     <Route path="*" element={<PageTitle title="Office page unavailable" />} />
   </Routes></OfficeShell>;
 }

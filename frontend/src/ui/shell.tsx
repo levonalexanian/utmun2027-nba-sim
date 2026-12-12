@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from "react-router";
+import { desktopQuery } from "./media";
 import { StatusProvider } from "./status";
-import { playerSearchError, validPlayerSearch } from "./player-search";
+import { playerSearchError } from "./player-search";
 import type { useTheme } from "./theme";
 import "./shell.css";
 
@@ -12,27 +13,27 @@ const links = [
 ];
 const extras = [["/free-agents", "Free agents"], ["/popularity", "Popularity"]];
 
-function Search({ onNavigate, desktop = false }: { onNavigate?: () => void; desktop?: boolean }) {
+function Search({ initial, desktop = false }: { initial: string; desktop?: boolean }) {
   const navigate = useNavigate();
-  const [invalid, setInvalid] = useState(false);
+  const [error, setError] = useState<string>();
   const feedback = useId();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-    if (!validPlayerSearch(value)) {
-      setInvalid(true);
+    const message = playerSearchError(value);
+    if (message) {
+      setError(message);
       return;
     }
-    onNavigate?.();
     navigate(value ? `/players?${new URLSearchParams({ q: value })}` : "/players");
   }
   return <form onSubmit={submit} role="search" className="grid min-w-0 gap-2">
     <div className="flex min-w-0 items-center gap-2">
       <input className="field" type="search" name="q" aria-label="Search players" placeholder="Search players"
-        aria-invalid={invalid} aria-describedby={invalid ? feedback : undefined} onChange={() => setInvalid(false)} />
+        defaultValue={initial} aria-invalid={!!error} aria-describedby={error ? feedback : undefined} onChange={() => setError(undefined)} />
       {!desktop && <button className="action" type="submit">Search</button>}
     </div>
-    {invalid && <span id={feedback} role="alert">{playerSearchError}</span>}
+    {error && <span id={feedback} role="alert">{error}</span>}
   </form>;
 }
 
@@ -53,26 +54,36 @@ function MobileIcon({ kind }: { kind: keyof typeof glyphs }) {
 }
 
 export function PublicShell({ children, theme }: { children: ReactNode; theme: ReturnType<typeof useTheme> }) {
+  useLayoutEffect(() => {
+    const strip = document.querySelector(".status-strip");
+    if (!strip || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty("--strip-height", strip.getBoundingClientRect().height + "px"));
+    observer.observe(strip);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--strip-height");
+    };
+  }, []);
   const sheet = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigation = useNavigationType();
   const previousPath = useRef(location.pathname);
-  const drawerNavigation = useRef(false);
+  const search = /^\/players\/?$/i.test(location.pathname) ? new URLSearchParams(location.search).get("q") ?? "" : "";
   useLayoutEffect(() => {
     const changedPage = previousPath.current !== location.pathname;
-    const fromDrawer = drawerNavigation.current;
+    const fromDrawer = sheet.current?.open;
     previousPath.current = location.pathname;
-    drawerNavigation.current = false;
+    if (fromDrawer) sheet.current?.close();
     if (!changedPage && !fromDrawer) return;
-    if (sheet.current?.open) sheet.current.close();
     if (navigation !== "POP") {
       window.scrollTo(0, 0);
       main.current?.focus({ preventScroll: true });
     }
   }, [location.key, location.pathname, navigation]);
   useEffect(() => {
-    const desktop = matchMedia("(min-width: 1024px)");
+    const desktop = matchMedia(desktopQuery);
     function closeOnDesktop(event: MediaQueryListEvent) {
       if (event.matches && sheet.current?.open) sheet.current.close();
     }
@@ -80,7 +91,6 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
   const close = () => sheet.current?.close();
-  const navigateFromDrawer = () => { drawerNavigation.current = true; };
   const modeLabel = theme.theme === "dark" ? "Light mode" : "Dark mode";
 
   return <>
@@ -91,7 +101,7 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
           <Link className="wordmark display" to="/">The League<span aria-hidden="true">.</span></Link>
           <nav className="desktop-nav" aria-label="Main navigation">{links.map(([path, label]) =>
             <NavLink key={path} to={path}>{label}</NavLink>)}</nav>
-          <div className="nav-search"><Search desktop /></div>
+          <div className="nav-search"><Search key={location.key} initial={search} desktop /></div>
           <button type="button" className="theme-button action" onClick={theme.toggle} aria-label={modeLabel} title={modeLabel}>
             <span aria-hidden="true" className="text-lg">{theme.theme === "dark" ? "☀" : "☾"}</span>
           </button>
@@ -116,10 +126,10 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
             <h2 id="more-title" className="text-[32px]">League navigation</h2>
             <button className="action" type="button" onClick={close}>Close</button>
           </div>
-          <Search onNavigate={navigateFromDrawer} />
+          <Search key={location.key} initial={search} />
           <nav className="grid grid-cols-2 gap-2" aria-label="More league pages">
             {[["/", "Home"], ...links, ...extras, ["/office", "League Office"]].map(([path, label]) =>
-              <NavLink key={path} end={path === "/"} className="action justify-start" to={path} onClick={navigateFromDrawer}>{label}</NavLink>)}
+              <NavLink key={path} end={path === "/"} className="action justify-start" to={path}>{label}</NavLink>)}
           </nav>
           <button className="action justify-start" type="button" onClick={theme.toggle}>{modeLabel}</button>
         </div>

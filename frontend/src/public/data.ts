@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { api, fixtureMode } from "../api/client";
+import { api } from "../api/client";
 import { apiUrl, httpTransport, type Query } from "../api/transport";
 import type { Conference, Popularity, Standings } from "../api/types";
 import { publicPoll } from "../ui/polling";
@@ -19,7 +19,7 @@ export function useTeamNames() {
 const publicHttp = httpTransport();
 
 async function readPublic<T>(path: string, query: Query, signal: AbortSignal) {
-  const transport = fixtureMode ? (await import("../api/mock")).mockTransport : publicHttp;
+  const transport = import.meta.env.VITE_API_MODE === "mock" ? (await import("../api/mock")).mockTransport : publicHttp;
   return transport<T>(path, { query, signal });
 }
 

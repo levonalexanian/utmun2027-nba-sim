@@ -3,7 +3,7 @@ import { ApiError } from "./transport";
 
 type Result<T> = { data?: T; error?: Error; stale: boolean; loading?: boolean };
 type FetchData<T> = (signal: AbortSignal) => Promise<T>;
-type Listener<T> = { notify: () => void; fetchData: FetchData<T>; interval: number };
+type Listener<T> = { notify: () => void; fetchData: FetchData<T>; interval: number; firstDelay: number };
 
 const empty = { stale: false };
 const requestTimeout = 15_000;
@@ -18,6 +18,7 @@ function createQuery<T>(expire?: () => void) {
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let expiration: ReturnType<typeof setTimeout> | undefined;
   let settledAt = 0;
+  let firstRefresh = true;
   let firstFailure: number | undefined;
   let retryAt = 0;
   let refreshPending = false;
@@ -29,7 +30,7 @@ function createQuery<T>(expire?: () => void) {
   }
 
   function pollInterval() {
-    return Math.min(...Array.from(listeners, ({ interval }) => interval).filter(Boolean));
+    return Math.min(...Array.from(listeners, ({ interval, firstDelay }) => firstRefresh ? firstDelay : interval).filter(Boolean));
   }
 
   function schedule() {
@@ -43,7 +44,11 @@ function createQuery<T>(expire?: () => void) {
 
   function markStale() {
     clearTimeout(watchdog);
-    if (firstFailure === undefined || result.stale || result.data === undefined || !Number.isFinite(pollInterval())) return;
+    if (firstFailure === undefined || result.stale || result.data === undefined) return;
+    if (!Number.isFinite(pollInterval())) {
+      if (expire) publish({ ...result, stale: true });
+      return;
+    }
     const delay = firstFailure + staleDelay - Date.now();
     if (delay <= 0) publish({ ...result, stale: true });
     else watchdog = setTimeout(markStale, delay);
@@ -54,6 +59,7 @@ function createQuery<T>(expire?: () => void) {
     if (!listener || (document.hidden && !refreshPending)) return;
     const request = new AbortController();
     controller = request;
+    if (!refreshPending) firstRefresh = false;
     refreshPending = false;
     if (!expire) publish({ ...result, loading: true });
     const startedAt = Date.now();
@@ -96,7 +102,8 @@ function createQuery<T>(expire?: () => void) {
 
   function onVisibility() {
     if (!document.hidden && Number.isFinite(pollInterval())) {
-      settledAt = 0;
+      firstRefresh = true;
+      refreshPending = true;
     }
     schedule();
   }
@@ -111,6 +118,7 @@ function createQuery<T>(expire?: () => void) {
       clearTimeout(expiration);
       if (!listeners.size) {
         document.addEventListener("visibilitychange", onVisibility);
+        firstRefresh = true;
         refreshPending = true;
       }
       listeners.add(listener);
@@ -151,12 +159,12 @@ function queryFor<T>(key: string) {
   };
 }
 
-export function useQuery<T>(key: string, fetchData: FetchData<T>, interval = 0) {
+export function useQuery<T>(key: string, fetchData: FetchData<T>, interval = 0, firstDelay = interval) {
   const query = useMemo(() => queryFor<T>(key), [key]);
   const load = useRef(fetchData);
   useEffect(() => { load.current = fetchData; }, [fetchData]);
   const subscribe = useMemo(() => (notify: () => void) =>
-    query.subscribe({ notify, fetchData: (signal) => load.current(signal), interval }), [query, interval]);
+    query.subscribe({ notify, fetchData: (signal) => load.current(signal), interval, firstDelay }), [query, interval, firstDelay]);
   const result: Result<T> = useSyncExternalStore(subscribe, query.read, query.read);
   return { ...result, retry: query.retry };
 }

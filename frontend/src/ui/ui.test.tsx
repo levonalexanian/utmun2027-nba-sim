@@ -1,7 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { teams } from "../teams";
+import { teamColor, teams } from "../teams";
+import regular from "../api/fixtures/regular.json";
 import { DataTable, TeamChip } from "./ui";
 
 describe("Scorebug primitives", () => {
@@ -18,7 +19,12 @@ describe("Scorebug primitives", () => {
       });
       return .2126 * rgb[0]! + .7152 * rgb[1]! + .0722 * rgb[2]!;
     }
-    for (const { abbr, primary, onPrimary } of Object.values(teams)) {
+    const abbreviations = regular.teams.teams.map(({ abbreviation }) => abbreviation);
+    expect(new Set(abbreviations).size).toBe(32);
+    expect(Object.keys(teams).sort()).toEqual(abbreviations.sort());
+    for (const [abbr, palette] of Object.entries(teams)) {
+      expect(teamColor(abbr)).toBe(palette);
+      const { primary, onPrimary } = palette;
       const [dark, light] = [luminance(primary), luminance(onPrimary)].sort((a, b) => a - b);
       expect((light! + .05) / (dark! + .05), abbr).toBeGreaterThanOrEqual(4.5);
     }

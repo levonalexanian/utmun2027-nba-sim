@@ -63,7 +63,7 @@ export function StandingTable({ caption, rows, names, compact = false, cutoff = 
     { id: "last10", label: "L10", numeric: true, cell: (row) => `${row.lastTenWins}–${row.lastTenLosses}` },
   );
   return rows.length ? <>
-    <div className={compact ? undefined : "standings-table-shell"}><DataTable rows={rows} columns={columns} caption={caption} rowKey={(row) => row.team}
+    <div className="standings-table-shell"><DataTable rows={rows} columns={columns} caption={caption} rowKey={(row) => row.team}
       rowClass={cutoff ? cutoffClass : undefined} /></div>
     {cutoff && <CutoffLegend />}
   </> : <Empty>Standings appear when the season is initialized.</Empty>;

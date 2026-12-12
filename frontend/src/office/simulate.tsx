@@ -125,11 +125,12 @@ function JobResult({ job, games, dismiss }: { job: SimulationJob; games: Game[];
 function ReleaseResults({ games, ready }: { games: Game[]; ready: boolean }) {
   const action = useOfficeAction("playoffs");
   const pending = games.filter((game) => game.status === "FINAL" && !game.revealed);
+  const latest = Math.max(...games.filter((game) => game.status === "FINAL").map((game) => game.day));
   return <Panel title="Postseason release">
     <div className="panel-pad stack">
       {action.error && <ErrorPanel error={action.error} />}
       {pending.length ? <>
-        <p className="text-muted">{pending.length} {pending.length === 1 ? "game awaits" : "games await"} release.</p>
+        <p className="text-muted">Simulated through day {latest} · {pending.length} {pending.length === 1 ? "game awaits" : "games await"} release.</p>
         <ul className="divide-y divide-line">{pending.map((game) => <li key={game.id} className="cluster min-h-11">
           <span>Day {game.day}</span><TeamLink abbr={game.awayTeam} /><strong>{game.awayScore}–{game.homeScore}</strong><TeamLink abbr={game.homeTeam} />
         </li>)}</ul>

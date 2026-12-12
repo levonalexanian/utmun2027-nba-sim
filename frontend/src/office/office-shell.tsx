@@ -79,7 +79,7 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
   }, [signedIn]);
 
   const header = <OfficeHeader live={!fixtureMode} lock={office ? lock : undefined} />;
-  return <div className="office" ref={root}><StatusProvider>
+  return <div className="office" ref={root}><StatusProvider office>
     {office ? <OfficeProvider api={office} header={header}><OfficeLayout pages={pages}>{children}</OfficeLayout></OfficeProvider> : <>
       <div className="office-top">{header}</div>
       {fixtureMode ? <main className="office-gate"><section className="panel panel-pad stack">

@@ -27,7 +27,9 @@
   .office-toast { position: absolute; inset-block-start: 100%; inset-inline-end: 0; width: min(100%, 500px); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 16px; background: var(--color-raised); border-bottom: 1px solid var(--color-accent); }
   .office-shortcut { display: none; margin-left: auto; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
   .simulation-progress { width: 100%; height: 10px; appearance: none; overflow: hidden; border: 0; border-radius: 4px; background: var(--color-raised); }
-  .simulation-progress::-webkit-progress-bar { background: var(--color-raised); }
+  .simulation-progress:indeterminate { background: repeating-linear-gradient(120deg, var(--color-raised) 0 12px, var(--color-accent) 12px 18px); }
+  .simulation-progress::-webkit-progress-bar { background: transparent; }
+  .simulation-progress:indeterminate::-moz-progress-bar { background: transparent; }
   .simulation-progress::-webkit-progress-value { background: var(--color-accent); }
   .simulation-progress::-moz-progress-bar { background: var(--color-accent); }
   @media (min-width: 640px) {

@@ -1,5 +1,5 @@
-import { Component, lazy, Suspense, useContext, type ReactNode } from "react";
-import { Link, matchRoutes, Outlet, UNSAFE_RouteContext, useLocation, useRoutes, type RouteObject } from "react-router";
+import { Component, lazy, Suspense, type ReactNode } from "react";
+import { Link, matchRoutes, Outlet, useLocation, useRoutes, type RouteObject } from "react-router";
 import { PublicShell } from "./ui/shell";
 import { useTheme } from "./ui/theme";
 import { PageTitle, Skeleton } from "./ui/ui";
@@ -53,8 +53,8 @@ class PageBoundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 function LoadPage({ title, children }: { title: string; children: ReactNode }) {
-  const { pathname } = useLocation();
-  return <PageBoundary title={title} route={pathname}>
+  const { pathname, search } = useLocation();
+  return <PageBoundary title={title} route={pathname + search}>
     <Suspense fallback={<Skeleton />}>{children}</Suspense>
   </PageBoundary>;
 }
@@ -71,11 +71,9 @@ export function isPublicSurface(pathname: string) {
 export default function App() {
   const { pathname } = useLocation();
   const theme = useTheme(isPublicSurface(pathname));
-  // League Office defines its descendant routes as absolute paths.
-  const rootContext = useContext(UNSAFE_RouteContext);
   const routes: RouteObject[] = [
     { ...surfaceRoutes[0], element: <LoadPage title="League Office">
-      <UNSAFE_RouteContext.Provider value={rootContext}><Office /></UNSAFE_RouteContext.Provider>
+      <Office />
     </LoadPage> },
     { ...surfaceRoutes[1], element: <LoadPage title="Projector"><Screen /></LoadPage> },
     {
