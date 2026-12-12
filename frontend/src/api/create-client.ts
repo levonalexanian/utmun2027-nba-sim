@@ -141,14 +141,14 @@ export function createClient(request: Transport) {
       return {
         overview: (signal?: AbortSignal) => admin<Overview>("/overview", { signal }),
         simulatePreview,
-        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; planVersion?: string; seriesId?: number; confirmed?: boolean; confirmation?: string }) {
+        async simulate({ mode, seriesId, ...confirmation }: { mode: SimulationMode; seriesId?: number; planVersion: string; confirmed?: boolean; confirmation?: string }) {
           return admin<SimulationJob>("/simulate", { method: "POST", body: { ...simulationSelection(mode, seriesId), ...confirmation } });
         },
         job: (id: number, signal?: AbortSignal) => admin<SimulationJob>(`/simulate/${id}`, { signal }),
         cancelJob: (id: number) => admin<SimulationJob>(`/simulate/${id}/cancel`, { method: "POST" }),
         playoffs: (signal?: AbortSignal) => admin<{ seasonYear: number; games: Game[] }>("/playoffs", { signal }),
         revealGames: (gameIds: number[]) => write<{ revealedGameIds: number[] }>("/playoffs/reveal", { gameIds }),
-        phase: (body: { confirmation: string; expectedPhase: Status["phase"] }) => write<Status>("/phase/advance", body),
+        phase: (body: { confirmation: string; expectedPhase: Status["phase"]; expectedSeasonYear: number }) => write<Status>("/phase/advance", body),
         trades: (query?: TradeQuery, signal?: AbortSignal) => admin<{ trades: Trade[]; nextOffset: number | null }>("/trades", { query, signal }),
         trade: (id: number, signal?: AbortSignal) => admin<Trade>(`/trades/${id}`, { signal }),
         validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body: tradeBody(body), signal }),

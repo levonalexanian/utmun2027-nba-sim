@@ -54,7 +54,7 @@ describe("league HTTP client", () => {
   });
 
   it("uses the same simulation selection for preview and launch and rejects a series on another mode", async () => {
-    const preview = { mode: "FINISH_SERIES", fromDay: 190, toDay: 199, gameCount: 7, upperBound: true };
+    const preview = { planVersion: "series-version", mode: "FINISH_SERIES", fromDay: 190, toDay: 199, gameCount: 7, upperBound: true };
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(preview))
       .mockResolvedValueOnce(Response.json({ ...job, ...preview }, { status: 202 }));
@@ -62,12 +62,12 @@ describe("league HTTP client", () => {
     const selection = { mode: "FINISH_SERIES", seriesId: 12 } as const;
     const controller = new AbortController();
     await expect(office.simulatePreview(selection, controller.signal)).resolves.toEqual(preview);
-    await expect(office.simulate({ ...selection, confirmed: true })).resolves.toMatchObject({ mode: "FINISH_SERIES" });
+    await expect(office.simulate({ ...selection, confirmed: true, planVersion: preview.planVersion })).resolves.toMatchObject({ mode: "FINISH_SERIES" });
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual(selection);
-    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ ...selection, confirmed: true });
+    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ ...selection, confirmed: true, planVersion: preview.planVersion });
     await expect(office.simulatePreview("DAY", controller.signal, 12)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-    await expect(office.simulate({ mode: "WEEK", seriesId: 12 })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    await expect(office.simulate({ mode: "WEEK", seriesId: 12, planVersion: preview.planVersion })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

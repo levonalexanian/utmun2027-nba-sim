@@ -293,7 +293,7 @@ test.describe("an idle opening day", () => {
       const preview = await officeResponse<SimulationPreview>(office, "/simulate/preview", () => office.reload());
       expect(preview).toMatchObject({ mode: "DAY", fromDay: 1, toDay: 1, upperBound: false, gameCount: 0 });
       const response = await office.request.post("/api/admin/simulate", {
-        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN }, data: { mode: "DAY" },
+        headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN }, data: { mode: "DAY", planVersion: preview.planVersion },
       });
       expect(response.status()).toBe(202);
       const initial = await response.json() as SimulationJob;

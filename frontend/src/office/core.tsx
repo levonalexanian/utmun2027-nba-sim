@@ -22,7 +22,7 @@ function PhaseControl({ status, disabled }: { status: Status; disabled: boolean 
       </ol>
       {action.error && <ErrorPanel error={action.error} />}
       {transition ? <div className="cluster"><button className="action primary justify-self-start" type="button" disabled={action.busy || disabled} aria-describedby="next-phase" onClick={() => void action.run(
-        () => action.api.phase({ confirmation: "ADVANCE", expectedPhase: status.phase }), "Season phase advanced.", {
+        () => action.api.phase({ confirmation: "ADVANCE", expectedPhase: status.phase, expectedSeasonYear: status.seasonYear }), "Season phase advanced.", {
           title: `Advance to ${transition}?`, phrase: "ADVANCE", label: "Advance phase",
           detail: "The league server checks that picks, games and reveals required for this phase are complete.",
         }, "all",

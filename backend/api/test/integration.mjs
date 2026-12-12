@@ -1024,7 +1024,11 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(cancel.toDay, afterDay.value.simDay);
   assert.equal((await get("/status")).simDay, afterDay.value.simDay);
   assert.ok((await get(`/schedule?stage=REGULAR_SEASON&day=${afterDay.value.simDay + 1}`)).games.every((game) => game.status === "SCHEDULED"));
-  await write("/simulate/preview", { mode: "TO_DEADLINE" });
+  for (const mode of ["TO_DEADLINE", "TO_END_OF_SEASON"]) {
+    const { planVersion } = await write("/simulate/preview", { mode });
+    await write("/simulate", { mode, confirmed: true, planVersion }, 400);
+    await write("/simulate", { mode, confirmation: "FINISH" }, 400);
+  }
   const signatures = proposal.participants.map((participant) => participant.team);
   const late = (await write("/trades", proposal, 201)).data;
   const listing = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
@@ -1105,6 +1109,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   const injuredPlayer = (await get(`/players/${injured.slug}`)).player;
   assert.equal(injuredPlayer.injured, true);
   assert.equal((await get(`/games/${injured.gameId}`)).injuries.find((entry) => entry.playerSlug === injured.slug).playerName, injuredPlayer.name);
+  assert.equal((await write("/playoffs/reveal", { gameIds: [] }, 400)).error.details.field, "gameIds");
   const beforeHidden = await call("/status");
   const next = await job(context, "NEXT_GAME");
   await call("/status", { headers: { "If-None-Match": beforeHidden.headers.get("etag") }, code: 304 });
@@ -1139,9 +1144,16 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(finalScope.toDay - finalScope.fromDay, 54);
   const seriesId = bracket.value.series.at(-1).id;
   const other = await write("/simulate/preview", { mode: "FINISH_SERIES", seriesId: bracket.value.series[0].id });
-  await write("/simulate", { mode: "FINISH_SERIES", seriesId, confirmed: true, planVersion: other.planVersion }, 409);
+  const selectedScope = await write("/simulate/preview", { mode: "FINISH_SERIES", seriesId });
+  assert.equal(other.fromDay, selectedScope.fromDay);
+  assert.equal(other.gameCount, selectedScope.gameCount);
+  assert.notEqual(other.planVersion, selectedScope.planVersion);
+  const staleSeries = await write("/simulate", { mode: "FINISH_SERIES", seriesId, confirmed: true, planVersion: other.planVersion }, 409);
+  assert.equal(staleSeries.error.code, "SIMULATION_PLAN_STALE");
   const series = await job(context, "FINISH_SERIES", { confirmed: true, seriesId });
-  const others = (await admin("/playoffs")).games.filter((g) => g.seriesId && g.seriesId !== seriesId);
+  const afterSeries = (await admin("/playoffs")).games;
+  assert.ok(series.gameIds.every((id) => afterSeries.find((g) => g.id === id)?.seriesId === seriesId));
+  const others = afterSeries.filter((g) => g.seriesId && g.seriesId !== seriesId);
   assert.equal(others.length, 7);
   assert.ok(others.every((g) => g.status === "SCHEDULED"));
   assert.ok(series.completedGames >= 4);

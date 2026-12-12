@@ -102,7 +102,7 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
 const modes = {
   Day: false,
   Week: true,
-  "To deadline": true,
+  "To deadline": "FINISH",
   "To end of season": "FINISH",
   "Next game": false,
   "Finish series": true,

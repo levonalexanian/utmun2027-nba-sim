@@ -214,7 +214,8 @@ rehearsal("Draft selections, undo and unsigned classes follow the live player po
     UPDATE DraftPick SET status='FORFEITED' WHERE draftYear=2027;
     UPDATE DraftProspect SET draftYear=2028 WHERE draftYear=2027 AND scoutingRank=64;
   `));
-  await write("/phase/advance", { expectedPhase: "DRAFT", confirmation: "ADVANCE" });
+  await write("/phase/advance", { expectedPhase: "DRAFT", expectedSeasonYear: 2026, confirmation: "ADVANCE" }, 409);
+  await write("/phase/advance", { expectedPhase: "DRAFT", expectedSeasonYear: 2027, confirmation: "ADVANCE" });
   assert.equal(await pool("PROSPECT"), false);
   assert.ok((await get("/draft?year=2027")).prospects.some(p => p.id === prospectId));
   await write("/free-agents", { playerSlug: draft.prospects.at(-1).player.slug }, 409);
