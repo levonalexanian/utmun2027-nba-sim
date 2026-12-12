@@ -79,6 +79,7 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
     await record(page, "admin/simulate/4", {
       id: 4, status: "RUNNING", gameCount: 10, completedGames: 0, completedBatches: 0, upperBound: true,
       fromDay: 213, toDay: 220, mode: "FINISH_PLAYOFFS", gameIds: [],
+      auditId: null, stage: null, injuries: null, completion: null, error: null,
     });
     await page.evaluate(() => sessionStorage.setItem("league-office-simulation-job", "4"));
     await page.goto("/office/simulate");
