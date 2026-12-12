@@ -186,7 +186,7 @@ export async function simulate(office: Page, mode: Mode, options: { games?: numb
   return result;
 }
 
-async function release(office: Page, ids: number[]) {
+export async function release(office: Page, ids: number[]) {
   await button(office, "Reveal " + ids.length + (ids.length === 1 ? " game" : " games")).click();
   const { data } = await officeResponse<Write<{ revealedGameIds: number[] }>>(office, "/playoffs/reveal",
     () => confirm(office, "Reveal results"));
