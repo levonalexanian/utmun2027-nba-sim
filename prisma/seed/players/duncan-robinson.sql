@@ -8,7 +8,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
-    'duncan-robinson', 1629130, 'Duncan Robinson', 'SG', 'SF',
+    'duncan-robinson', 1629130, 'Duncan Robinson', 'SF', 'SG',
     79, 215, '1994-04-22', 'USA', 'Michigan', 'Michigan',
     NULL, NULL, 8, '55', 16834692
 );

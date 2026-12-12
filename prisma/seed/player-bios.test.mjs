@@ -36,3 +36,15 @@ test("opening bios follow the 2025–26 team guides and Utah box score", () => {
     assert.equal(player("gui-santos").weightLbs, 218);
     assert.equal(player("hayden-gray").jerseyNumber, "33");
 });
+
+test("opening positions retain alternate roles for player searches", () => {
+    for (const [slug, primary, secondary] of [
+        ["draymond-green", "PF", "C"],
+        ["duncan-robinson", "SF", "SG"],
+        ["dylan-harper", "SG", "PG"],
+        ["evan-mobley", "PF", "C"],
+    ]) {
+        const {position, secondaryPosition} = player(slug);
+        assert.deepEqual([position, secondaryPosition], [primary, secondary], slug);
+    }
+});

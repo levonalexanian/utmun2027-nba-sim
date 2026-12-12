@@ -8,7 +8,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "jerseyNumber", "salary2025Usd"
 )
 VALUES (
-    'evan-mobley', 1630596, 'Evan Mobley', 'PF', NULL,
+    'evan-mobley', 1630596, 'Evan Mobley', 'PF', 'C',
     83, 215, '2001-06-18', 'USA', 'Southern California', 'Southern California',
     2021, 3, 5, '4', 46394100
 );
