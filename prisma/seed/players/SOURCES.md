@@ -4,11 +4,20 @@ The NBA register and the existing player citations identify the last college pro
 
 | Player | Bio evidence |
 | --- | --- |
+| Dominick Barlow | [Undrafted in 2022](https://www.nba.com/player/1631230/bio) |
+| Garrett Temple | [Brooklyn confirms his 2009 undrafted class](https://www.nba.com/nets/news/2019/07/08/brooklyn-nets-sign-garrett-temple) |
+| Gui Santos | [Santa Cruz season before his NBA signing](https://gleague.nba.com/news/golden-state-warriors-sign-forward-gui-santos) · [Golden State lists 218 lb for 2025–26](https://www.nba.com/gamenotes/warriors.pdf?id=848295#page=31). The league feed gives 185 lb. |
+| Hayden Gray | [Utah No. 33 in the April 12 box score](https://statsdmz.nba.com/pdfs/20260412/20260412_UTALAL.pdf#page=1) |
+| Jaxson Hayes | [Lakers 2025–26 listing of 242 lb](https://lalweb.blob.core.windows.net/public/lakers/media-relations/2025-26-Lakers-Media-Guide.pdf#page=38) supersedes the earlier 220 lb |
+| Jay Huff | [Indiana’s 2025–26 guide](https://cdn.nba.com/teams/uploads/sites/1610612754/2025/10/2025-26-Indiana-Pacers-Media-Guide-web.pdf#page=52) and [Basketball Reference](https://www.basketball-reference.com/players/h/huffja01.html) agree on August 25, 1998. The league feed gives 1997. |
+| Joe Ingles | [Undrafted in 2009](https://www.nba.com/news/injury-absence-snaps-joe-ingles-iron-man-streak-of-384-consecutive-games-played) |
+| Jordan Goodwin | [Capital City Go-Go stint before Washington’s call-up](https://www.nba.com/wizards/wizards-sign-jordan-goodwin-10-day-contract) |
+| Justin Edwards | [Philadelphia confirms his 2024 undrafted class](https://www.nba.com/sixers/76ers-players/justin-edwards) |
 | Jamal Shead | [Toronto's opening-night roster lists July 24, 2002](https://www.nba.com/raptors/news/raptors-set-opening-night-roster-2) |
 | D’Angelo Russell | [Career teams through 2025–26](https://www.nba.com/news/dangelo-russell-waived-grizzlies) · [Jamir Watkins wore Washington No. 5](https://statsdmz.nba.com/pdfs/20260407/20260407_CHIWAS.pdf#page=1) |
 | Gary Payton II | [Milwaukee signing from the Rio Grande Valley Vipers](https://www.nba.com/news/milwaukee-bucks-sign-gary-payton-ii-multiyear-deal-0) |
 | Haywood Highsmith | [Philadelphia signing from the Delaware Blue Coats](https://www.nba.com/sixers/news/coat-check-011119) |
-| Jamaree Bouyea | [Sioux Falls recap and Miami call-up](https://siouxfalls.gleague.nba.com/news/player-recap-jamaree-bouyea) |
+| Jamaree Bouyea | [Sioux Falls recap and Miami call-up](https://siouxfalls.gleague.nba.com/news/player-recap-jamaree-bouyea) · [Undrafted in 2022](https://www.nba.com/wizards/news/wizards-sign-jamaree-bouyea-to-10-day-contract) |
 | Javonte Green | [Boston signing after Ratiopharm Ulm](https://www.nba.com/celtics/news/pressrelease/celtics-sign-four-players) |
 | Keaton Wallace | [Ontario Clippers before the Feb 21, 2023 LA Clippers two-way](https://cpskyhawks.gleague.nba.com/news/college-park-skyhawks-acquire-returning-player-rights-to-keaton-wallace-and-brandon-randolph-in-separate-deals) · [No NBA appearances during that stint](https://gleague.nba.com/news/atlanta-hawks-sign-guard-keaton-wallace-to-a-two-way-contract) |
 | Kenrich Williams | [Undrafted in 2018 after TCU](https://www.nba.com/thunder/story/what-it-means-to-hustle-210913) |

@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jordan-goodwin', 1630692, 'Jordan Goodwin', 'PG', 'SG',
-    75, 215, '1998-10-23', 'USA', 'St. Louis', 'St. Louis',
+    75, 215, '1998-10-23', 'USA', 'St. Louis', 'Capital City Go-Go',
     NULL, NULL, 5, '23', 2349578
 );
 

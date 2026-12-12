@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'demar-derozan', 201942, 'DeMar DeRozan', 'SF', 'SG',
-    78, 220, '1989-08-07', 'USA', 'USC', 'Southern California',
+    78, 220, '1989-08-07', 'USA', 'Southern California', 'Southern California',
     2009, 9, 17, '10', 24570000
 );
 

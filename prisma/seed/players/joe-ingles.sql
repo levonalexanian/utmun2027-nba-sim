@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'joe-ingles', 204060, 'Joe Ingles', 'SF', NULL,
     80, 220, '1987-10-02', 'Australia', NULL, 'Maccabi Tel Aviv',
-    NULL, NULL, 12, '7', 3634153
+    2009, NULL, 12, '7', 3634153
 );
 
 INSERT INTO "HistoricalSeasonStat" (

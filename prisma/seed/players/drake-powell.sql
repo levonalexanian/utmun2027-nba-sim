@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'drake-powell', 1642962, 'Drake Powell', 'SG', NULL,
-    77, 195, '2005-09-08', 'USA', 'UNC', 'UNC',
+    77, 195, '2005-09-08', 'USA', 'North Carolina', 'North Carolina',
     2025, 22, 1, '4', 3272240
 );
 

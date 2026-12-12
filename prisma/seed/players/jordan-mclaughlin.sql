@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'jordan-mclaughlin', 1629162, 'Jordan McLaughlin', 'PG', NULL,
-    71, 185, '1996-04-09', 'USA', 'USC', 'Long Island Nets',
+    71, 185, '1996-04-09', 'USA', 'Southern California', 'Long Island Nets',
     2018, NULL, 7, '0', 2874436
 );
 

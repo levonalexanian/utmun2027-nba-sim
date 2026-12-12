@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'justin-edwards', 1642348, 'Justin Edwards', 'SF', 'SG',
     79, 217, '2003-12-16', 'USA', 'Kentucky', 'Kentucky',
-    NULL, NULL, 2, '11', 2048494
+    2024, NULL, 2, '11', 2048494
 );
 
 INSERT INTO "HistoricalSeasonStat" (

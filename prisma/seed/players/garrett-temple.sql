@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'garrett-temple', 202066, 'Garrett Temple', 'SG', 'SF',
     77, 195, '1986-05-08', 'USA', 'LSU', 'Rio Grande Valley Vipers',
-    NULL, NULL, 16, '17', 3634153
+    2009, NULL, 16, '17', 3634153
 );
 
 INSERT INTO "HistoricalSeasonStat" (

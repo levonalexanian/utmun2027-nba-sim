@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'jamaree-bouyea', 1631123, 'Jamaree Bouyea', 'PG', 'SG',
     74, 180, '1999-06-27', 'USA', 'San Francisco', 'Sioux Falls Skyforce',
-    NULL, NULL, 4, '17', 955875
+    2022, NULL, 4, '17', 955875
 );
 
 INSERT INTO "HistoricalSeasonStat" (
