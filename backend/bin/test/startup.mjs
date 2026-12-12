@@ -94,6 +94,26 @@ async function testPopulatedUpgrade() {
   await withApp(populated, { MIGRATIONS_DIR: oldMigrations }, async () => {
     database(populated, (db) => {
       db.exec(openingData);
+      db.exec(`
+        INSERT INTO Player(id,slug,name,position,openingSalaryCost)
+          VALUES (11,'legacy','Legacy','SF',3), (12,'agent','Agent','C',1);
+        INSERT INTO PlayerContract(playerId,status,salaryCost,startSeasonYear) VALUES (11,'ACTIVE',3,2026);
+        INSERT INTO FreeAgent(id,seasonId,playerId) VALUES (21,1,12);
+        INSERT INTO FreeAgentBid(id,freeAgentId,teamId,attempt,salaryCost) VALUES (31,21,1,1,2);
+        INSERT INTO LeagueTransaction(id,seasonId,kind,notes,simDay,playerId,freeAgentBidId)
+          VALUES (41,1,'FREE_AGENT_LISTED','Offer',0,12,31);
+        INSERT INTO LeagueTransactionTeam(transactionId,teamId) VALUES (41,1);
+        INSERT INTO HistoricalSeasonStat(playerId,seasonYear,teamCode,teamId,games,starts,minutes,points,
+          rebounds,offensiveRebounds,defensiveRebounds,assists,steals,blocks,turnovers,fouls,
+          fieldGoalsMade,fieldGoalsAttempted,threesMade,threesAttempted,freeThrowsMade,freeThrowsAttempted)
+          VALUES (11,2025,'BOS',1,1,1,30,10,4,1,3,2,0,0,2,0,5,10,0,1,0,0);
+        INSERT INTO Game(id,seasonId,stage,day,homeTeamId,awayTeamId,seed)
+          VALUES (51,1,'REGULAR_SEASON',1,1,2,17);
+        INSERT INTO BoxScoreLine(gameId,playerId,teamId,minutes,points,rebounds,
+          offensiveRebounds,defensiveRebounds,assists,steals,blocks,turnovers,fouls,fieldGoalsMade,
+          fieldGoalsAttempted,threesMade,threesAttempted,freeThrowsMade,freeThrowsAttempted,plusMinus)
+          VALUES (51,11,1,32,12,4,1,3,2,0,0,2,0,6,10,0,1,0,0,7);
+      `);
       assert.deepEqual(migrationHistory(db), oldNames);
     });
   });
@@ -104,11 +124,27 @@ async function testPopulatedUpgrade() {
     database(populated, (db) => {
       assert.deepEqual(migrationHistory(db), migrationNames);
       assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+      const offer = db.prepare(`
+        SELECT x.id,x.kind,x.notes,x.playerId,b.id,b.salaryCost,b.bidRound,f.id,f.bidRound,b.teamId
+        FROM LeagueTransaction x JOIN FreeAgentBid b ON b.id=x.freeAgentBidId
+        JOIN FreeAgent f ON f.id=b.freeAgentId AND f.playerId=x.playerId
+        JOIN LeagueTransactionTeam t ON t.transactionId=x.id AND t.teamId=b.teamId
+      `);
+      offer.setReturnArrays(true);
+      assert.deepEqual(offer.all(), [[41,"FREE_AGENT_BID","Offer",12,31,2,1,21,1,1]]);
+      const stats = db.prepare(`
+        SELECT c.playerId,c.salaryCost,h.seasonYear,h.points,b.gameId,b.teamId,b.points,b.plusMinus
+        FROM PlayerContract c JOIN HistoricalSeasonStat h USING(playerId) JOIN BoxScoreLine b USING(playerId)
+      `);
+      stats.setReturnArrays(true);
+      assert.deepEqual(stats.all(), [[11,3,2025,10,51,1,12,7]]);
     });
   });
   const rerun = await launchServer(executable, environment(populated));
   const log = await rerun.stop();
   assert.match(log, new RegExp(`is up to date at ${migrationNames.at(-1)}`));
+  database(populated, (db) => db.exec("PRAGMA foreign_keys=OFF; UPDATE LeagueSettings SET currentSeasonId=999"));
+  await failedStartup(populated, {}, /LeagueSettings row without rowid references missing parent in SimSeason/);
 }
 
 async function testRejectedMigrations() {
@@ -208,8 +244,12 @@ async function testRejectedMigrations() {
   await failedStartup(candidate, { MIGRATIONS_DIR: older }, /02_second, which this build does not have/);
   assert.deepEqual(state(), original);
 
+  database(candidate, (db) => db.exec("PRAGMA journal_mode=DELETE"));
   writeMigration(fixture, "01_first", initial + "\n-- changed");
   await failedStartup(candidate, overrides, /01_first changed after the database applied it/);
+  database(candidate, (db) => assert.equal(db.prepare("PRAGMA journal_mode").get().journal_mode, "delete"),
+    { readOnly: true });
+  assert.deepEqual(state(), original);
   writeMigration(fixture, "01_first", initial);
 
   database(candidate, (db) => db.exec(

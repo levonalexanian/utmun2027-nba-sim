@@ -219,7 +219,20 @@ let journal_mode db operation sql =
   | Sqlite3.Rc.BUSY -> raise Wal_busy
   | rc -> bad_rc db operation rc
 
-let enable_wal path on_busy =
+let preflight_history db migrations =
+  let operation = "check for migration history" in
+  let exists =
+    with_statement db operation
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND \
+       name='_prisma_migrations'" (fun stmt ->
+        match Sqlite3.step stmt with
+        | Sqlite3.Rc.ROW -> true
+        | Sqlite3.Rc.DONE -> false
+        | rc -> bad_rc db operation rc)
+  in
+  if exists then ignore (pending_migrations db migrations)
+
+let enable_wal path migrations on_busy =
   let operation = "enable WAL for " ^ path in
   let random = Random.State.make_self_init () in
   let rec enable attempts delay =
@@ -228,6 +241,7 @@ let enable_wal path on_busy =
           match journal_mode db operation "PRAGMA journal_mode" with
           | "wal" -> ()
           | _ -> (
+              preflight_history db migrations;
               match journal_mode db operation "PRAGMA journal_mode=WAL" with
               | "wal" -> ()
               | mode ->
@@ -301,7 +315,7 @@ let inspect_checkpoint ~db_path ~migrations_dir =
 let run_with_journal_hook ~on_journal_busy ~db_path ~migrations_dir =
   let migrations = read_migrations migrations_dir in
   let head = (List.hd (List.rev migrations)).name in
-  enable_wal db_path on_journal_busy;
+  enable_wal db_path migrations on_journal_busy;
   with_database db_path (fun db ->
       Sqlite3.busy_timeout db 5000;
       (* Prisma rebuilds tables with foreign keys disabled outside the transaction. *)
@@ -320,7 +334,7 @@ let run_with_journal_hook ~on_journal_busy ~db_path ~migrations_dir =
                 migration.name)
               pending
           in
-          if applied_names <> [] then check_foreign_keys db;
+          check_foreign_keys db;
           { applied_names; head }))
 
 let run = run_with_journal_hook ~on_journal_busy:(fun () -> ())
