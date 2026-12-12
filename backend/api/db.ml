@@ -96,7 +96,7 @@ let query (module Db : Caqti_lwt.CONNECTION) sql args =
     Db.collect_list ((types ->* Caqti_type.string) ~oneshot:true sql) values
   in
   let+ rows = Caqti_lwt.or_fail result in
-  List.map Json.parse rows
+  List.map (fun row -> Json.parse row) rows
 
 let returning_int (module Db : Caqti_lwt.CONNECTION) sql args =
   let open Caqti_request.Infix in

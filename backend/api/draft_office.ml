@@ -90,11 +90,13 @@ let initial_order db season _req body =
       Input.require ~at:name "team" (Input.enum_field [ "SEA"; "LVJ" ]) item
     in
     let round =
-      Input.require ~at:name "round" (Input.int_field ~max:Rules.rounds) item
+      Input.require ~at:name "round"
+        (Input.int_field ?min:None ~max:Rules.rounds)
+        item
     in
     let pick =
       Input.require ~at:name "pickNumber"
-        (Input.int_field ~max:Rules.picks)
+        (Input.int_field ?min:None ~max:Rules.picks)
         item
     in
     if Rules.round_for_pick pick <> round then
@@ -247,7 +249,9 @@ let reveal_lottery db season _req body =
       "body" body
   in
   let count =
-    Input.optional "count" (Input.int_field ~max:Rules.lottery_slots) body
+    Input.optional "count"
+      (Input.int_field ?min:None ~max:Rules.lottery_slots)
+      body
     |> Option.value ~default:1
   in
   let* before = admin db season in
@@ -256,7 +260,8 @@ let reveal_lottery db season _req body =
     Error.conflict "Run the lottery before revealing slots.";
   let revealed = League.integer "revealedCount" lottery in
   if
-    Input.require "expectedSeasonYear" Input.int_field body <> season.year
+    Input.require "expectedSeasonYear" Input.positive_int_field body
+    <> season.year
     || Input.require "expectedRevealedCount"
          (Input.int_field ~min:0 ~max:Rules.lottery_slots)
          body
@@ -433,7 +438,7 @@ let select db season req body =
       [ "prospectId"; "moraleBoost"; "expectedOwnerTeam"; "expectedPickNumber" ]
       "body" body
   in
-  let prospect = Input.require "prospectId" Input.int_field body in
+  let prospect = Input.require "prospectId" Input.positive_int_field body in
   let morale =
     Input.optional "moraleBoost" Input.a_bool body
     |> Option.value ~default:false

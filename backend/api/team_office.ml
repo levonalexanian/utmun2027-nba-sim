@@ -27,7 +27,7 @@ let rotation db season req body =
     let slug = Input.require ~at:name "playerSlug" Input.slug_field row in
     let order =
       Input.optional ~at:name "rotationOrder"
-        (Input.int_field ~max:season.League.roster_max)
+        (Input.int_field ?min:None ~max:season.League.roster_max)
         row
     in
     let starter = Input.require ~at:name "isStarter" Input.a_bool row in
@@ -158,7 +158,7 @@ let contract db season req body =
       contract
   in
   let salary =
-    Input.patch_value "salaryCost" (Input.int_field ~min:1) body
+    Input.patch_value "salaryCost" Input.positive_int_field body
       (Option.fold
          ~none:(League.integer "openingSalaryCost" card)
          ~some:(League.integer "salaryCost")
@@ -309,7 +309,7 @@ let staff db _season req body =
       [ "HEAD_COACH"; "DEVELOPMENT"; "NUTRITION" ]
       (Dream.param req "role")
   in
-  let name = Input.optional "name" (Input.note ~max:100) body in
+  let name = Input.optional "name" (Input.string_field ~max:100) body in
   let quality = Input.require "quality" (Input.int_field ~min:0 ~max:10) body in
   let plan = Input.optional "plan" Input.note body in
   let* team = League.team_id db abbr in
@@ -349,7 +349,10 @@ let settings_values season body =
   in
   let reason = Input.require "reason" Input.note body in
   let current = League.settings season in
-  if Input.require "expectedSeasonYear" Input.int_field body <> season.year then
+  if
+    Input.require "expectedSeasonYear" Input.positive_int_field body
+    <> season.year
+  then
     Error.conflict ~code:"STALE_SETTINGS"
       "The active season changed. Review the new season limits.";
   (match Input.patch "expectedSettings" (Input.object_ keys) body with
