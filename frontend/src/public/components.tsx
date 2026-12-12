@@ -8,7 +8,7 @@ import { DataTable, Empty, TeamChip, type TableColumn } from "../ui/ui";
 export { PickDescription } from "./pick-description";
 export { publicPoll } from "../ui/polling";
 
-export function PlayerLink({ slug, name, className, children, summary }: { slug: string; name?: string | null; className?: string; children?: ReactNode; summary?: string }) {
+export function PlayerLink({ slug, name, className, children, summary }: { slug: string; name?: string | null | undefined; className?: string; children?: ReactNode; summary?: string }) {
   return <Link to={`/players/${encodeURIComponent(slug)}`} className={className} aria-label={summary ? `Player profile · ${summary}` : children ? name ?? undefined : undefined}>
     {children ?? name ?? "Player profile"}
   </Link>;
@@ -105,7 +105,7 @@ export function ScoreRows({ game, records, presentation = scorePresentation(game
 export function ScoreTile({ game, records, detail }: { game: Game; records?: Record<string, Standing> | undefined; detail?: string }) {
   const presentation = scorePresentation(game);
   const { status, label } = presentation;
-  return <Link to={`/games/${game.id}`} className="panel score-tile" aria-label={detail ? `${detail}. ${label}` : label}>
+  return <Link to={`/games/${String(game.id)}`} className="panel score-tile" aria-label={detail ? `${detail}. ${label}` : label}>
     <div className="score-tile-head">
       <span className="eyebrow">{detail ? `${detail} · ${status}` : status}</span>
       <span className="text-muted" aria-hidden="true">↗</span>
@@ -163,7 +163,7 @@ export function CapMeter({ cap, abbr }: { cap: Cap; abbr: string }) {
     </div>
     <div ref={bar} className={`cap-bar ${segmented ? "cap-segmented" : ""} ${cap.room < 0 ? "cap-over" : ""}`} style={{
       background: cap.room < 0 ? "linear-gradient(to right, var(--team-primary) var(--cap-fill), var(--color-loss) var(--cap-fill))" : undefined,
-      "--cap-fill": `${fill}%`, "--cap-step": segmented ? `${100 / scale}%` : undefined,
+      "--cap-fill": `${String(fill)}%`, "--cap-step": segmented ? `${String(100 / scale)}%` : undefined,
     } as CSSProperties} aria-hidden="true">
       {cap.used > 0 && cap.room > 0 && <span className="absolute inset-y-0 left-[var(--cap-fill)] w-0.5 bg-text" />}
       <span className={cap.room < 0 ? "absolute -inset-y-[3px] left-[var(--cap-fill)] w-0.5 bg-text" : "cap-marker"} />
@@ -213,7 +213,7 @@ export function PlayerPortrait({ player, bio = player, season, day, stats, simul
 }) {
   const height = bio.heightInches;
   const age = seasonAge(bio.birthDate, season, day);
-  const bioLine = [age !== null ? `Age ${age}` : null, height ? `${Math.floor(height / 12)}′ ${height % 12}″` : null, bio.weightLbs ? `${bio.weightLbs} lb` : null].filter(Boolean).join(" · ");
+  const bioLine = [age !== null ? `Age ${String(age)}` : null, height ? `${String(Math.floor(height / 12))}′ ${String(height % 12)}″` : null, bio.weightLbs ? `${String(bio.weightLbs)} lb` : null].filter(Boolean).join(" · ");
   const metrics = [...portraitTotals.map(([label, key]) => [label, perGame(stats, key)]), ["FG%", fieldGoalRate(stats)]];
   const status = player.injured ? "Injured" : player.freeAgent ? "Free agent" : player.prospect ? "Prospect" :
     !player.team ? "Unassigned" : season !== undefined && bio.draftYear === season ? "Rookie" : "Active";

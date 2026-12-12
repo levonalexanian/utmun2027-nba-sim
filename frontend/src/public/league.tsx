@@ -56,10 +56,10 @@ function useFeedSeason(params: URLSearchParams) {
 }
 
 function SeasonSelect({ season, current, change }: {
-  season?: number; current?: number; change: (value: string) => void;
+  season?: number | undefined; current?: number | undefined; change: (value: string) => void;
 }) {
   return <label className="form-label">Season
-    <select className="field" value={season ?? ""} onChange={(event) => change(event.target.value)}>
+    <select className="field" value={season ?? ""} onChange={(event) => { change(event.target.value); }}>
       <option value="">Current season</option>
       {Array.from({ length: (current ?? season ?? 2025) - 2025 }, (_, i) =>
         <option key={i} value={2026 + i}>{seasonLabel(2026 + i)}</option>)}
@@ -90,14 +90,15 @@ export function PopularityPage() {
   const historySeason = season === current ? undefined : season;
   const query = usePopularity(historySeason, offset);
   const live = historySeason === undefined && !offset;
-  const { heading, goTo } = usePageFocus(offset, !!query.data, (page) =>
-    setParams(withFilters(params, { offset: page || undefined })));
+  const { heading, goTo } = usePageFocus(offset, !!query.data, (page) => { setParams(withFilters(params, { offset: page || undefined })); });
   const year = season ?? current;
   return <>
     <PageTitle title="League popularity" detail="The League Office records a reason for every change."
-      actions={<SeasonSelect season={season} current={current} change={(value) => setParams(withPageFilter(params, "season", value))} />} />
+      actions={<SeasonSelect season={season} current={current} change={(value) => { setParams(withPageFilter(params, "season", value)); }} />} />
     {!live && <LiveMeter />}
-    <QueryView query={query}>{(data) => <>
+    <QueryView query={query}>{(data) => {
+      const nextOffset = data.nextOffset;
+      return <>
       {live && <CurrentReading data={data} />}
       <h2 className="text-[24px]" tabIndex={-1} ref={heading}>Popularity history{year && ` · ${seasonLabel(year)}`}</h2>
       {!!data.history.length && <Panel title="Changes on this page">
@@ -110,11 +111,11 @@ export function PopularityPage() {
             <div className="free-text"><strong>{entry.reason}</strong><p className="text-muted text-sm">{entry.previousValue} → {entry.newValue} · <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time></p></div>
           </li>)}</ol> : <Empty>{offset ? "This page has no changes." : "No popularity changes were recorded this season."}</Empty>}
         {(offset > 0 || data.nextOffset != null) && <div className="panel-pad cluster">
-          {offset > 0 && <button className="action" type="button" onClick={() => goTo(Math.max(0, offset - historySize))}>Newer changes</button>}
-          {data.nextOffset != null && data.nextOffset <= maxOffset && <button className="action" type="button" onClick={() => goTo(data.nextOffset!)}>Older changes</button>}
+          {offset > 0 && <button className="action" type="button" onClick={() => { goTo(Math.max(0, offset - historySize)); }}>Newer changes</button>}
+          {nextOffset != null && nextOffset <= maxOffset && <button className="action" type="button" onClick={() => { goTo(nextOffset); }}>Older changes</button>}
         </div>}
       </Panel>
-    </>}</QueryView>
+    </>; }}</QueryView>
   </>;
 }
 
@@ -134,9 +135,9 @@ export function TransactionsPage() {
   return <>
     <PageTitle title="Transactions" detail={query.data && `${seasonLabel(query.data.seasonYear)} · Official league activity and roster moves.`} />
     <div className="panel panel-pad flex flex-wrap items-end gap-3">
-      <SeasonSelect season={season} current={current} change={(value) => change("season", value)} />
-      <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
-      <label className="form-label">Transaction type<select className="field" value={kind} onChange={(event) => change("kind", event.target.value)}>
+      <SeasonSelect season={season} current={current} change={(value) => { change("season", value); }} />
+      <TeamSelect {...teams} value={team} onChange={(value) => { change("team", value); }} />
+      <label className="form-label">Transaction type<select className="field" value={kind} onChange={(event) => { change("kind", event.target.value); }}>
         <option value="">All types</option>{Object.entries(transactionKinds).map(([key, [, label]]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>

@@ -35,7 +35,7 @@ function useLotteryReveal(year: number, slots: LotterySlot[]) {
   return { current, displayed: slots.slice(0, slots.length - Math.max(0, reveal.queue.length - 1)) };
 }
 
-type RevealProps = { onPlaying?: (playing: boolean) => void };
+interface RevealProps { onPlaying?: ((playing: boolean) => void) | undefined }
 
 export function ScreenDraft({ onPlaying }: RevealProps) {
   const query = useQuery("screen/draft", api.draft, projectorPoll);
@@ -115,7 +115,7 @@ export function ScreenPopularity() {
     <ScreenTitle title="League popularity" detail="Current reading" />
     <QueryView query={query}>{(data) => <div className="screen-popularity">
       <section className="panel panel-pad"><PopularityMeter data={data} /></section>
-      <section className="panel panel-pad"><h2 className="text-[42px]">{data.nextOffset != null ? `Last ${data.history.length} changes` : "History"}</h2><PopularityChart data={data} /></section>
+      <section className="panel panel-pad"><h2 className="text-[42px]">{data.nextOffset != null ? `Last ${String(data.history.length)} changes` : "History"}</h2><PopularityChart data={data} /></section>
     </div>}</QueryView>
   </>;
 }
@@ -126,7 +126,7 @@ export function ScreenStandings() {
   useEffect(() => {
     if (!error) return;
     const timer = window.setTimeout(retry, projectorPoll);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); };
   }, [error, retry]);
   return <>
     <ScreenTitle title="League standings" detail="Regular season" />

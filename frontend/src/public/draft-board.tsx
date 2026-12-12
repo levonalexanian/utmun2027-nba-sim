@@ -29,7 +29,7 @@ export function PickOrigin({ pick, round }: { pick: Pick; round: NumberedPick[] 
   const ranked = pick.year >= 2027 && round.length === 32 && index >= 0;
   const placement = pick.year === 2027 && pick.round === 1 && ["WAS", "UTA"].includes(pick.originalTeam);
   return <span className="text-xs text-muted">Via {pick.originalTeam}
-    {ranked && ` · Legacy #${index + (pick.round === 1 ? 1 : 31)}`}
+    {ranked && ` · Legacy #${String(index + (pick.round === 1 ? 1 : 31))}`}
     {placement && " · Placement uses committee slot"}
     {pick.status === "UNRESOLVED" && pick.ownerTeam && " · Provisional owner"}
   </span>;

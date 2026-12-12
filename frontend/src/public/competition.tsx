@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import { gameStages as stages } from "../api/types";
@@ -9,7 +9,7 @@ import { decimal, missing, seasonLabel, signed, words } from "../ui/format";
 import { QueryView } from "../ui/query-view";
 import { useDesktop } from "../ui/media";
 import { publicPoll } from "../ui/polling";
-import { Empty, PageTitle, Panel, Tabs, TeamChip } from "../ui/ui";
+import { Empty, PageTitle, Panel, ScrollRegion, Tabs, TeamChip } from "../ui/ui";
 import { PlayerLink, ScoreGrid, StandingTable, TeamSelect, scorePresentation } from "./components";
 import { conferenceLabel, parseInteger, recordsByTeam, useStandings, useTeamNames, withFilters } from "./data";
 import { useLeagueStatus } from "../ui/status";
@@ -21,8 +21,8 @@ export function StandingsPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "division" ? "division" : "conference";
   const active = params.get("conference") === "WEST" ? "WEST" : "EAST";
-  const setView = (view: string) => setParams(withFilters(params, { view }));
-  const setActive = (conference: string) => setParams(withFilters(params, { conference }));
+  const setView = (view: string) => { setParams(withFilters(params, { view })); };
+  const setActive = (conference: string) => { setParams(withFilters(params, { conference })); };
   const tabsId = useId();
   const desktop = useDesktop();
   const query = useStandings();
@@ -60,10 +60,12 @@ const maxDay = 10_000;
 function DayField({ navigation, day, min, max, select }: { navigation: string; day: number | undefined; min: number; max: number; select: (day: number) => string }) {
   const [draft, setDraft] = useState<string>();
   const [submitted, setSubmitted] = useState<{ navigation: string; day: number }>();
-  useEffect(() => {
+  const [previousNavigation, setPreviousNavigation] = useState(navigation);
+  if (previousNavigation !== navigation) {
+    setPreviousNavigation(navigation);
     if (navigation !== submitted?.navigation) setDraft(undefined);
     setSubmitted(undefined);
-  }, [navigation]);
+  }
   const selectedDay = submitted?.day ?? day;
   const parsed = draft === undefined ? selectedDay : parseInteger(draft, min, max);
   function commit(step = 0) {
@@ -78,14 +80,16 @@ function DayField({ navigation, day, min, max, select }: { navigation: string; d
     if (event.key === "Enter") commit();
     if (event.key === "Escape") setDraft(undefined);
   }
-  return <div className="flex items-end gap-2" role="group" aria-label="Day stepper"
-    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) commit(); }}>
-    <button className="action size-11" type="button" aria-label="Previous day" disabled={parsed === undefined || parsed <= min} onClick={() => commit(-1)}>←</button>
+  function onBlur(event: FocusEvent<HTMLElement>) {
+    if (!event.currentTarget.closest('[role="group"]')?.contains(event.relatedTarget)) commit();
+  }
+  return <div className="flex items-end gap-2" role="group" aria-label="Day stepper">
+    <button className="action size-11" type="button" aria-label="Previous day" disabled={parsed === undefined || parsed <= min} onClick={() => { commit(-1); }} onBlur={onBlur}>←</button>
     <label className="form-label w-24">Day
       <input className="field" type="number" min={min} max={max} value={draft ?? selectedDay ?? ""}
-        onChange={(event) => setDraft(event.currentTarget.value)} onKeyDown={onKeyDown} />
+        onChange={(event) => { setDraft(event.currentTarget.value); }} onKeyDown={onKeyDown} onBlur={onBlur} />
     </label>
-    <button className="action size-11" type="button" aria-label="Next day" disabled={parsed === undefined || parsed >= max} onClick={() => commit(1)}>→</button>
+    <button className="action size-11" type="button" aria-label="Next day" disabled={parsed === undefined || parsed >= max} onClick={() => { commit(1); }} onBlur={onBlur}>→</button>
   </div>;
 }
 
@@ -117,7 +121,7 @@ export function SchedulePage() {
   return <>
     <PageTitle title="Schedule" detail={[
       query.data && seasonLabel(query.data.seasonYear),
-      range ? `Simulation results · Days ${range.from}–${range.to}` : "Matchups and results by simulation day.",
+      range ? `Simulation results · Days ${String(range.from)}–${String(range.to)}` : "Matchups and results by simulation day.",
     ].filter(Boolean).join(" · ")} actions={<div className="cluster">
       {range && <Link className="action" to={`/schedule?${allDays}`}>All days</Link>}
       {season && season !== status?.seasonYear && <Link className="action" to={`/schedule?${withFilters(params, {
@@ -126,8 +130,8 @@ export function SchedulePage() {
     </div>} />
     <div className="panel panel-pad flex flex-wrap items-end gap-3">
       <DayField navigation={params.toString()} day={day} min={min} max={max} select={(value) => change("day", value)} />
-      <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
-      <label className="form-label">Stage<select className="field" value={stage ?? ""} onChange={(event) => change("stage", event.target.value)}>
+      <TeamSelect {...teams} value={team} onChange={(value) => { change("team", value); }} />
+      <label className="form-label">Stage<select className="field" value={stage ?? ""} onChange={(event) => { change("stage", event.target.value); }}>
         <option value="">All stages</option>
         {stages.map((item) => <option key={item} value={item}>{words(item)}</option>)}
       </select></label>
@@ -145,7 +149,7 @@ export function SchedulePage() {
 
 type Records = ReturnType<typeof recordsByTeam> | undefined;
 
-function TeamSchedule({ records, ...filters }: { day?: number; season: number; stage?: Game["stage"]; team: string; records: Records }) {
+function TeamSchedule({ records, ...filters }: { day?: number | undefined; season: number; stage?: Game["stage"] | undefined; team: string; records: Records }) {
   const query = useQuery(apiUrl("/schedule", filters), (signal) => api.schedule(filters, signal), publicPoll);
   return <QueryView query={query}>{({ games }) => <Matchups games={games} records={records} />}</QueryView>;
 }
@@ -216,8 +220,8 @@ export function GamePage() {
   const game = query.data?.game;
   return <>
     <PageTitle title={game ? `${game.awayTeam} at ${game.homeTeam}` : "Box score"}
-      detail={game && `${seasonLabel(game.seasonYear)} · ${words(game.stage)} · Day ${game.day}`}
-      actions={game && <Link to={`/schedule?day=${game.day}&season=${game.seasonYear}`} className="action">Day {game.day} schedule</Link>} />
+      detail={game && `${seasonLabel(game.seasonYear)} · ${words(game.stage)} · Day ${String(game.day)}`}
+      actions={game && <Link to={`/schedule?day=${String(game.day)}&season=${String(game.seasonYear)}`} className="action">Day {game.day} schedule</Link>} />
     <QueryView query={query}>{({ game, home, away, injuries }) => <>
     <GameScorebug game={game} names={names} />
     {scorePresentation(game).final && game.awayScore !== null && game.homeScore !== null ? <>

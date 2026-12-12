@@ -26,7 +26,8 @@ describe("delegate pages", () => {
     expect(seasonAge("2005-10-05", 2026, 1)).toBe(21);
     expect(seasonAge("2005-01-01", 2026, 73)).toBe(21);
     expect(seasonAge("2005-01-01", 2026, 74)).toBe(22);
-    const row = regular.playerProfiles["jayson-tatum"].historicalStats[0];
+    const [row] = regular.playerProfiles["jayson-tatum"].historicalStats;
+    if (!row) throw new Error("Expected a historical season in the recording.");
     expect(perGame({ ...row, points: 1449, games: 60 }, "points")).toBe("24.2");
     expect(fieldGoalRate({ ...row, fieldGoalsMade: 585, fieldGoalsAttempted: 1200 })).toBe(".488");
   });
@@ -40,12 +41,15 @@ describe("delegate pages", () => {
   it("scales cap overflow and marks the actual limit", () => {
     const cap = { ...regular.teamProfiles.BOS.cap, used: 60, limit: 45, room: -15 };
     const { container } = render(<CapMeter cap={cap} abbr="DET" />);
-    expect(container.querySelector<HTMLElement>(".cap-over")!.style.getPropertyValue("--cap-fill")).toBe("75%");
+    const overflow = container.querySelector<HTMLElement>(".cap-over");
+    expect(overflow?.style.getPropertyValue("--cap-fill")).toBe("75%");
     expect(screen.getByText(/15 over/)).toBeTruthy();
   });
 
   it("emphasizes tied wins independently of conference seed", () => {
-    const rows = regular.standings.divisions[0].teams.slice(0, 3).map((row, i) =>
+    const [division] = regular.standings.divisions;
+    if (!division) throw new Error("Expected a recorded division.");
+    const rows = division.teams.slice(0, 3).map((row, i) =>
       ({ ...row, seed: i + 2, wins: i ? 4 : 3, losses: i }));
     const { container } = render(<MemoryRouter><StandingTable caption="Division" names={{}} rows={rows} /></MemoryRouter>);
     expect(Array.from(container.querySelectorAll(".font-semibold"), (e) => e.textContent)).toEqual(["4", "4"]);
@@ -132,7 +136,7 @@ describe("delegate pages", () => {
   it("replaces a day by keyboard, requests the selected season and preserves filters", async () => {
     const early = { ...regular.gameDetails["49"].game, seasonYear: 2027, stage: "PLAYOFFS", homeTeam: "BOS" } as Game;
     const late = { ...regular.gameDetails["50"].game, seasonYear: 2027, stage: "PLAYOFFS", homeTeam: "BOS" } as Game;
-    const schedule = vi.spyOn(api, "schedule").mockImplementation(async (filters) => ({
+    const schedule = vi.spyOn(api, "schedule").mockImplementation((filters) => Promise.resolve({
       day: Number(filters?.day), seasonYear: 2027, nextOffset: null,
       games: filters?.day === 41 ? [{ ...late, day: 41 }] : [{ ...early, day: 40 }],
     }));
@@ -178,7 +182,7 @@ describe("delegate pages", () => {
     expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "Jayson", offset: 0 }), expect.any(AbortSignal));
     await user.clear(field);
     await user.paste("é".repeat(40));
-    await waitFor(() => expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "é".repeat(40) }), expect.any(AbortSignal)));
+    await waitFor(() => { expect(players).toHaveBeenLastCalledWith(expect.objectContaining({ q: "é".repeat(40) }), expect.any(AbortSignal)); });
     const calls = players.mock.calls.length;
     await user.paste("é");
     expect((await screen.findByRole("alert")).textContent).toBe("Enter a search of at most 80 bytes.");
@@ -222,12 +226,14 @@ it("labels an exhausted open bidding window", async () => {
 
 it("counts protection slots by origin and distinguishes passes from forfeitures", () => {
   const draft = structuredClone(regular.draft) as Draft;
-  const round = draft.picks.filter((pick) => pick.round === 2).sort((a, b) => a.pickNumber! - b.pickNumber!);
+  const round = draft.picks.filter((pick) => pick.round === 2).sort((a, b) => (a.pickNumber ?? Infinity) - (b.pickNumber ?? Infinity));
+  const [first, second, third] = round;
+  if (!first || !second || !third) throw new Error("Expected three picks in the second round.");
   const origins = ["SEA", "LVJ", "DEN", ...round.map((pick) => pick.originalTeam).filter((team) => !["SEA", "LVJ", "DEN"].includes(team))];
   round.forEach((pick, i) => Object.assign(pick, { year: 2027, originalTeam: origins[i], playerSlug: null, status: "AVAILABLE" }));
-  Object.assign(round[0], { status: "FORFEITED", ownerTeam: "DEN" });
-  Object.assign(round[1], { status: "FORFEITED", ownerTeam: null });
-  Object.assign(round[2], { status: "UNRESOLVED", ownerTeam: "BOS" });
+  Object.assign(first, { status: "FORFEITED", ownerTeam: "DEN" });
+  Object.assign(second, { status: "FORFEITED", ownerTeam: null });
+  Object.assign(third, { status: "UNRESOLVED", ownerTeam: "BOS" });
   render(<MemoryRouter><DraftBoard draft={draft} /></MemoryRouter>);
   expect(screen.getByText("Passed")).toBeTruthy();
   expect(screen.getByText("Forfeited")).toBeTruthy();

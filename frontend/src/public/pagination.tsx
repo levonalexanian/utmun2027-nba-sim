@@ -7,7 +7,7 @@ export function usePageFocus(offset: number, ready: boolean, change: (offset: nu
   useEffect(() => {
     function cancel() { pending.current = null; }
     document.addEventListener("focusin", cancel);
-    return () => document.removeEventListener("focusin", cancel);
+    return () => { document.removeEventListener("focusin", cancel); };
   }, []);
   useEffect(() => {
     if (pending.current?.offset !== offset) {
@@ -18,7 +18,7 @@ export function usePageFocus(offset: number, ready: boolean, change: (offset: nu
     const { control } = pending.current;
     pending.current = null;
     if (document.activeElement !== control && document.activeElement !== document.body) return;
-    heading.current?.scrollIntoView?.({ block: "start" });
+    heading.current?.scrollIntoView({ block: "start" });
     heading.current?.focus({ preventScroll: true });
   }, [offset, ready]);
   function goTo(next: number) {

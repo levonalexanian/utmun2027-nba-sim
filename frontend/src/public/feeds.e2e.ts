@@ -1,7 +1,8 @@
+import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 import type { Draft, Write } from "../api/types";
 import { seedSeason, test, unlock } from "../../e2e/scenario";
-import { button, confirm, exact, officeResponse } from "../../e2e/office";
+import { button, confirm, exact, officeResponse, officeToken } from "../../e2e/office";
 import regular from "../api/fixtures/regular.json" with { type: "json" };
 
 test("renders a staff reason as text on all surfaces", async ({ page }) => {
@@ -50,7 +51,9 @@ test("opens the home feeds and preserves transaction filters across pages", asyn
   await expect(page.locator(".leader-list li")).toHaveCount(20);
   await page.getByRole("button", { name: "Field goal %" }).click();
   await expect(page).toHaveURL(/stat=FG_PCT$/);
-  await expect(page.locator(".leader-value strong").first()).toHaveText(regular.leaders.FG_PCT.leaders[0].value.toFixed(3).replace(/^0/, ""));
+  const [leader] = regular.leaders.FG_PCT.leaders;
+  if (!leader) throw new Error("Expected a field-goal leader in the recording.");
+  await expect(page.locator(".leader-value strong").first()).toHaveText(leader.value.toFixed(3).replace(/^0/, ""));
   await page.goto("/leaders?stat=BAD");
   await expect(page.getByRole("button", { name: "Points per game" })).toHaveAttribute("aria-pressed", "true");
   await page.goto("/");
@@ -60,13 +63,13 @@ test("opens the home feeds and preserves transaction filters across pages", asyn
   await button(page, "Next").click();
   await expect(page.getByText("25–48")).toBeVisible();
   await expect(page.getByRole("heading", { name: "League activity" })).toBeFocused();
-  expect(Object.fromEntries(seen.at(-1)!)).toMatchObject({ team: "BOS", season: "2026", offset: "24" });
+  expect(Object.fromEntries(seen.at(-1) ?? [])).toMatchObject({ team: "BOS", season: "2026", offset: "24" });
   await button(page, "Previous").click();
   await expect(page.getByText("1–24")).toBeVisible();
   await button(page, "Next").click();
   await page.getByRole("combobox", { name: "Transaction type" }).selectOption("TRADE_APPROVED");
   await expect(page.getByText("No transactions match these filters.")).toBeVisible();
-  expect(Object.fromEntries(seen.at(-1)!)).toMatchObject({ team: "BOS", season: "2026", offset: "0", kind: "TRADE_APPROVED" });
+  expect(Object.fromEntries(seen.at(-1) ?? [])).toMatchObject({ team: "BOS", season: "2026", offset: "0", kind: "TRADE_APPROVED" });
   await button(page, "Clear filters").click();
   await expect(page).toHaveURL(/transactions\?season=2026$/);
 });
@@ -99,27 +102,30 @@ test("shares the latest reading, charts chronological changes and focuses paged 
 });
 
 test.describe("drafted player details", () => {
-  test.use({ seed: { apply: (db) => seedSeason(db, "DRAFT") } });
+  test.use({ seed: { apply: (db) => { seedSeason(db, "DRAFT"); } } });
 
   test("keeps rookie status and pick number in sync with selection and undo", async ({ page }) => {
-    const headers = { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN };
+    const headers = { Authorization: "Bearer " + officeToken() };
     const order = await page.request.put("/api/admin/draft/order", { headers, data: { expansionPicks: [
       { team: "SEA", round: 1, pickNumber: 16 }, { team: "LVJ", round: 1, pickNumber: 24 },
       { team: "SEA", round: 2, pickNumber: 48 }, { team: "LVJ", round: 2, pickNumber: 56 },
     ] } });
     expect(order.ok()).toBe(true);
     const { data } = await order.json() as Write<Draft>;
-    const prospect = data.prospects.find(({ scoutingRank }) => scoutingRank === 1)!;
-    const pick = await page.request.post(`/api/admin/draft/picks/${data.onTheClock}/select`, {
-      headers, data: { prospectId: prospect.id, moraleBoost: false, expectedOwnerTeam: data.picks.find(({ id }) => id === data.onTheClock)!.ownerTeam },
+    const prospect = data.prospects.find(({ scoutingRank }) => scoutingRank === 1);
+    const onClock = data.picks.find(({ id }) => id === data.onTheClock);
+    assert(prospect && onClock?.ownerTeam && onClock.pickNumber != null, "Expected a numbered pick and the first prospect.");
+    const pick = await page.request.post("/api/admin/draft/picks/" + String(onClock.id) + "/select", {
+      headers, data: { prospectId: prospect.id, moraleBoost: false, expectedOwnerTeam: onClock.ownerTeam, expectedPickNumber: onClock.pickNumber },
     });
     expect(pick.ok()).toBe(true);
+    const { auditId } = (await pick.json()) as Write<unknown>;
     await page.goto("/players?q=" + prospect.player.slug);
     const link = page.getByRole("link", { name: prospect.player.name });
     await expect(link.getByText("Rookie")).toBeVisible();
     await link.click();
     await expect(page.getByText("2026 · #1", exact)).toBeVisible();
-    const undo = await page.request.post("/api/admin/draft/picks/undo", { headers, data: {} });
+    const undo = await page.request.post("/api/admin/draft/picks/undo", { headers, data: { expectedSeasonYear: data.year, expectedAuditId: auditId } });
     expect(undo.ok()).toBe(true);
     await page.reload();
     await expect(page.getByText("Draft class", exact)).toBeVisible();

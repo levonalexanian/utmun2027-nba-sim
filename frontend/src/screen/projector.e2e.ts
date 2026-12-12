@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import playoffs from "../api/fixtures/playoffs.json" with { type: "json" };
 import regular from "../api/fixtures/regular.json" with { type: "json" };
@@ -81,7 +82,7 @@ test("pauses in the background and replaces history through all five boards", as
     document.dispatchEvent(new Event("visibilitychange"));
   });
   for (const [path, name] of [["bracket", "Playoff bracket"], ["draft", "Draft night"], ["results", "Final scores"],
-    ["popularity", "League popularity"], ["standings", "League standings"]]) {
+    ["popularity", "League popularity"], ["standings", "League standings"]] as const) {
     await page.clock.fastForward(5100);
     await expect(page).toHaveURL(new RegExp("/screen/" + path + "\\?rotate=5&room=main$"));
     await expect(page.getByRole("heading", { name })).toBeVisible();
@@ -92,20 +93,23 @@ test("pauses in the background and replaces history through all five boards", as
 test("groups play-in scores without revealing withheld results", async ({ page }) => {
   await page.clock.install();
   const { playIn } = playoffs.playoffs;
+  const [first] = playIn;
+  if (!first) throw new Error("Expected a recorded play-in game.");
   let released = false;
   await page.route("**/api/playoffs", (route) => route.fulfill({ json: {
     seasonYear: 2026, series: [], playIn: released ? playIn : playIn.slice(0, 4).map((game) => ({ ...game, revealed: false })),
   } }));
   await page.goto("/screen/bracket");
   await expect(page.getByRole("group", { name: /Scheduled/ })).toHaveCount(4);
-  await expect(page.locator(".screen-playin")).not.toContainText(String(playIn[0].homeScore));
+  await expect(page.locator(".screen-playin")).not.toContainText(String(first.homeScore));
   released = true;
   await page.clock.fastForward(5100);
-  for (const side of ["East", "West"]) {
-    const games = playIn.filter((game) => game.playInSlot.startsWith(side[0]));
+  for (const [side, prefix] of [["East", "E"], ["West", "W"]] as const) {
+    const games = playIn.filter((game) => game.playInSlot.startsWith(prefix));
     for (const [i, game] of games.entries()) {
       const label = ["Seeds 7–8", "Seeds 9–10", "Eighth-seed game"][i];
-      const name = `${side} · ${label}. ${game.awayTeam} ${game.awayScore}, ${game.homeTeam} ${game.homeScore}. Final`;
+      if (!label) throw new Error("Unexpected play-in game.");
+      const name = `${side} · ${label}. ${game.awayTeam} ${String(game.awayScore)}, ${game.homeTeam} ${String(game.homeScore)}. Final`;
       await expect(page.getByRole("group", { name })).toBeVisible();
     }
   }
@@ -130,11 +134,13 @@ test.describe("stale standings", () => {
     await expect(page.getByText(/Updates interrupted/)).toHaveCount(2);
     for (const height of [720, 960]) {
       await page.setViewportSize({ width: 1280, height });
-      const banner = (await page.locator(".stale-notice").boundingBox())!;
+      const banner = await page.locator(".stale-notice").boundingBox();
+      assert(banner, "Expected a visible stale notice.");
       const items = page.locator(".screen-table tbody tr:last-child, .cutoff-legend");
       await expect(items).toHaveCount(4);
       for (const item of await items.all()) {
-        const rect = (await item.boundingBox())!;
+        const rect = await item.boundingBox();
+        assert(rect, "Expected a visible score card.");
         expect(rect.y + rect.height).toBeLessThanOrEqual(banner.y);
         await expect(item).toBeInViewport({ ratio: 1 });
       }

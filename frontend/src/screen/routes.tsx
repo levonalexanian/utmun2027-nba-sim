@@ -24,7 +24,7 @@ function Board({ BoardView, index }: { BoardView: (typeof boards)[number][1]; in
     function restart() {
       window.clearTimeout(timer);
       setDue(false);
-      if (!document.hidden) timer = window.setTimeout(() => setDue(true), delay);
+      if (!document.hidden) timer = window.setTimeout(() => { setDue(true); }, delay);
     }
     restart();
     document.addEventListener("visibilitychange", restart);

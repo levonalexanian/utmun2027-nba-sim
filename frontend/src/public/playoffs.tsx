@@ -44,7 +44,7 @@ function SeriesCard({ series, projector }: { series: Series; projector: boolean 
           <button type="button" className="action" popoverTarget={id} popoverTargetAction="hide">Close</button>
         </div>
         <div className="score-grid">{series.games.map((game) =>
-          <ScoreTile key={game.id} game={game} detail={`Game ${game.seriesGameNumber}`} />)}</div>
+          <ScoreTile key={game.id} game={game} detail={game.seriesGameNumber == null ? "Series game" : `Game ${String(game.seriesGameNumber)}`} />)}</div>
       </div>
     </>}
   </article>;
@@ -84,10 +84,11 @@ export function Bracket(props: BracketProps) {
     <Tabs id={tabsId} label="Playoff round" options={rounds} selected={props.round} select={props.select} className="cluster" />
     {rounds.map(([key]) => {
       const matchups = series.filter((item) => item.round === key);
+      const [first] = matchups;
       return <div key={key} role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`}
         tabIndex={0} hidden={key !== props.round}>
-        <div className="grid gap-3">{!matchups.length ? <div className="panel"><Empty>This round is awaiting its matchups.</Empty></div> :
-          key === "FINALS" ? <SeriesCard series={matchups[0]} projector={false} /> :
+        <div className="grid gap-3">{!first ? <div className="panel"><Empty>This round is awaiting its matchups.</Empty></div> :
+          key === "FINALS" ? <SeriesCard series={first} projector={false} /> :
           (["EAST", "WEST"] as const).map((conference) => {
             const group = matchups.filter((item) => item.conference === conference);
             return group.length ? <section key={conference} className="grid gap-3">
@@ -127,16 +128,16 @@ export function PublicBracket({ series }: { series: Series[] }) {
   const previous = useRef(series);
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
-    const winners = series.filter((item) => item.revealed && item.winnerTeam && !previous.current.some((old) =>
+    const winners = series.filter((item): item is Series & { winnerTeam: string } => item.revealed && item.winnerTeam != null && !previous.current.some((old) =>
       old.id === item.id && old.revealed && old.winnerTeam === item.winnerTeam));
     previous.current = series;
     if (winners.length) setAnnouncement(winners.map((item) =>
-      `${item.winnerTeam} won the series ${Math.max(item.higherSeedWins, item.lowerSeedWins)}–${Math.min(item.higherSeedWins, item.lowerSeedWins)}.`).join(" "));
+      `${item.winnerTeam} won the series ${String(Math.max(item.higherSeedWins, item.lowerSeedWins))}–${String(Math.min(item.higherSeedWins, item.lowerSeedWins))}.`).join(" "));
   }, [series]);
   return <section>
     <h2 className="sr-only">Playoff bracket</h2>
     <span className="sr-only" role="status">{announcement}</span>
-    <Bracket series={series} round={round} select={(value) => setParams(withFilters(params, { round: value }))} />
+    <Bracket series={series} round={round} select={(value) => { setParams(withFilters(params, { round: value })); }} />
   </section>;
 }
 

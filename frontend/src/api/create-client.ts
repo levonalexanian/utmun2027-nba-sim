@@ -205,7 +205,7 @@ export function createClient(transport: Transport) {
       const response = await get<{ teams: TeamList }>(object({ teams: list(object({ ...team, wins: integer })) }), "/teams", undefined, signal);
       return response.teams;
     },
-    standings: (signal?: AbortSignal, query?: { season?: number }) => get<Standings>(validStandings, "/standings", query, signal),
+    standings: (signal?: AbortSignal, query?: { season?: number | undefined }) => get<Standings>(validStandings, "/standings", query, signal),
     schedule: (query?: ScheduleQuery, signal?: AbortSignal) => get<Schedule>(validSchedule, "/schedule", query, signal),
     game: (id: string, signal?: AbortSignal) => get<GameDetail>(validGameDetail, `/games/${key(id)}`, undefined, signal),
     team: (abbr: string, signal?: AbortSignal) => get<TeamDetail>(teamDetail, `/teams/${key(abbr)}`, undefined, signal),
@@ -215,7 +215,7 @@ export function createClient(transport: Transport) {
     playoffs: (signal?: AbortSignal) => get<Playoffs>(playoffs, "/playoffs", undefined, signal),
     draft: (signal?: AbortSignal) => get<Draft>(draft, "/draft", undefined, signal),
     freeAgents: (signal?: AbortSignal) => get<FreeAgentList>(validFreeAgentList, "/free-agents", undefined, signal),
-    transactions: (query?: TransactionQuery & { season?: number }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>(feed, "/transactions", query, signal),
+    transactions: (query?: TransactionQuery & { season?: number | undefined }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>(feed, "/transactions", query, signal),
     popularity: (signal?: AbortSignal, query?: SeasonalPage) => get<Popularity>(validPopularity, "/popularity", query, signal),
     office(token: string, unauthorized?: () => void, session?: AbortSignal) {
       async function admin<T>(validate: Check, path: string, options: RequestOptions = {}) {

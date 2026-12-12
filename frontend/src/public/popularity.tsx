@@ -29,7 +29,7 @@ export function PopularityChart({ data }: { data: Popularity }) {
   if (!first || !latest) return <Empty>No popularity changes recorded this season.</Empty>;
   const values = [first.previousValue, ...history.map((point) => point.newValue)];
   const points = values.map((value, index) => [index * 600 / (values.length - 1), (100 - value) * 2] as const);
-  return <div className="popularity-chart" role="img" aria-label={`Popularity moved from ${first.previousValue} to ${latest.newValue} across ${history.length} ${history.length === 1 ? "update" : "updates"}.`}>
+  return <div className="popularity-chart" role="img" aria-label={`Popularity moved from ${String(first.previousValue)} to ${String(latest.newValue)} across ${String(history.length)} ${history.length === 1 ? "update" : "updates"}.`}>
     <div className="popularity-axis" aria-hidden="true">{[100, 75, 50, 25, 0].map((value) => <span key={value}>{value}</span>)}</div>
     <svg viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
       {[0, 50, 100, 150, 200].map((y) => <path key={y} d={`M0 ${String(y)}H600`} vectorEffect="non-scaling-stroke" />)}
