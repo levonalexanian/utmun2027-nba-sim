@@ -23,6 +23,10 @@ function reviewSources() {
     const board = new Map(read("prospects/board-2026.tsv").trimEnd().split(/\r?\n/).slice(1)
         .map((line) => line.split("\t")));
     const sources = new Map();
+    for (const [row, slug] of read("players/SOURCES.md").matchAll(/^\| ([a-z0-9-]+) \| .*https?:.*$/gm)) {
+        const file = `players/${slug}.sql`;
+        sources.set(file, [sources.get(file), row].filter(Boolean).join("\n"));
+    }
     for (const [row, key] of read("prospects/SOURCES.md").matchAll(/^\| ([a-z0-9-]+) \| .*https?:.*$/gm)) {
         sources.set(`prospects/${board.get(key) ?? key}.sql`, row);
     }
