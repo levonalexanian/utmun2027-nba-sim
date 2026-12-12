@@ -241,7 +241,7 @@ if [[ ! -d $release ]]; then
     printf '%s  %s\n' {bundle_digest} "$work/bundle" | sha256sum -c
     mkdir "$work/release"
     tar --no-same-owner -xzf "$work/bundle" -C "$work/release"
-    chmod 0755 "$work/release"
+    chmod -R a+rX "$work/release"
     mv -T "$work/release" "$release"
     sync -f /opt/nba-sim/releases
 fi
@@ -273,7 +273,6 @@ def restore(output, key, outputs):
         aws("s3", "cp", "--only-show-errors", f"s3://{bucket}/{key}", str(candidate), region=region)
         candidate.chmod(0o600)
         valid_database(candidate)
-        undo_target = output.with_name(output.name + ".undo.tar.gz")
         try:
             aws("s3api", "get-object", "--bucket", bucket, "--key", key + ".undo.tar.gz", str(archive), region=region)
         except AwsError as error:

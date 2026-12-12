@@ -112,8 +112,13 @@ data "aws_iam_policy_document" "backups" {
     resources = ["${aws_s3_bucket.backups.arn}/replica/*"]
   }
   statement {
-    actions   = ["s3:PutObject", "s3:AbortMultipartUpload"]
+    actions   = ["s3:PutObject"]
     resources = ["${aws_s3_bucket.backups.arn}/snapshots/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "s3:if-none-match"
+      values   = ["*"]
+    }
   }
   statement {
     actions   = ["s3:GetObject"]
