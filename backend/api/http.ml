@@ -150,17 +150,19 @@ let invalidate cache =
   Hashtbl.clear cache.pending
 
 let select cache (path, args) =
-  if
-    args = []
-    || List.mem path [ "/api/leaders"; "/api/transactions"; "/api/popularity" ]
-  then
-    match path with
-    | "/api/status" | "/api/teams" | "/api/standings" | "/api/playoffs"
-    | "/api/draft" | "/api/leaders" | "/api/transactions" | "/api/popularity"
-    | "/api/schedule" ->
-        cache.panels
-    | _ -> cache.pages
-  else cache.pages
+  match (path, args) with
+  | ( ( "/api/status" | "/api/teams" | "/api/standings" | "/api/playoffs"
+      | "/api/draft" | "/api/transactions" | "/api/popularity" | "/api/schedule"
+      | "/api/free-agents" ),
+      [] )
+  | "/api/transactions", [ ("limit", "10") ] ->
+      cache.panels
+  | "/api/leaders", args
+    when List.for_all
+           (function "stat", _ | "limit", "5" -> true | _ -> false)
+           args ->
+      cache.panels
+  | _ -> cache.pages
 
 let store cache key entry =
   let tier = select cache key in

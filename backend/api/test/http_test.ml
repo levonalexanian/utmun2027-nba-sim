@@ -271,3 +271,44 @@ let () =
       check (get (Lwt.return `Null)) "null";
       assert (!loads = 3))
     [ true; false ]
+
+let () =
+  let cache = Http.cache () in
+  let source, finish = Lwt.wait () in
+  let request ip key = Http.cached cache ip (key, []) (fun () -> source) in
+  let limited ip =
+    match request ip "extra" with
+    | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
+    | _ -> failwith "Exceeded the producer limit"
+  in
+  let batch ip = List.init 32 (fun i -> request ip (ip ^ string_of_int i)) in
+  let one = batch "a" in
+  limited "a";
+  let rest = batch "b" @ batch "c" @ batch "d" in
+  limited "e";
+  let shared = request "e" "a0" in
+  assert (cache.fills = 128);
+  Lwt.wakeup finish `Null;
+  Lwt_main.run (Lwt.join (List.map (Lwt.map ignore) ((shared :: one) @ rest)));
+  assert (cache.fills = 0 && cache.active = 0);
+  assert (
+    Http.select cache ("/api/popularity", [ ("offset", "4") ]) == cache.pages);
+  assert (
+    Http.select cache ("/api/leaders", [ ("stat", "AST") ]) == cache.panels)
+
+let () =
+  let key path args =
+    let req = Dream.request "" in
+    Dream.set_field req League_api__Input.parameters args;
+    Http.cache_key path req
+  in
+  assert (
+    key "/api/leaders" []
+    = key "/api/leaders" [ ("stat", "PTS"); ("limit", "020") ]);
+  assert (
+    key "/api/popularity" []
+    = key "/api/popularity" [ ("offset", "0"); ("limit", "50") ]);
+  assert (
+    key "/api/draft" [ ("year", "2027") ]
+    = key "/api/draft" [ ("season", "02027") ]);
+  assert (key "/api/players" [ ("pool", "ROSTER") ] <> key "/api/players" [])
