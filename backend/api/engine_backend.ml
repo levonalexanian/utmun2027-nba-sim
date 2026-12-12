@@ -16,9 +16,6 @@ let playoffs db ~season_id = unwrap (Engine.Db.prepare_playoffs db ~season_id)
 let lottery_odds db ~year = unwrap (Engine.Db.preview_lottery db ~year)
 let lottery db ~season_id = unwrap (Engine.Db.run_lottery_plan db ~season_id)
 
-let standings ?conference db ~season_id =
-  unwrap (Engine.Db.standings ?conference db ~season_id)
-
 let conference_standings db ~season_id conferences =
   unwrap (Engine.Db.conference_standings db ~season_id conferences)
 
