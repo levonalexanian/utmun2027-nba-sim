@@ -751,6 +751,36 @@ let idle_and_stranded { db; exec; in_phase; run; assert_sql_int; _ } =
   assert_int 8 (List.length following.game_ids);
   assert_sql_int 2 "SELECT regularSeasonDay FROM SimSeason WHERE id = 1"
 
+let verify_game_seeds db =
+  let module Conn = (val db : Caqti_lwt.CONNECTION) in
+  let* result =
+    Conn.collect_list
+      ((unit ->* t3 string (option int) int64)
+         "SELECT COALESCE(g.playInSlot,p.slot),g.seriesGameNumber,g.seed FROM \
+          Game g LEFT JOIN PlayoffSeries p ON p.id=g.seriesId WHERE \
+          g.stage<>'REGULAR_SEASON'")
+      ()
+  in
+  let* rows = sql_result result in
+  List.iter
+    (fun (slot, number, seed) ->
+      let key =
+        match number with
+        | None -> "play-in|" ^ slot
+        | Some n -> Printf.sprintf "playoffs|%s|%d" slot n
+      in
+      let hash =
+        Digestif.SHA256.(
+          digest_string ("nba-mun/v1|game|2026|202627|" ^ key) |> to_hex)
+      in
+      let expected =
+        Int64.logand 0x1fffffffffffffL
+          (Int64.of_string ("0x" ^ String.sub hash 0 14))
+      in
+      if seed <> expected then failwith ("Wrong game seed for " ^ key))
+    rows;
+  Lwt.return_unit
+
 let season_progression
     { db; exec; select_int; in_phase; snapshot; run; assert_sql_int } =
   let* _ = in_phase "REGULAR_SEASON" Db.prepare_regular_season in
@@ -763,9 +793,18 @@ let season_progression
   let* _ = run "opening.db" (Db.Days 1) in
   let* dated = run "date.db" (Db.Through_date "2026-10-22") in
   assert_int 3 dated.through_day;
+  let* before = run "day164" (Db.Days 161) in
+  assert_int 164 before.through_day;
+  let* () =
+    assert_sql_int 0 "SELECT tradeDeadlinePassed FROM SimSeason WHERE id=1"
+  in
+  let* () =
+    assert_sql_int 1 "SELECT COUNT(*) FROM Game WHERE status='SCHEDULED'"
+  in
   let* finish = run "regular.db" Db.To_trade_deadline in
+  assert (finish.game_ids = [ last_id ]);
   assert_int 165 finish.through_day;
-  assert_int 1288 (List.length finish.game_ids);
+  assert_int 1288 (List.length before.game_ids + List.length finish.game_ids);
   let* () =
     assert_sql_int 1 "SELECT tradeDeadlinePassed FROM SimSeason WHERE id = 1"
   in
@@ -798,16 +837,25 @@ let season_progression
       (fun (row : Standings.standing) -> row.wins + row.losses = 82)
       standings);
   let* () =
+    assert_sql_int regular_game_count
+      "SELECT COUNT(*) FROM Game WHERE typeof(playedAt)='integer' AND \
+       typeof(revealedAt)='integer' AND revealedAt>=playedAt"
+  in
+  let top = (List.hd standings).team.id in
+  let* () =
     exec
-      {|UPDATE Game SET revealedAt = NULL
-    WHERE id = (SELECT g.id FROM Game g JOIN Team t ON t.id = g.homeTeamId
-      WHERE g.stage = 'REGULAR_SEASON' AND t.conference = 'EAST' ORDER BY g.id LIMIT 1)|}
+      (Printf.sprintf
+         "UPDATE Game SET revealedAt=NULL WHERE (homeTeamId=%d AND \
+          homeScore>awayScore) OR (awayTeamId=%d AND awayScore>homeScore)"
+         top top)
   in
   let* hidden = Db.standings ~conference:East db ~season_id:1 in
+  let hidden = engine_unwrap hidden in
+  assert ((List.hd hidden).team.id <> top);
   assert (
     List.exists
-      (fun (row : Standings.standing) -> row.wins + row.losses = 81)
-      (engine_unwrap hidden));
+      (fun (row : Standings.standing) -> row.wins + row.losses < 82)
+      hidden);
   let* () = in_phase "PLAY_IN" Db.prepare_play_in in
   let* seeds = Db.seeds db ~season_id:1 in
   List.iter
@@ -820,8 +868,41 @@ let season_progression
       assert (seed.conference_seed = Some row.rank))
     standings;
   let* () = in_phase "PLAY_IN" Db.prepare_play_in in
+  let interrupt name command batches =
+    let count = ref 0 in
+    let* () = snapshot name in
+    let* result =
+      Db.run db ~season_id:1 ~snapshot_file:(fixture_key name)
+        ~on_batch:(fun () -> incr count)
+        ~cancelled:(fun () -> !count >= batches)
+        command
+    in
+    let result = engine_unwrap result in
+    assert (
+      result.cancelled && not (Option.get result.completion).stage_completed);
+    let* replay = run_command db ~season_id:1 ~snapshot_file:name command in
+    assert (engine_unwrap replay = result);
+    Lwt.return result
+  in
+  let* openers = interrupt "openers.db" Db.Finish_round 1 in
+  assert_int 4 (List.length openers.game_ids);
+  let* () =
+    assert_sql_int 4
+      "SELECT COUNT(*) FROM Game WHERE stage='PLAY_IN' AND status='FINAL'"
+  in
+  let* () =
+    assert_sql_int 2
+      "SELECT COUNT(*) FROM Game WHERE stage='PLAY_IN' AND status='SCHEDULED' \
+       AND day=3"
+  in
   let* play_in = run "play-in.db" Db.Finish_round in
-  assert_int 6 (List.length play_in.game_ids);
+  let* play_ids =
+    ids db
+      "SELECT id FROM Game WHERE stage='PLAY_IN' AND status='FINAL' ORDER BY \
+       day,id"
+  in
+  assert (openers.game_ids @ play_in.game_ids = play_ids);
+  assert_int 6 (List.length play_ids);
   assert (
     play_in.stage = Play_in && (Option.get play_in.completion).stage_completed);
   assert_int 168 play_in.through_day;
@@ -829,13 +910,6 @@ let season_progression
     assert_sql_int 6
       "SELECT count(*) FROM Game WHERE stage = 'PLAY_IN' AND status = 'FINAL' \
        AND revealedAt IS NULL"
-  in
-  let* () =
-    assert_sql_int regular_game_count
-      "SELECT COUNT(*) FROM Game WHERE stage='REGULAR_SEASON' AND \
-       typeof(playedAt)='integer' AND typeof(revealedAt)='integer' OR \
-       stage='REGULAR_SEASON' AND revealedAt IS NULL AND \
-       typeof(playedAt)='integer'"
   in
   let* () =
     temporary exec (fun () ->
@@ -849,46 +923,74 @@ let season_progression
            typeof(playedAt)='integer' AND revealedAt>=playedAt")
   in
   let* () = in_phase "PLAY_IN" Db.prepare_play_in in
-  let* () = exec "BEGIN IMMEDIATE" in
-  let* () = exec "DELETE FROM Game WHERE playInSlot = 'E-7-8'" in
-  let* invalid_play_in = Db.prepare_play_in db ~season_id:1 in
-  expect_conflict invalid_play_in;
-  let* () = exec "ROLLBACK" in
-  let invalid_play_in sql =
-    let* () = exec "BEGIN IMMEDIATE" in
-    let* () = exec sql in
-    let* result = Db.prepare_play_in db ~season_id:1 in
-    expect_conflict result;
-    exec "ROLLBACK"
+  let invalid prepare ?(verify = fun () -> Lwt.return_unit) statements =
+    temporary exec (fun () ->
+        let* () = Lwt_list.iter_s exec statements in
+        let* () = verify () in
+        let* prepared = prepare db ~season_id:1 in
+        expect_conflict prepared;
+        let* result =
+          run_command db ~season_id:1 ~snapshot_file:"invalid" Db.Next_game
+        in
+        expect_conflict result;
+        Lwt.return_unit)
+  in
+  let pending =
+    "UPDATE Game SET \
+     status='SCHEDULED',homeScore=NULL,awayScore=NULL,playedAt=NULL,revealedAt=NULL,overtimePeriods=0 \
+     WHERE "
+  in
+  let unfinished =
+    [ pending ^ "id=1"; "UPDATE SimSeason SET regularSeasonDay=0 WHERE id=1" ]
   in
   let* () =
-    invalid_play_in "UPDATE Game SET day=2 WHERE playInSlot='E-8-SEED'"
-  in
-  let* () =
-    invalid_play_in
-      "UPDATE SeasonTeam SET conferenceSeed=NULL WHERE seasonId=1 AND \
-       conferenceSeed=1"
+    Lwt_list.iter_s
+      (fun sql -> invalid Db.prepare_play_in [ sql ])
+      (unfinished
+      @ [
+          "DELETE FROM Game WHERE playInSlot='E-7-8'";
+          "UPDATE Game SET day=2 WHERE playInSlot='E-8-SEED'";
+          "UPDATE SeasonTeam SET conferenceSeed=NULL WHERE seasonId=1 AND \
+           conferenceSeed=1";
+          "UPDATE Game SET revealedAt=1 WHERE playInSlot='E-8-SEED'";
+        ])
   in
   let* () = in_phase "PLAYOFFS" Db.prepare_playoffs in
   let* () = in_phase "PLAYOFFS" Db.prepare_playoffs in
   let* () = assert_sql_int 8 "SELECT count(*) FROM PlayoffSeries" in
-  let* () = exec "BEGIN IMMEDIATE" in
   let* () =
-    exec
-      {|UPDATE SeasonTeam SET playoffSeed = 7 WHERE seasonId = 1 AND playoffSeed = 8
-    AND teamId IN (SELECT id FROM Team WHERE conference = 'EAST')|}
+    assert_sql_int 0
+      {|WITH winners AS (
+    SELECT playInSlot,CASE WHEN homeScore>awayScore THEN homeTeamId ELSE awayTeamId END AS teamId
+    FROM Game WHERE stage='PLAY_IN')
+    SELECT COUNT(*) FROM SeasonTeam WHERE seasonId=1 AND playoffSeed IS NOT CASE
+      WHEN conferenceSeed<=6 THEN conferenceSeed
+      WHEN teamId IN (SELECT teamId FROM winners WHERE playInSlot IN ('E-7-8','W-7-8')) THEN 7
+      WHEN teamId IN (SELECT teamId FROM winners WHERE playInSlot IN ('E-8-SEED','W-8-SEED')) THEN 8 END|}
   in
-  let* duplicate_seed = Db.prepare_playoffs db ~season_id:1 in
-  expect_conflict duplicate_seed;
-  let* () = exec "ROLLBACK" in
-  let* () = exec "BEGIN IMMEDIATE" in
   let* () =
-    exec
-      {|DELETE FROM Game WHERE seriesId = (SELECT id FROM PlayoffSeries WHERE slot = 'E-1-8')|}
+    assert_sql_int 4
+      {|SELECT COUNT(*) FROM PlayoffSeries p JOIN Game g ON
+      g.playInSlot=substr(p.slot,1,2)||CASE WHEN p.slot LIKE '%-2-7' THEN '7-8' ELSE '8-SEED' END
+      WHERE (p.slot LIKE '%-2-7' OR p.slot LIKE '%-1-8') AND p.lowerSeedTeamId=CASE WHEN g.homeScore>g.awayScore THEN g.homeTeamId ELSE g.awayTeamId END|}
   in
-  let* missing_opener = Db.prepare_playoffs db ~season_id:1 in
-  expect_conflict missing_opener;
-  let* () = exec "ROLLBACK" in
+  let invalid_playoffs = invalid Db.prepare_playoffs in
+  let* () =
+    Lwt_list.iter_s
+      (fun sql -> invalid_playoffs [ sql ])
+      (unfinished
+      @ [
+          "UPDATE SeasonTeam SET playoffSeed=7 WHERE seasonId=1 AND \
+           playoffSeed=8";
+          pending ^ "playInSlot='E-8-SEED'";
+          "UPDATE Game SET (homeScore,awayScore)=(awayScore,homeScore) WHERE \
+           playInSlot='E-8-SEED'";
+          "UPDATE Game SET day=100 WHERE seriesId=(SELECT id FROM \
+           PlayoffSeries WHERE slot='E-1-8')";
+          "DELETE FROM Game WHERE seriesId=(SELECT id FROM PlayoffSeries WHERE \
+           slot='E-1-8')";
+        ])
+  in
   let* next = run "next.db" Db.Next_game in
   assert_int 1 (List.length next.game_ids);
   let* bracket = Db.bracket db ~season_id:1 in
@@ -920,6 +1022,9 @@ let season_progression
      ^ fixture_key "earlier.db" ^ "' AND notes = 'Simulated 1 game on day 169'"
       )
   in
+  let* prior_ids =
+    ids db "SELECT id FROM Game WHERE stage='PLAYOFFS' AND status='FINAL'"
+  in
   let* round = run "round.db" Db.Finish_round in
   assert (List.length round.game_ids >= 27 && List.length round.game_ids <= 48);
   let* () =
@@ -932,39 +1037,63 @@ let season_progression
        WHERE p.round = 'CONFERENCE_SEMIFINALS' AND g.status = 'FINAL'"
   in
   assert ((Option.get round.completion).completed_rounds = [ First_round ]);
+  let* final_ids =
+    ids db
+      "SELECT id FROM Game WHERE stage='PLAYOFFS' AND status='FINAL' ORDER BY \
+       day,id"
+  in
+  assert (
+    round.game_ids
+    = List.filter (fun id -> not (List.mem id prior_ids)) final_ids);
   let* () = in_phase "PLAYOFFS" Db.prepare_playoffs in
-  let* () = exec "BEGIN IMMEDIATE" in
   let* () =
-    exec
-      {|DELETE FROM Game WHERE seriesId = (SELECT id FROM PlayoffSeries WHERE slot = 'E-1-8')|}
+    Lwt_list.iter_s
+      (fun slot ->
+        invalid_playoffs
+          ~verify:(fun () ->
+            assert_sql_int 0
+              ("SELECT COUNT(*) FROM PlayoffSeries WHERE slot='" ^ slot ^ "'"))
+          [
+            "DELETE FROM Game WHERE seriesId=(SELECT id FROM PlayoffSeries \
+             WHERE slot='" ^ slot ^ "')";
+            "DELETE FROM PlayoffSeries WHERE slot='" ^ slot ^ "'";
+          ])
+      [ "E-1-8"; "E-SF1" ]
   in
-  let* () = exec "DELETE FROM PlayoffSeries WHERE slot = 'E-1-8'" in
-  let* missing_series = Db.prepare_playoffs db ~season_id:1 in
-  expect_conflict missing_series;
-  let* () = exec "ROLLBACK" in
-  let invalid_playoffs sql =
-    let* () = exec "BEGIN IMMEDIATE" in
-    let* () = exec sql in
-    let* result = Db.prepare_playoffs db ~season_id:1 in
-    expect_conflict result;
-    exec "ROLLBACK"
+  let* () =
+    Lwt_list.iter_s
+      (fun sql -> invalid_playoffs [ sql ])
+      [
+        "DELETE FROM Game WHERE seriesGameNumber=2 AND seriesId=(SELECT id \
+         FROM PlayoffSeries WHERE slot='E-1-8')";
+        "UPDATE PlayoffSeries SET winnerTeamId=higherSeedTeamId WHERE \
+         slot='E-SF1'";
+        "UPDATE Game SET day=2 WHERE seriesId=(SELECT id FROM PlayoffSeries \
+         WHERE slot='E-SF1')";
+        "UPDATE Game SET revealedAt=1 WHERE seriesId=(SELECT id FROM \
+         PlayoffSeries WHERE slot='E-1-8')";
+      ]
   in
+  let* semis = interrupt "semis" Db.Finish_playoffs 1 in
+  assert_int 4 (List.length semis.game_ids);
   let* () =
     invalid_playoffs
-      {|DELETE FROM Game WHERE seriesId=(SELECT id FROM PlayoffSeries WHERE slot='E-SF1');
-        DELETE FROM PlayoffSeries WHERE slot='E-SF1'|}
-  in
-  let* () =
-    invalid_playoffs
-      {|DELETE FROM Game WHERE seriesGameNumber=2 AND
-        seriesId=(SELECT id FROM PlayoffSeries WHERE slot='E-1-8')|}
-  in
-  let* () =
-    invalid_playoffs
-      "UPDATE PlayoffSeries SET winnerTeamId=higherSeedTeamId WHERE \
-       slot='E-SF1'"
+      [
+        "UPDATE Game SET revealedAt=1 WHERE seriesGameNumber=1 AND \
+         seriesId=(SELECT id FROM PlayoffSeries WHERE slot='E-SF1')";
+      ]
   in
   let* playoffs = run "playoffs.db" Db.Finish_playoffs in
+  let* replay =
+    run_command db ~season_id:1 ~snapshot_file:"playoffs.db" Db.Finish_playoffs
+  in
+  assert (engine_unwrap replay = playoffs);
+  let* () = verify_game_seeds db in
+  let* () =
+    assert_sql_int 0
+      "SELECT COUNT(*) FROM LeagueTransaction WHERE kind='SIM_RUN' AND \
+       isPublic<>0"
+  in
   let completion = Option.get playoffs.completion in
   assert (
     completion.stage_completed && completion.season_completed
@@ -1027,14 +1156,14 @@ let season_progression
       SELECT s.id, s.teamId
       FROM sides s LEFT JOIN BoxScoreLine b ON b.gameId = s.id AND b.teamId = s.teamId
       GROUP BY s.id, s.teamId
-      HAVING COUNT(b.playerId) = 0 OR SUM(b.isStarter) <> 5 OR
+      HAVING COUNT(b.playerId) <> 12 OR SUM(b.isStarter) <> 5 OR
         SUM(b.minutes) <> 240 + 25 * s.overtimePeriods OR SUM(b.points) <> s.points OR SUM(b.plusMinus) <> s.pm
     )|}
   in
   let* () =
     assert_sql_int 0
       {|SELECT COUNT(*) FROM BoxScoreLine b JOIN Game g ON g.id = b.gameId
-      WHERE b.teamId NOT IN (g.homeTeamId, g.awayTeamId)|}
+      WHERE b.teamId NOT IN (g.homeTeamId, g.awayTeamId) OR b.teamId<>(SELECT teamId FROM RosterSpot WHERE playerId=b.playerId)|}
   in
   assert_sql_int 0 "SELECT count(*) FROM pragma_foreign_key_check"
 

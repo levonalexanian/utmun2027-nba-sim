@@ -199,7 +199,7 @@ type regular_work = { length : int; target : int; pending : game list }
 
 let regular_work db (season : season) command =
   let* count, length, _ = stage_bounds db season Regular_season in
-  let* () = require_regular_schedule db season count in
+  let* _ = require_regular_schedule db season count in
   let* stranded =
     collect db Q.stranded_regular_days (season.id, season.regular_day)
   in
@@ -303,8 +303,9 @@ let pending_postseason stage series command games =
   let pending = List.filter (fun game -> Option.is_none (winner game)) games in
   pure (filter_pending stage series command pending)
 
-let postseason db season stage ~calibration ~regular_length ~play_in_length
-    ~checkpoint ~initial_round ~cancelled ~on_batch command pending =
+let postseason db season stage ~advance ~calibration ~regular_length
+    ~play_in_length ~checkpoint ~initial_round ~cancelled ~on_batch command
+    pending =
   let offset = Game_sql.calendar_offset stage ~regular_length ~play_in_length in
   let rec play_day progress = function
     | [] -> ok progress
@@ -317,10 +318,7 @@ let postseason db season stage ~calibration ~regular_length ~play_in_length
               simulate db season stage ~calibration ~regular_length
                 ~play_in_length game
             in
-            let* () =
-              if stage = Play_in then advance_play_in db season
-              else advance_playoffs db season game
-            in
+            let* () = advance game in
             ok (add_result ~day:(offset + game.day) progress game result)
           in
           if command = Next_game then (
@@ -400,21 +398,17 @@ let execute db (season : season) ~cancelled ~on_batch command =
       in
       ok (Regular_season, season.regular_day, progress, completion)
   | Some stage ->
-      let* regular_count, regular_length, _ =
-        stage_bounds db season Regular_season
-      in
-      let* () = require_regular_schedule db season regular_count in
-      let* play_in = games db season Play_in in
-      let* standings, openings = play_in_openings db season in
-      let* () = validate_conference_seeds db season standings in
-      let* () = validate_play_in openings play_in in
-      let* before, scheduled =
-        if stage = Play_in then ok ([], play_in)
+      let* state, _ = load_postseason db season ~initialize:false in
+      let regular_length = state.regular_length in
+      let* before, scheduled, advance =
+        if stage = Play_in then
+          ok ([], state.play_in, fun _ -> advance_play_in db season)
         else
+          let* _, bracket = qualification state ~initialize:false in
           let* series = list_series db season in
           let* playoffs = games db season Playoffs in
-          let* () = validate_playoffs db season series playoffs in
-          ok (series, playoffs)
+          let* () = validate_playoffs bracket series playoffs in
+          ok (series, playoffs, advance_playoffs db season bracket)
       in
       let* pending = pending_postseason stage before command scheduled in
       if pending = [] then
@@ -425,7 +419,7 @@ let execute db (season : season) ~cancelled ~on_batch command =
         let checkpoint = regular_length + play_in_day + playoffs_day in
         let* calibration = calibration db in
         let* progress =
-          postseason db season stage ~calibration ~regular_length
+          postseason db season stage ~advance ~calibration ~regular_length
             ~play_in_length ~checkpoint ~initial_round:(active_round before)
             ~cancelled ~on_batch command pending
         in
@@ -435,12 +429,7 @@ let execute db (season : season) ~cancelled ~on_batch command =
             ok (playoff_completion before after)
           else
             let* results = games db season stage in
-            ok
-              (stage_completion
-                 (List.length results = 6
-                 && List.for_all
-                      (fun game -> Option.is_some (winner game))
-                      results))
+            ok (stage_completion (play_in_complete results))
         in
         ok (stage, checkpoint, progress, completion)
 
