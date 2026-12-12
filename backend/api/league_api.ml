@@ -160,6 +160,7 @@ let routes ~auth ~db_path ~migrations_dir =
   in
   let pool = Db.pool db_path in
   let reader = Db.pool ~write:false db_path in
+  let office_reader = Db.pool ~write:false db_path in
   let definitions = public_routes cache @ admin_routes office in
   let handlers_by_path = Hashtbl.create (List.length definitions) in
   List.iter
@@ -192,14 +193,15 @@ let routes ~auth ~db_path ~migrations_dir =
           |> List.sort_uniq String.compare
           |> String.concat ", "
         in
+        let admin = String.starts_with ~prefix:"/api/admin/" path in
         Dream.any path
-          (protect ~admin:(String.starts_with ~prefix:"/api/admin/" path)
-             (fun req ->
+          (protect ~admin (fun req ->
                match List.assoc_opt (Dream.method_ req) handlers with
                | Some (names, handler) ->
                    Http.validate_queries req names;
                    Dream.set_field req Db.request_pool pool;
-                   Dream.set_field req Db.reader_pool reader;
+                   Dream.set_field req Db.reader_pool
+                     (if admin then office_reader else reader);
                    handler req
                | None ->
                    Error.raise
