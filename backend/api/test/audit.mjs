@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { connect } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -376,4 +376,27 @@ rehearsal("Reversal keeps its deadline exception but rechecks lineups and season
   await revert(200);
   assert.match((await get("/transactions")).transactions[0].summary, /Reversed.*Fixture BOS player 1 from LAL to BOS/);
   assert.equal((await get("/players/api-fixture-bos-1")).player.team, "BOS");
+});
+
+rehearsal("Prune only expired references and undo partial restores atomically", async ({ get, write, database, snapshots }) => {
+  await write("/snapshots", { reason: "Invalid", actorNote: " " }, 400);
+  assert.equal(existsSync(snapshots), false);
+  await write("/snapshots", { reason: "Before edit" }, 201);
+  const unrelated = join(snapshots, "a".repeat(32) + ".db");
+  writeFileSync(unrelated, "other database");
+  utimesSync(unrelated, 1, 1);
+  const change = await write("/settings", { salaryCap: 47, confirmation: "CAPS", reason: "Trial" }, 200, "PATCH");
+  assert.ok(existsSync(unrelated));
+  const files = readdirSync(snapshots);
+  const audit = await get("/admin/audit");
+  database(db => db.exec(`CREATE TRIGGER fail_rollback BEFORE INSERT ON LeagueTransaction
+    WHEN NEW.kind='ROLLBACK' BEGIN SELECT RAISE(ABORT,'fixture rollback error'); END`));
+  const path = "/audit/" + change.auditId + "/undo";
+  await write(path, {}, 500);
+  assert.deepEqual(await get("/admin/audit"), audit);
+  assert.equal((await get("/admin/settings")).salaryCap, 47);
+  assert.deepEqual(readdirSync(snapshots), files);
+  database(db => db.exec("DROP TRIGGER fail_rollback"));
+  await write(path);
+  assert.equal((await get("/admin/settings")).salaryCap, 45);
 });

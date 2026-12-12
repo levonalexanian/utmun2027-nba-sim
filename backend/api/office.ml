@@ -119,12 +119,12 @@ let create_private_copy ~next_path work =
     remove_private_file path;
     Printexc.raise_with_backtrace error trace
 
-let make_snapshot ?(next_key = checkpoint_key) office =
+let make_snapshot office =
   Lwt_preemptive.detach
     (fun () ->
       mkdir office.snapshot_dir;
       create_private_copy
-        ~next_path:(fun () -> checkpoint_path office (next_key ()))
+        ~next_path:(fun () -> checkpoint_path office (checkpoint_key ()))
         (fun path ->
           vacuum office.db_path path;
           let fd = Unix.openfile path [ Unix.O_RDONLY ] 0 in
@@ -278,7 +278,7 @@ let prune office req =
   Lwt.catch
     (fun () ->
       Lwt_mutex.with_lock office.checkpoint_lock (fun () ->
-          let* expired, referenced =
+          let* expired =
             Db.use req (fun db ->
                 transaction ~write:true db (fun db ->
                     let* expired =
@@ -304,7 +304,7 @@ let prune office req =
                         )
                         [ int office.snapshot_limit ]
                     in
-                    let* () =
+                    let+ () =
                       Lwt_list.iter_s
                         (fun row ->
                           exec db
@@ -313,32 +313,12 @@ let prune office req =
                             [ int (League.integer "id" row) ])
                         expired
                     in
-                    let+ referenced =
-                      query db
-                        "SELECT json_quote(snapshotFile) FROM \
-                         LeagueTransaction WHERE snapshotFile IS NOT NULL"
-                        []
-                    in
-                    (expired, List.map Json.as_string referenced)))
+                    expired))
           in
           List.iter
             (fun row ->
               remove_snapshot office (League.string "snapshotFile" row))
             expired;
-          let live = Hashtbl.create (List.length referenced) in
-          List.iter (fun key -> Hashtbl.replace live key ()) referenced;
-          (if Sys.file_exists office.snapshot_dir then
-             let cutoff = Unix.gettimeofday () -. 3600. in
-             Sys.readdir office.snapshot_dir
-             |> Array.iter (fun key ->
-                 if valid_key key && not (Hashtbl.mem live key) then
-                   let path = checkpoint_path office key in
-                   match Unix.lstat path with
-                   | stat
-                     when stat.st_kind = Unix.S_REG && stat.st_mtime < cutoff ->
-                       remove_snapshot office key
-                   | _ -> ()
-                   | exception Unix.Unix_error (Unix.ENOENT, _, _) -> ()));
           Lwt.return_unit))
     (fun error ->
       Dream.warning (fun log ->
@@ -488,6 +468,18 @@ let validate_checkpoint_schema db =
         invalid_checkpoint ("Column mismatch in " ^ table))
     ("SimSeason" :: "LeagueTransaction" :: state_tables)
 
+let detach_checkpoint db =
+  if usable () then
+    Lwt.catch
+      (fun () -> exec db "DETACH DATABASE checkpoint" [])
+      (discard db "SQLite checkpoint detach")
+  else Lwt.return_unit
+
+let remove_sidecars path =
+  List.iter
+    (fun suffix -> remove_private_file (path ^ suffix))
+    [ "-wal"; "-shm"; "-journal" ]
+
 let with_checkpoint office db path work =
   let inspect db_path =
     Migrate.inspect_checkpoint ~db_path ~migrations_dir:office.migrations_dir
@@ -513,10 +505,7 @@ let with_checkpoint office db path work =
                        Some copy
                      in
                      Fun.protect
-                       ~finally:(fun () ->
-                         List.iter
-                           (fun suffix -> remove_private_file (copy ^ suffix))
-                           [ "-wal"; "-shm"; "-journal" ])
+                       ~finally:(fun () -> remove_sidecars copy)
                        upgrade))
              ()))
       (function
@@ -535,14 +524,13 @@ let with_checkpoint office db path work =
         (fun () ->
           let* () = validate_checkpoint_schema db in
           work ())
-        (fun () ->
-          Lwt.catch
-            (fun () ->
-              if usable () then exec db "DETACH DATABASE checkpoint" []
-              else Lwt.return_unit)
-            (discard db "SQLite checkpoint detach")))
+        (fun () -> detach_checkpoint db))
     (fun () ->
-      Option.iter remove_private_file upgraded;
+      Option.iter
+        (fun path ->
+          remove_sidecars path;
+          remove_private_file path)
+        upgraded;
       Lwt.return_unit)
 
 let snapshots office db req =
@@ -611,6 +599,7 @@ let snapshot_info office req =
 
 let manual_snapshot office req body =
   let body = Input.object_ ~allow_actor:true [ "reason" ] "body" body in
+  let actor = Input.actor body in
   let reason = Input.require "reason" Input.note body in
   write_lock office (fun () ->
       Lwt.no_cancel
@@ -628,8 +617,7 @@ let manual_snapshot office req body =
                          | _ -> Lwt.return season
                        in
                        let* audit_id =
-                         audit db season ~actor:(Input.actor body)
-                           ~snapshot:(Some key) change
+                         audit db season ~actor ~snapshot:(Some key) change
                        in
                        let+ entry = get_audit db audit_id in
                        (audit_id, entry))))
@@ -651,30 +639,37 @@ let restore_state db =
       (fun table -> exec db ("DELETE FROM main." ^ table) [])
       (List.rev state_tables)
   in
-  let copy table =
-    let* names =
+  let* () =
+    exec db "CREATE UNIQUE INDEX temp.pre_restore_id ON pre_restore_audit(id)"
+      []
+  in
+  let columns table =
+    let+ names =
       query db
         {sql|SELECT json_quote(name) FROM pragma_table_xinfo(?, 'main')
           WHERE hidden=0 ORDER BY cid|sql}
         [ text table ]
     in
-    let columns =
-      List.map (fun name -> Printf.sprintf "\"%s\"" (Json.as_string name)) names
-      |> String.concat ","
-    in
+    names |> List.map Json.as_string
+    |> List.filter (fun name ->
+        table <> "SimSeason" || not (List.mem name [ "id"; "startYear" ]))
+    |> List.map (fun name ->
+        "\"" ^ String.concat "\"\"" (String.split_on_char '"' name) ^ "\"")
+    |> String.concat ","
+  in
+  let copy table =
+    let* columns = columns table in
     exec db
       ("INSERT INTO main." ^ table ^ "(" ^ columns ^ ") SELECT " ^ columns
      ^ " FROM checkpoint." ^ table)
       []
   in
   let* () = Lwt_list.iter_s copy state_tables in
+  let* fields = columns "SimSeason" in
   let* () =
     exec db
-      {sql|UPDATE SimSeason SET (seed, lotterySeed, lotteryRevealedCount, phase, salaryCap,
-        maxIndividualSalary, tradeDeadlinePassed, regularSeasonDay) =
-        (SELECT seed, lotterySeed, lotteryRevealedCount, phase, salaryCap,
-          maxIndividualSalary, tradeDeadlinePassed, regularSeasonDay FROM checkpoint.SimSeason saved
-         WHERE saved.id = SimSeason.id)|sql}
+      ("UPDATE SimSeason SET (" ^ fields ^ ") = (SELECT " ^ fields
+     ^ " FROM checkpoint.SimSeason saved WHERE saved.id=SimSeason.id)")
       []
   in
   let* () =
@@ -700,6 +695,7 @@ let rollback office req body ~undo =
       (if undo then [] else [ "confirmation"; "reason" ])
       "body" body
   in
+  let actor = Input.actor body in
   if not undo then Input.confirmation "ROLLBACK" body;
   let reason =
     if undo then "Undo the latest change."
@@ -742,7 +738,7 @@ let rollback office req body ~undo =
                                  ~reverts:entry_id status
                              in
                              let* id =
-                               audit db restored ~actor:(Input.actor body)
+                               audit db restored ~actor
                                  ~snapshot:(Some rescue_key) change
                              in
                              let* () =

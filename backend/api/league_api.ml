@@ -177,6 +177,7 @@ let routes ~auth ~db_path ~migrations_dir =
   let pool = Db.pool db_path in
   let reader = Db.pool ~write:false db_path in
   let office_reader = Db.pool ~write:false db_path in
+  let preview_reader = Db.pool ~write:false db_path in
   let definitions = public_routes cache @ admin_routes office in
   let handlers_by_path = Hashtbl.create (List.length definitions) in
   List.iter
@@ -218,7 +219,9 @@ let routes ~auth ~db_path ~migrations_dir =
                    Http.validate_queries req names;
                    Dream.set_field req Db.request_pool pool;
                    Dream.set_field req Db.reader_pool
-                     (if admin then office_reader else reader);
+                     (if path = "/api/admin/snapshots/:id" then preview_reader
+                      else if admin then office_reader
+                      else reader);
                    handler req
                | None ->
                    Error.raise

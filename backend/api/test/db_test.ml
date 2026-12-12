@@ -44,9 +44,7 @@ let () =
                    let* () =
                      Db.exec db "CREATE TEMP TABLE lease_marker(id)" []
                    in
-                   Lwt.catch
-                     (fun () -> Db.exec db "DETACH DATABASE checkpoint" [])
-                     (Db.discard db "SQLite checkpoint detach"))
+                   Office.detach_checkpoint db)
              in
              marker_missing ())
            (fun () -> Db.Pool.drain pool)))
@@ -68,15 +66,30 @@ let () =
           owned)
         else destination
       in
+      let mask = Unix.umask 0 in
       let actual =
-        Office.create_private_copy ~next_path (fun path ->
-            Out_channel.with_open_bin path (fun file ->
-                Out_channel.output_string file "new");
-            path)
+        Fun.protect
+          ~finally:(fun () -> ignore (Unix.umask mask))
+          (fun () ->
+            Office.create_private_copy ~next_path (fun path ->
+                assert ((Unix.stat path).st_perm = 0o600);
+                Out_channel.with_open_bin path (fun file ->
+                    Out_channel.output_string file "new");
+                path))
       in
       assert (actual = destination);
       assert (In_channel.with_open_bin owned In_channel.input_all = "keep");
-      assert (In_channel.with_open_bin destination In_channel.input_all = "new"))
+      assert (In_channel.with_open_bin destination In_channel.input_all = "new");
+      Sys.remove destination;
+      first := true;
+      (try
+         Office.create_private_copy ~next_path (fun path ->
+             Out_channel.with_open_bin path (fun file ->
+                 Out_channel.output_string file "partial");
+             raise Original_error)
+       with Original_error -> ());
+      assert (not (Sys.file_exists destination));
+      assert (In_channel.with_open_bin owned In_channel.input_all = "keep"))
 
 module Http = League_api__Http
 module Error = League_api__Error

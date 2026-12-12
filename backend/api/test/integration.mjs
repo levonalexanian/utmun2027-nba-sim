@@ -273,6 +273,7 @@ async function publicAndRecovery(context) {
   assert.equal((await admin("/snapshots")).snapshots.find((row) => row.id === snap.auditId).recoverable, false);
   await write(`/snapshots/${snap.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Missing recovery point" }, 404);
   writeFileSync(original, "invalid SQLite page");
+  assert.equal((await admin("/snapshots")).snapshots.find(row => row.id === snap.auditId).recoverable, true);
   const corruptPreview = await call(`/admin/snapshots/${snap.auditId}`, { admin: true, code: 409 });
   assert.equal(corruptPreview.value.error.code, "SNAPSHOT_INVALID");
   const rejected = await write(`/snapshots/${snap.auditId}/rollback`, {
@@ -1380,6 +1381,7 @@ await test("Restore all mutable tables across an added-column migration", async 
   const migration = join(migrationsDir, "99991231000000_checkpoint_fixture");
   mkdirSync(migration);
   writeFileSync(join(migration, "migration.sql"),
+    "ALTER TABLE SimSeason ADD COLUMN fixtureFlag INTEGER NOT NULL DEFAULT 0;\n" +
     "ALTER TABLE RosterSpot ADD COLUMN fixtureNote TEXT NOT NULL DEFAULT 'new';\n" +
     "UPDATE RosterSpot SET fixtureNote='migrated' WHERE isStarter=1;\n");
   const after = await serve({ executable, dbPath, snapshotDir, migrationsDir });
@@ -1388,7 +1390,7 @@ await test("Restore all mutable tables across an added-column migration", async 
     withDatabase(dbPath, (db) => {
       db.exec(`
         UPDATE RosterSpot SET fixtureNote='later';
-        UPDATE SimSeason SET salaryCap=49;
+        UPDATE SimSeason SET salaryCap=49, fixtureFlag=1;
         UPDATE SeasonTeam SET lotteryWeight=1;
         UPDATE TeamTactics SET pace=1;
         UPDATE TeamStaff SET quality=6;
@@ -1409,7 +1411,11 @@ await test("Restore all mutable tables across an added-column migration", async 
         assert.notDeepEqual(live, records, table);
       }
     });
-    assert.equal((await after.admin(`/snapshots/${checkpoint.auditId}`)).snapshot.recoverable, true);
+    const files = readdirSync(snapshotDir);
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await after.admin(`/snapshots/${checkpoint.auditId}`)).snapshot.recoverable, true);
+      assert.deepEqual(readdirSync(snapshotDir), files);
+    }
     await after.write(`/snapshots/${checkpoint.auditId}/rollback`, {
       confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",
     });
@@ -1418,7 +1424,7 @@ await test("Restore all mutable tables across an added-column migration", async 
         const byRow = (values) => values.map((row) => JSON.stringify(row)).sort();
         const expected = table === "RosterSpot"
           ? records.map((row) => ({ ...row, fixtureNote: row.isStarter ? "migrated" : "new" }))
-          : records;
+          : table === "SimSeason" ? records.map(row => ({ ...row, fixtureFlag: 0 })) : records;
         assert.deepEqual(byRow(db.prepare(`SELECT * FROM "${table}"`).all()), byRow(expected), table);
       }
     });
