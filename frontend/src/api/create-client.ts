@@ -205,7 +205,7 @@ export function createClient(transport: Transport) {
         settings: (signal?: AbortSignal) => admin<Settings>("/settings", { signal }),
         patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { expectedSeasonYear: number; confirmation?: string; reason?: string }) => write<Settings>("/settings", body, "PATCH"),
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
-        audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: Audit[]; nextOffset: number | null }>("/audit", { query, signal }),
+        audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: (Audit & { recoverable: boolean })[]; latestId: number; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
         saveSnapshot: (reason: string) => write<Audit>("/snapshots", { reason }),
         rollback: (id: number, confirmation: string, reason: string, revision: number) => write<Status>(`/snapshots/${id}/rollback`, { confirmation, reason, revision }),

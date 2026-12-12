@@ -156,7 +156,10 @@ let admin_routes office =
       (with_season (fun _ season _ -> Lwt.return (League.settings season)));
     patch "/settings" Team_office.settings;
     mutate "/popularity" Team_office.popularity;
-    get "/audit" [ "kind"; "team"; "limit"; "offset" ] Feed.audit;
+    get "/audit"
+      [ "kind"; "team"; "limit"; "offset" ]
+      (Feed.audit ~recoverable:(fun file ->
+           Option.is_some (Office.recovery_path office file)));
     get "/snapshots" [ "limit"; "offset" ] (Office.snapshots office);
     post "/snapshots" (Office.manual_snapshot office);
     register `GET "/snapshots/:id" [ "limit"; "offset" ] (fun req ->

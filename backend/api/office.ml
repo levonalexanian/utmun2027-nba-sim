@@ -642,6 +642,7 @@ let snapshot_info office req =
           in
           Json.obj
             [
+              ("revision", Json.int revision);
               ( "snapshot",
                 Json.extend entry
                   [ ("recoverable", Json.bool (Option.is_some path)) ] );
@@ -792,13 +793,7 @@ let rollback office req body ~undo =
                in
                let* () =
                  if undo then (
-                   let+ latest =
-                     scalar_int db
-                       ("SELECT COALESCE(MAX(id),0) AS value FROM \
-                         LeagueTransaction x WHERE " ^ Audit_sql.reversible "x"
-                       )
-                       []
-                   in
+                   let+ latest = Feed.latest_change db in
                    if latest <> entry_id then
                      Error.conflict ~code:"STALE_UNDO"
                        "Only the latest change can be undone.")
