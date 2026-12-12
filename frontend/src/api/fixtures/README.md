@@ -1,11 +1,40 @@
 # Demo recordings
 
-Regular season includes the opening draft, the player catalog, selected team and player profiles, days 1–8 and the corresponding box scores. The draft scenes share a single opening board. The first selection and its resulting profile and clock position are recorded as a delta. Playoffs shows the postseason rehearsal through day 214 and includes the boxes linked from the bracket. A route absent from a phase returns a recorded-demo 404.
+The regular season recording covers days 1–8, the catalog, all ten leaderboards through rank 100, and selected profiles. The draft scenes share an opening board and a delta for pick one. The postseason recording includes every game linked from the bracket through day 214. Unrecorded routes return a demo 404.
 
-To refresh, start two loopback servers running the current backend. Use separate scratch databases and snapshot directories. Seed one database with `make db-fresh DB_PATH=/absolute/scratch/opening.db SEED_CHECK_MODE=full`. For the other, use a copy of the 2026 rehearsal checkpoint with the released day 214 Milwaukee–Clippers outcome. The capture advances the opening scratch through expansion, both draft rounds and the first week, then records a popularity change. The playoff server is read-only for this run.
+## Refresh locally
+
+Use the sanitized `day-214.db` from the project archive at `../local/conversations/01a26af8-f552-7130-b51e-2f006df4ce38/`. Ask the maintainer for that file if the local archive is unavailable. The checkpoint has no snapshot references. The capture checks the released 2026 Milwaukee–Clippers final before changing the separate opening league. Use fresh scratch copies for each run.
+
+From the repository root, run the following in Bash with two unused loopback ports.
 
 ```bash
-CAPTURE_ADMIN_TOKEN="$scratch_token" node frontend/src/api/fixtures/capture.mjs \
-  http://127.0.0.1:18739 http://127.0.0.1:18740
-npm --prefix frontend test
+(
+  set -eu
+  scratch=$(mktemp -d /tmp/nba-record.XXXXXXXX)
+  cp ../local/conversations/01a26af8-f552-7130-b51e-2f006df4ce38/day-214.db "$scratch/playoffs.db"
+  echo "041289ae30d646fbb14f26c8aff203234315831a615f11c65f67dbfeceb15cc7  $scratch/playoffs.db" | sha256sum -c -
+  make build-backend
+  make db-fresh DB_PATH="$scratch/opening.db" SEED_CHECK_MODE=full
+  export ADMIN_TOKEN=$(node -p 'crypto.randomUUID()')
+  export BIND_ADDRESS=127.0.0.1 MIGRATIONS_DIR="$PWD/prisma/migrations"
+  start_league() {
+    DB_PATH="$scratch/$1.db" SNAPSHOT_DIR="$scratch/$1-snapshots" PORT="$2" \
+      ./backend/_build/default/bin/main.exe >"$scratch/$1.log" 2>&1 &
+  }
+  start_league opening 18739
+  opening=$!
+  start_league playoffs 18740
+  playoffs=$!
+  trap 'kill "$opening" "$playoffs" 2>/dev/null || true' EXIT
+  for port in 18739 18740; do
+    curl --retry 5 --retry-connrefused -fsS "http://127.0.0.1:$port/api/health"
+  done
+  kill -0 "$opening" "$playoffs"
+  CAPTURE_ADMIN_TOKEN="$ADMIN_TOKEN" node frontend/src/api/fixtures/capture.mjs \
+    http://127.0.0.1:18739 http://127.0.0.1:18740
+  npm --prefix frontend test
+)
 ```
+
+The opening run assigns each pair of source teams to Las Vegas and Seattle in a fixed order regardless of the toss. It drafts both rounds, plays one week and records a popularity change. All three recordings must load and pass validation before any output is replaced.

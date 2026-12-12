@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import { leaderStats } from "../types.ts";
 
 const [openingUrl, playoffUrl] = process.argv.slice(2).map((value) => new URL(value));
 const token = process.env.CAPTURE_ADMIN_TOKEN;
 assert(token && openingUrl && playoffUrl, "Supply two scratch server origins and CAPTURE_ADMIN_TOKEN.");
+assert.notEqual(openingUrl.origin, playoffUrl.origin);
 for (const url of [openingUrl, playoffUrl]) assert.equal(url.hostname, "127.0.0.1");
 
 async function request(origin, path, body, method = body === undefined ? "GET" : "POST") {
@@ -12,12 +16,14 @@ async function request(origin, path, body, method = body === undefined ? "GET" :
   if (method !== "GET") headers["Content-Type"] = "application/json";
   for (let attempt = 0; attempt < 4; attempt++) {
     const response = await fetch(new URL("/api" + path, origin), {
-      method, headers, body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+      method, headers, redirect: "error", signal: AbortSignal.timeout(15_000), body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
     });
     if (response.status === 429) {
-      const wait = Number(response.headers.get("Retry-After"));
+      const header = response.headers.get("Retry-After");
+      const wait = Number.isFinite(Number(header)) ? Number(header) * 1000 : Date.parse(header) - Date.now();
       await response.arrayBuffer();
-      await sleep(1000 * Math.max(1, wait));
+      assert(Number.isFinite(wait) && wait <= 15_000, "Retry-After exceeds the capture budget.");
+      await sleep(Math.max(1000, wait));
       continue;
     }
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
@@ -33,7 +39,6 @@ const slots = [
   { team: "SEA", round: 1, pickNumber: 16 }, { team: "LVJ", round: 1, pickNumber: 24 },
   { team: "SEA", round: 2, pickNumber: 48 }, { team: "LVJ", round: 2, pickNumber: 56 },
 ];
-const stats = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG_PCT", "THREE_PCT", "FT_PCT"];
 const teamsToProfile = ["BOS", "TOR", "LAL", "OKC", "SEA", "LVJ"];
 const playersToProfile = ["jayson-tatum", "lebron-james", "luka-doncic", "nikola-jokic", "aj-dybantsa", "lonzo-ball"];
 
@@ -43,6 +48,7 @@ async function paginate(get, path, key) {
   do {
     const page = await get(`${path}?limit=100&offset=${offset}`);
     items.push(...page[key]);
+    if (page.nextOffset !== null) assert.equal(page.nextOffset, offset + 100);
     offset = page.nextOffset;
   } while (offset !== null);
   return items;
@@ -61,13 +67,36 @@ function format(value, depth = 0) {
   return items.length ? open + "\n" + items.join(",\n") + "\n" + "  ".repeat(depth) + close : open + close;
 }
 
-async function save(name, recording) {
-  await writeFile(new URL(name + ".json", import.meta.url), format(recording) + "\n");
-}
+const playoffRead = (path) => request(playoffUrl, path);
+const status = await playoffRead("/status");
+assert.equal(status.seasonYear, 2026);
+assert.equal(status.phase, "PLAYOFFS");
+assert.equal(status.simDay, 214);
+const playoffs = await playoffRead("/playoffs");
+const finals = playoffs.series.find(({ round }) => round === "FINALS");
+const latest = finals?.games.filter(({ revealed }) => revealed).sort((a, b) => b.day - a.day)[0];
+assert(latest && latest.day === 214 && latest.seasonYear === 2026 && latest.status === "FINAL"
+  && latest.homeTeam === "MIL" && latest.awayTeam === "LAC" && latest.homeScore === 112 && latest.awayScore === 99);
+const current = await playoffRead("/schedule");
+assert.equal(current.day, 214);
+assert.deepEqual(current.games, [latest]);
+const postseasonGames = [...playoffs.playIn, ...playoffs.series.flatMap(({ games }) => games)];
+const postseason = {
+  status, teams: await playoffRead("/teams"), standings: await playoffRead("/standings"),
+  playoffs, schedule: await index([...new Set(postseasonGames.map(({ day }) => day))], (day) => playoffRead("/schedule?day=" + day)),
+  gameDetails: await index(postseasonGames.map(({ id }) => id), (id) => playoffRead("/games/" + id)),
+};
 
 assert.deepEqual(await read("/status"), {
   seasonYear: 2026, phase: "EXPANSION_DRAFT", simDay: 0, popularity: 50, tradeDeadlinePassed: false,
 });
+const opening = await read("/admin/expansion");
+assert.equal(opening.protectionsLockedAt, null);
+assert.equal(opening.firstTeam, null);
+assert.equal(opening.completedAt, null);
+assert.deepEqual(opening.picks, []);
+assert(opening.protections.every(({ playerSlugs }) => playerSlugs.length === 0));
+assert.deepEqual((await read("/admin/audit?limit=1")).entries, []);
 const { teams } = await read("/teams");
 const existing = teams.filter(({ isExpansion }) => !isExpansion);
 for (const { abbreviation } of existing) {
@@ -76,7 +105,12 @@ for (const { abbreviation } of existing) {
 }
 await admin("/expansion/lock");
 let expansion = (await admin("/expansion/coin-toss")).data;
-for (const { abbreviation } of existing.slice(0, 24)) {
+const sources = existing.slice(0, 24);
+for (const index of sources.keys()) {
+  const source = expansion.firstTeam === "SEA" ? index + (index % 2 ? -1 : 1) : index;
+  const { abbreviation } = sources[source];
+  const expectedTeam = source % 2 === 0 ? "LVJ" : "SEA";
+  assert.equal(expansion.onTheClock, expectedTeam);
   const { slug } = expansion.available.find(({ team }) => team === abbreviation);
   expansion = (await admin("/expansion/picks", { playerSlug: slug, team: expansion.onTheClock })).data;
 }
@@ -101,16 +135,18 @@ const draft = {
 };
 const selection = await select(true);
 assert.equal(selection.playerSlug, draft.player.player.slug);
-await save("draft", {
+const openingDraft = {
   ...draft,
   firstPick: { selection, onTheClock: board.onTheClock, player: await read("/players/aj-dybantsa") },
-});
+};
 while (board.onTheClock !== null) await select(false);
 await advance("DRAFT");
 const { planVersion } = await admin("/simulate/preview", { mode: "WEEK" });
 let job = await admin("/simulate", { mode: "WEEK", confirmed: true, planVersion });
+const deadline = Date.now() + 120_000;
 while (job.status === "RUNNING") {
-  await sleep(30);
+  assert(Date.now() < deadline, `Job ${job.id} timed out after ${job.completedBatches} batches and ${job.completedGames} games.`);
+  await sleep(1000);
   job = await request(openingUrl, "/admin/simulate/" + job.id);
 }
 assert.equal(job.status, "COMPLETED", JSON.stringify(job));
@@ -124,24 +160,35 @@ const regularIds = [...new Set([
   ...Object.values(teamProfiles).flatMap(({ recentGames }) => recentGames),
   ...Object.values(playerProfiles).flatMap(({ gameLog }) => gameLog.map(({ game }) => game)),
 ].map(({ id }) => id))];
-await save("regular", {
+const regular = {
   status: await read("/status"), teams: await read("/teams"), standings: await read("/standings"),
   draft: await read("/draft"), playoffs: await read("/playoffs"), popularity: await read("/popularity"),
   freeAgents: await read("/free-agents"), teamProfiles, playerProfiles, schedule,
-  leaders: await index(stats, (stat) => read("/leaders?stat=" + stat)),
+  leaders: await index(leaderStats, (stat) => read("/leaders?limit=100&stat=" + stat)),
   gameDetails: await index(regularIds, (id) => read("/games/" + id)),
   players: await paginate(read, "/players", "players"),
   transactions: await paginate(read, "/transactions", "transactions"),
-});
+};
 
-const playoffRead = (path) => request(playoffUrl, path);
-const playoffs = await playoffRead("/playoffs");
-const finals = playoffs.series.find(({ round }) => round === "FINALS");
-assert(finals?.games.some(({ homeTeam, awayTeam, homeScore, awayScore }) =>
-  homeTeam === "MIL" && awayTeam === "LAC" && homeScore === 112 && awayScore === 99));
-const postseasonGames = [...playoffs.playIn, ...playoffs.series.flatMap(({ games }) => games)];
-await save("playoffs", {
-  status: await playoffRead("/status"), teams: await playoffRead("/teams"), standings: await playoffRead("/standings"),
-  playoffs, schedule: await index([...new Set(postseasonGames.map(({ day }) => day))], (day) => playoffRead("/schedule?day=" + day)),
-  gameDetails: await index(postseasonGames.map(({ id }) => id), (id) => playoffRead("/games/" + id)),
-});
+for (const recording of [postseason, regular]) {
+  for (const { games } of Object.values(recording.schedule)) {
+    for (const game of games) assert.deepEqual(recording.gameDetails[game.id].game, game);
+  }
+}
+assert.equal(regular.status.simDay, 7);
+for (const stat of leaderStats) assert.equal(regular.leaders[stat].leaders.length, 100);
+
+const files = { draft: openingDraft, regular, playoffs: postseason };
+const previous = JSON.parse(await readFile(new URL("playoffs.json", import.meta.url), "utf8"));
+if (isDeepStrictEqual(previous, postseason)) delete files.playoffs;
+const directory = await mkdtemp(import.meta.dirname + "/.capture-");
+try {
+  for (const [name, data] of Object.entries(files)) {
+    await writeFile(directory + "/" + name + ".json", format(data) + "\n");
+  }
+  for (const name of Object.keys(files)) {
+    await rename(directory + "/" + name + ".json", new URL(name + ".json", import.meta.url));
+  }
+} finally {
+  await rm(directory, { recursive: true });
+}
