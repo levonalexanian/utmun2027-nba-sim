@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { OfficeApi } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { SimulationJob, Write } from "../api/types";
@@ -7,7 +7,7 @@ import { useLeagueStatus } from "../ui/status";
 import { ErrorPanel } from "../ui/ui";
 import { readSession, writeSession } from "./session-storage";
 
-type Confirmation = {
+export interface Confirmation {
   title: string;
   detail?: string | undefined;
   content?: ReactNode;
@@ -17,17 +17,17 @@ type Confirmation = {
   reason?: { label: string; initial?: string } | undefined;
   signal?: AbortSignal;
   actorNote?: string;
-};
-type Approval = { approved: true; reason: string; actorNote?: string };
+}
+interface Approval { approved: true; reason: string; actorNote?: string }
 type ConfirmationResult = Approval | { approved: false };
 type Resource = "overview" | "audit" | "settings" | "popularity" | "teams" | "contracts" | "trades" |
   "trade-validation" | "expansion" | "draft" | "free-agency" | "playoffs" | "simulation";
 type Changes = Resource[] | "all";
-type Toast = { id: number; undoable: boolean; message: string; origin: HTMLElement | null };
-type Receipt = { id: number; job?: SimulationJob };
+interface Toast { id: number; undoable: boolean; message: string; origin: HTMLElement | null }
+interface Receipt { id: number; job?: SimulationJob }
 const jobStorage = "league-office-simulation-job";
 
-type OfficeContextValue = {
+interface OfficeContextValue {
   api: OfficeApi;
   receipt: Receipt | undefined;
   track: (job: SimulationJob) => void;
@@ -47,7 +47,7 @@ type OfficeContextValue = {
   changed: (result: Pick<Write<unknown>, "auditId" | "undoable">, message: string, changes: Changes, origin: HTMLElement | null) => void;
   undoChange: (id: number, origin: HTMLElement | null) => ReturnType<OfficeApi["undo"]>;
   report: (error: Error) => void;
-};
+}
 const Context = createContext<OfficeContextValue | null>(null);
 
 export function useOffice() {
@@ -65,7 +65,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   });
   const [simulationResult, setSimulationResult] = useState<SimulationJob>();
   const [simulationMissing, setSimulationMissing] = useState(false);
-  const jobQuery = useQuery(`office-job:${receipt?.id}`, (signal) =>
+  const jobQuery = useQuery(`office-job:${String(receipt?.id ?? "idle")}`, (signal) =>
     receipt ? api.job(receipt.id, signal) : Promise.resolve(null), receipt ? 1000 : 0);
   const job = jobQuery.data ?? receipt?.job;
   const [versions, setVersions] = useState<OfficeContextValue["versions"]>({});
@@ -214,8 +214,10 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   });
   useEffect(() => {
     if (!receipt) return;
-    if (jobQuery.error instanceof ApiError && jobQuery.error.status === 404) settleSimulation();
-    else if (job && job.status !== "RUNNING") settleSimulation(job);
+    const missing = jobQuery.error instanceof ApiError && jobQuery.error.status === 404;
+    const finished = job && job.status !== "RUNNING" ? job : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A remote completion or deletion settles the locally persisted receipt.
+    if (missing || finished) settleSimulation(missing ? undefined : finished);
   }, [job, jobQuery.error, receipt]);
 
   useEffect(() => () => {
@@ -230,14 +232,29 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   }, [pending]);
   useEffect(() => {
     if (!toast || toastError || busy || toastFocused) return;
-    const timeout = setTimeout(() => setToast(undefined), 10_000);
-    return () => clearTimeout(timeout);
+    const timeout = setTimeout(() => { setToast(undefined); }, 10_000);
+    return () => { clearTimeout(timeout); };
   }, [toast, toastError, busy, toastFocused]);
 
   const simulation = {
     job, result: simulationResult, missing: simulationMissing, error: jobQuery.error,
     retry: jobQuery.retry, dismiss: dismissSimulation,
   };
+  const watchToastFocus = useCallback((node: HTMLDivElement | null) => {
+    toastElement.current = node;
+    if (!node) return;
+    const enter = () => { setToastFocused(true); };
+    const leave = (event: FocusEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !node.contains(event.relatedTarget)) setToastFocused(false);
+    };
+    node.addEventListener("focusin", enter);
+    node.addEventListener("focusout", leave);
+    return () => {
+      toastElement.current = null;
+      node.removeEventListener("focusin", enter);
+      node.removeEventListener("focusout", leave);
+    };
+  }, []);
   const noteTooLong = actorNoteTooLong(actorNote);
   const reasonTooLong = pending?.reason && new TextEncoder().encode(reason.trim()).length > 1000;
   return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, undoChange, report }}>
@@ -245,15 +262,13 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
       {header}
       <div className="sr-only" role="status" aria-atomic="true">{toast && `Change #${toast.id}. ${toast.message}${toast.undoable ? " Undo available." : ""}`}</div>
       {failure && <div className="office-toast"><ErrorPanel error={failure} /><button className="action" onClick={() => report(undefined)}>Dismiss error</button></div>}
-      {toast && <div ref={toastElement} className="office-toast" onFocus={() => setToastFocused(true)} onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setToastFocused(false);
-      }}>
+      {toast && <div className="office-toast" ref={watchToastFocus}>
         <div>
           <p>{toast.message}</p>
           {toastError && <div className="mt-2"><ErrorPanel error={toastError} /></div>}
         </div>
         <div className="cluster">
-          {toast.undoable && <button className="action primary" type="button" onClick={undo} aria-disabled={busy || Boolean(pending) || Boolean(receipt)}>Undo</button>}
+          {toast.undoable && <button className="action primary" type="button" onClick={() => { void undo(); }} aria-disabled={busy || Boolean(pending) || Boolean(receipt)}>Undo</button>}
           <button className="action" type="button" disabled={busy} onClick={dismiss}>Dismiss</button>
         </div>
       </div>}
@@ -271,17 +286,17 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
           {pending.content && <div className="text-muted">{pending.content}</div>}
         </div>
         {pending.phrase && <label className="form-label">Type {pending.phrase} to continue
-          <input className="field" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} />
+          <input className="field" value={typed} onChange={(event) => { setTyped(event.target.value); }} autoComplete="off" spellCheck={false} />
         </label>}
         {pending.reason && <label className="form-label">{pending.reason.label}
-          <input className="field" aria-invalid={Boolean(reasonTooLong)} value={reason} onChange={(event) => setReason(event.target.value)} required />
+          <input className="field" aria-invalid={Boolean(reasonTooLong)} value={reason} onChange={(event) => { setReason(event.target.value); }} required />
         </label>}
         {pending.actorNote !== undefined && <ActorNote value={actorNote} change={setActorNote} />}
         {reasonTooLong && <p role="alert" className="text-loss">Keep the reason within 1,000 bytes.</p>}
         <div className="cluster justify-end">
-          <button className="action" ref={cancel} type="button" onClick={() => finish(false)}>Cancel</button>
+          <button className="action" ref={cancel} type="button" onClick={() => { finish(false); }}>Cancel</button>
           <button className={`action ${pending.danger ? "danger" : "primary"}`} type="submit"
-            disabled={Boolean(noteTooLong || reasonTooLong || (pending.phrase && typed !== pending.phrase) || (pending.reason && !reason.trim()))}>{pending.label ?? "Confirm"}</button>
+            disabled={noteTooLong || Boolean(reasonTooLong) || Boolean(pending.phrase && typed !== pending.phrase) || Boolean(pending.reason && !reason.trim())}>{pending.label ?? "Confirm"}</button>
         </div>
       </form>}
     </dialog>
@@ -308,16 +323,16 @@ export function asError(cause: unknown) {
 
 export function useOfficeQuery<T>(key: string, fetchData: (signal: AbortSignal) => Promise<T>, interval = 0, resource?: Resource) {
   const { versions } = useOffice();
-  const version = `${versions.all ?? 0}:${resource ? versions[resource] ?? 0 : 0}`;
-  const query = useQuery(key, async (signal) => ({ value: await fetchData(signal), version }), interval);
+  const version = `${String(versions.all ?? 0)}:${String(resource ? versions[resource] ?? 0 : 0)}`;
+  const { retry, ...query } = useQuery(key, async (signal) => ({ value: await fetchData(signal), version }), interval);
   const previous = useRef(version);
   useEffect(() => {
     if (previous.current !== version) {
       previous.current = version;
-      query.retry();
+      retry();
     }
-  }, [query.retry, version]);
-  return { ...query, data: query.data?.value, refreshing: query.data !== undefined && query.data.version !== version };
+  }, [retry, version]);
+  return { ...query, retry, data: query.data?.value, refreshing: query.data !== undefined && query.data.version !== version };
 }
 
 export function useOfficeAction(...resources: Resource[]) {

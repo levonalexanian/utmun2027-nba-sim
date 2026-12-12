@@ -10,7 +10,7 @@ import { OfficeProvider, useOfficeAction, useOfficeQuery } from "./context";
 function Editor() {
   const action = useOfficeAction();
   return <main tabIndex={-1} id="office-main">
-    <button type="button" onClick={() => void action.run(async () => ({ auditId: 1, undoable: true, data: {} }), "Saved.")}>Apply change</button>
+    <button type="button" onClick={() => void action.run(() => Promise.resolve({ auditId: 1, undoable: true, data: {} }), "Saved.")}>Apply change</button>
   </main>;
 }
 
@@ -23,19 +23,22 @@ async function saved(office = api.office("fixture")) {
   render(<StatusProvider><OfficeProvider api={office} header={null}><Editor /></OfficeProvider></StatusProvider>);
   const trigger = screen.getByRole("button", { name: "Apply change" });
   trigger.focus();
-  await act(async () => { fireEvent.click(trigger); });
+  await act(() => {
+    fireEvent.click(trigger);
+    return Promise.resolve();
+  });
   return trigger;
 }
 
 it("keeps the Undo toast visible while focused and restores focus when dismissed", async () => {
   const trigger = await saved();
   const undo = screen.getByRole("button", { name: "Undo" });
-  act(() => undo.focus());
-  act(() => vi.advanceTimersByTime(15_000));
+  act(() => { undo.focus(); });
+  act(() => { vi.advanceTimersByTime(15_000); });
   expect(document.activeElement).toBe(undo);
   expect(screen.getByText("Saved.")).toBeTruthy();
   const dismiss = screen.getByRole("button", { name: "Dismiss" });
-  act(() => dismiss.focus());
+  act(() => { dismiss.focus(); });
   fireEvent.click(dismiss);
   expect(document.activeElement).toBe(trigger);
   expect(screen.queryByText("Saved.")).toBeNull();
@@ -43,9 +46,9 @@ it("keeps the Undo toast visible while focused and restores focus when dismissed
 
 it("dismisses an unattended toast after ten seconds", async () => {
   await saved();
-  act(() => vi.advanceTimersByTime(9_999));
+  act(() => { vi.advanceTimersByTime(9_999); });
   expect(screen.getByText("Saved.")).toBeTruthy();
-  act(() => vi.advanceTimersByTime(1));
+  act(() => { vi.advanceTimersByTime(1); });
   expect(screen.queryByText("Saved.")).toBeNull();
 });
 

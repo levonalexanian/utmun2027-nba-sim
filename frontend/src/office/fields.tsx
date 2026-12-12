@@ -1,7 +1,11 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, SubmitEvent } from "react";
 import { TeamSelect } from "../public/components";
 import { useTeamNames } from "../public/data";
 import { ErrorPanel } from "../ui/ui";
+
+export function submitAsync(handler: (event: SubmitEvent<HTMLFormElement>) => Promise<void>) {
+  return (event: SubmitEvent<HTMLFormElement>) => { void handler(event); };
+}
 
 export function TeamOptions({ teams, children }: { teams: ReturnType<typeof useTeamNames>; children: ReactNode }) {
   return <>

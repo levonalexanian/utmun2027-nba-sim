@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -16,7 +17,7 @@ const { admin, publicRead } = vi.hoisted(() => ({
 vi.mock("../api/client", async () => {
   const { createClient } = await import("../api/create-client");
   const transport: Transport = async <T,>(path: string, options?: RequestOptions) =>
-    (path.startsWith("/admin/") ? admin(path, options) : publicRead(path, options)) as T;
+    Promise.resolve((path.startsWith("/admin/") ? admin(path, options) : publicRead(path, options)) as T);
   return { fixtureMode: false, api: createClient(transport) };
 });
 
@@ -34,7 +35,11 @@ function open(path: string) {
 
 const dialog = (name: string) => screen.findByRole("dialog", { name });
 const disabled = (button: HTMLElement) => (button as HTMLButtonElement).disabled;
-const panel = (name: string) => within(screen.getByRole("heading", { name }).closest("section")!);
+function panel(name: string) {
+  const section = screen.getByRole("heading", { name }).closest("section");
+  assert(section, "Expected a section for " + name);
+  return within(section);
+}
 const get = (name: string | RegExp) => screen.getByRole("button", { name });
 
 function calls(path: string, method: NonNullable<RequestOptions["method"]> = "GET") {
@@ -328,9 +333,9 @@ describe("Simulation recovery", () => {
     expect(calls("/admin/simulate", "POST")).toHaveLength(1);
     expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
-    await user.click(screen.getByText(`Committed box scores · ${committed.gameIds.length}`));
+    await user.click(screen.getByText(`Committed box scores · ${String(committed.gameIds.length)}`));
     const links = panel("Simulation result").getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${id}`));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(committed.gameIds.map((id) => `/games/${String(id)}`));
     expect(calls("/admin/simulate/4/cancel", "POST")).toHaveLength(cancelled ? 1 : 0);
     expect(calls("/admin/simulate", "POST")[0]?.body).toEqual(expect.objectContaining({ mode: "TO_END_OF_SEASON", confirmation: "FINISH", planVersion: "a".repeat(64) }));
   });
@@ -386,7 +391,7 @@ describe("Simulation recovery", () => {
 
   it("clears a missing job receipt, links to the audit log, and allows another run", async () => {
     sessionStorage.setItem("league-office-simulation-job", "77");
-    let reject: (error: Error) => void = () => {};
+    let reject: (error: Error) => void = () => { throw new Error("The test promise is not initialized."); };
     const response = new Promise((_resolve, fail) => { reject = fail; });
     admin.mockImplementation((path, options) => {
       if (!options?.method && path === "/admin/overview") return overview;
@@ -399,11 +404,11 @@ describe("Simulation recovery", () => {
     expect(screen.queryByRole("button", { name: "Dismiss run" })).toBeNull();
     await screen.findByText("Simulates 12 games, days 8–8.");
     expect(disabled(get("Start simulation"))).toBe(true);
-    await waitFor(() => expect(calls("/admin/simulate/77")).toHaveLength(1));
+    await waitFor(() => { expect(calls("/admin/simulate/77")).toHaveLength(1); });
     reject(missing());
     expect((await screen.findByRole("link", { name: "View audit log" })).getAttribute("href")).toBe("/office/audit");
     expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
-    await waitFor(() => expect(disabled(get("Start simulation"))).toBe(false));
+    await waitFor(() => { expect(disabled(get("Start simulation"))).toBe(false); });
   });
 });
 
@@ -684,7 +689,8 @@ describe("Rollback previews", () => {
 describe("Roster corrections", () => {
   it("uses the league limits at the individual and total rotation boundaries", async () => {
     const team = recording.teamProfiles.BOS;
-    const fallback = publicRead.getMockImplementation()!;
+    const fallback = publicRead.getMockImplementation();
+    assert(fallback, "Expected the public API fixture.");
     publicRead.mockImplementation((path, options) => path === "/teams/BOS" ? {
       ...team, cap: { ...team.cap, maxStarters: 5, regulationMinutes: 48 },
       roster: team.roster.map((p, i) => ({ ...p, targetMinutes: i < 5 ? 48 : null })),
@@ -728,7 +734,8 @@ describe("Roster corrections", () => {
       }
       return unexpected(path, options);
     });
-    const fallback = publicRead.getMockImplementation()!;
+    const fallback = publicRead.getMockImplementation();
+    assert(fallback, "Expected the public API fixture.");
     publicRead.mockImplementation((path, options) => {
       if (path === "/players/jayson-tatum") return { ...tatum, player: { ...tatum.player, team: moved ? "LAL" : "BOS" }, contract };
       if (path === "/teams/BOS") return team;
@@ -737,7 +744,7 @@ describe("Roster corrections", () => {
     const user = open("/office/rosters");
     await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
     await user.selectOptions(await screen.findByRole("combobox", { name: "Player" }), "jayson-tatum");
-    const edit = await screen.findByRole("spinbutton", { name: "Final season" }) as HTMLInputElement;
+    const edit = await screen.findByRole<HTMLInputElement>("spinbutton", { name: "Final season" });
     await user.clear(edit);
     await user.type(edit, "2027");
     await user.type(screen.getByLabelText("Private reason"), "Correct the paper contract.");
@@ -767,7 +774,7 @@ describe("Roster corrections", () => {
 describe("Office write coordination", () => {
   it("waits for a write before offering Undo and drops an action that the server marks stale", async () => {
     const entry = auditEntry();
-    let complete: (value: unknown) => void = () => {};
+    let complete: (value: unknown) => void = () => { throw new Error("The test promise is not initialized."); };
     const pending = new Promise((resolve) => { complete = resolve; });
     admin.mockImplementation((path, options) => {
       if (!options?.method && path === "/admin/overview") return overview;
@@ -779,13 +786,13 @@ describe("Office write coordination", () => {
       return unexpected(path, options);
     });
     const user = open("/office/settings");
-    const maximum = await screen.findByLabelText("Maximum roster size") as HTMLInputElement;
+    const maximum = await screen.findByLabelText<HTMLInputElement>("Maximum roster size");
     await user.clear(maximum);
     await user.type(maximum, "16");
     await user.type(screen.getByLabelText("Reason"), "Committee vote.");
     await user.click(get("Save league limits"));
     await confirm(user, "Change league limits?", "Save limits");
-    await waitFor(() => expect(disabled(maximum)).toBe(true));
+    await waitFor(() => { expect(disabled(maximum)).toBe(true); });
     await user.click(screen.getByRole("link", { name: "Audit Log" }));
     const reason = await screen.findByRole("textbox", { name: "Reason" });
     expect((reason as HTMLInputElement).disabled).toBe(true);
@@ -841,7 +848,8 @@ describe("Office refreshes", () => {
       ...player, openingSalaryCost: player.salaryCost, activeSalaryCost: player.salaryCost,
     }));
     let team = { ...baseline, roster, tactics: null, staff: [] } as TeamDetail;
-    const fallback = publicRead.getMockImplementation()!;
+    const fallback = publicRead.getMockImplementation();
+    assert(fallback, "Expected the public API fixture.");
     publicRead.mockImplementation((path, options) => path === "/teams/BOS" ? team : fallback(path, options));
     admin.mockImplementation((path, options) => {
       if (!options?.method && path === "/admin/overview") return overview;
@@ -854,7 +862,7 @@ describe("Office refreshes", () => {
     const user = open("/office/tactics");
     await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
     await user.type(await screen.findByLabelText("Tactics notes"), "Try a bigger lineup.");
-    const coachName = panel("Head coach").getByLabelText("Staff name") as HTMLInputElement;
+    const coachName = panel("Head coach").getByLabelText<HTMLInputElement>("Staff name");
     await user.type(coachName, coach.name);
     await user.click(panel("Head coach").getByRole("button", { name: "Save staff · BOS Head coach" }));
     await confirm(user, "Apply BOS · Head coach assignment?", "Apply staff");
@@ -865,7 +873,7 @@ describe("Office refreshes", () => {
   });
 
   it("reconciles a simulation while staff are on a different Office page", async () => {
-    let complete: (result: unknown) => void = () => {};
+    let complete: (result: unknown) => void = () => { throw new Error("The test promise is not initialized."); };
     const progress = new Promise((resolve) => { complete = resolve; });
     sessionStorage.setItem("league-office-simulation-job", "4");
     admin.mockImplementation((path, options) => {
