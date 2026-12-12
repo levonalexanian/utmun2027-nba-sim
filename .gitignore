@@ -12,7 +12,12 @@ _opam/
 *.tfstate
 *.tfstate.*
 *.tfplan
-.env.local
+*.tfvars
+*.tfvars.json
+.env
+.env.*
+!.env.example
+nba-infra.env
 
 # OS / editors
 .DS_Store
@@ -24,3 +29,5 @@ _opam/
 *.db-wal
 *.db-shm
 *.db-journal
+*.db.lock
+*.db.undo.tar.gz
