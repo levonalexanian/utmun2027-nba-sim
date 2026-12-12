@@ -84,8 +84,10 @@ export function releasedResults(games: Game[]) {
   return games.filter((game) => scorePresentation(game).final);
 }
 
-export function ScoreRows({ game, records }: { game: Game; records?: Record<string, Standing> }) {
-  const { final } = scorePresentation(game);
+export function ScoreRows({ game, records, presentation = scorePresentation(game) }: {
+  game: Game; records?: Record<string, Standing>; presentation?: ReturnType<typeof scorePresentation>;
+}) {
+  const { final } = presentation;
   const rows = [[game.awayTeam, game.awayScore, game.homeScore], [game.homeTeam, game.homeScore, game.awayScore]] as const;
   return <div className="score-rows">
     {rows.map(([team, score, other], index) => {
@@ -101,13 +103,14 @@ export function ScoreRows({ game, records }: { game: Game; records?: Record<stri
 }
 
 export function ScoreTile({ game, records, detail }: { game: Game; records?: Record<string, Standing>; detail?: string }) {
-  const { status, label } = scorePresentation(game);
+  const presentation = scorePresentation(game);
+  const { status, label } = presentation;
   return <Link to={`/games/${game.id}`} className="panel score-tile" aria-label={detail ? `${detail}. ${label}` : label}>
     <div className="score-tile-head">
       <span className="eyebrow">{detail ? `${detail} · ${status}` : status}</span>
       <span className="text-muted" aria-hidden="true">↗</span>
     </div>
-    <ScoreRows game={game} records={records} />
+    <ScoreRows game={game} records={records} presentation={presentation} />
   </Link>;
 }
 

@@ -216,7 +216,7 @@ export async function lottery(office: Page, delegate: Page, projector: Page, yea
       await delegate.bringToFront();
       await delegate.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await expect(panel(delegate, "Lottery results").getByRole("listitem")).toHaveCount(17 - number);
-      if (number === 16 || number === 8 || number === 1) {
+      if (number % 3 === 1 || number === 8) {
         await projector.bringToFront();
         const label = projector.getByText("Lottery reveal · No. " + number, exact);
         await expect(label).toBeVisible();

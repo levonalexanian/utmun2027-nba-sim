@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate, useRoutes } from "react-router";
 import { parseInteger } from "../public/data";
 import { Empty } from "../ui/ui";
@@ -15,13 +15,29 @@ function Board({ BoardView, index }: { BoardView: (typeof boards)[number][1]; in
   const { search } = useLocation();
   const navigate = useNavigate();
   const rotate = parseInteger(new URLSearchParams(search).get("rotate"), 5, 2_147_483);
+  const [playing, setPlaying] = useState(false);
+  const [due, setDue] = useState(false);
   useEffect(() => {
     if (rotate === undefined) return;
+    let timer: number | undefined;
+    function restart() {
+      window.clearTimeout(timer);
+      setDue(false);
+      if (!document.hidden) timer = window.setTimeout(() => setDue(true), rotate! * 1000);
+    }
+    restart();
+    document.addEventListener("visibilitychange", restart);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", restart);
+    };
+  }, [rotate, search]);
+  useEffect(() => {
+    if (!due || playing || document.hidden) return;
     const [next] = boards[(index + 1) % boards.length];
-    const id = window.setTimeout(() => navigate(`/screen/${next}${search}`, { replace: true }), rotate * 1_000);
-    return () => window.clearTimeout(id);
-  }, [index, navigate, rotate, search]);
-  return <BoardView />;
+    void navigate(`/screen/${next}${search}`, { replace: true });
+  }, [due, playing, index, navigate, search]);
+  return <BoardView onPlaying={setPlaying} />;
 }
 
 const routes = [{
