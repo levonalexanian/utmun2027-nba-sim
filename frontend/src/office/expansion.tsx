@@ -24,7 +24,7 @@ function ProtectionForm({ team, saved }: { team: string; saved: string[] }) {
       </label></li>)}
     </ul>
     {action.error && <ErrorPanel error={action.error} />}
-    <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || !edited} onClick={async () => {
+    <button type="button" className="action primary" disabled={selected.length !== 8 || action.busy || selected.every((slug, index) => slug === saved[index])} onClick={async () => {
       if (await action.run(() => action.api.protections(team, selected), `${team} protections saved.`)) setEdited(undefined);
     }}>Save protected eight</button>
   </>}</OfficeQueryView>;
@@ -86,7 +86,7 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
       {active && !draft.firstTeam && <button type="button" className="action primary" disabled={action.busy || !draft.protectionsLockedAt}
         onClick={() => void action.run(action.api.coinToss, "First selection decided.", { title: "Run the expansion coin toss?", label: "Toss coin" })}>Toss coin</button>}
       {active && !!draft.picks.length && <button type="button" className="action" disabled={action.busy} onClick={() => void action.run(
-        action.api.undoExpansionPick, "Expansion pick undone.", { title: "Undo the most recent expansion selection?", label: "Undo pick" },
+        () => action.api.undoExpansionPick(draft.picks.at(-1)!.id), "Expansion pick undone.", { title: "Undo the most recent expansion selection?", label: "Undo pick" },
       )}>Undo last pick</button>}
     </div>
     {action.error && <ErrorPanel error={action.error} />}

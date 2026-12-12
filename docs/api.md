@@ -227,7 +227,7 @@ Use the signed Joint Private Directive (JPD) to confirm the trade participants a
 | POST `/expansion/lock` | `{}` | `Write<Expansion>` |
 | POST `/expansion/coin-toss` | `{}` | `Write<Expansion>` |
 | POST `/expansion/picks` | `{"playerSlug":"player-i","team":"SEA"}` | 201 `Write<Expansion>` |
-| POST `/expansion/picks/undo` | `{}` | `Write<Expansion>` |
+| POST `/expansion/picks/undo` | `{"expectedPickId":24}` | `Write<Expansion>` |
 | GET `/draft` | | `Draft` with private lottery slots and unrevealed pick positions |
 | POST `/lottery/run` | `{}` | `Write<Draft>` |
 | POST `/lottery/reveal` | `{"count":1,"expectedRevealedCount":0,"expectedSeasonYear":2027}`, count defaults to 1 | `Write<Draft>` |

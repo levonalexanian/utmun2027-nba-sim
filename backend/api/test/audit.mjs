@@ -141,3 +141,49 @@ rehearsal("Unseeded lists and opening expansion return uncached errors", async (
   assert.equal((await get("/teams")).teams.length, 32);
   assert.equal((await get("/admin/expansion")).seasonYear, 2026);
 }, { empty: true });
+
+rehearsal("Lock, pick and undo preserve a feasible expansion board", async ({ get, write, database }) => {
+  const board = () => get("/admin/expansion");
+  const pick = (draft, player, status) => write("/expansion/picks", { playerSlug: player.slug, team: draft.onTheClock }, status);
+  await write("/expansion/coin-toss", {}, 409);
+  assert.equal((await board()).onTheClock, null);
+  assert.equal((await board()).firstTeam, null);
+  assert.deepEqual((await get("/admin/audit")).entries, []);
+  const save = (playerSlugs, status) => write("/expansion/protections/ATL", { playerSlugs }, status, "PUT");
+  const slugs = (await get("/teams/ATL")).roster.map(p => p.slug);
+  for (const values of [slugs.slice(0, 7), slugs.slice(0, 9), Array(8).fill(slugs[0])])
+    assert.equal((await save(values, 400)).error.details.field, "playerSlugs");
+  const saved = await save(slugs.slice(0, 8));
+  await save(slugs.slice(0, 8), 409);
+  assert.equal((await get("/admin/audit")).entries[0].id, saved.auditId);
+  database(db => db.exec(`
+    INSERT OR IGNORE INTO ExpansionProtection(seasonId, teamId, playerId, slot)
+      SELECT currentSeasonId,teamId,playerId,rotationOrder FROM RosterSpot, LeagueSettings WHERE rotationOrder<=8;
+    UPDATE PlayerContract SET salaryCost=2 WHERE playerId IN (SELECT playerId FROM RosterSpot
+      JOIN Team ON Team.id=teamId WHERE abbreviation='ATL' AND rotationOrder>8);
+  `));
+  const limits = (values, status) => write("/settings", { confirmation: "CAPS", reason: "Test expansion", ...values }, status, "PATCH");
+  await limits({ maxIndividualSalary: 1 });
+  assert.deepEqual((await write("/expansion/lock", {}, 409)).error.details.teams, ["ATL"]);
+  assert.ok(!(await board()).available.some(p => p.team === "ATL"));
+  await limits({ maxIndividualSalary: 2, salaryCap: 12 });
+  await write("/expansion/lock");
+  await limits({ maxIndividualSalary: 1 }, 409);
+  let draft = (await write("/expansion/coin-toss")).data;
+  const audit = await get("/admin/audit");
+  await pick(draft, draft.available.find(p => p.team === "ATL"), 409);
+  assert.deepEqual(await board(), draft);
+  assert.deepEqual(await get("/admin/audit"), audit);
+  assert.equal((await get("/teams/ATL")).roster.length, 15);
+  assert.equal((await get("/teams/" + draft.firstTeam)).roster.length, 0);
+  for (let i = 0; i < 2; ++i) draft = (await pick(draft, draft.available.find(p => p.salaryCost === 1), 201)).data;
+  const expectedPickId = draft.picks.at(-1).id;
+  await write("/expansion/picks/undo", { expectedPickId });
+  await write("/expansion/picks/undo", { expectedPickId }, 409);
+  draft = await board();
+  assert.equal(draft.picks.length, 1);
+  while (draft.picks.length < 24) draft = (await pick(draft, draft.available.find(p => p.salaryCost === 1), 201)).data;
+  await limits({ salaryCap: 11 });
+  await write("/expansion/picks/undo", { expectedPickId: draft.picks.at(-1).id }, 409);
+  assert.equal((await board()).picks.length, 24);
+});

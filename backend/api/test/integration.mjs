@@ -375,7 +375,7 @@ async function expansion(context, teams, recovery = false) {
     assert.equal(announcement.playerSlug, first.slug);
     const destination = rosterAndContract().teamId;
     database((db) => db.prepare("UPDATE RosterSpot SET teamId=? WHERE playerId=?").run(original.teamId, first.id));
-    assert.equal((await write("/expansion/picks/undo", {}, 409)).error.code, "ROSTER_CHANGED");
+    assert.equal((await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id }, 409)).error.code, "ROSTER_CHANGED");
     const blocker = database((db) => {
       db.prepare("UPDATE RosterSpot SET teamId=? WHERE playerId=?").run(destination, first.id);
       return db.prepare("SELECT * FROM RosterSpot WHERE teamId=? AND rotationOrder IS NOT NULL LIMIT 1").get(original.teamId);
@@ -383,7 +383,7 @@ async function expansion(context, teams, recovery = false) {
     const moveBlocker = (order) => database((db) => assert.equal(db.prepare("UPDATE RosterSpot SET rotationOrder=? WHERE playerId=?")
       .run(order, blocker.playerId).changes, 1));
     moveBlocker(original.rotationOrder);
-    assert.equal((await write("/expansion/picks/undo", {}, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
+    assert.equal((await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id }, 409)).error.code, "ROTATION_SLOT_OCCUPIED");
     moveBlocker(blocker.rotationOrder);
     const rollback = await write(`/snapshots/${checkpoint.auditId}/rollback`, { confirmation: "ROLLBACK", reason: "Before expansion pick" });
     assert.equal((await admin("/expansion")).picks.length, 0);
@@ -393,7 +393,7 @@ async function expansion(context, teams, recovery = false) {
     await write(`/audit/${rollback.auditId}/undo`);
     assert.equal((await admin("/expansion")).picks.length, 1);
     assert.deepEqual(await published(), announcement);
-    state = (await write("/expansion/picks/undo")).data;
+    state = (await write("/expansion/picks/undo", { expectedPickId: state.picks[0].id })).data;
     assert.equal(state.picks.length, 0);
     assert.deepEqual(rosterAndContract(), original);
     assert.equal(state.onTheClock, state.firstTeam);

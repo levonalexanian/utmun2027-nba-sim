@@ -115,3 +115,11 @@ let () =
   time := 110;
   exhaust (send `PATCH) 90;
   send `GET ()
+
+let () =
+  let split first_room second_room =
+    League_api__Expansion.completion_possible ~first_slots:1 ~second_slots:1
+      ~first_room ~second_room [ 1; 3 ]
+  in
+  assert (not (split 2 2));
+  assert (split 1 3)
