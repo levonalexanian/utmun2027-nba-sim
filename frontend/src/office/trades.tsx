@@ -1,3 +1,4 @@
+import { useOverview } from "./office-shell";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
@@ -276,8 +277,7 @@ function TradesWorkspace({ status, ready }: { status: Status; ready: boolean }) 
 }
 
 export function TradesPage() {
-  const { api } = useOffice();
-  const overview = useOfficeQuery("trade-overview", api.overview, 15_000);
+  const overview = useOverview();
   return <OfficeQueryView query={overview}>{({ status }) => <TradesWorkspace key={status.seasonYear} status={status}
     ready={!overview.error && !overview.refreshing} />}</OfficeQueryView>;
 }

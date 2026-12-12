@@ -1,3 +1,4 @@
+import { useOverview } from "./office-shell";
 import { useId, useState } from "react";
 import { api } from "../api/client";
 import type { Bid, OfficeFreeAgent } from "../api/types";
@@ -133,7 +134,7 @@ function AnnouncePlayer({ refreshing, preseason }: { refreshing: boolean; presea
 export function FreeAgencyPage() {
   const { api } = useOffice();
   const query = useOfficeQuery("office-agents", api.freeAgents, 5000, "free-agency");
-  const overview = useOfficeQuery("agents-overview", api.overview, 15_000);
+  const overview = useOverview();
   const settings = useOfficeQuery("agents-settings", api.settings, 15_000, "settings");
   const [search, setSearch] = useState("");
   const status = overview.data?.status;

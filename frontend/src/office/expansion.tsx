@@ -1,3 +1,4 @@
+import { useOverview } from "./office-shell";
 import { useState } from "react";
 import { api } from "../api/client";
 import { ApiError } from "../api/transport";
@@ -134,7 +135,7 @@ export function ExpansionPage() {
   const [selectedTeam, setSelectedTeam] = useState("");
   const [search, setSearch] = useState("");
   const query = useOfficeQuery("expansion", api.expansion, 5000, "expansion");
-  const overview = useOfficeQuery("expansion-overview", api.overview, 15_000);
+  const overview = useOverview();
   return <>
     <PageTitle title="Expansion draft" detail="Protected rosters and the 24 alternating Seattle and Las Vegas selections." />
     <OfficeQueryView query={overview}>{({ status }) => <OfficeQueryView query={query}>{(draft) =>

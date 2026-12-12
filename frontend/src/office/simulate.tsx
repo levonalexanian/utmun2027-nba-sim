@@ -1,3 +1,4 @@
+import { useOverview } from "./office-shell";
 import { useState } from "react";
 import { ApiError } from "../api/transport";
 import { Link } from "react-router";
@@ -153,7 +154,7 @@ const noGames: Game[] = [];
 
 export function SimulatePage() {
   const office = useOffice();
-  const overview = useOfficeQuery("sim-overview", office.api.overview, 15_000, "overview");
+  const overview = useOverview();
   const { result, missing, job, dismiss } = office.simulation;
   const status = overview.data?.status;
   const post = Boolean(status && isPostseason(status.phase));

@@ -1,10 +1,11 @@
+import { useOverview } from "./office-shell";
 import { Link } from "react-router";
 import type { Phase, Status } from "../api/types";
 import { seasonLabel, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { AuditRows } from "./audit";
-import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
+import { useOfficeAction } from "./context";
 
 const phaseOrder: Phase[] = ["EXPANSION_DRAFT", "OFFSEASON", "DRAFT_LOTTERY", "DRAFT", "FREE_AGENCY", "REGULAR_SEASON", "PLAY_IN", "PLAYOFFS", "COMPLETE"];
 
@@ -32,8 +33,7 @@ function PhaseControl({ status, disabled }: { status: Status; disabled: boolean 
 }
 
 export function Dashboard() {
-  const { api } = useOffice();
-  const query = useOfficeQuery("overview", api.overview, 15_000, "overview");
+  const query = useOverview();
   return <>
     <PageTitle title="Dashboard" />
     <OfficeQueryView query={query}>{({ status, pendingTrades, pendingBids, lastSimulation, audit }) => <>

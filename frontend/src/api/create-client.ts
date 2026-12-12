@@ -88,10 +88,14 @@ export function createClient(request: Transport) {
     freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; maxIndividualSalary?: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
     transactions: (query?: TransactionQuery & { season?: number }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>("/transactions", query, signal),
     popularity: (signal?: AbortSignal, query?: SeasonalPage) => get<Popularity>("/popularity", query, signal),
-    office(token: string, unauthorized?: () => void) {
+    office(token: string, unauthorized?: () => void, session?: AbortSignal) {
       async function admin<T>(path: string, options: RequestOptions = {}) {
+        session?.throwIfAborted();
+        const signal = session && options.signal ? AbortSignal.any([session, options.signal]) : session ?? options.signal;
         try {
-          return await request<T>(`/admin${path}`, { ...options, token });
+          const response = await request<T>(`/admin${path}`, { ...options, signal, token });
+          signal?.throwIfAborted();
+          return response;
         } catch (error) {
           options.signal?.throwIfAborted();
           if (error instanceof ApiError && error.status === 401) unauthorized?.();

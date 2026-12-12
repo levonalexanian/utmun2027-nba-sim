@@ -1,3 +1,4 @@
+import { useOverview } from "./office-shell";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { Contract, Rotation, Staff, Status, Tactics, TeamDetail } from "../api/types";
@@ -180,8 +181,7 @@ function ContractEditor({ player, fromTeam, league, onRelease }: {
 }
 
 export function RostersPage() {
-  const { api } = useOffice();
-  const overview = useOfficeQuery("roster-overview", api.overview, 15_000);
+  const overview = useOverview();
   return <TeamTool title="Rosters" empty="Select a team to edit its roster.">{(data) =>
     <OfficeQueryView query={overview}>{({ status }) =>
       <RosterEditor key={`${data.team.abbreviation}:${status.seasonYear}`} {...data} status={status} />}</OfficeQueryView>}
