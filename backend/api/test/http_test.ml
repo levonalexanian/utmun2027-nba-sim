@@ -30,24 +30,25 @@ let () =
         incr loads;
         source)
   in
-  let waiters = List.init 32 (fun _ -> request ip "/standings") in
+  let waiters = List.init 256 (fun _ -> request ip "/standings") in
   assert (!loads = 1);
-  (match request ip "/standings" with
-  | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
-  | _ -> failwith "Cache accepted a thirty-third waiter from one client");
-  let total_waiters =
-    List.concat_map
-      (fun other_ip -> List.init 32 (fun _ -> request other_ip "/standings"))
-      [ "192.0.2.11"; "192.0.2.12"; "192.0.2.13" ]
+  let limited path =
+    match request ip path with
+    | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
+    | _ -> failwith "Exceeded the cache budget"
   in
-  (match request "192.0.2.14" "/standings" with
-  | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
-  | _ -> failwith "Cache accepted more than 128 waiters");
+  limited "/standings";
+  let total_waiters =
+    List.init 7 (fun i -> List.init 256 (fun _ -> request ip (string_of_int i)))
+    |> List.concat
+  in
+  assert (!loads = 8);
+  limited "/other";
   let canceled = List.hd waiters in
   Lwt.cancel canceled;
   assert (Lwt.state canceled = Lwt.Fail Lwt.Canceled);
   let replacement = request ip "/standings" in
-  assert (!loads = 1);
+  assert (!loads = 8);
   Lwt.wakeup_later finish `Null;
   Lwt_main.run
     (Lwt.join
@@ -152,7 +153,7 @@ let () =
       in
       let public = Http.public_budget ~now:(fun () -> !now) () in
       let visit () = Http.limit public (Http.client local) in
-      for _ = 1 to 600 do
+      for _ = 1 to 1200 do
         visit ()
       done;
       limited visit;
@@ -228,3 +229,45 @@ let () =
   assert (retry.body = "3");
   assert (Lwt_main.run (read "extra" (fun () -> assert false)) = retry);
   drained cache
+
+let () =
+  List.iter
+    (fun newest_first ->
+      let now = ref 0. in
+      let cache = Http.cache ~clock:(fun () -> !now) () in
+      let loads = ref 0 in
+      let get result =
+        Http.cached cache "ip" ("/api/standings", []) (fun () ->
+            incr loads;
+            result)
+      in
+      let old, old_done = Lwt.wait () and fresh, fresh_done = Lwt.wait () in
+      let prior = get old in
+      Http.invalidate cache;
+      let current = get fresh in
+      let finish_old () = Lwt.wakeup old_done (`Int 1) in
+      let finish_new () = Lwt.wakeup fresh_done (`Int 2) in
+      if newest_first then finish_new () else finish_old ();
+      let joined = get (Lwt.return `Null) in
+      if newest_first then finish_old () else finish_new ();
+      let check p s = assert ((Lwt_main.run p).Http.body = s) in
+      check prior "1";
+      check current "2";
+      check joined "2";
+      assert (
+        cache.active = 0 && cache.fills = 0
+        && Hashtbl.length cache.pending_by_ip = 0);
+      for i = 1 to 300 do
+        ignore
+          (Lwt_main.run
+             (Http.cached cache "ip"
+                ("/api/players/" ^ string_of_int i, [])
+                (fun () -> Lwt.return `Null)))
+      done;
+      now := 29.999;
+      check (get (Lwt.return `Null)) "2";
+      assert (!loads = 2);
+      now := 30.;
+      check (get (Lwt.return `Null)) "null";
+      assert (!loads = 3))
+    [ true; false ]

@@ -67,7 +67,7 @@ let buckets ?(now = fun () -> int_of_float (Unix.gettimeofday ())) ~limit
     ~seconds () =
   { counts = Hashtbl.create 64; window = 0; limit; seconds; now }
 
-let public_budget ?now () = buckets ?now ~limit:600 ~seconds:10 ()
+let public_budget ?now () = buckets ?now ~limit:1200 ~seconds:10 ()
 
 let rate_limited delay =
   Error.raise
@@ -94,18 +94,45 @@ let limit buckets key =
 type cache_entry = { body : string; etag : string; expires : float }
 type cache_key = string * (string * string) list
 
+module Recency = Map.Make (Int)
+
+type tier = {
+  values : (cache_key, cache_entry * int) Hashtbl.t;
+  capacity : int;
+  mutable order : cache_key Recency.t;
+  mutable tick : int;
+}
+
+let tier capacity =
+  {
+    values = Hashtbl.create capacity;
+    capacity;
+    order = Recency.empty;
+    tick = 0;
+  }
+
+type pending = { result : cache_entry Lwt.t; mutable waiters : int }
+
 type cache = {
-  values : (cache_key, cache_entry) Hashtbl.t;
-  pending : (cache_key, cache_entry Lwt.t) Hashtbl.t;
+  panels : tier;
+  pages : tier;
+  clock : unit -> float;
+  misses : buckets;
+  pending : (cache_key, pending) Hashtbl.t;
   pending_by_ip : (string, int) Hashtbl.t;
   mutable active : int;
   mutable fills : int;
   mutable generation : int;
 }
 
-let cache () =
+let elapsed () = Mtime.Span.to_float_ns (Mtime_clock.elapsed ()) *. 1e-9
+
+let cache ?(clock = elapsed) () =
   {
-    values = Hashtbl.create 256;
+    panels = tier 64;
+    pages = tier 192;
+    clock;
+    misses = buckets ~limit:600 ~seconds:10 ();
     pending = Hashtbl.create 32;
     pending_by_ip = Hashtbl.create 32;
     active = 0;
@@ -115,34 +142,58 @@ let cache () =
 
 let invalidate cache =
   cache.generation <- cache.generation + 1;
-  Hashtbl.clear cache.values;
+  List.iter
+    (fun tier ->
+      Hashtbl.clear tier.values;
+      tier.order <- Recency.empty)
+    [ cache.panels; cache.pages ];
   Hashtbl.clear cache.pending
 
-let store cache key entry =
-  if Hashtbl.length cache.values >= 256 then (
-    let now = Unix.gettimeofday () in
-    let earliest = ref None in
-    Hashtbl.filter_map_inplace
-      (fun key entry ->
-        if entry.expires <= now then None
-        else (
-          (match !earliest with
-          | Some (_, expires) when expires <= entry.expires -> ()
-          | _ -> earliest := Some (key, entry.expires));
-          Some entry))
-      cache.values;
-    if Hashtbl.length cache.values >= 256 then
-      Option.iter (fun (key, _) -> Hashtbl.remove cache.values key) !earliest);
-  Hashtbl.replace cache.values key entry
+let select cache (path, args) =
+  if
+    args = []
+    || List.mem path [ "/api/leaders"; "/api/transactions"; "/api/popularity" ]
+  then
+    match path with
+    | "/api/status" | "/api/teams" | "/api/standings" | "/api/playoffs"
+    | "/api/draft" | "/api/leaders" | "/api/transactions" | "/api/popularity"
+    | "/api/schedule" ->
+        cache.panels
+    | _ -> cache.pages
+  else cache.pages
 
-let fill cache key produce =
+let store cache key entry =
+  let tier = select cache key in
+  (match Hashtbl.find_opt tier.values key with
+  | Some (_, tick) -> tier.order <- Recency.remove tick tier.order
+  | None when Hashtbl.length tier.values >= tier.capacity ->
+      let tick, victim = Recency.min_binding tier.order in
+      tier.order <- Recency.remove tick tier.order;
+      Hashtbl.remove tier.values victim
+  | None -> ());
+  tier.tick <- tier.tick + 1;
+  tier.order <- Recency.add tier.tick key tier.order;
+  Hashtbl.replace tier.values key (entry, tier.tick)
+
+let decrement counts ip =
+  match Hashtbl.find counts ip with
+  | 1 -> Hashtbl.remove counts ip
+  | count -> Hashtbl.replace counts ip (count - 1)
+
+let fill cache ip key produce =
   match Hashtbl.find_opt cache.pending key with
   | Some pending -> pending
   | None ->
-      if cache.fills >= 128 then rate_limited 1;
+      let in_flight =
+        Hashtbl.find_opt cache.pending_by_ip ip |> Option.value ~default:0
+      in
+      if cache.fills >= 128 || in_flight >= 32 then rate_limited 1;
+      limit cache.misses ip;
+      Hashtbl.replace cache.pending_by_ip ip (in_flight + 1);
       cache.fills <- cache.fills + 1;
       let generation = cache.generation in
-      let pending, wake = Lwt.wait () in
+      let result, wake = Lwt.wait () in
+      let pending = { result; waiters = 0 } in
       Hashtbl.add cache.pending key pending;
       Lwt.async (fun () ->
           let* result =
@@ -155,11 +206,12 @@ let fill cache key produce =
                   {
                     body;
                     etag = "\"" ^ etag ^ "\"";
-                    expires = Unix.gettimeofday () +. 30.;
+                    expires = cache.clock () +. 30.;
                   })
               (fun error -> Lwt.return (Error error))
           in
           cache.fills <- cache.fills - 1;
+          decrement cache.pending_by_ip ip;
           if cache.generation = generation then (
             Hashtbl.remove cache.pending key;
             Result.iter (store cache key) result);
@@ -168,22 +220,21 @@ let fill cache key produce =
       pending
 
 let cached cache ip key produce =
-  match Hashtbl.find_opt cache.values key with
-  | Some entry when entry.expires > Unix.gettimeofday () -> Lwt.return entry
+  match Hashtbl.find_opt (select cache key).values key with
+  | Some (entry, _) when entry.expires > cache.clock () ->
+      store cache key entry;
+      Lwt.return entry
   | _ ->
-      let in_flight =
-        Hashtbl.find_opt cache.pending_by_ip ip |> Option.value ~default:0
-      in
-      if cache.active >= 128 || in_flight >= 32 then rate_limited 1;
+      if cache.active >= 2048 then rate_limited 1;
+      let pending = fill cache ip key produce in
+      if pending.waiters >= 256 then rate_limited 1;
       cache.active <- cache.active + 1;
-      Hashtbl.replace cache.pending_by_ip ip (in_flight + 1);
+      pending.waiters <- pending.waiters + 1;
       Lwt.finalize
-        (fun () -> Lwt.protected (fill cache key produce))
+        (fun () -> Lwt.protected pending.result)
         (fun () ->
           cache.active <- cache.active - 1;
-          (match Hashtbl.find cache.pending_by_ip ip with
-          | 1 -> Hashtbl.remove cache.pending_by_ip ip
-          | count -> Hashtbl.replace cache.pending_by_ip ip (count - 1));
+          pending.waiters <- pending.waiters - 1;
           Lwt.return_unit)
 
 let matches etag header =
@@ -242,10 +293,34 @@ let validate_queries req names =
     pairs;
   Dream.set_field req Input.parameters pairs
 
+let cache_key path req =
+  let canonical (key, value) =
+    match key with
+    | "year" | "season" -> ("season", string_of_int (Input.parse_year key value))
+    | "limit" -> (key, string_of_int (Input.parse_int ~max:100 key value))
+    | "offset" ->
+        (key, string_of_int (Input.parse_int ~min:0 ~max:100000 key value))
+    | "day" -> (key, string_of_int (Input.parse_int ~max:10000 key value))
+    | "q" -> (key, Input.text ~max:80 key value)
+    | "team" -> (key, Input.team value)
+    | _ -> (key, value)
+  in
+  let args = Input.queries req in
+  if List.mem_assoc "year" args && List.mem_assoc "season" args then
+    Error.invalid ~field:"season" "Supply only one draft season.";
+  let defaults =
+    if path = "/api/leaders" then [ ("limit", "20"); ("stat", "PTS") ]
+    else [ ("limit", "50"); ("offset", "0") ]
+  in
+  ( path,
+    List.map canonical args
+    |> List.filter (fun pair -> not (List.mem pair defaults))
+    |> List.sort compare )
+
 let public cache produce req =
   let ip = client req in
   let path, _ = Dream.split_target (Dream.target req) in
-  let key = (path, List.sort compare (Input.queries req)) in
+  let key = cache_key path req in
   let* entry =
     cached cache ip key (fun () ->
         Db.read req (fun db -> transaction db (fun db -> produce db req)))

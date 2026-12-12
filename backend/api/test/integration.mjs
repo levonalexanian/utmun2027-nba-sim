@@ -43,7 +43,7 @@ async function authAndPublicLimits(context) {
   const otherIp = { "CF-Connecting-IP": "192.0.2.11" };
   await call("/standings", { headers: otherIp });
   await call("/schedule", { headers: otherIp });
-  for (const budget of [10, 600]) {
+  for (const budget of [10, 1200]) {
     for (let attempt = 0; ; attempt++) {
       assert.ok(attempt < 3, "Could not complete the HTTP burst in one window");
       const headers = { "CF-Connecting-IP": `192.0.2.${(budget === 10 ? 20 : 30) + attempt}` };
