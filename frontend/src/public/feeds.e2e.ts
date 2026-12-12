@@ -19,6 +19,7 @@ test("renders a staff reason as text on all surfaces", async ({ page }) => {
     await page.goto(path);
     await expect(page.getByText(reason).first()).toBeVisible();
     await expect(page.locator("#staff-message")).toHaveCount(0);
+    if (path !== "/office/audit") await expect(page.locator(".popularity-chart")).toHaveAccessibleName("Popularity moved from 50 to 67 across 1 update.");
   }
 });
 
@@ -85,6 +86,7 @@ test("shares the latest reading, charts chronological changes and focuses paged 
   await expect(page.locator(".popularity-meter .badge")).toHaveText("-15");
   await expect(page.locator(".popularity-meter p")).toHaveText("Second change");
   expect(await page.locator(".popularity-track i").evaluate((e) => (e as HTMLElement).style.left)).toBe("56%");
+  await expect(page.locator(".popularity-chart")).toHaveAccessibleName("Popularity moved from 50 to 41 across 2 updates.");
   await expect(page.locator(".popularity-chart polyline")).toHaveAttribute("points", "0,100 300,88 600,118");
   expect(requests).toHaveLength(1);
   await button(page, "Older changes").click();
