@@ -5,7 +5,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'nate-bittle', 1642927, 'Nate Bittle', 'C', NULL,
-    84, 210, '2003-06-03', 'USA',
+    84, 250, '2003-06-03', 'USA',
     'Oregon', 'Oregon', 2026,
     'Entered the 2026 draft from Oregon with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/nate-bittle'
 );

@@ -1,11 +1,11 @@
 INSERT INTO "Player" (
-    "slug", "name", "position",
+    "slug", "name", "position", "secondaryPosition",
     "heightInches", "weightLbs", "country",
     "previousTeam",
     "noHistoryReason"
 )
 VALUES (
-    'jakyi-miles', 'Jakyi Miles', 'SG',
+    'jakyi-miles', 'Jakyi Miles', 'SG', 'PG',
     76, 174, 'USA',
     'AZ Compass Prep',
     'High school prospect at AZ Compass Prep with no NBA regular-season appearances through 2025–26. https://www.ultimatenba.com/en/players/jakyi-miles/'
