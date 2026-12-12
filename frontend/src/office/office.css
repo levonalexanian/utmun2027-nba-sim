@@ -64,7 +64,6 @@
     .office .stats-table :is(th button,td a,th a,td button.action) { min-height: 30px; padding-block: 2px; }
   }
   .trade-verdict { position: sticky; bottom: 8px; z-index: 4; max-height: 44vh; overflow: auto; border-top-color: var(--color-rule); }
-  .office-main:has(:focus-visible) .trade-verdict:not(:focus-within) { position: static; }
   @media (min-width: 960px) {
     .office-shortcut { display: inline; }
   }

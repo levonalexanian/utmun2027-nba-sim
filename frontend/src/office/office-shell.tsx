@@ -74,10 +74,12 @@ export function OfficeShell({ children, pages }: { children: ReactNode; pages: r
     if (!container || !strip || !header) return;
     const reveal = () => {
       const field = document.activeElement;
-      if (!(field instanceof HTMLElement) || !field.closest(".office-main, .office-rail")) return;
+      if (!(field instanceof HTMLElement) || !field.matches(":focus-visible") || !field.closest(".office-main, .office-rail")) return;
       const top = header.getBoundingClientRect().bottom + 6;
       const bounds = field.getBoundingClientRect();
-      const bottom = window.innerHeight - 6;
+      const verdict = field.closest(".office-main")?.querySelector(".trade-verdict");
+      const verdictTop = verdict && !verdict.contains(field) ? verdict.getBoundingClientRect().top : window.innerHeight;
+      const bottom = Math.min(window.innerHeight, verdictTop) - 6;
       if (bounds.height > bottom - top) return;
       if (bounds.top < top) window.scrollBy(0, bounds.top - top);
       else if (bounds.bottom > bottom) window.scrollBy(0, bounds.bottom - bottom);
