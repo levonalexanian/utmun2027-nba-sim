@@ -16,6 +16,10 @@ The projector can open any of these paths directly.
 
 Append `?rotate=20` to rotate through the five views every 20 seconds. The projector shows results after League Office release.
 
+Run `make check-frontend` from the repository root for the checks CI runs. From this folder, run `npm run lint` to check TypeScript, React Hooks and JSX accessibility, `npm run format:check` to check Prettier formatting, or `npm run format` to apply it. Prettier skips generated API recordings and the npm lockfile.
+
+Typed ESLint uses the TypeScript 6 compiler API supported by typescript-eslint. `npm run typecheck` uses the TypeScript 7 compiler through the `typescript-native` package alias.
+
 Run `npm test` and `VITE_API_MODE=http npm run build` to verify the frontend and produce a live build. The build includes type checking. Run `npm run typecheck` for a standalone check.
 
 After installing dependencies, run `mise run setup-e2e` and `make e2e` at the repository root. The full three-day conference runs once in Chromium. Public, projector and focused Office layout checks run in Chromium and Firefox. The tests use a release build on loopback with a fresh scratch league. Set `E2E_SHOTS` to an absolute directory to save phase screenshots or `E2E_PORT` to change the default port of 18180.

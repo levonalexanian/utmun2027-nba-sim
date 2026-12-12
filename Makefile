@@ -123,7 +123,9 @@ e2e-run:
 		E2E_RUN_DIR="$$scratch" E2E_RESULTS_DIR="$$results" E2E_ADMIN_TOKEN=nba-playwright-scratch-database-only \
 			npm --prefix frontend run e2e
 
-check-frontend: ## Test and build the frontend
+check-frontend: ## Lint, check formatting, test, typecheck and build the frontend
+	npm --prefix frontend run lint
+	npm --prefix frontend run format:check
 	npm --prefix frontend test
 	npm --prefix frontend run build
 
