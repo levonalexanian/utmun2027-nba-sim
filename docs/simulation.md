@@ -6,12 +6,14 @@ deterministic model through `Game`, `Standings`, `Postseason`, `Lottery`, and `R
 
 ## Schedule and replay
 
-The schedule has 1,312 games on 164 calendar days, with eight games per day and
+A newly generated schedule has 1,312 games on 164 calendar days, with eight games per day and
 at most one game per team per day. Each team plays 41 home and 41 away games.
 Teams meet twice across conferences, four times within divisions, and three or
 four times elsewhere in their conference. Day 1 is October 20 of the season's
 start year. The engine persistence interface accepts date-based commands such as
 `Through_date`. The HTTP controls use the League Office simulation modes.
+Rescheduling can leave idle or partially filled days and extend the calendar.
+Use the stored game days and the simulation preview for progress estimates.
 The committee trade deadline coincides with the last regular-season day.
 [HTTP simulation controls](api.md#dashboard-simulation-and-phases)
 
@@ -50,7 +52,9 @@ fill the emergency lineup. The box score includes a DNP reason for every inactiv
 
 Before a run, the engine calculates the mean and standard deviation of each
 skill dimension from every rostered player's rating, including inactive and
-injured players. It uses those z-scores for shot quality, usage, turnovers,
+injured players. It clamps calibration ratings to 1–99, divides the difference
+from the mean by the larger of 5 and the population standard deviation, then
+clips the result to [−4, 4]. It uses those scores for shot quality, usage, turnovers,
 blocks, and rebounding. Durability stays on its original scale. The league
 reference stays fixed across the run and updates after roster or rating changes.
 
@@ -83,7 +87,9 @@ without replacement. Non-play-in teams get three tickets, with the three
 worst-ranked teams receiving two. Eliminated 9/10 seeds receive two, and
 eliminated 7/8 seeds receive one. The remaining slots follow the reverse
 regular-season ranking. The 2026 order follows the published draft with the
-League Office's assignments for Seattle and Las Vegas. Lottery slots belong to
+League Office's assignments for Seattle and Las Vegas. After expansion, the
+dais compares roster strength and generally gives the weaker team earlier
+picks, preserving the relative order of existing teams. Lottery slots belong to
 the original franchises. The office applies the result to draft assets, using
 their recorded ownership and adjudicated protections. [NBA lottery weights](https://www.nba.com/news/nba-board-governors-approve-new-draft-lottery-system)
 
@@ -102,11 +108,16 @@ The connection owner must discard the connection if full rollback cannot be
 confirmed.
 
 For a simulation, the office holds its write lock, creates a durable pre-run
-snapshot, and passes its relative key to `Engine.Db.run`. The run writes
+snapshot, and passes its key to `Engine.Db.run`. For each distinct run, use
+`Engine.Checkpoint_key.generate ()` and serialize with
+`Engine.Checkpoint_key.to_string`. New keys must be basenames with exactly
+32 lowercase hexadecimal digits followed by `.db`. The run writes
 results, injuries, completion details and one private `SIM_RUN` entry together.
 In the engine persistence interface, a retry returns the recorded result when
 the snapshot key identifies an active `SIM_RUN` for the same season and command.
-Reusing the key for a rolled-back run or a different action returns a conflict. Audits
+A key still linked to a rolled-back run or a different action returns a conflict.
+Pruning and restores can clear `LeagueTransaction.snapshotFile`. After that,
+a retry can execute again. Check the audit log before retrying. Audits
 written before completion details were introduced replay with no completion
 summary. New audits keep the before and after checkpoints alongside the range
 of dates on which the run played games.
@@ -119,7 +130,8 @@ Pending regular-season games must stay ahead of the cursor. Repair the listed
 dates if an engine conflict reports stranded games.
 
 `Db.standings` ranks revealed regular-season finals. `Db.seeds`, `Db.bracket`,
-`Db.run_lottery` and the simulation completion summary carry office-only data.
+`Db.bracket_series`, `Db.run_lottery`, `Db.run_lottery_plan` and the simulation
+completion summary carry office-only data, including unrevealed winners and slots.
 Public and projector responses must use
 `revealedAt` for game scores, boxes and series winners and gate downstream
 matchups and seeds on the results that produce them. Lottery reveals release
