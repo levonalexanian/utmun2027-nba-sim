@@ -325,7 +325,7 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
   const setDigest = bytes => database(path, db => db.prepare(
     "UPDATE LeagueTransaction SET snapshotDigest=? WHERE id=?",
   ).run(createHash("sha256").update(bytes).digest("hex"), auditId));
-  for (const [sql, diagnostic] of [
+  for (const [sql, diagnostic, databaseOptions] of [
     ["DELETE FROM _prisma_migrations", /checkpoint has no applied migration history/],
     ["PRAGMA ignore_check_constraints=ON; UPDATE LeagueSettings SET popularity=101",
       /CHECK constraint failed in LeagueSettings/],
@@ -333,10 +333,10 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
       CREATE UNIQUE INDEX Team_abbreviation_key ON Team(lower(abbreviation));
       PRAGMA writable_schema=ON;
       UPDATE sqlite_schema SET sql='CREATE UNIQUE INDEX Team_abbreviation_key ON Team(abbreviation)'
-      WHERE name='Team_abbreviation_key';`, /missing from index Team_abbreviation_key/],
+      WHERE name='Team_abbreviation_key';`, /missing from index Team_abbreviation_key/, { defensive: false }],
   ]) {
     writeFileSync(snapshot, valid);
-    database(snapshot, (db) => db.exec(sql));
+    database(snapshot, (db) => db.exec(sql), databaseOptions);
     const invalid = readFileSync(snapshot);
     // Match the file digest so each fixture reaches the SQLite integrity checks.
     setDigest(invalid);
