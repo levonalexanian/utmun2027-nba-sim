@@ -84,6 +84,11 @@ check: check-prisma check-frontend check-backend check-terraform check-api ## Ru
 check-prisma: ## Run migration and seed unit tests
 	node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
 
+.PHONY: check-rotation
+check: check-rotation
+check-rotation: ## Test opening rotation rules with offline fixtures
+	python3 -B prisma/seed/players/test_rotation.py
+
 check-api: build-backend ## Verify migrations, startup and the HTTP API on a scratch database
 	@unset PORT; source backend/bin/scratch-db.sh; \
 		scratch=$$(scratch_directory nba-api-check); \

@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'sam-hauser', 1630573, 'Sam Hauser', 'PF', 'SF',
     79, 217, '1997-12-08', 'USA', 'Virginia', 'Virginia',
-    NULL, NULL, 5, '30', 10044644
+    2021, NULL, 5, '30', 10044644
 );
 
 INSERT INTO "HistoricalSeasonStat" (

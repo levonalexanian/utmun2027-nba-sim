@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'nikola-vucevic', 202696, 'Nikola Vučević', 'C', NULL,
-    81, 265, '1990-10-24', 'Montenegro', 'USC', 'USC',
+    81, 265, '1990-10-24', 'Montenegro', 'USC', 'Budućnost VOLI',
     2011, 16, 15, '4', 21481481
 );
 

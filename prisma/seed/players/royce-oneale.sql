@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'royce-oneale', 1626220, 'Royce O''Neale', 'SF', 'PF',
-    78, 226, '1993-06-05', 'USA', 'Baylor', 'Baylor',
+    78, 226, '1993-06-05', 'USA', 'Baylor', 'Gran Canaria',
     NULL, NULL, 9, '00', 10125000
 );
 

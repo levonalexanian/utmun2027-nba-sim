@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'pat-spencer', 1630311, 'Pat Spencer', 'PG', NULL,
     74, 205, '1996-07-04', 'USA', 'Northwestern', 'Santa Cruz Warriors',
-    2020, NULL, 3, '61', 1211689
+    2020, NULL, 3, '61', 1256490
 );
 
 INSERT INTO "HistoricalSeasonStat" (

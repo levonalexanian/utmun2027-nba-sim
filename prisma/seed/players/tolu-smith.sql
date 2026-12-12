@@ -12,7 +12,7 @@ INSERT INTO "Player" (
 VALUES (
     'tolu-smith', 1642449, 'Tolu Smith III', 'PF', NULL,
     83, 254, '2000-07-26', 'USA', 'Mississippi State', 'Motor City Cruise',
-    2024, NULL, 2, '35', 336782
+    2024, NULL, 2, '35', 685127
 );
 
 INSERT INTO "HistoricalSeasonStat" (

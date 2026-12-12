@@ -12,7 +12,7 @@ INSERT INTO "Player" (
 VALUES (
     'tristan-vukcevic', 1641774, 'Tristan Vukčević', 'C', 'PF',
     84, 220, '2003-03-11', 'Serbia', 'Partizan Belgrade',
-    2023, 42, 3, '00', 3256068
+    2023, 42, 3, '00', 3307037
 );
 
 INSERT INTO "HistoricalSeasonStat" (

@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'sidy-cissoko', 1631321, 'Sidy Cissoko', 'SF', 'PG',
     78, 220, '2004-04-02', 'France', 'NBA G League Ignite',
-    2023, 44, 3, '91', 1322677
+    2023, 44, 3, '91', 1132479
 );
 
 INSERT INTO "HistoricalSeasonStat" (

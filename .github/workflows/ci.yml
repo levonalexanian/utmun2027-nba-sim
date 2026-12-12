@@ -158,6 +158,11 @@ jobs:
       - name: Test Prisma migrations and seed loading
         run: mise exec node -- make check-prisma
 
+      - name: Test opening rotation rules
+        run: |
+          mise install python
+          mise exec python -- make check-rotation
+
   ops:
     name: Operations
     needs: changes

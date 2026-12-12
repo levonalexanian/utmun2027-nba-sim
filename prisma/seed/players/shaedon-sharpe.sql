@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'shaedon-sharpe', 1631101, 'Shaedon Sharpe', 'SG', NULL,
-    77, 210, '2003-05-30', 'Canada', 'Kentucky', 'Kentucky',
+    77, 210, '2003-05-30', 'Canada', NULL, 'Dream City Christian Academy',
     2022, 7, 4, '17', 8399983
 );
 

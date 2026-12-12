@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'tari-eason', 1631106, 'Tari Eason', 'PF', NULL,
-    80, 215, '2001-05-10', 'USA', 'Louisiana State', 'Louisiana State',
+    80, 215, '2001-05-10', 'USA', 'LSU', 'LSU',
     2022, 17, 4, '17', 5675766
 );
 

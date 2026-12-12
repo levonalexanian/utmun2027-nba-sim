@@ -9,7 +9,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'neemias-queta', 1629674, 'Neemias Queta', 'C', NULL,
-    84, 248, '1999-07-13', 'Portugal', 'Utah State University', 'Utah State University',
+    84, 248, '1999-07-13', 'Portugal', 'Utah State', 'Utah State',
     2021, 39, 5, '88', 2349578
 );
 
