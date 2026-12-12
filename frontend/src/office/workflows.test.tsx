@@ -826,7 +826,7 @@ describe("Office write coordination", () => {
 describe("Office refreshes", () => {
   it("keeps a sibling tactics draft when saving a staff assignment refreshes the team", async () => {
     const baseline = recording.teamProfiles.BOS;
-    const coach = { role: "HEAD_COACH", name: "Rehearsal coach", quality: 5, plan: null };
+    const coach = { role: "HEAD_COACH" as const, name: "Rehearsal coach", quality: 5, plan: null };
     const roster = baseline.roster.map(player => ({
       ...player, openingSalaryCost: player.salaryCost, activeSalaryCost: player.salaryCost,
     }));

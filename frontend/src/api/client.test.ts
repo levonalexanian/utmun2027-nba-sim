@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createClient } from "./create-client";
-import { ApiError, httpTransport } from "./transport";
+import { httpTransport } from "./transport";
 import type { SimulationJob, Status } from "./types";
 
 const status: Status = { seasonYear: 2026, phase: "REGULAR_SEASON", simDay: 26, popularity: 60, tradeDeadlinePassed: false };
@@ -71,6 +71,23 @@ describe("league HTTP client", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("sends ownerless forfeitures and requires a reason and appropriate confirmation for limits", async () => {
+    const request = vi.fn().mockResolvedValue({ data: {}, auditId: 1, undoable: false });
+    const office = createClient(request).office("office-test");
+    const pass = { expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: "Pass this pick" } as const;
+    const owner = { expectedStatus: "UNRESOLVED", status: "AVAILABLE", reason: "Conveyed", ownerTeam: "WAS" } as const;
+    await office.resolvePick(1, pass);
+    await office.resolvePick(2, owner);
+    expect(request.mock.calls.map(([, options]) => JSON.parse(JSON.stringify(options.body)))).toEqual([pass, owner]);
+    expectTypeOf<{ rosterMax: number; expectedSeasonYear: number }>().not.toExtend<Parameters<typeof office.patchSettings>[0]>();
+    expectTypeOf<typeof pass & { ownerTeam: string }>().not.toExtend<Parameters<typeof office.resolvePick>[1]>();
+    await expect(office.patchSettings({ expectedSeasonYear: 2026, reason: "No limit" })).rejects.toMatchObject({ status: 400 });
+    await expect(office.patchSettings({ expectedSeasonYear: 2026, salaryCap: 50, reason: "Vote" })).rejects.toMatchObject({ status: 400 });
+    await office.patchSettings({ expectedSeasonYear: 2026, salaryCap: 50, reason: "Vote", confirmation: "CAPS" });
+    await office.patchSettings({ expectedSeasonYear: 2026, rosterMin: 10, reason: "Vote" });
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
   it.each(["4", "Fri, 11 Dec 2026 15:00:04 GMT"])("preserves the error envelope and Retry-After %s", async (retryAfter) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-11T15:00:00Z"));
@@ -116,7 +133,7 @@ describe("league HTTP client", () => {
     expect(unauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it.each([true, false])("preserves a body-read abort, including on 401 (fetch rejects=%s)", async (reject) => {
+  it.each([true, false])("preserves a body-read abort, including on 401 (body read rejects=%s)", async (reject) => {
     const controller = new AbortController();
     const reason = new DOMException("Cancelled league read", "AbortError");
     let start!: () => void;
@@ -136,7 +153,6 @@ describe("league HTTP client", () => {
     controller.abort(reason);
     await expect(pending).rejects.toBe(reason);
     expect(unauthorized).not.toHaveBeenCalled();
-    expect(reason).not.toBeInstanceOf(ApiError);
   });
 });
 

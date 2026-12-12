@@ -1,19 +1,18 @@
 import { ApiError, invalidResponse, isRecord, type Query, type RequestOptions, type Transport } from "./transport";
+import { gameStages, phaseOrder, playerPools, positions } from "./types";
 import type {
-  Audit, AuditKind, Bid, Contract, ContractPatch, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeDraft, OfficeFreeAgent, Overview, Pick, PlayerCard,
+  Audit, AuditKind, Bid, Contract, ContractPatch, FreeAgentList, LeaderStat, Draft, Expansion, FreeAgent, Game, GameDetail, Leaders, OfficeDraft, OfficeFreeAgent, Overview, Pick, PlayerCard,
   PlayerDetail, Playoffs, Popularity, PopularityChange, Rotation, RosterPlayer, Schedule, Settings, SimulationJob,
   SimulationMode, SimulationPreview, SimulationSelection, SnapshotPreview, Staff, Standings, Status, Tactics, Team, TeamDetail, Trade, TradeAsset,
   TradeRequest, TradeValidation, Transaction, Write,
 } from "./types";
 
-import { phaseOrder } from "./types";
-
 const key = encodeURIComponent;
 
-export type Pagination = { limit?: number; offset?: number };
+type Pagination = { limit?: number; offset?: number };
 type SeasonalPage = Pagination & { season?: number };
-type ScheduleQuery = SeasonalPage & { day?: number; team?: string; stage?: string };
-type PlayerQuery = Pagination & { q?: string; team?: string; position?: string; pool?: string };
+type ScheduleQuery = SeasonalPage & { day?: number; team?: string; stage?: Game["stage"] };
+type PlayerQuery = Pagination & { q?: string; team?: string; position?: typeof positions[number]; pool?: typeof playerPools[number] };
 type LeaderQuery = { stat?: LeaderStat; season?: number; limit?: number };
 type TransactionQuery = Pagination & { team?: string; kind?: AuditKind | "" };
 type TradeQuery = Pagination & { status?: Trade["status"] | "" };
@@ -45,7 +44,7 @@ function validSchedule(value: unknown): value is Schedule {
     && nullableInteger(value.nextOffset) && Array.isArray(value.games)
     && value.games.every((game: unknown) => isRecord(game)
       && Number.isSafeInteger(game.id) && Number.isSafeInteger(game.seasonYear) && Number.isSafeInteger(game.day)
-      && (game.stage === "REGULAR_SEASON" || game.stage === "PLAY_IN" || game.stage === "PLAYOFFS")
+      && (gameStages.some((stage) => stage === game.stage))
       && (game.status === "SCHEDULED" || game.status === "FINAL")
       && typeof game.homeTeam === "string" && typeof game.awayTeam === "string"
       && nullableInteger(game.homeScore) && nullableInteger(game.awayScore)
@@ -98,7 +97,7 @@ export function createClient(transport: Transport) {
     leaders: (query?: LeaderQuery, signal?: AbortSignal) => get<Leaders>("/leaders", query, signal),
     playoffs: (signal?: AbortSignal) => get<Playoffs>("/playoffs", undefined, signal),
     draft: (signal?: AbortSignal) => get<Draft>("/draft", undefined, signal),
-    freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; maxIndividualSalary?: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
+    freeAgents: (signal?: AbortSignal) => get<FreeAgentList>("/free-agents", undefined, signal),
     transactions: (query?: TransactionQuery & { season?: number }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>("/transactions", query, signal),
     popularity: (signal?: AbortSignal, query?: SeasonalPage) => get<Popularity>("/popularity", query, signal),
     office(token: string, unauthorized?: () => void, session?: AbortSignal) {
@@ -147,10 +146,10 @@ export function createClient(transport: Transport) {
         if (seriesId !== undefined) throw new ApiError("A series may only be chosen for Finish series.", 400, "INVALID_REQUEST");
         return { mode };
       }
-      function simulatePreview(selection: SimulationSelection, signal?: AbortSignal): Promise<SimulationPreview>;
-      function simulatePreview(mode: SimulationMode, signal?: AbortSignal, seriesId?: number): Promise<SimulationPreview>;
-      async function simulatePreview(selection: SimulationSelection | SimulationMode, signal?: AbortSignal, seriesId?: number) {
-        const body = typeof selection === "string" ? simulationSelection(selection, seriesId) : selection;
+      async function simulatePreview(selection: SimulationMode | SimulationSelection, signal?: AbortSignal, seriesId?: number) {
+        const body = typeof selection === "string"
+          ? simulationSelection(selection, seriesId)
+          : simulationSelection(selection.mode, selection.seriesId);
         return admin<SimulationPreview>("/simulate/preview", { method: "POST", body, signal });
       }
       return {
@@ -205,7 +204,13 @@ export function createClient(transport: Transport) {
         tactics: (team: string, body: Tactics, expected: Tactics | null) => write<Tactics>(`/teams/${key(team)}/tactics`, { ...body, expected }, "PUT"),
         staff: (team: string, { role, ...body }: Staff, expected: Staff | null) => write<Staff>(`/teams/${key(team)}/staff/${key(role)}`, { ...body, expected }, "PUT"),
         settings: (signal?: AbortSignal) => admin<Settings>("/settings", { signal }),
-        patchSettings: (body: Partial<Omit<Settings, "seasonYear">> & { confirmation?: string; reason: string; expectedSeasonYear: number; expectedSettings: Partial<Omit<Settings, "seasonYear">> }) => write<Settings>("/settings", body, "PATCH"),
+        async patchSettings(body: Partial<Omit<Settings, "seasonYear">> & { expectedSeasonYear: number; expectedSettings: Partial<Omit<Settings, "seasonYear">>; confirmation?: "CAPS"; reason: string }) {
+          const cap = body.salaryCap !== undefined || body.maxIndividualSalary !== undefined;
+          if (!body.reason.trim() || (cap ? body.confirmation !== "CAPS" : body.rosterMin === undefined && body.rosterMax === undefined)) {
+            throw new ApiError("Provide a changed limit, a reason and confirmation for any cap changes.", 400, "INVALID_REQUEST");
+          }
+          return write<Settings>("/settings", body, "PATCH");
+        },
         popularity: (value: number, reason: string) => write<PopularityChange>("/popularity", { value, reason }),
         audit: (query?: TransactionQuery, signal?: AbortSignal) => admin<{ entries: (Audit & { recoverable: boolean })[]; latestId: number; nextOffset: number | null }>("/audit", { query, signal }),
         snapshot,
@@ -219,7 +224,7 @@ export function createClient(transport: Transport) {
 
 export type PickRuling = { reason: string; expectedPickNumber: number | null; expectedOwnerTeam: string | null } & (
   | { expectedStatus: "UNRESOLVED"; status: "AVAILABLE"; ownerTeam: string }
-  | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
-  | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }
+  | { expectedStatus: "UNRESOLVED"; status: "FORFEITED"; ownerTeam?: never }
+  | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; ownerTeam?: never; expectedOwnerTeam: string }
 );
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;
