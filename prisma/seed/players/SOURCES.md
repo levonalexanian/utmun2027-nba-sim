@@ -72,7 +72,7 @@ Count each separately signed contract once, including equal-value 10-days. Use v
 | Pete Nance | 559,624 for 153 days + 600,000 standard from Mar 23 = 1,159,624. HoopsHype reports 1,095,439, a difference of 64,185. | [Team record](https://wisconsin.gleague.nba.com/news/milwaukeebucksconvertpetenance) · [Contract](https://www.salaryswish.com/players/pete-nance) · [Reported pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/pete-nance/1133861/) |
 | Quenton Jackson | 475,497 for 130 days + 601,553 standard from Feb 28 = 1,077,050. HoopsHype reports 1,022,998, a difference of 54,052. Indiana’s signing date and the minimum salary schedule agree on Feb 28. SalarySwish’s contract page lists Feb 27. | [Team record](https://cdn.nba.com/teams/uploads/sites/1610612754/2026/10/2026-27-Indiana-Pacers-Media-Guide-compressed.pdf#page=52) · [Contract](https://www.salaryswish.com/players/quenton-jackson) · [Reported pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/quenton-jackson/1195699/) |
 | Tristan Vukčević | 449,894 for 123 days + 2,857,143 standard from Feb 21 = 3,307,037. HoopsHype reports 3,256,068, a difference of 50,969. | [Team record](https://www.nba.com/gamenotes/wizards.pdf#page=46) · [Contract](https://www.salaryswish.com/players/tristan-vukcevic) · [Reported pay](https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tristan-vukcevic/1350809/) |
-| Blake Wesley | 4,726,328 San Antonio base − 1,378,870 July 2025 give-back + 2,378,870 Portland base = 5,726,328 | [Cash history](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/blake-wesley/1325125/) · [Buyout](https://www.salaryswish.com/players/blake-wesley) |
+| Blake Wesley | Washington acquired the 4,726,328 Spurs contract. The Jul 19 buyout reduced it by 1,378,870 to 3,347,458. Add 2,378,870 from Portland for 5,726,328. | [Cash history](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/blake-wesley/1325125/) · [Buyout](https://www.salaryswish.com/players/blake-wesley) |
 | Jordan Clarkson | 14,285,714 Utah base − 3,634,153 June 2025 give-back + 3,634,153 Knicks base = 14,285,714 | [Jazz buyout](https://www.nba.com/jazz/news/utah-jazz-and-jordan-clarkson-reach-buyout-agreement) · [Contract](https://www.salaryswish.com/players/jordan-clarkson) |
 | Killian Hayes | Sacramento 10-days of 153,330 on Feb 23 and 153,330 on Mar 5 + 444,658 from Mar 15 = 751,318. Each 10-day carried a lower cap hit of 131,970. | [Contracts](https://www.salaryswish.com/players/killian-hayes) · [Team pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/killian-hayes/1257421/) |
 | Kyle Anderson | 8,300,531 Memphis after the Feb 26 buyout + 898,095 Minnesota = 9,198,626. We use HoopsHype’s team payments because SalarySwish lists 9,219,512 as Memphis dead cap. | [Team pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/kyle-anderson/697720/) · [Buyout and new deal](https://www.salaryswish.com/players/kyle-anderson) |
@@ -82,6 +82,9 @@ Count each separately signed contract once, including equal-value 10-days. Use v
 | Mike Conley | 10,774,038 original base − 857,804 Charlotte give-back on Feb 5 + 1,148,727 Minnesota base = 11,064,961 | [Buyout and Minnesota contract](https://www.salaryswish.com/players/mike-conley) |
 | Jalen Green | 33,333,333 stated pre-kicker base on the rookie extension. SalarySwish lists 33,300,000 as base and both sources give 33,584,499 after the July 2025 trade kicker. | [Pre-kicker breakdown](https://www.ldsport.com/jalen-green.html) · [Alternate contract table](https://www.salaryswish.com/players/jalen-green) |
 | Nick Smith Jr. | 2,710,680 Charlotte + 649,632 Lakers reported cash = 3,360,312. Prorating through the Apr 12 Lakers conversion yields 3,356,654, a difference of 3,658. | [Reported team cash](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/nick-smith-jr/1401374/) · [Conversion date](https://www.salaryswish.com/players/nick-smith-jr) |
+| Pat Connaughton | Charlotte waived him Feb 4 with 9,423,869 guaranteed and re-signed him Feb 9 for 1,315,814 = 10,739,683. Count the guarantee once, including when it appears as dead cap. | [Contracts](https://www.salaryswish.com/players/pat-connaughton) · [Team pay](https://hoops-hype-us-west1-664912083968.us-west1.run.app/salaries/players/pat-connaughton/601514/) |
+| Tony Bradley | Indiana paid 1,335,225 through the Jan 5 waiver + 177,064 on Jan 8 + 177,064 on Jan 19 for separate 10-days. Atlanta paid 123,945 from Apr 6, bringing the total to 1,813,298. | [Contracts](https://www.salaryswish.com/players/tony-bradley) · [Team pay](https://hoops-hype-us-east1-664912083968.us-east1.run.app/salaries/players/tony-bradley/950065/) |
+| Tyus Jones | 7,000,000 on the traded contract waived by Dallas Feb 28, counted once, + 814,552 Denver base from Mar 5 = 7,814,552. Denver’s 514,682 cap charge is excluded. | [Contracts](https://www.salaryswish.com/players/tyus-jones) |
 
 ### Two-way conversions with verified contract dates
 
@@ -109,6 +112,8 @@ Build a full scratch database. Download `per100.csv` and `box_scores.csv` from t
 python3 prisma/seed/players/check-data.py /tmp/league.db /tmp
 ```
 
-The check recomputes all 30 opening rotations from published minutes and ESPN starts. It also
-checks the corrected player facts, known prospect ages, the three pinned boards, linked protections,
-and the published 2026 picks. The ordinary seed check validates the loaded database against the SQL.
+The Python check recomputes all 30 opening rotations from published minutes and ESPN starts.
+It also checks selected player facts, known prospect ages, the three pinned boards, linked protections
+and the published 2026 picks. Run `node --test prisma/seed/opening-players.test.mjs` to check the
+reviewed bios, undrafted classes, Holland’s minutes and salary components above against independent
+expectations. The ordinary seed check validates the loaded database against the SQL.

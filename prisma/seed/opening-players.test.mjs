@@ -84,3 +84,25 @@ test("two-way earnings stop the day before the standard contract starts", () => 
         assert.equal(player(slug).salary2025Usd, Math.round(636_435 * days / 174) + base + otherPay, slug);
     }
 });
+
+test("opening bios match the official roster corrections", () => {
+    assert.equal(player("jamal-shead").birthDate, "2002-07-24");
+    assert.equal(player("dangelo-russell").jerseyNumber, null);
+});
+
+test("season base pay counts separate contracts once and accounts for buyouts", () => {
+    const salaries = {
+        "blake-wesley": 4_726_328 - 1_378_870 + 2_378_870,
+        "damian-lillard": 21_311_053 + 14_104_000,
+        "jalen-green": 33_333_333,
+        "jordan-clarkson": 14_285_714 - 3_634_153 + 3_634_153,
+        "mike-conley": 10_774_038 - 857_804 + 1_148_727,
+        "nick-smith-jr": 2_710_680 + 649_632,
+        "pat-connaughton": 9_423_869 + 1_315_814,
+        "tony-bradley": 1_335_225 + 2 * 177_064 + 123_945,
+        "tyus-jones": 7_000_000 + 814_552,
+    };
+    for (const [slug, salary] of Object.entries(salaries)) {
+        assert.equal(player(slug).salary2025Usd, salary, slug);
+    }
+});
