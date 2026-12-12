@@ -246,25 +246,45 @@ let navigation_paths =
     "/office/popularity";
     "/office/audit";
   ]
+  |> List.map Dream.from_path
+
+let navigation_path parts =
+  let rec canonical pattern parts =
+    match (pattern, parts) with
+    | [], ([] | [ "" ]) -> Some parts
+    | segment :: pattern, value :: rest when value <> "" ->
+        let prepend name =
+          Option.map (List.cons name) (canonical pattern rest)
+        in
+        if String.starts_with ~prefix:":" segment then prepend value
+        else if String.lowercase_ascii value = segment then prepend segment
+        else None
+    | _ -> None
+  in
+  List.find_map (fun pattern -> canonical pattern parts) navigation_paths
 
 let static_routes db_path =
   match static_root db_path with
   | None -> []
   | Some root ->
       let index = static_file root [ "index.html" ] in
-      let files req =
-        static_file root
-          (Dream.target req |> Dream.split_target |> fst |> Dream.from_path)
-          req
+      let serve req =
+        let path, query = Dream.split_target (Dream.target req) in
+        let parts = Dream.from_path path in
+        match navigation_path parts with
+        | None -> static_file root parts req
+        | Some canonical when canonical = parts -> index req
+        | Some canonical ->
+            let suffix = if query = "" then "" else "?" ^ query in
+            Dream.redirect ~code:308 req
+              (Dream.to_path ~international:false canonical ^ suffix)
       in
-      let routes path handler =
-        [ Dream.get path handler; Dream.head path handler ]
-      in
-      routes "/" index
-      @ List.concat_map
-          (fun path -> routes path index @ routes (path ^ "/") index)
-          navigation_paths
-      @ routes "/**" files
+      [
+        Dream.get "/" index;
+        Dream.head "/" index;
+        Dream.get "/**" serve;
+        Dream.head "/**" serve;
+      ]
 
 let () =
   let port = port () in

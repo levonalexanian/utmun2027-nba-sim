@@ -460,10 +460,43 @@ async function checkFile(origin, route, expected, type) {
   return get.headers.get("etag");
 }
 
+function navigationRoutes() {
+  const paths = (file, pattern) => Array.from(
+    readFileSync(join("frontend/src", file), "utf8").matchAll(pattern), (match) => match[1],
+  );
+  const pages = paths("App.tsx", /\bpath:\s*["']([^"']+)["']/g).filter((path) => !path.includes("*"));
+  const office = paths("office/routes.tsx", /\bpath:\s*["']([^"']*)["']/g);
+  const screen = paths("screen/routes.tsx", /\[\s*["']([^"']+)["']\s*,\s*Screen\w+/g);
+  assert.ok(pages.length >= 13 && office.length >= 11 && screen.length >= 5, "Check the frontend route definitions");
+  const params = { id: "123", abbr: "BOS", slug: "lebron-james" };
+  return [
+    ...pages.map((path) => "/" + path.replace(/:(\w+)/g, (_, name) => {
+      assert.ok(params[name], `Supply a sample for :${name}`);
+      return params[name];
+    })),
+    ...office.map((path) => path ? "/office/" + path : "/office"),
+    "/screen", ...screen.map((path) => "/screen/" + path),
+  ];
+}
+
 async function testResponses(origin, staticDir) {
   const index = readFileSync(join(staticDir, "index.html"));
-  for (const route of ["/", "/players/lebron-james/", "/screen/results", "/office/audit"]) {
-    await checkFile(origin, route, index, "text/html; charset=utf-8");
+  const html = "text/html; charset=utf-8";
+  await checkFile(origin, "/", index, html);
+  for (const route of navigationRoutes()) {
+    await checkFile(origin, route, index, html);
+    await checkFile(origin, route + "/", index, html);
+  }
+  for (const [mixed, canonical] of [
+    ["/TeaMs/BOS?x=A%2FB&x=1", "/teams/BOS?x=A%2FB&x=1"],
+    ["/Office/Draft/", "/office/draft/"],
+    ["/Screen/Standings?rotate=20", "/screen/standings?rotate=20"],
+  ]) {
+    for (const method of ["GET", "HEAD"]) {
+      const redirect = await fetch(origin + mixed, { method, redirect: "manual" });
+      assert.equal(redirect.status, 308, mixed);
+      assert.equal(redirect.headers.get("location"), canonical);
+    }
   }
   for (const [route, type] of [
     ["/assets/app-abc.js", "application/javascript"],
