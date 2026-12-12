@@ -9,8 +9,10 @@ make seed-check DB_PATH="$scratch/league.db" SEED_CHECK_MODE=partial TEAM=LAL
 make seed-check DB_PATH="$scratch/league.db" SEED_CHECK_MODE=full
 ```
 
-`db-fresh` replaces a closed, checkpointed scratch DB without SQLite sidecars, applies migrations with
-`migrate deploy`, loads the seeds, and runs both the schema and seed checks. Use an absolute
+`db-fresh` builds a staged database, applies migrations with `migrate deploy`, loads the seeds
+and replaces the explicit scratch DB only after schema and seed checks pass. Close and
+checkpoint the existing database first. The command refuses `-wal`, `-shm` and `-journal`
+sidecars. Use a fresh directory if the existing database is in use. Use an absolute
 `.db` path under `/tmp`, the configured temporary directory (`RUNNER_TEMP` or `TMPDIR`),
 or the project-level `local/conversations/<session_id>/`. With no explicit `DB_PATH` it
 creates and cleans up its own scratch DB. `make check` uses that workflow
@@ -37,17 +39,22 @@ or deletions. Use an opening database before any committee actions when running 
 ## SQL format
 
 Use UTF-8 and `INSERT INTO "Table" ("column", ...) VALUES (...), (...);`. Each statement uses
-explicit columns and literal numbers, single-quoted strings, or `NULL`. Escape a string apostrophe
+explicit columns, plain decimal digits for integer fields, numeric literals for real fields, single-quoted strings, or `NULL`. Escape a string apostrophe
 by doubling it, as in `'De''Aaron Fox'`. End each statement with a semicolon. `--` and
-`/* ... */` comments are accepted. Keep source URLs for bio, stats, salary and ranks in
-adjacent SQL comments or sourced notes. Record free-agent citations and eligibility in the
-[free-agent source table](free-agents/SOURCES.md). Shared class rankings and the
-published pick order are indexed by year. The Character Guide is the source for committee
-pick terms and opening roster assignments. Rebuild the tracked [source index](sources.tsv)
-after changing citations with `node prisma/seed/provenance.mjs > /tmp/nba-seed-sources.tsv`,
-then copy the reviewed output into place. The seed check verifies the index against the
-cited URLs and requires entries for each person's sources, draft rankings and published
-pick order. The loader owns IDs, joins, conflict handling, the transaction and derived records.
+`/* ... */` comments are accepted. Keep existing SQL citations. Add new bio, stats, salary and eligibility sources
+in the pool's `SOURCES.md` tables. Key player rows by name, free agents by slug, prospects by
+2026 board rank or eligibility slug, and draft-pick terms by original abbreviation. The
+generator reads those rows and URLs in SQL files outside the free-agent pool. Use
+`Player.noHistoryReason` for a sourced explanation of missing history. Prose outside the
+tables is excluded. Shared rankings and the published pick order are indexed by year.
+The Character Guide defines opening assignments and committee pick terms.
+
+Rebuild [sources.tsv](sources.tsv) with `node prisma/seed/provenance.mjs > /tmp/nba-seed-sources.tsv`
+and copy the reviewed output into place. Full mode compares every expected citation list,
+including shared rows, and rejects orphaned keys. Partial mode checks the selected files
+and their shared references. These checks compare citations without fetching the pages.
+The [audit sample](audit-sample.tsv) preserves the URLs recorded in `f50718d`.
+The loader owns IDs, joins, conflict handling, the transaction and derived records.
 
 Each person file requires exactly one `Player` row whose `slug` matches the filename. Use
 `HistoricalSeasonStat` rows in the same file for that player's stats. Each file in `prospects/`
@@ -58,7 +65,7 @@ opening assignment or free-agent listing where appropriate.
 
 ## Player bio and opening assignment
 
-Use the manifest slug for opening players. For new slugs, normalize to NFKD, lowercase and remove
+Use the manifest slug for opening players. Slugs are limited to 80 ASCII bytes. For new slugs, normalize to NFKD, lowercase and remove
 combining marks, periods, and straight or curly apostrophes. Transliterate the letters below,
 replace each run of remaining non-ASCII-alphanumeric characters with a hyphen and trim hyphens.
 
@@ -129,7 +136,9 @@ Optional `trueShootingPct`, `effectiveFieldGoalPct` and `usagePct` are fractions
 when the denominator is zero or the source value is unverified. Optional `per`,
 `winShares`, `boxPlusMinus` and `vorp` use the source's usual units.
 
-Single-team seasons use one row. Multi-team seasons have each team split and one `TOT`
+Single-team seasons use one row. Each split covers at most 82 games. Traded totals can exceed
+82. Verify any average above 48 minutes against overtime box scores before updating the
+reviewed history window. Multi-team seasons have each team split and one `TOT`
 with aggregate totals. Normalize real team aliases (`BRK` → `BKN`, `CHO` → `CHA`,
 `PHO` → `PHX`) and aggregate markers (`2TM`, `3TM` → `TOT`). Use the real historical
 team for each split, including seasons before a move to the guide team. The loader uses the
@@ -230,7 +239,8 @@ A prospect file has `DraftProspect ("draftYear", "scoutingRank", "scoutingNotes"
 `scoutingNotes` is optional. Use a real class (2026, 2027 or 2028) and a unique positive
 overall rank within that class. Cite the ranking source, and use a consistent class board
 when combining sources. Leave `Player.draftPickNumber` empty for prospects entering the
-committee draft. Use a sourced `Player.noHistoryReason` when applicable.
+committee draft. Omitted bio draft years default to the class year. Known birth dates must
+allow the prospect to turn 19 by year-end. Use a sourced `Player.noHistoryReason` when applicable.
 
 A free-agent file has just the bio and any NBA history. Use a real player eligible for the
 opening pool and cite the basis for eligibility. The loader creates an available 2026 listing.
