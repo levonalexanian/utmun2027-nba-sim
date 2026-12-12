@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'kobe-sanders', 1642920, 'Kobe Sanders', 'SG', 'SF',
     80, 207, '2002-05-30', 'USA', 'Nevada', 'Nevada',
-    2025, 50, 1, '4', 829383
+    2025, 50, 1, '4', 874183
 );
 
 INSERT INTO "HistoricalSeasonStat" (

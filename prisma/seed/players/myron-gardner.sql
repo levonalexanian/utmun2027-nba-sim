@@ -12,7 +12,7 @@ INSERT INTO "Player" (
 VALUES (
     'myron-gardner', 1642066, 'Myron Gardner', 'SF', 'SG',
     77, 220, '2001-05-21', 'USA', 'Arkansas-Little Rock', 'Osceola Magic',
-    2023, NULL, 1, '15', 784302
+    2023, NULL, 1, '15', 833950
 );
 
 INSERT INTO "HistoricalSeasonStat" (

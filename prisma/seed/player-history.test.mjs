@@ -45,3 +45,13 @@ test("multi-team seasons retain independently rounded NBA totals and Basketball 
         assert.deepEqual(Object.fromEntries(rows.map((row) => [row.teamCode, row.minutes])), minutes, slug);
     }
 });
+
+test("converted contracts include two-way earnings through the day before conversion", () => {
+    for (const [slug, twoWay, standard] of [
+        ["kobe-sanders", 398_686, 475_497],
+        ["max-shulga", 530_362, 212_145],
+        ["myron-gardner", 438_921, 395_029],
+    ]) {
+        assert.equal(openingPlayer(slug).player.salary2025Usd, twoWay + standard, slug);
+    }
+});
