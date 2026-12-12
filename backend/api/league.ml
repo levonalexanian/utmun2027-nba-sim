@@ -121,6 +121,13 @@ let team_fields =
     "isExpansion";
   ]
 
+let team_directory db =
+  let+ rows = query db "SELECT json_array(abbreviation,id) FROM Team" [] in
+  List.map
+    (function
+      | `List [ `String abbr; `Int id ] -> (abbr, id) | _ -> assert false)
+    rows
+
 let team db abbr =
   let+ teams =
     rows ~booleans:[ "isExpansion" ] db team_fields

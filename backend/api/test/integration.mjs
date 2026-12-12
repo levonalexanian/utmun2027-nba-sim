@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { prepare, withDatabase, fixturePlayers } from "./fixture.mjs";
 import { serve } from "./http.mjs";
 import { teamEdits, oversizedRoster } from "./team-edits.mjs";
+import { publishedGames } from "./game-reads.mjs";
 
 const seedPath = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
@@ -951,10 +952,25 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal(staleConfirmation.error.code, "SIMULATION_PLAN_STALE");
   const afterDay = await call("/status", { headers: { "If-None-Match": beforeDay.headers.get("etag") } });
   assert.equal(afterDay.value.simDay, beforeDay.value.simDay + 1);
+  assert.equal((await get("/schedule")).day, 2);
+  const schedule = "/schedule?team=LAL&stage=REGULAR_SEASON&limit=2";
+  const first = await get(schedule);
+  assert.equal(first.nextOffset, 2);
+  const second = await get(schedule + "&offset=" + first.nextOffset);
+  const expected = database((db) => db.prepare(`
+    SELECT g.id FROM Game g JOIN Team t ON t.id IN (g.homeTeamId,g.awayTeamId)
+    WHERE t.abbreviation='LAL' ORDER BY g.day,g.id LIMIT 4
+  `).all().map((game) => game.id));
+  assert.equal(expected.length, 4);
+  assert.deepEqual([...first.games, ...second.games].map((g) => g.id), expected);
   const game = await get(`/games/${day.gameIds[0]}`);
   assert.equal(game.game.status, "FINAL");
   assert.equal(game.home.totals.points, game.game.homeScore);
   assert.ok(game.away.lines.length >= 5);
+  const margin = game.game.homeScore - game.game.awayScore;
+  assert.equal(game.home.totals.plusMinus, margin);
+  assert.equal(game.away.totals.plusMinus, -margin);
+  assert.equal(game.home.lines.reduce((sum, line) => sum + line.plusMinus, 0), margin * 5);
   const stats = await get("/leaders?stat=PTS");
   assert.ok(stats.leaders.length > 0);
   const playerStats = await get(`/players/${stats.leaders[0].player.slug}`);
@@ -1074,6 +1090,9 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.ok((await admin("/audit?kind=POSTSEASON_REVEAL")).entries.length > 0);
   assert.equal((await get(`/players/${injured.slug}`)).player.injured, false);
   const rest = await job(context, "FINISH_ROUND", { confirmed: true });
+  await advance("PLAY_IN", 409);
+  assert.equal((await get("/status")).phase, "PLAY_IN");
+  assert.equal((await get("/schedule")).day, held.game.day);
   await write("/playoffs/reveal", { gameIds: rest.gameIds });
   assert.equal((await get("/playoffs")).playIn.length, 6);
   assert.equal((await advance("PLAY_IN")).data.phase, "PLAYOFFS");
@@ -1125,7 +1144,23 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.ok(finish.completion.completedRounds.includes("FINALS"));
   assert.ok(finish.completion.championTeamId > 0);
   assert.ok((await get("/playoffs")).series.every((s) => s.round !== "FINALS" || s.winnerTeam === null));
-  await write("/playoffs/reveal", { gameIds: finish.gameIds });
+  await advance("PLAYOFFS", 409);
+  assert.equal((await get("/status")).phase, "PLAYOFFS");
+  const games = (await admin("/playoffs")).games.filter((g) => g.seriesId);
+  assert.equal(new Set(games.map((g) => g.id - g.seriesGameNumber - 7 * g.seriesId)).size, 1);
+  const openingIds = new Set(bracket.value.series.map((s) => s.id));
+  const round = games.filter((g) => openingIds.has(g.seriesId) && !g.revealed);
+  const hidden = round.pop();
+  const later = games.find((g) => !openingIds.has(g.seriesId));
+  const published = new Set(round.map((g) => g.id));
+  await write("/playoffs/reveal", { gameIds: [...published] });
+  const partialRound = (await get("/playoffs")).series;
+  assert.equal(partialRound.length, 8);
+  assert.equal(partialRound.filter((s) => !s.winnerTeam).length, 1);
+  assert.equal(partialRound.find((s) => s.id === hidden.seriesId).games.at(-1).status, "SCHEDULED");
+  assert.deepEqual((await get(`/schedule?day=${later.day}`)).games, []);
+  await call("/games/" + later.id, { code: 404 });
+  await write("/playoffs/reveal", { gameIds: finish.gameIds.filter((id) => !published.has(id)) });
   const finishedBracket = await get("/playoffs");
   assert.equal(finishedBracket.series.length, 15);
   const winner = finishedBracket.series.find((s) => s.round === "FINALS").winnerTeam;
@@ -1596,3 +1631,5 @@ for (const constraint of ["salaryCap", "rosterMax"]) {
     assert.equal(team.roster[0].slug, b.player.slug);
   }));
 }
+
+await test("Rank published games and qualify players using regular season minutes", () => runCase(publishedGames));

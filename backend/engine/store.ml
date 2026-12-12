@@ -157,12 +157,16 @@ module Q = struct
         seasonId=? AND " ^ Game_sql.regular_final "g"
      ^ " AND (NOT ? OR g.revealedAt IS NOT NULL) ORDER BY id")
 
+  let playoff_base =
+    (int ->! int)
+      {|SELECT COALESCE(MAX(id),0) FROM Game WHERE seasonId=? AND stage<>'PLAYOFFS'|}
+
   let game =
-    (t8 int string int int int int64 (option string)
+    (t9 (option int) int string int int int int64 (option string)
        (t2 (option int) (option int))
     ->. unit)
-      {|INSERT INTO Game (seasonId, stage, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)|}
+      {|INSERT INTO Game (id, seasonId, stage, day, homeTeamId, awayTeamId, seed, playInSlot, seriesId, seriesGameNumber)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)|}
 
   let game_type =
     t9 int int int int int64 (option string) (option int) (option int)
@@ -480,8 +484,26 @@ let regular_finals db ?(revealed_only = false) (season : season) =
 let insert_game db (season : season) stage ~day ~home ~away ~seed ?slot ?series
     () =
   let series_id = Option.map fst series and number = Option.map snd series in
+  (* Reserve every possible series game so gaps cannot signal a hidden clincher. *)
+  let* game_id =
+    match series with
+    | None -> ok None
+    | Some (id, number) ->
+        let* base = find db Q.playoff_base season.id in
+        let legacy_slots =
+          List.fold_left
+            (fun total (_, n) -> total + n)
+            0 Postseason.round_series
+        in
+        ok
+          (Some
+             (base
+             + ((legacy_slots + id - 1) * Postseason.series_games)
+             + number))
+  in
   exec db Q.game
-    ( season.id,
+    ( game_id,
+      season.id,
       stage_sql stage,
       day,
       home,

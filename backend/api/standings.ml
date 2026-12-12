@@ -9,7 +9,10 @@ type team_record = {
   streak : string option;
 }
 
-let recent db season =
+let recent ?team db season =
+  let filter column =
+    if Option.is_some team then " WHERE " ^ column ^ "=?" else ""
+  in
   rows db
     [ "teamId"; "lastTenWins"; "lastTenLosses"; "streak" ]
     ({sql|
@@ -18,8 +21,12 @@ let recent db season =
         FROM Game g WHERE seasonId=? AND |sql}
     ^ Engine.Game_sql.published_regular "g"
     ^ {sql| ), results AS (
-        SELECT id,day,homeTeamId AS teamId,homeWon AS won FROM finals
-        UNION ALL SELECT id,day,awayTeamId,1-homeWon FROM finals
+        SELECT id,day,homeTeamId AS teamId,homeWon AS won FROM finals|sql}
+    ^ filter "homeTeamId"
+    ^ {sql|
+        UNION ALL SELECT id,day,awayTeamId,1-homeWon FROM finals|sql}
+    ^ filter "awayTeamId"
+    ^ {sql|
       ), ranked AS (
         SELECT teamId,won,
           row_number() OVER (PARTITION BY teamId ORDER BY day DESC,id DESC) AS position,
@@ -33,9 +40,10 @@ let recent db season =
       FROM ranked GROUP BY teamId
     |sql}
     )
-    [ int season.League.id ]
+    (int season.League.id
+    :: (match team with Some id -> [ int id; int id ] | None -> []))
 
-let data ?conference db season =
+let data ?team ?conference db season =
   let conferences =
     Option.fold
       ~none:[ Engine.East; Engine.West ]
@@ -46,8 +54,20 @@ let data ?conference db season =
     Engine_backend.conference_standings db ~season_id:season.League.id
       conferences
   in
-  let* seeds = Engine_backend.seeds db ~season_id:season.id in
-  let+ results = recent db season in
+  let* seeds =
+    match season.phase with
+    | League.Phase.Playoffs | Complete ->
+        let* withheld =
+          scalar_int db
+            "SELECT EXISTS(SELECT 1 FROM Game WHERE seasonId=? AND \
+             stage<>'PLAYOFFS' AND revealedAt IS NULL) AS value"
+            [ int season.id ]
+        in
+        if withheld <> 0 then Lwt.return []
+        else Engine_backend.seeds db ~season_id:season.id
+    | _ -> Lwt.return []
+  in
+  let+ results = recent ?team db season in
   let results =
     List.map (fun row -> (League.integer "teamId" row, row)) results
   in
@@ -59,14 +79,8 @@ let data ?conference db season =
     let seed = List.assoc_opt record.team.id seeds in
     {
       record;
-      seed =
-        Option.bind seed (fun row -> row.conference_seed)
-        |> Option.value ~default:record.rank;
-      playoff_seed =
-        (match season.phase with
-        | League.Phase.Playoffs | Complete ->
-            Option.bind seed (fun row -> row.playoff_seed)
-        | _ -> None);
+      seed = record.rank;
+      playoff_seed = Option.bind seed (fun row -> row.playoff_seed);
       last_ten_wins =
         Option.fold ~none:0 ~some:(League.integer "lastTenWins") recent;
       last_ten_losses =
@@ -76,9 +90,7 @@ let data ?conference db season =
   in
   List.map
     (fun (conference, teams) ->
-      ( Engine_backend.conference conference,
-        List.map record teams
-        |> List.sort (fun a b -> Int.compare a.seed b.seed) ))
+      (Engine_backend.conference conference, List.map record teams))
     grouped
 
 let group_rows = function

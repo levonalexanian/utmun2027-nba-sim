@@ -57,7 +57,7 @@ type HistoricalStats = SeasonStats & {
 export type PlayerDetail = {
   player: PlayerCard; bio: Bio; ratings: Ratings | null; contract: Contract | null;
   historicalStats: HistoricalStats[]; currentSeasonStats: SeasonStats | null; seasonStats: SeasonStats[];
-  gameLog: { game: Game; line: Line }[];
+  gameLog: { game: Game; team?: string; line: Line }[];
 };
 export type Cap = { maxIndividualSalary?: number; maxStarters?: number; regulationMinutes?: number; used: number; limit: number; room: number; rosterCount: number; rosterMin: number; rosterMax: number };
 export type Tactics = { pace: number; threePointEmphasis: number; defensiveFocus: string; loadManagement: number; developmentPlan: string; notes: string | null };
