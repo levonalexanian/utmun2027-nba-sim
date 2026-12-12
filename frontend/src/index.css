@@ -148,7 +148,7 @@
   .stats-table > :last-child > tr:last-child > * { border-bottom: 0; }
   .stats-table tfoot th, .stats-table tfoot td { border-top: 1px solid var(--color-rule); }
   .stats-table tbody:has(+ tfoot) tr:last-child > * { border-bottom: 0; }
-  .table-scroll-long, .standings-table-shell .table-scroll { max-height: min(32rem, 64dvh); }
+  .table-scroll-long { max-height: min(32rem, 64dvh); }
   .table-scroll:focus-visible { outline-offset: -2px; }
   .stats-table .number { text-align: right; }
   .stats-table .pinned { position: sticky; left: 0; z-index: 1; background: var(--color-surface); }
