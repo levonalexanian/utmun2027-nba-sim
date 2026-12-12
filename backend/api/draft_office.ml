@@ -67,7 +67,7 @@ let draft_body season fields body =
     Input.object_ ~allow_actor:true ("expectedSeasonYear" :: fields) "body" body
   in
   if
-    Input.patch_value "expectedSeasonYear" Input.int_field body
+    Input.patch_value "expectedSeasonYear" Input.positive_int_field body
       season.League.year
     <> season.year
   then stale ();
@@ -692,7 +692,9 @@ let undo db season _req body =
     | latest :: _ -> latest
   in
   let latest = League.integer "auditId" selection in
-  if Input.patch_value "expectedAuditId" Input.int_field body latest <> latest
+  if
+    Input.patch_value "expectedAuditId" Input.positive_int_field body latest
+    <> latest
   then stale ();
   let pick_id = League.integer "id" selection in
   let* before = pick db season pick_id in
@@ -733,7 +735,7 @@ let reset_actions db season _req body =
   let ids = List.map (League.integer "auditId") selections in
   if
     Input.patch_value "expectedAuditIds"
-      (Input.an_array Input.int_field)
+      (Input.an_array Input.positive_int_field)
       body ids
     <> ids
   then stale ();

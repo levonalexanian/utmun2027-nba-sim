@@ -44,7 +44,9 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]] as const)
     const entries = regular.transactions.slice(0, 30).map(entry => ({
       ...entry, rolledBackById: null, revertsId: null, hasSnapshot: false, recoverable: false, actorNote: null, before: null, after: null,
     }));
-    await record(page, "admin/audit", { entries, latestId: entries[0].id, nextOffset: null });
+    const [latest] = entries;
+    if (!latest) throw new Error("The recording has no audit entries");
+    await record(page, "admin/audit", { entries, latestId: latest.id, nextOffset: null });
     await page.goto("/office/audit");
     const table = page.getByRole("region", { name: "League Office changes" });
     await expect(table.locator("tbody tr")).toHaveCount(30);

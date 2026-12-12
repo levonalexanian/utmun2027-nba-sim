@@ -14,7 +14,7 @@ export interface Confirmation {
   label?: string;
   phrase?: string | undefined;
   danger?: boolean;
-  reason?: { label: string; initial?: string } | undefined;
+  reason?: { label: string; initial?: string | undefined } | undefined;
   signal?: AbortSignal;
   actorNote?: string;
 }
@@ -109,7 +109,7 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   function confirm(options: Confirmation): Promise<ConfirmationResult> {
     if (options.signal?.aborted || resolver.current || running.current) return Promise.resolve({ approved: false });
     return new Promise((resolve) => {
-      const cancel = () => finish(false);
+      const cancel = () => { finish(false); };
       options.signal?.addEventListener("abort", cancel, { once: true });
       const origin = focusTarget();
       resolver.current = (result) => {
@@ -260,8 +260,8 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, undoChange, report }}>
     <div className="office-top">
       {header}
-      <div className="sr-only" role="status" aria-atomic="true">{toast && `Change #${toast.id}. ${toast.message}${toast.undoable ? " Undo available." : ""}`}</div>
-      {failure && <div className="office-toast"><ErrorPanel error={failure} /><button className="action" onClick={() => report(undefined)}>Dismiss error</button></div>}
+      <div className="sr-only" role="status" aria-atomic="true">{toast && `Change #${String(toast.id)}. ${toast.message}${toast.undoable ? " Undo available." : ""}`}</div>
+      {failure && <div className="office-toast"><ErrorPanel error={failure} /><button className="action" onClick={() => { report(undefined); }}>Dismiss error</button></div>}
       {toast && <div className="office-toast" ref={watchToastFocus}>
         <div>
           <p>{toast.message}</p>
@@ -311,7 +311,7 @@ export function ActorNote({ value, change }: { value: string; change: (value: st
   const invalid = actorNoteTooLong(value);
   return <div>
     <label className="form-label">Private actor note (optional)
-      <input className="field" value={value} aria-invalid={invalid} onChange={(event) => change(event.target.value)} />
+      <input className="field" value={value} aria-invalid={invalid} onChange={(event) => { change(event.target.value); }} />
     </label>
     {invalid && <p role="alert" className="text-loss">Keep the private note within 300 bytes.</p>}
   </div>;
@@ -342,19 +342,22 @@ export function useOfficeAction(...resources: Resource[]) {
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    return () => controller.abort();
+    return () => { controller.abort(); };
   }, []);
   async function perform<T>(action: (approval: Approval) => Promise<T>, confirmation?: Confirmation) {
-    const signal = lifetime.current!.signal;
+    const signal = lifetime.current?.signal;
+    if (!signal) return;
+    const ended = () => signal.aborted;
+    if (ended()) return;
     const origin = focusTarget();
     setError(undefined);
     try {
       const approval = confirmation ? await office.confirm({ ...confirmation, signal }) : { approved: true as const, reason: "" };
-      if (approval.approved && !signal.aborted) return await office.perform(() => action(approval), origin);
+      if (approval.approved && !ended()) return await office.perform(() => action(approval), origin);
     } catch (cause) {
       const error = asError(cause);
       if (error instanceof ApiError && error.code === "STALE_DRAFT") office.refresh(["draft"]);
-      if (signal.aborted) office.report(new Error(`${confirmation?.label ?? (origin instanceof HTMLButtonElement ? origin.textContent : "Office action")} failed. ${error.message}`));
+      if (ended()) office.report(new Error(`${confirmation?.label ?? (origin instanceof HTMLButtonElement ? origin.textContent : "Office action")} failed. ${error.message}`));
       else setError(error);
     }
     return undefined;

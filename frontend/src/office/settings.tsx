@@ -8,6 +8,7 @@ import { seasonLabel } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
 import { ErrorPanel, PageTitle, Panel } from "../ui/ui";
 import { useOffice, useOfficeAction, useOfficeQuery } from "./context";
+import { submitAsync } from "./fields";
 
 const fields = [
   ["Team salary cap", "salaryCap", 1, 1000], ["Individual salary maximum", "maxIndividualSalary", 1, 1000],
@@ -29,10 +30,9 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
   const patch = Object.fromEntries(dirty.map(([, key]) => [key, values[key]]));
   const expectedSettings = Object.fromEntries(dirty.map(([, key]) => [key, settings[key]]));
   function update(key: Key, value: number) {
-    const next = { ...edits };
-    if (value === settings[key]) delete next[key];
-    else next[key] = { original: next[key]?.original ?? settings[key], value };
-    setEdits(next);
+    setEdits((current) => value === settings[key]
+      ? Object.fromEntries(Object.entries(current).filter(([field]) => field !== key))
+      : { ...current, [key]: { original: current[key]?.original ?? settings[key], value } });
   }
   const caps = "salaryCap" in patch || "maxIndividualSalary" in patch;
   const invalid = fields.filter(([, key, min, max]) => !Number.isInteger(values[key]) || values[key] < min || values[key] > max);
@@ -41,7 +41,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
     values.maxIndividualSalary > values.salaryCap ? "The individual maximum must be at most the team cap." : null;
   const canSave = !disabled && !action.busy && !invalid.length && !conflicts.length && !constraint && Object.keys(patch).length > 0 && Boolean(reason.trim());
   return <Panel title={`${seasonLabel(settings.seasonYear)} season limits`}>
-    <form className="panel-pad stack" onSubmit={async (event) => {
+    <form className="panel-pad stack" onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (!canSave) return;
       const saved = await action.run(async () => {
@@ -70,7 +70,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
           label: "Save limits", phrase: caps ? "CAPS" : undefined,
         });
       if (saved) { setEdits({}); setReason(""); }
-    }}>
+    })}>
       {action.error && <ErrorPanel error={action.error} />}
       {["Season salary limits", "League-wide roster limits · apply to future seasons until changed"].map((title, index) =>
         <fieldset key={title} disabled={action.busy || disabled}>
@@ -82,7 +82,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
                 <input className="field" type="number" required disabled={action.busy || disabled} min={min}
                   max={key === "maxIndividualSalary" && Number.isFinite(values.salaryCap) ? Math.min(values.salaryCap, max) : max}
                   aria-invalid={error} aria-describedby={error ? `${key}-error` : undefined}
-                  value={Number.isNaN(values[key]) ? "" : values[key]} onChange={(event) => update(key, event.target.valueAsNumber)} />
+                  value={Number.isNaN(values[key]) ? "" : values[key]} onChange={(event) => { update(key, event.target.valueAsNumber); }} />
               </label>
               {error && <p id={`${key}-error`} className="text-loss" role="alert">{label} must be a whole number from {min} to {max}.</p>}
             </div>;
@@ -90,10 +90,10 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
         </fieldset>)}
       {conflicts.map(([label, key]) => <div className="cluster" key={key}>
         <p role="alert">{label} changed from {edits[key]?.original} to {settings[key]} while you were editing.</p>
-        <button type="button" className="action" onClick={() => update(key, settings[key])}>Use current value</button>
+        <button type="button" className="action" onClick={() => { update(key, settings[key]); }}>Use current value</button>
       </div>)}
       {constraint && <p className="text-loss" role="alert">{constraint}</p>}
-      <label className="form-label">Reason<input aria-describedby="reason-visibility" className="field" required disabled={action.busy || disabled} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <label className="form-label">Reason<input aria-describedby="reason-visibility" className="field" required disabled={action.busy || disabled} value={reason} onChange={(event) => { setReason(event.target.value); }} /></label>
       <p className="text-muted" id="reason-visibility">This reason will appear in the public transaction feed.</p>
       <button className="action primary justify-self-start" disabled={!canSave}>Save league limits</button>
     </form>
@@ -109,28 +109,29 @@ export function SettingsPage() {
 export function OfficePopularity() {
   const query = useOfficeQuery("office-popularity", api.popularity, publicPoll, "popularity");
   const action = useOfficeAction("popularity");
-  const ready = query.data && !query.error && !query.stale && !query.refreshing && !query.loading;
+  const current = query.data;
+  const ready = current !== undefined && !query.error && !query.stale && !query.refreshing && !query.loading;
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
   return <>
     <PageTitle title="Popularity" detail="Publish a league-wide reading and the reason for its change." />
     <OfficeQueryView query={query}>{(data) => <Panel title="Current reading"><div className="panel-pad"><PopularityMeter data={data} /></div></Panel>}</OfficeQueryView>
-    <Panel title="Adjust popularity"><form className="panel-pad stack" onSubmit={async (event) => {
+    <Panel title="Adjust popularity"><form className="panel-pad stack" onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (!ready) return;
       if (await action.run(async () => {
-        if ((await api.popularity()).value !== query.data?.value) {
+        if ((await api.popularity()).value !== current.value) {
           action.refresh(["popularity"]);
           throw new Error("Popularity changed. Review the current reading.");
         }
         return action.api.popularity(Number(value), reason.trim());
       }, "Popularity updated.", {
-        title: `Set league popularity to ${value}?`, detail: `${query.data?.value} → ${value}. The new reading and its reason will be public.`, label: "Publish reading",
+        title: `Set league popularity to ${value}?`, detail: `${String(current.value)} → ${value}. The new reading and its reason will be public.`, label: "Publish reading",
       })) { setValue(""); setReason(""); }
-    }}>
+    })}>
       {action.error && <ErrorPanel error={action.error} />}
-      <label className="form-label max-w-48">New reading<input className="field" type="number" required disabled={action.busy} min={0} max={100} value={value} onChange={(event) => setValue(event.target.value)} /></label>
-      <label className="form-label">Reason<textarea className="field" rows={2} required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <label className="form-label max-w-48">New reading<input className="field" type="number" required disabled={action.busy} min={0} max={100} value={value} onChange={(event) => { setValue(event.target.value); }} /></label>
+      <label className="form-label">Reason<textarea className="field" rows={2} required disabled={action.busy} value={reason} onChange={(event) => { setReason(event.target.value); }} /></label>
       <button className="action primary justify-self-start" disabled={!ready || action.busy || value === "" || !reason.trim()}>Publish reading</button>
     </form></Panel>
   </>;

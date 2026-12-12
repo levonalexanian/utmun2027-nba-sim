@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { ApiError, type RequestOptions, type Transport } from "../api/transport";
+import { ApiError, isRecord, type RequestOptions, type Transport } from "../api/transport";
 import type { Audit, OfficeDraft, Pick, SimulationJob, Status, TeamDetail, Trade, TradeRequest, TradeValidation } from "../api/types";
 import recording from "../api/fixtures/regular.json";
 import { createFixtureTransport } from "../api/mock";
@@ -85,7 +85,8 @@ function setupTrade({ override = false, pending = false, rejectApproval = false 
   };
   let saved = pending ? base : undefined;
   if (override) {
-    const fallback = publicRead.getMockImplementation()!;
+    const fallback = publicRead.getMockImplementation();
+    assert(fallback, "Expected the regular season fixture");
     publicRead.mockImplementation((path, options) => {
       if (path !== "/teams/LAL" && path !== "/teams/BOS") return fallback(path, options);
       const profile = path.endsWith("LAL") ? recording.teamProfiles.LAL : recording.teamProfiles.BOS;
@@ -184,8 +185,10 @@ describe("Trade recovery", () => {
       { fromTeam: "BOS", toTeam: "LAL", pickId: 27 },
     ];
     function checkTrade(body: unknown) {
-      const request = JSON.parse(JSON.stringify(body));
-      expect(request).toEqual({ participants: [...signed, { team: "TOR", signed: true }], assets: expect.arrayContaining(expected) });
+      const request: unknown = JSON.parse(JSON.stringify(body));
+      assert(isRecord(request) && Array.isArray(request.assets), "Expected a trade request with assets");
+      const expectedAssets: unknown = expect.arrayContaining(expected);
+      expect(request).toEqual({ participants: [...signed, { team: "TOR", signed: true }], assets: expectedAssets });
       expect(request.assets).toHaveLength(expected.length);
     }
     checkTrade(calls("/admin/trades/validate", "POST").at(-1)?.body);
@@ -235,7 +238,7 @@ describe("Trade recovery", () => {
     const issue = "LAL would have 16 players, outside the 12–15 range.";
     expect(screen.getByText(issue)).toBeTruthy();
     expect(screen.getByText(`Trade issues · LAL · ${issue}`).getAttribute("role")).toBe("status");
-    await waitFor(() => expect(disabled(get("Override with reason"))).toBe(false));
+    await waitFor(() => { expect(disabled(get("Override with reason"))).toBe(false); });
     await user.click(get("Override with reason"));
     const confirm = await dialog("Approve with an override?");
     const apply = within(confirm).getByRole("button", { name: "Approve with override" });
@@ -361,7 +364,7 @@ describe("Simulation recovery", () => {
     expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     expect(panel("Simulation result").queryByRole("link")).toBeNull();
-    await waitFor(() => expect(disabled(get("Start simulation"))).toBe(false));
+    await waitFor(() => { expect(disabled(get("Start simulation"))).toBe(false); });
   });
 
   it("requires a new preview and confirmation after the selected week changes", async () => {
@@ -379,7 +382,7 @@ describe("Simulation recovery", () => {
     });
     const user = open("/office/simulate");
     await user.click(await screen.findByRole("button", { name: "Week" }));
-    await waitFor(() => expect(disabled(get("Start simulation"))).toBe(false));
+    await waitFor(() => { expect(disabled(get("Start simulation"))).toBe(false); });
     await user.click(get("Start simulation"));
     await confirm(user, "Start simulation?", "Simulate");
     await screen.findByText("Simulates 5 games, days 8–10.");
@@ -440,8 +443,8 @@ describe("Office sessions", () => {
     let privateCap = 731;
     admin.mockImplementation((path, options) => {
       if (options?.token !== "rehearsal" || !authorized) throw rejected();
-      if (!options?.method && path === "/admin/overview") return overview;
-      if (!options?.method && path === "/admin/settings") return { ...settings, salaryCap: privateCap };
+      if (!options.method && path === "/admin/overview") return overview;
+      if (!options.method && path === "/admin/settings") return { ...settings, salaryCap: privateCap };
       return unexpected(path, options);
     });
     const user = open("/office/settings");
@@ -531,7 +534,7 @@ describe("Draft rulings", () => {
     expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({
       status: "FORFEITED", reason: "No valid selection.", expectedStatus: initial, expectedOwnerTeam: pick(initial).ownerTeam, expectedPickNumber: 1,
     });
-    await waitFor(() => expect(disabled(get("Undo last pick"))).toBe(false));
+    await waitFor(() => { expect(disabled(get("Undo last pick"))).toBe(false); });
     expect(Boolean(screen.queryByRole("button", { name: "Save pick order" }))).toBe(initial === "UNRESOLVED");
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Draft board" }));
     expect(screen.queryByRole("heading", { name: "Draft lottery" })).toBeNull();
@@ -752,7 +755,7 @@ describe("Roster corrections", () => {
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
     expect((await screen.findByRole("alert")).textContent).toContain("The active roster changed.");
     expect(edit.value).toBe("2027");
-    expect((screen.getByLabelText("Private reason") as HTMLInputElement).value).toBe("Correct the paper contract.");
+    expect(screen.getByLabelText<HTMLInputElement>("Private reason").value).toBe("Correct the paper contract.");
     moved = true;
     await user.click(get("Amend contract"));
     await confirm(user, "Amend Jayson Tatum’s contract?", "Amend contract");
@@ -868,8 +871,8 @@ describe("Office refreshes", () => {
     await confirm(user, "Apply BOS · Head coach assignment?", "Apply staff");
     await screen.findByText("Staff assignment saved.");
     expect(calls("/admin/teams/BOS/staff/HEAD_COACH", "PUT").map((call) => call?.body)).toEqual([{ name: coach.name, quality: 5, plan: null, expected: null }]);
-    await waitFor(() => expect(panel("Head coach").getByLabelText("Staff name")).toHaveProperty("value", "Confirmed coach"));
-    expect((screen.getByLabelText("Tactics notes") as HTMLTextAreaElement).value).toBe("Try a bigger lineup.");
+    await waitFor(() => { expect(panel("Head coach").getByLabelText("Staff name")).toHaveProperty("value", "Confirmed coach"); });
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Tactics notes").value).toBe("Try a bigger lineup.");
   });
 
   it("reconciles a simulation while staff are on a different Office page", async () => {
@@ -886,7 +889,7 @@ describe("Office refreshes", () => {
     });
     const user = open("/office/settings");
     await screen.findByRole("heading", { name: "2026–27 season limits" });
-    await waitFor(() => expect(calls("/admin/simulate/4")).toHaveLength(1));
+    await waitFor(() => { expect(calls("/admin/simulate/4")).toHaveLength(1); });
     complete({ ...running, mode: "DAY", toDay: 8, gameCount: 1, stage: "REGULAR_SEASON", injuries: 0, status: "COMPLETED", auditId: 50, completedGames: 1, completedBatches: 1, gameIds: [88] });
     await screen.findByText("Simulation completed.");
     expect(sessionStorage.getItem("league-office-simulation-job")).toBeNull();
@@ -926,7 +929,7 @@ describe("League limits", () => {
     await user.type(screen.getByLabelText("Reason"), "Public vote");
     await user.click(get("Save league limits"));
     const modal = await dialog("Change league limits?");
-    expect(modal.textContent).toContain(`${settings[key]} → ${value}`);
+    expect(modal.textContent).toContain(`${String(settings[key])} → ${String(value)}`);
     expect(modal.textContent).toContain("Public vote");
     const phrase = within(modal).getByLabelText(/Type CAPS/);
     await user.type(phrase, "caps{Enter}");
@@ -980,11 +983,14 @@ describe("League limits", () => {
 });
 
 describe("Draft safeguards", () => {
+  const [recordedProspect] = recording.teamProfiles.BOS.roster;
+  assert(recordedProspect, "Expected a recorded player");
+  const firstPick = { ...pick("AVAILABLE"), year: 2027 };
   const board: OfficeDraft = {
     year: 2027, actions: [], caps: { BOS: { ...recording.teamProfiles.BOS.cap, rosterMax: 15, rosterCount: 15, used: 45, limit: 45, room: 0 } },
     lottery: { ran: true, revealedCount: 0, total: 16, teams: [], slots: [] },
-    picks: [{ ...pick("AVAILABLE"), year: 2027 }], onTheClock: 88,
-    prospects: [{ id: 4, scoutingRank: 1, scoutingNotes: null, player: { ...recording.teamProfiles.BOS.roster[0], name: "Alex", salaryCost: 1, openingSalaryCost: 1, activeSalaryCost: null } }],
+    picks: [firstPick], onTheClock: 88,
+    prospects: [{ id: 4, scoutingRank: 1, scoutingNotes: null, player: { ...recordedProspect, name: "Alex", salaryCost: 1, openingSalaryCost: 1, activeSalaryCost: null } }],
   };
 
   it("honors disabled shortcuts and binds native reveal to the displayed slot", async () => {
@@ -1012,8 +1018,8 @@ describe("Draft safeguards", () => {
       if (!options?.method && path === "/admin/overview") return { ...overview, status: { ...status, seasonYear: 2027, phase: "DRAFT" } };
       if (!options?.method && path === "/admin/draft") return draft;
       if (path === "/admin/draft/picks/88" && options?.method === "PATCH") {
-        const passed: Pick = { ...board.picks[0], status: "FORFEITED" };
-        draft = { ...board, onTheClock: 89, picks: [passed, { ...board.picks[0], id: 89, pickNumber: 2 }] };
+        const passed: Pick = { ...firstPick, status: "FORFEITED" };
+        draft = { ...board, onTheClock: 89, picks: [passed, { ...firstPick, id: 89, pickNumber: 2 }] };
         return { data: passed, auditId: 8, undoable: true };
       }
       return unexpected(path, options);
@@ -1052,26 +1058,32 @@ it("validates the rotation and preserves the distinction between zero and cleare
   });
   const user = open("/office/rosters");
   await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
-  const order = await screen.findByLabelText(`${roster[0].name} rotation order`);
+  const [starter] = roster;
+  const sixthPlayer = roster[5];
+  assert(starter && sixthPlayer, "Expected at least six players in the recording");
+  const order = await screen.findByLabelText(`${starter.name} rotation order`);
   const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
   const save = get("Save rotation");
   change(order, "2");
   expect(screen.getByText(/Duplicate orders 2/)).toBeTruthy();
   expect(save.matches(":disabled")).toBe(true);
   change(order, "");
-  const sixth = screen.getByLabelText(`${roster[5].name} starter`);
+  const sixth = screen.getByLabelText(`${sixthPlayer.name} starter`);
   await user.click(sixth);
   expect(screen.getByText(/6\/5 starters/)).toBeTruthy();
   expect(save.matches(":disabled")).toBe(true);
   await user.click(sixth);
   const minutes = screen.getAllByLabelText(/target minutes/);
+  const reserve = minutes[5];
+  const nextReserve = minutes[6];
+  assert(reserve && nextReserve, "Expected target minutes for the reserves");
   for (const input of minutes.slice(0, 5)) change(input, "48");
-  change(minutes[5], "1");
+  change(reserve, "1");
   expect(screen.getByText(/241\/240/)).toBeTruthy();
   expect(save.matches(":disabled")).toBe(true);
-  change(minutes[5], "0");
-  change(minutes[6], "1");
-  change(minutes[6], "");
+  change(reserve, "0");
+  change(nextReserve, "1");
+  change(nextReserve, "");
   expect(screen.getByText(/240\/240/)).toBeTruthy();
   await user.click(save);
   await confirm(user, "Save rotation?", "Save rotation");

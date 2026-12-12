@@ -60,7 +60,7 @@ it.each(["success", "stale", "busy"])("settles a keyboard Undo with a %s respons
   } else undo.mockRejectedValue(new ApiError("Unavailable", 409, outcome === "busy" ? "SIMULATION_BUSY" : "STALE_UNDO"));
   const origin = await saved(office);
   const button = screen.getByRole("button", { name: "Undo" });
-  await act(async () => { button.focus(); fireEvent.click(button); });
+  await act(() => { button.focus(); fireEvent.click(button); return Promise.resolve(); });
   expect(undo).toHaveBeenCalledWith(1);
   expect(document.activeElement).toBe(outcome === "busy" ? button : origin);
   expect(Boolean(screen.queryByRole("button", { name: "Undo" }))).toBe(outcome === "busy");
@@ -74,19 +74,19 @@ it("keeps delayed Undo failures visible without stealing focus", async () => {
   vi.spyOn(office, "undo").mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
   const origin = await saved(office);
   const button = screen.getByRole("button", { name: "Undo" });
-  await act(async () => { button.focus(); fireEvent.click(button); });
+  await act(() => { button.focus(); fireEvent.click(button); return Promise.resolve(); });
   expect(screen.getByRole("button", { name: "Dismiss" })).toHaveProperty("disabled", true);
-  await act(async () => { origin.focus(); reject(new Error("Could not undo.")); });
+  await act(() => { origin.focus(); reject(new Error("Could not undo.")); return Promise.resolve(); });
   expect(screen.getByText("Could not undo.").closest('[role="alert"]')).toBeTruthy();
   expect(document.activeElement).toBe(origin);
 });
 
 it("checks the audit after a stalled write without replaying it", async () => {
   const requests: string[] = [];
-  const office: OfficeApi = createClient(async <T,>(path: string) => {
+  const office: OfficeApi = createClient(<T,>(path: string) => {
     requests.push(path);
-    if (path.endsWith("/audit")) return { entries: [] } as T;
-    return new Promise<T>(() => {});
+    if (path.endsWith("/audit")) return Promise.resolve({ entries: [] } as T);
+    return new Promise<T>(() => undefined);
   }).office("fixture");
   await saved(office);
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));

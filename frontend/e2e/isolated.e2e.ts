@@ -112,7 +112,7 @@ test("rolls back a reading while public Chromium readers revalidate", async ({ p
     await expect(strip).toContainText(/POP\s+67/i);
 
     await office.goto("/office/audit");
-    await button(office.getByRole("row").filter({ hasText: reason }), `Roll back to here · #${auditId}`).click();
+    await button(office.getByRole("row").filter({ hasText: reason }), `Roll back to here · #${String(auditId)}`).click();
     await expect(office.getByRole("dialog").getByText(/67|Ticket sales rose/)).toBeVisible();
     await officeResponse(office, `/snapshots/${String(auditId)}/rollback`, () =>
       confirm(office, "Roll back", "ROLLBACK", ["Rollback reason", "Restore the previous reading"]));

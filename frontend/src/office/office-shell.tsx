@@ -175,8 +175,8 @@ export const OfficeShortcuts = createContext(false);
 
 export function ignoreShortcut(event: KeyboardEvent) {
   return event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing || event.repeat ||
-        document.querySelector("dialog[open]") ||
-        (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]:not(#office-main)"));
+        document.querySelector("dialog[open]") !== null ||
+        (event.target instanceof Element && event.target.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]:not(#office-main)") !== null);
 }
 
 const OverviewContext = createContext<ReturnType<typeof useOfficeQuery<Overview>> | null>(null);

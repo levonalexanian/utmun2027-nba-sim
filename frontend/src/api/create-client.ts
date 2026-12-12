@@ -183,11 +183,12 @@ export function createClient(transport: Transport) {
   async function request<T>(path: string, options: RequestOptions) {
     if (options.signal) return transport<T>(path, options);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new DOMException("The request timed out.", "TimeoutError")), 30_000);
+    const timeout = new DOMException("The request timed out.", "TimeoutError");
+    const timer = setTimeout(() => { controller.abort(timeout); }, 30_000);
     try {
       return await Promise.race([
         transport<T>(path, { ...options, signal: controller.signal }),
-        new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true })),
+        new Promise<never>((_, reject) => { controller.signal.addEventListener("abort", () => { reject(timeout); }, { once: true }); }),
       ]);
     } finally {
       clearTimeout(timer);

@@ -6,8 +6,8 @@ import { maxOffset, parseInteger, withFilters, withPageFilter } from "../public/
 import { auditKinds, type Audit, type SnapshotPreview } from "../api/types";
 import { missing, words } from "../ui/format";
 import { OfficeQueryView } from "./query-view";
-import { DataTable, Empty, ErrorPanel, PageTitle, Panel } from "../ui/ui";
-import { OfficeTeamSelect } from "./fields";
+import { DataTable, Empty, ErrorPanel, PageTitle, Panel, ScrollRegion } from "../ui/ui";
+import { OfficeTeamSelect, submitAsync } from "./fields";
 import { ActorNote, actorNoteTooLong, asError, useOfficeAction, useOfficeQuery } from "./context";
 
 function time(createdAt: string) {
@@ -19,7 +19,7 @@ function fieldLabel(key: string) {
   return words(key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(".", " · "));
 }
 
-type FieldChange = { field: string; before: unknown; after: unknown };
+interface FieldChange { field: string; before: unknown; after: unknown }
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return isRecord(value) ? value : undefined;
@@ -61,11 +61,13 @@ function AuditValue({ value }: { value: unknown }) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.length ? <details>
     <summary>{value.length} {value.length === 1 ? "item" : "items"}</summary>
-    <ol className="audit-items" tabIndex={0} aria-label="Recorded items">{value.map((item, index) => <li key={index}><AuditValue value={item} /></li>)}</ol>
+    <ScrollRegion className="audit-items" label="Recorded items"><ol className="list-decimal">{value.map((item: unknown, index) => <li key={index}><AuditValue value={item} /></li>)}</ol></ScrollRegion>
   </details> : "None";
-  if (typeof value === "object") return <dl>{Object.entries(value).map(([key, value]) =>
-    <div key={key}><dt>{fieldLabel(key)}</dt><dd><AuditValue value={value} /></dd></div>)}</dl>;
-  return String(value);
+  const fields = record(value);
+  if (fields) return <dl>{Object.entries(fields).map(([key, entry]) =>
+    <div key={key}><dt>{fieldLabel(key)}</dt><dd><AuditValue value={entry} /></dd></div>)}</dl>;
+  if (typeof value === "number") return String(value);
+  return typeof value === "string" ? value : missing;
 }
 
 function AuditDiff({ before, after }: { before: unknown; after: unknown }) {
@@ -80,13 +82,13 @@ function AuditDiff({ before, after }: { before: unknown; after: unknown }) {
 }
 
 function subject(entry: Audit) {
-  return [`#${entry.id}`, ...entry.teams, entry.playerSlug, entry.revertsId && `Reverts #${entry.revertsId}`,
-    entry.rolledBackById && `Rolled back by #${entry.rolledBackById}`].filter(Boolean).join(" · ");
+  return [`#${String(entry.id)}`, ...entry.teams, entry.playerSlug, entry.revertsId && `Reverts #${String(entry.revertsId)}`,
+    entry.rolledBackById && `Rolled back by #${String(entry.rolledBackById)}`].filter(Boolean).join(" · ");
 }
 
 function EntryDetails({ entry, impact = false }: { entry: Audit; impact?: boolean }) {
   const [open, setOpen] = useState(false);
-  return <details className="audit-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
+  return <details className="audit-details" onToggle={(event) => { setOpen(event.currentTarget.open); }}>
     <summary><span className="font-semibold">{subject(entry)}</span>
       {impact && ` · ${time(entry.createdAt)} · ${words(entry.kind)}`}
       <span className="audit-summary">{entry.summary}</span>
@@ -111,7 +113,7 @@ const pageSize = 30;
 async function readImpact(api: OfficeApi, id: number, signal?: AbortSignal) {
   const preview = await api.snapshot(id, signal);
   signal?.throwIfAborted();
-  if (preview.snapshot.recoverable !== true) throw new Error("This checkpoint is unavailable.");
+  if (!preview.snapshot.recoverable) throw new Error("This checkpoint is unavailable.");
   if (!Number.isSafeInteger(preview.revision) || preview.nextOffset !== null) throw new Error("The complete rollback impact is unavailable.");
   return preview;
 }
@@ -140,7 +142,7 @@ export function AuditPage() {
   const request = useRef<AbortController>(null);
   const drafts = useRef(new Map<number, { reason: string; actorNote?: string }>());
   const action = useOfficeAction();
-  const key = `audit:${team}:${kind}:${offset}`;
+  const key = `audit:${team}:${kind}:${String(offset)}`;
   const query = useOfficeQuery(key, (signal) => action.api.audit({ team, kind, offset, limit: pageSize }, signal), 15_000, "audit");
   const results = useRef<HTMLDivElement>(null);
   const paging = useRef(false);
@@ -150,14 +152,16 @@ export function AuditPage() {
       results.current?.focus();
     }
   }, [query.data, query.error]);
-  useEffect(() => {
+  const [previewKey, setPreviewKey] = useState(key);
+  if (previewKey !== key) {
+    setPreviewKey(key);
     setPreviewing(undefined);
     setPreviewError(undefined);
-    return () => request.current?.abort();
-  }, [key]);
+  }
+  useEffect(() => () => { request.current?.abort(); }, [key]);
   useEffect(() => {
     window.addEventListener("focus", query.retry);
-    return () => window.removeEventListener("focus", query.retry);
+    return () => { window.removeEventListener("focus", query.retry); };
   }, [query.retry]);
 
   function change(key: string, value: string | number) {
@@ -181,10 +185,10 @@ export function AuditPage() {
         signal: controller.signal, reason: { label: "Rollback reason", initial: drafts.current.get(id)?.reason },
         actorNote: drafts.current.get(id)?.actorNote ?? "",
         detail: `${subject(preview.snapshot)} · ${preview.snapshot.summary}`,
-        content: <div role="region" aria-label="Rollback impact" tabIndex={0} className="office-scroll-list grid gap-3">
+        content: <ScrollRegion label="Rollback impact" className="office-scroll-list grid gap-3">
           <ImpactList label="Changes to discard" entries={preview.affectedEntries} />
           <ImpactList label="Changes to reactivate" entries={preview.reactivatedEntries} />
-        </div>,
+        </ScrollRegion>,
       });
       if (!approval.approved || controller.signal.aborted) {
         drafts.current.delete(id);
@@ -208,48 +212,47 @@ export function AuditPage() {
   return <>
     <PageTitle title="Audit log" detail="Inspect League Office actions and restore a recovery snapshot." />
     <div className="panel panel-pad flex flex-wrap items-end gap-3">
-      <OfficeTeamSelect value={team} onChange={(value) => change("team", value)} />
-      <label className="form-label">Action type<select className="field" value={kind} onChange={(event) => change("kind", event.target.value)}>
+      <OfficeTeamSelect value={team} onChange={(value) => { change("team", value); }} />
+      <label className="form-label">Action type<select className="field" value={kind} onChange={(event) => { change("kind", event.target.value); }}>
         <option value="">All actions</option>{kinds.map((value) => <option key={value} value={value}>{words(value)}</option>)}
       </select></label>
     </div>
     {action.error && <ErrorPanel error={action.error} />}
     {previewError && <ErrorPanel error={previewError} />}
-    <div ref={results} className="min-w-0" role="region" aria-label={`Audit results starting at entry ${offset + 1}`} tabIndex={-1}>
+    <div ref={results} className="min-w-0" role="region" aria-label={`Audit results starting at entry ${String(offset + 1)}`} tabIndex={-1}>
       <Panel title="Changes">
         <OfficeQueryView query={query}>{({ entries, latestId, nextOffset }) => <>
           {!entries.length && (offset || team || kind) ? <Empty>
             {offset ? "There are no entries on this page." : "No entries match these filters."}
-            {(team || kind) && <button className="action ml-3" onClick={() =>
-              setParams(withFilters(params, { team: undefined, kind: undefined, offset: undefined }))}>Clear filters</button>}
+            {(team || kind) && <button className="action ml-3" onClick={() => { setParams(withFilters(params, { team: undefined, kind: undefined, offset: undefined })); }}>Clear filters</button>}
           </Empty> : <AuditRows entries={entries} actions={(entry) => {
             if (!entry.hasSnapshot || query.error || query.refreshing) return missing;
             if (!entry.recoverable || !Number.isSafeInteger(latestId)) return "Unavailable";
             if (entry.id === latestId) return <button className="action" type="button" disabled={action.busy}
-              aria-label={`Undo change #${entry.id}`} onClick={() => void action.undo(entry.id, {
+              aria-label={`Undo change #${String(entry.id)}`} onClick={() => void action.undo(entry.id, {
                 title: "Undo the latest change?", detail: `${subject(entry)} · ${entry.summary}`, label: "Undo",
               })}>Undo</button>;
             return <button className="action danger" type="button" disabled={action.busy}
-              aria-label={`Roll back to here · #${entry.id}`} aria-busy={previewing === entry.id}
+              aria-label={`Roll back to here · #${String(entry.id)}`} aria-busy={previewing === entry.id}
               onClick={(event) => void rollback(entry.id, event.currentTarget)}>{previewing === entry.id ? "Loading preview…" : "Roll back to here"}</button>;
           }} />}
           {(offset > 0 || nextOffset !== null) && <div className="cluster panel-pad">
-            {offset > 0 && !entries.length && <button className="action" type="button" onClick={() => change("offset", 0)}>First page</button>}
-            <button className="action" type="button" disabled={!offset} onClick={() => change("offset", Math.max(0, offset - pageSize))}>Previous entries</button>
-            <button className="action" type="button" disabled={nextOffset === null || nextOffset <= offset || nextOffset > maxOffset} onClick={() => change("offset", nextOffset ?? 0)}>Next entries</button>
+            {offset > 0 && !entries.length && <button className="action" type="button" onClick={() => { change("offset", 0); }}>First page</button>}
+            <button className="action" type="button" disabled={!offset} onClick={() => { change("offset", Math.max(0, offset - pageSize)); }}>Previous entries</button>
+            <button className="action" type="button" disabled={nextOffset === null || nextOffset <= offset || nextOffset > maxOffset} onClick={() => { change("offset", nextOffset ?? 0); }}>Next entries</button>
           </div>}
         </>}</OfficeQueryView>
       </Panel>
     </div>
-    <Panel title="Manual snapshot"><form className="panel-pad flex flex-wrap items-end gap-3" onSubmit={async (event) => {
+    <Panel title="Manual snapshot"><form className="panel-pad flex flex-wrap items-end gap-3" onSubmit={submitAsync(async (event) => {
       event.preventDefault();
       if (actorNoteTooLong(actorNote)) return;
       if (await action.run(() => action.api.saveSnapshot(reason.trim(), actorNote), "Snapshot saved.")) {
         setReason("");
         setActorNote("");
       }
-    }}>
-      <label className="form-label min-w-56">Reason<input className="field" required disabled={action.busy} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+    })}>
+      <label className="form-label min-w-56">Reason<input className="field" required disabled={action.busy} value={reason} onChange={(event) => { setReason(event.target.value); }} /></label>
       <fieldset disabled={action.busy}><ActorNote value={actorNote} change={setActorNote} /></fieldset>
       <button className="action" type="submit" disabled={action.busy || !reason.trim() || actorNoteTooLong(actorNote)}>Save snapshot</button>
     </form></Panel>

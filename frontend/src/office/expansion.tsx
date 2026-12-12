@@ -136,7 +136,7 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
       </Panel>
       <Panel title="Available pool">
         <div className="panel-pad grid gap-3">
-          <input ref={searchField} disabled={action.busy} className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or team" />
+          <input ref={searchField} disabled={action.busy} className="field" type="search" data-office-search aria-label="Search available players" value={search} onChange={(event) => { setSearch(event.target.value); }} placeholder="Search name or team" />
           {!draft.protectionsLockedAt && <p className="text-muted">Provisional pool. Saving protections removes players until the lists are locked.</p>}
           {pool.length ? <div className="office-scroll-list divide-y divide-line">{pool.map((player) => <button type="button" className="pool-player disabled:opacity-100!" key={player.slug}
             disabled={!active || !current || action.busy} onClick={() => { void select(player); }}>
