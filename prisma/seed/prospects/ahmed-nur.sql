@@ -14,7 +14,9 @@ VALUES (
 INSERT INTO "DraftProspect" ("draftYear", "scoutingRank", "scoutingNotes")
 VALUES (
     2028, 28,
-    'https://commitodds.com/players/ahmed-nur-2027-basketball/
+    'Named MVP of the 2026 NBPA Top 100 Camp.
+https://commitodds.com/players/ahmed-nur-2027-basketball/
 https://scoutbasketball.com/player/ahmed-nur
+https://olemisssports.com/news/2026/11/23/mens-basketball-mens-basketball-makes-history-with-signing-of-ahmed-nur
 UltimateNBA No. 30 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/'
 );

@@ -14,6 +14,8 @@ VALUES (
 INSERT INTO "DraftProspect" ("draftYear", "scoutingRank", "scoutingNotes")
 VALUES (
     2028, 59,
-    'https://commitodds.com/players/aaron-britt-jr-2027-basketball/
+    'Averaged 14.4 points and 4.1 assists per game as a junior.
+https://commitodds.com/players/aaron-britt-jr-2027-basketball/
+https://texastech.com/news/2026/11/18/mens-basketball-officially-signed-aaron-britt-jr
 UltimateNBA No. 65 (December 11, 2026), https://www.ultimatenba.com/en/draft/prospects/2028/'
 );
