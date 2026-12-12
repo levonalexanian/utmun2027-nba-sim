@@ -317,7 +317,24 @@ let cache_key path req =
     |> List.filter (fun pair -> not (List.mem pair defaults))
     |> List.sort compare )
 
+let request_generation = Dream.new_field ~name:"public_generation" ()
+
+let memoize cache =
+  let values = Hashtbl.create 4 in
+  fun req key load ->
+    let generation = Option.get (Dream.field req request_generation) in
+    match Hashtbl.find_opt values key with
+    | Some (version, expires, value)
+      when version = generation && expires > cache.clock () ->
+        Lwt.return value
+    | _ ->
+        let+ value = load () in
+        if generation = cache.generation then
+          Hashtbl.replace values key (generation, cache.clock () +. 30., value);
+        value
+
 let public cache produce req =
+  Dream.set_field req request_generation cache.generation;
   let ip = client req in
   let path, _ = Dream.split_target (Dream.target req) in
   let key = cache_key path req in

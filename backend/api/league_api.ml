@@ -5,6 +5,11 @@ type auth = Http.auth
 let auth = Http.auth
 
 let public_routes cache =
+  let memo_standings = Http.memoize cache and totals = Http.memoize cache in
+  let standings db req =
+    memo_standings req (Input.year req) (fun () -> Standings.standings db req)
+  in
+  let names = ref None in
   let get path query handler =
     ("/api" ^ path, `GET, query, Http.public cache handler)
   in
@@ -16,7 +21,7 @@ let public_routes cache =
     get "/status" [] (fun db _ ->
         let+ season = League.current db in
         League.status season);
-    get "/standings" [ "season" ] Standings.standings;
+    get "/standings" [ "season" ] standings;
     get "/schedule"
       [ "season"; "day"; "team"; "stage"; "limit"; "offset" ]
       Games.schedule;
@@ -25,13 +30,13 @@ let public_routes cache =
         let* _ = League.current db in
         let+ teams = Standings.teams db in
         Json.obj [ ("teams", Json.list teams) ]);
-    get "/teams/:team" [] Feed.team_page;
+    get "/teams/:team" [] (Feed.team_page standings);
     get "/players" [ "q"; "team"; "position"; "pool"; "limit"; "offset" ]
       (fun db req ->
         let* _ = League.current db in
-        Catalog.players db req);
+        Catalog.players names db req);
     get "/players/:slug" [ "season" ] Catalog.profile;
-    get "/leaders" [ "season"; "stat"; "limit" ] Catalog.leaders;
+    get "/leaders" [ "season"; "stat"; "limit" ] (Catalog.leaders totals);
     get "/playoffs" [ "season" ] Games.playoffs;
     get "/draft" [ "season"; "year" ] (fun db req ->
         Catalog.draft db (Input.draft_year req));

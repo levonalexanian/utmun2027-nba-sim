@@ -228,3 +228,54 @@ rehearsal("Draft selections, undo and unsigned classes follow the live player po
   await write("/players/" + slug + "/release", { reason: "Reopen" });
   assert.ok(await pool("FREE_AGENT"));
 });
+
+rehearsal("Page each player pool once and match secondary positions and display names", async ({ get, database }) => {
+  const ids = new Set();
+  for (const pool of ["ROSTER", "FREE_AGENT", "PROSPECT"]) {
+    let offset = 0;
+    do {
+      const page = await get("/players?pool=" + pool + "&limit=37&offset=" + offset);
+      for (const player of page.players) {
+        assert.ok(!ids.has(player.id));
+        assert.ok(pool === "ROSTER" ? player.team : pool === "FREE_AGENT" ? player.freeAgent : player.prospect);
+        ids.add(player.id);
+      }
+      offset = page.nextOffset;
+    } while (offset !== null);
+  }
+  assert.equal(ids.size, database(db => db.prepare("SELECT COUNT(*) AS n FROM Player").get().n));
+  const secondary = database(db => db.prepare(`SELECT p.slug,t.abbreviation,p.secondaryPosition FROM Player p
+    JOIN RosterSpot r ON r.playerId=p.id JOIN Team t ON t.id=r.teamId WHERE p.secondaryPosition<>p.position LIMIT 1`).get());
+  const page = await get("/players?team=" + secondary.abbreviation + "&position=" + secondary.secondaryPosition);
+  assert.ok(page.players.some(p => p.slug === secondary.slug));
+  assert.equal((await get("/players?q=cam-christie")).players[0].slug, "cameron-christie");
+}, { synthetic: false });
+
+rehearsal("Rank only qualifying regular season appearances and weight shooting by attempts", async ({ get, database }) => {
+  const players = database(db => {
+    const roster = db.prepare("SELECT playerId,teamId FROM RosterSpot WHERE teamId=(SELECT id FROM Team WHERE abbreviation='BOS') ORDER BY playerId LIMIT 4").all();
+    const home = roster[0].teamId;
+    const away = db.prepare("SELECT id FROM Team WHERE abbreviation='LAL'").get().id;
+    const game = db.prepare(`INSERT INTO Game(seasonId,stage,day,homeTeamId,awayTeamId,status,seed,homeScore,awayScore,playInSlot,revealedAt)
+      SELECT currentSeasonId,?,?,?,?,'FINAL',1,99,98,?,? FROM LeagueSettings RETURNING id`);
+    const line = db.prepare(`INSERT INTO BoxScoreLine VALUES (?,?,?,0,?,?,?,0,0,0,0,0,0,0,0,?,?,?,?,?,?,0)`);
+    for (let i = 1; i <= 35; ++i) {
+      const { id } = game.get(i === 35 ? "PLAY_IN" : "REGULAR_SEASON", i, home, away, i === 35 ? "E-7-8" : null, i === 34 ? null : 1);
+      if (i > 2 && i < 34) continue;
+      roster.forEach(({ playerId }, index) => {
+        const dnp = index === 3 && i === 2;
+        const makes = dnp || index === 2 ? 0 : 1;
+        const attempts = makes && i === 2 ? 4 : makes;
+        line.run(id, playerId, home, dnp ? 0 : 10, dnp ? "Rest" : null, 4 * makes, makes, attempts, makes, attempts, makes, attempts);
+      });
+    }
+    return roster.map(p => p.playerId);
+  });
+  for (const stat of ["FG_PCT", "THREE_PCT", "FT_PCT"]) {
+    const { minGames, leaders } = await get("/leaders?stat=" + stat);
+    assert.equal(minGames, 2);
+    assert.deepEqual(leaders.map(l => [l.rank, l.player.id, l.value, l.games]), [[1, players[0], 0.4, 2], [2, players[1], 0.4, 2]]);
+    assert.deepEqual((await get("/leaders?limit=1&stat=" + stat)).leaders, leaders.slice(0, 1));
+  }
+  assert.deepEqual((await get("/leaders")).leaders.map(l => l.player.id), players.slice(0, 3));
+});
