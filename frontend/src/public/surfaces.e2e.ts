@@ -169,9 +169,10 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
 
 test("uses readable chip colors and visible focus in both themes", async ({ page }) => {
   const fixture = regular.standings;
-  const first = fixture.conferences[0].teams[0];
+  const east = fixture.conferences[0];
+  const replacement = east.teams.findIndex(({ team }) => team !== "BOS");
   await record(page, "/standings", { ...fixture, conferences: [
-    { ...fixture.conferences[0], teams: [{ ...first, team: "ZZZ", streak: "W1" }, ...fixture.conferences[0].teams.slice(1)] },
+    { ...east, teams: east.teams.map((row, index) => index === replacement ? { ...row, team: "ZZZ", streak: "W1" } : row) },
     fixture.conferences[1],
   ] });
   await record(page, "/teams", regular.teams);
