@@ -108,7 +108,7 @@
 @layer components {
   .stale-notice, .status-strip .status-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .status-strip .query-retry { min-height: 24px; padding-block: 0; }
-  @media (pointer: coarse) {
+  @media (any-pointer: coarse) {
     .status-strip .query-retry { min-height: 44px; min-width: 44px; }
   }
   .wrap { width: min(100% - 32px, 1376px); margin-inline: auto; }
@@ -126,12 +126,16 @@
     background: var(--color-surface);
     color: var(--color-text);
   }
-  .action { display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; }
+  .action { min-width: 44px; display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; }
   .action:hover:not(:disabled) { background: var(--color-raised); }
   .action.primary { color: var(--color-on-accent); background: var(--color-accent); border-color: var(--color-accent); }
   .action.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent), var(--color-on-accent) 12%); }
   .action.danger { color: var(--color-loss); border-color: var(--color-loss); }
   .action[aria-pressed="true"], .action[aria-selected="true"], .action[aria-current="page"] { color: var(--color-accent); border-color: var(--color-accent); }
+  .action:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]), .phase-stepper [aria-current="step"] {
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
   .field::placeholder { color: var(--color-muted); opacity: 1; }
   .field { width: 100%; min-width: 0; }
   .form-label { display: grid; gap: 4px; font-size: 13px; }
@@ -142,7 +146,8 @@
   .stats-table { width: 100%; text-align: left; border-collapse: separate; border-spacing: 0; background: var(--color-surface); white-space: nowrap; font-size: 13px; }
   .stats-table :is(th,td) { height: 40px; padding: 0 10px; border-bottom: 1px solid var(--color-line); }
   .stats-table thead th { position: sticky; top: 0; z-index: 2; background: var(--color-raised); font-size: 12px; color: var(--color-muted); }
-  .stats-table thead th button { min-height: 44px; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+  .stats-table thead th:has(> button) { padding: 0; }
+  .stats-table thead th button { width: 100%; padding-inline: 10px; text-align: inherit; min-height: 44px; font: inherit; text-transform: inherit; letter-spacing: inherit; }
   .stats-table thead th[aria-sort] { color: var(--color-text); }
   .stats-table tbody th { font: inherit; letter-spacing: normal; text-transform: none; }
   .stats-table > :last-child > tr:last-child > * { border-bottom: 0; }
@@ -171,8 +176,13 @@
     .wrap { width: min(100% - 48px, 1376px); }
     .panel-pad { padding: 24px; }
     .stats-table :is(th,td) { height: 36px; }
-    .stats-table :is(th button,td a,th a) { min-height: 36px; }
     .office .stats-table :is(th,td) { height: 32px; }
+  }
+  @media (min-width: 640px) and (any-pointer: fine) and (not (any-pointer: coarse)) {
+    .stats-table thead th button, .stats-table :is(td,th) a { min-height: 35px; }
+  }
+  @media (any-pointer: coarse) {
+    .stats-table thead th button, .stats-table :is(td,th) a { min-width: 44px; min-height: 44px; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .action, .stats-table tbody td { transition: background-color 150ms; }
@@ -226,7 +236,7 @@
     .team-link { min-height: 36px; }
 
   }
-  @media (pointer: coarse) {
+  @media (any-pointer: coarse) {
     .team-link, .transaction-row .team-link, .transaction-player { min-height: 44px; min-width: 44px; }
   }
   @media (min-width: 1024px) { .league-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
