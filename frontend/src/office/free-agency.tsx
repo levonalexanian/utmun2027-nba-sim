@@ -21,7 +21,7 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
   const pending = entry.bids.filter((bid) => bid.status === "PENDING");
   const highest = pending.filter((bid) => bid.valid).reduce((max, bid) => Math.max(max, bid.salaryCost), 0);
   const eligible = (team: string) => (entry.allowedTeams.length === 0 || entry.allowedTeams.includes(team)) &&
-    (entry.bidRound === 1 || (entry.attemptsUsed[team] ?? 0) < 2 || entry.bids.some((bid) => bid.team === team));
+    (entry.bidRound === 1 || (entry.attemptsUsed[team] ?? 0) < 2);
   const showDecision = available && pending.some((bid) => bid.valid);
   function award(bid: Bid) {
     return <><button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`}

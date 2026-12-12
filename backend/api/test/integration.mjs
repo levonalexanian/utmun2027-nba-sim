@@ -1202,6 +1202,12 @@ async function engineFlow(context, proposal, expiredSlug) {
   const restricted = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
   assert.deepEqual(restricted.allowedTeams, ["SEA"]);
   await write(`/free-agents/${restricted.id}/bids`, { team: "LVJ", salaryCost: 1, expectedBidRound: restricted.bidRound }, 409);
+  database((db) => {
+    db.prepare("INSERT INTO FreeAgentBid(freeAgentId,teamId,attempt,salaryCost,bidRound) VALUES(?,1,1,1,?)").run(restricted.id, restricted.bidRound);
+    db.prepare("UPDATE FreeAgent SET bidRound=bidRound+1 WHERE id=?").run(restricted.id);
+  });
+  assert.equal((await admin("/overview")).pendingBids, 0);
+  assert.equal((await advance("FREE_AGENCY")).data.phase, "REGULAR_SEASON");
 }
 
 

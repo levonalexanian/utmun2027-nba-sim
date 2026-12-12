@@ -85,7 +85,7 @@ export function createClient(request: Transport) {
     leaders: (query?: LeaderQuery, signal?: AbortSignal) => get<Leaders>("/leaders", query, signal),
     playoffs: (signal?: AbortSignal) => get<Playoffs>("/playoffs", undefined, signal),
     draft: (signal?: AbortSignal) => get<Draft>("/draft", undefined, signal),
-    freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
+    freeAgents: (signal?: AbortSignal) => get<{ seasonYear: number; maxIndividualSalary?: number; freeAgents: FreeAgent[] }>("/free-agents", undefined, signal),
     transactions: (query?: TransactionQuery & { season?: number }, signal?: AbortSignal) => get<{ seasonYear: number; transactions: Transaction[]; nextOffset: number | null }>("/transactions", query, signal),
     popularity: (signal?: AbortSignal, query?: SeasonalPage) => get<Popularity>("/popularity", query, signal),
     office(token: string, unauthorized?: () => void) {

@@ -111,7 +111,7 @@ export function TransactionsPage() {
 export function FreeAgentsPage() {
   const query = useQuery("/api/free-agents", api.freeAgents, publicPoll);
   return <>
-    <PageTitle title="Free agents" detail="Available players, team eligibility and announced signings." />
+    <PageTitle title="Free agents" detail={`Available players, team eligibility and announced signings.${query.data?.maxIndividualSalary ? " Individual maximum " + query.data.maxIndividualSalary + "." : ""}`} />
     <QueryView query={query}>{({ freeAgents }) => ["AVAILABLE", "SIGNED"].map((status) => {
       const entries = freeAgents.filter((entry) => entry.status === status);
       return <Panel key={status} title={status === "AVAILABLE" ? "Available pool" : "Signed results"}>

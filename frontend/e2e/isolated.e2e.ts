@@ -205,7 +205,7 @@ test.describe("free-agent privacy", () => {
       await expect(card.getByRole("table").locator("tbody tr")).toHaveCount(3);
       await expect(card.getByRole("alert")).toContainText(rejected.error.message);
 
-      expect(await readListings()).toEqual({ seasonYear: 2027, freeAgents });
+      expect(await readListings()).toEqual({ seasonYear: 2027, maxIndividualSalary: 4, freeAgents });
       await expect(delegate.getByRole("heading", { name: "Free agents" })).toBeVisible();
       await expect(delegate.getByRole("table", { name: /bid/i })).toHaveCount(0);
     } finally {

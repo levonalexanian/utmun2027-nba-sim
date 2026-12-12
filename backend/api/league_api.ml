@@ -39,6 +39,7 @@ let public_routes cache =
         Json.obj
           [
             ("seasonYear", Json.int season.year);
+            ("maxIndividualSalary", Json.int season.max_salary);
             ("freeAgents", Json.list agents);
           ]);
     get "/transactions"
