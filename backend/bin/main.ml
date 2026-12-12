@@ -17,11 +17,19 @@ let port () =
       | Some port when port >= 1 && port <= 65535 -> port
       | _ -> startup_error "PORT" "must be an integer between 1 and 65535")
 
-let bind_address () =
+let bind_address port =
   let address =
     Sys.getenv_opt "BIND_ADDRESS" |> Option.value ~default:"127.0.0.1"
   in
-  if address = "localhost" then "127.0.0.1" else address
+  let host = if address = "localhost" then "127.0.0.1" else address in
+  match
+    Unix.getaddrinfo host (string_of_int port)
+      [ Unix.AI_SOCKTYPE Unix.SOCK_STREAM ]
+  with
+  | { ai_addr = Unix.ADDR_INET (ip, _); _ } :: _ -> Unix.string_of_inet_addr ip
+  | _ -> startup_error "BIND_ADDRESS" "cannot resolve a TCP listener address"
+  | exception Unix.Unix_error (error, _, _) ->
+      startup_error "BIND_ADDRESS" (Unix.error_message error)
 
 let migrate ~db_path ~migrations_dir =
   match
@@ -170,7 +178,7 @@ let static_routes =
 
 let () =
   let port = port () in
-  let address = bind_address () in
+  let address = bind_address port in
   let auth =
     match League_api.auth ~bind_address:address with
     | auth -> auth
@@ -184,7 +192,10 @@ let () =
   in
   let migrations_dir = required "MIGRATIONS_DIR" in
   let routes =
-    League_api.routes ~auth ~db_path ~migrations_dir @ static_routes
+    match League_api.routes ~auth ~db_path ~migrations_dir with
+    | routes -> routes @ static_routes
+    | exception Failure message ->
+        startup_error "League Office configuration" message
   in
   migrate ~db_path ~migrations_dir;
   Dream.run ~interface:address ~port

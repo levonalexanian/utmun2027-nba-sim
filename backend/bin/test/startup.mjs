@@ -347,6 +347,34 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
   writeFileSync(snapshot, valid);
 }
 
+async function testCredentials() {
+  const path = join(scratch, "credentials.db");
+  const directory = join(scratch, "credentials");
+  mkdirSync(directory);
+  const file = join(directory, "admin-token");
+  const production = { APP_ENV: "production", ADMIN_TOKEN: "e".repeat(32) };
+  const weak = " " + "w".repeat(31) + "\n";
+  const message = /Production ADMIN_TOKEN must have at least 32 characters/;
+  await failedStartup(path, { ...production, ADMIN_TOKEN: weak }, message);
+  const credentials = { ...production, CREDENTIALS_DIRECTORY: directory };
+  writeFileSync(file, weak);
+  await failedStartup(path, credentials, message);
+  assert.equal(existsSync(path), false);
+
+  const authenticate = async (origin, value) => (await fetch(origin + "/api/admin/snapshots", {
+    headers: { Authorization: "Bearer " + value },
+  })).status;
+  await withApp(path, { ...production, ADMIN_TOKEN: "  " + production.ADMIN_TOKEN + "  " }, async (origin) => {
+    assert.equal(await authenticate(origin, production.ADMIN_TOKEN), 200);
+  });
+  const fromFile = "f".repeat(32);
+  writeFileSync(file, "  " + fromFile + "\n");
+  await withApp(path, credentials, async (origin) => {
+    assert.equal(await authenticate(origin, production.ADMIN_TOKEN), 401);
+    assert.equal(await authenticate(origin, fromFile), 200);
+  });
+}
+
 async function testServing() {
   const staticDir = join(scratch, "static");
   mkdirSync(join(staticDir, "assets"), { recursive: true });
@@ -360,6 +388,11 @@ async function testServing() {
   for (const value of ["", "bad", "0", "65536"]) {
     await failedStartup(unused, { PORT: value }, /PORT: must be an integer between 1 and 65535/);
   }
+  await failedStartup(unused, { BIND_ADDRESS: "invalid address" }, /BIND_ADDRESS:/);
+  for (const value of ["0", "-1", "bad"]) {
+    await failedStartup(unused, { SNAPSHOT_LIMIT: value }, /League Office configuration: SNAPSHOT_LIMIT/);
+  }
+  await failedStartup(unused, { BIND_ADDRESS: "0.0.0.0", SNAPSHOT_LIMIT: "0" }, /SNAPSHOT_LIMIT/);
   await failedStartup(unused, { STATIC_DIR: scratch }, /STATIC_DIR:.*index.html/);
   await failedStartup(unused, { STATIC_DIR: join(staticDir, "index.html") }, /STATIC_DIR:.*not a directory/);
   for (const value of [undefined, "", "dev"]) {
@@ -487,5 +520,6 @@ await testPopulatedUpgrade();
 await testRejectedMigrations();
 await testConcurrentStartup("backend.db", "BEGIN");
 await testConcurrentStartup("backend-exclusive.db", "BEGIN EXCLUSIVE");
+await testCredentials();
 await testServing();
 console.log("Backend migration and startup smoke passed");
