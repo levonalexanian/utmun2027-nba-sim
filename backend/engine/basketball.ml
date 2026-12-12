@@ -81,29 +81,28 @@ type on_court_lineup = {
   rebounding : float;
 }
 
-let rating (player : player) dimension development tactics =
-  let bonus =
-    if development = tactics.development then
-      1. +. (float (clamp 0 10 tactics.development_staff) *. 0.2)
-    else 0.
-  in
-  float (clamp 1 99 (dimension player.rating)) +. bonus
-
 let create_player calibration tactics (player : player) =
+  let rating standardize plan value =
+    let base = standardize (float (clamp 1 99 value)) in
+    let bonus =
+      0.04 +. (0.008 *. float (clamp 0 10 tactics.development_staff))
+    in
+    let share =
+      if tactics.development = General then 0.25
+      else if tactics.development = plan then 1.
+      else 0.
+    in
+    clamp (-4.) 4. (base +. (share *. bonus))
+  in
   {
     player;
     offense = calibration.offense_z (float (clamp 1 99 player.rating.offense));
-    defense =
-      calibration.defense_z (rating player (fun r -> r.defense) Defense tactics);
-    shooting =
-      calibration.shooting_z
-        (rating player (fun r -> r.shooting) Shooting tactics);
+    defense = rating calibration.defense_z Defense player.rating.defense;
+    shooting = rating calibration.shooting_z Shooting player.rating.shooting;
     playmaking =
-      calibration.playmaking_z
-        (rating player (fun r -> r.playmaking) Playmaking tactics);
+      rating calibration.playmaking_z Playmaking player.rating.playmaking;
     rebounding =
-      calibration.rebounding_z
-        (rating player (fun r -> r.rebounding) Rebounding tactics);
+      rating calibration.rebounding_z Rebounding player.rating.rebounding;
     remaining_ticks = 0;
     started = false;
     appeared = false;

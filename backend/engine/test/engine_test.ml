@@ -762,8 +762,60 @@ let tactic_effects () =
     games { tired_home with tactics = { home.tactics with nutrition = 10 } }
   in
   let unmanaged = List.length (injuries tired) in
+  let normal = List.length (injuries with_home) in
+  assert (normal > 0 && unmanaged > normal);
+  List.iter
+    (fun field -> assert (sum field (home_rows with_home) > 0))
+    [
+      (fun (r : box_score) -> r.assists);
+      (fun r -> r.steals);
+      (fun r -> r.turnovers);
+    ];
   assert (List.length (injuries managed) * 100 <= unmanaged * 95);
   assert (List.length (injuries nourished) * 100 <= unmanaged * 95)
+
+let staff_bound () =
+  let home = Fixture.lineup (Fixture.team 6)
+  and away = Fixture.lineup (Fixture.team 20) in
+  let efficiency development development_staff =
+    let home =
+      {
+        home with
+        tactics = { home.tactics with development; development_staff };
+      }
+    in
+    let rec sample n scored allowed possessions =
+      if n = 0 then
+        ( 100. *. float scored /. float possessions,
+          100. *. float allowed /. float possessions )
+      else
+        let seed = Int64.of_int n in
+        let game =
+          unwrap
+            (simulate_game ~calibration ~seed ~stage:Regular_season ~home ~away)
+        in
+        if game.overtime_periods > 0 then
+          sample (n - 1) scored allowed possessions
+        else
+          let module R = Engine__Random_stream in
+          let rng = R.create seed in
+          ignore (R.unit_float rng);
+          ignore (R.unit_float rng);
+          let trips = 94 + R.below rng 7 + R.below rng 7 in
+          sample (n - 1) (scored + game.home_score)
+            (allowed + game.away_score)
+            (possessions + trips)
+    in
+    sample 2000 0 0 0
+  in
+  List.iter
+    (fun plan ->
+      let low, against_low = efficiency plan 0 in
+      let high, against_high = efficiency plan 10 in
+      assert (
+        abs_float (high -. low) <= 2.
+        && abs_float (against_high -. against_low) <= 2.))
+    [ General; Shooting; Playmaking; Defense; Rebounding ]
 
 let pinned_scoring () =
   let lineups = Array.of_list (List.map Fixture.lineup Fixture.teams) in
@@ -806,4 +858,5 @@ let () =
   lottery_fixture ();
   foul_out ();
   tactic_effects ();
+  staff_bound ();
   pinned_scoring ()

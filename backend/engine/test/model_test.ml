@@ -168,6 +168,50 @@ let stints () =
         (Playoffs, [ 39; 38; 36; 34; 33; 25; 20; 15 ]);
       ]
 
+let tactics_effects () =
+  let open Model_types in
+  let opening tactics =
+    Model.put_on_court (model_team ~tactics 1) ~minute:0 ~overtime:false
+  in
+  let shot attack defend three =
+    let offense = opening attack in
+    Model.shot_probability offense (opening defend) (List.hd offense.active)
+      three
+  in
+  let close a b = assert (abs_float (a -. b) < 1e-9) in
+  let baseline = shot defaults defaults false in
+  close 0.007 (shot { defaults with morale = 1. } defaults false -. baseline);
+  let strong = { defaults with coaching = 10 } in
+  close 0.009 (shot strong defaults false -. shot defaults strong false);
+  let focused defensive_focus =
+    shot defaults { defaults with defensive_focus }
+  in
+  close 0.022 (focused Interior true -. focused Perimeter true);
+  close 0.022 (focused Perimeter false -. focused Interior false);
+  List.iter
+    (fun development ->
+      let skills development_staff =
+        let p =
+          List.hd
+            (opening { defaults with development; development_staff }).active
+        in
+        [
+          (Defense, p.defense);
+          (Shooting, p.shooting);
+          (Playmaking, p.playmaking);
+          (Rebounding, p.rebounding);
+        ]
+      in
+      List.iter2
+        (fun (plan, low) (_, high) ->
+          close
+            (if development = General then 0.02
+             else if development = plan then 0.08
+             else 0.)
+            (high -. low))
+        (skills 0) (skills 10))
+    [ General; Defense; Shooting; Playmaking; Rebounding ]
+
 let injury_floor () =
   let sample count =
     let team = model_team 1 in
@@ -207,6 +251,7 @@ let () =
   injury_floor ();
   bounded_draws ();
   stints ();
+  tactics_effects ();
   rotation_clock ~emergency:true ();
   rotation_clock ~emergency:false ();
   whistle_appearances ();
