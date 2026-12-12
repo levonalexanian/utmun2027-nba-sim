@@ -10,6 +10,11 @@ The NBA register and the existing player citations identify the last college pro
 | Haywood Highsmith | [Philadelphia signing from the Delaware Blue Coats](https://www.nba.com/sixers/news/coat-check-011119) |
 | Jamaree Bouyea | [Sioux Falls recap and Miami call-up](https://siouxfalls.gleague.nba.com/news/player-recap-jamaree-bouyea) |
 | Javonte Green | [Boston signing after Ratiopharm Ulm](https://www.nba.com/celtics/news/pressrelease/celtics-sign-four-players) |
+| Keaton Wallace | [Ontario Clippers before the Feb 21, 2023 LA Clippers two-way](https://cpskyhawks.gleague.nba.com/news/college-park-skyhawks-acquire-returning-player-rights-to-keaton-wallace-and-brandon-randolph-in-separate-deals) · [No NBA appearances during that stint](https://gleague.nba.com/news/atlanta-hawks-sign-guard-keaton-wallace-to-a-two-way-contract) |
+| Kenrich Williams | [Undrafted in 2018 after TCU](https://www.nba.com/thunder/story/what-it-means-to-hustle-210913) |
+| Keon Ellis | [Undrafted in 2022 after Alabama](https://www.nba.com/kings/news/sacramento-kings-sign-keon-ellis) |
+| Luguentz Dort | [Undrafted in 2019 after Arizona State](https://www.nba.com/hawks/news/atlanta-hawks-acquire-luguentz-dort-and-ryan-nembhard) |
+| Malachi Smith | [Undrafted in 2023 and spent two seasons in the G League before his NBA debut](https://gleague.nba.com/news/raptors-convert-malachi-smith-to-two-way-contract) |
 | Micah Potter | [Sioux Falls–Detroit call-up](https://siouxfalls.gleague.nba.com/news/behind-the-scenes-of-an-nba-call-up-part-one-the-rookies) |
 | Mouhamadou Gueye | [Toronto signing from Raptors 905](https://www.nba.com/raptors/news/raptors-sign-gueye-to-two-way-contract) |
 | Nae’Qwan Tomlin | [Cleveland Charge season and Cavaliers call-up](https://www.nba.com/cavaliers/news/features-naeqwan-tomlin-250724) |

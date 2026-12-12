@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 )
 VALUES (
     'keaton-wallace', 1630811, 'Keaton Wallace', 'PG', 'SG',
-    75, 185, '1999-02-26', 'USA', 'Texas-San Antonio', 'College Park Skyhawks',
+    75, 185, '1999-02-26', 'USA', 'Texas-San Antonio', 'Ontario Clippers',
     2021, NULL, 2, '2', 2296274
 );
 

@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'keon-ellis', 1631165, 'Keon Ellis', 'SG', NULL,
     76, 175, '2000-01-08', 'USA', 'Alabama', 'Alabama',
-    NULL, NULL, 4, '14', 2301587
+    2022, NULL, 4, '14', 2301587
 );
 
 INSERT INTO "HistoricalSeasonStat" (

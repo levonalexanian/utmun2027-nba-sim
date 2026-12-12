@@ -11,7 +11,7 @@ INSERT INTO "Player" (
 VALUES (
     'malachi-smith', 1641869, 'Malachi Smith', 'SG', NULL,
     76, 205, '1999-12-06', 'USA', 'Gonzaga', 'Long Island Nets',
-    NULL, NULL, 1, '18', 254794
+    2023, NULL, 1, '18', 254794
 );
 
 INSERT INTO "HistoricalSeasonStat" (

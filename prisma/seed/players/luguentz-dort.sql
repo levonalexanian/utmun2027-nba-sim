@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'luguentz-dort', 1629652, 'Luguentz Dort', 'SF', 'PF',
     76, 220, '1999-04-19', 'Canada', 'Arizona State', 'Arizona State',
-    NULL, NULL, 7, '5', 17722222
+    2019, NULL, 7, '5', 17722222
 );
 
 INSERT INTO "HistoricalSeasonStat" (
