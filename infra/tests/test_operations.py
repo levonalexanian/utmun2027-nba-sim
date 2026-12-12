@@ -7,6 +7,7 @@ import threading
 import tarfile
 import json
 import os
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -139,6 +140,46 @@ class OperationsTest(unittest.TestCase):
                         manage.restore(target, "latest", {"backup_bucket": "bucket", "aws_region": "test"})
                     self.assertFalse(target.exists())
                     old.unlink()
+
+    def test_alert_commissioning_waits_for_metrics_and_alarm_recovery(self):
+        outputs = {"aws_region": "us-west-2", "recovery_alarms": {
+            key: {"namespace": "nba", "metric": key} for key in ("backup", "replica")
+        }}
+        metric = '{"Datapoints":[{"Sum":1}]}'
+        alarms = [{"AlarmName": name, "StateValue": "OK"} for name in outputs["recovery_alarms"]]
+        responses = [metric, '{"Datapoints":[]}', metric, '{"MetricAlarms":[]}', json.dumps({"MetricAlarms": alarms})]
+        with patch.object(manage, "aws", side_effect=responses), patch.object(manage, "run_on_host") as host, \
+                patch.object(manage.time, "sleep") as sleep:
+            manage.check_alerts(outputs)
+            self.assertEqual(sleep.call_count, 2)
+            self.assertIn("nba-backup.service", host.call_args.args[1])
+            self.assertIn("nba-replica-probe.service", host.call_args.args[1])
+
+    def test_operator_deploy_request_is_stable_and_rejects_pending_writes(self):
+        with tempfile.TemporaryDirectory() as staging:
+            root = Path(staging)
+            source = root / "source.db"
+            make_db(source)
+            bundle = root / "release.tgz"
+            bundle.write_bytes(b"fixture")
+            outputs = {"backup_bucket": "test", "aws_region": "us-west-2", "host_env": "AWS_REGION=us-west-2"}
+            args = SimpleNamespace(mode="snapshot", source=source, bundle=bundle, expected="none", deploy_id="id")
+            with patch.object(manage, "validate_bundle"), patch.object(manage, "aws") as aws, \
+                    patch.object(manage, "run_on_host") as host:
+                wal = Path(str(source) + "-wal")
+                wal.write_bytes(b"pending")
+                with self.assertRaisesRegex(SystemExit, "pending"):
+                    manage.deploy(outputs, args)
+                aws.assert_not_called()
+                wal.unlink()
+                manage.deploy(outputs, args)
+                manage.deploy(outputs, args)
+                self.assertEqual(host.call_args_list[0], host.call_args_list[1])
+                command = shlex.split(host.call_args.args[1].splitlines()[-1])
+                key = "releases/restore-" + manage.digest(source) + ".db"
+                digest = manage.request_digest(manage.digest(bundle), "snapshot", key, "", "none")
+                self.assertEqual(command[-6:], ["snapshot", key, "", "id", digest, "none"])
+                self.assertIn(f"s3://test/{key}", aws.call_args_list[0].args)
 
     def test_ssm_poll_retries_transient_errors_and_prints_terminal_details(self):
         events = [
