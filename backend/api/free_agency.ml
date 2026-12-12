@@ -362,7 +362,7 @@ let submit_bid db season req body =
     ~summary:(team ^ " submitted a free-agent bid.")
     result
 
-let award db season req body =
+let decision db season req body =
   demand_free_agency season;
   let body =
     Input.object_ ~allow_actor:true [ "bidId"; "reason" ] "body" body
@@ -379,6 +379,34 @@ let award db season req body =
             [ int bid_id; int listing_id ]
         in
         resource "That bid does not exist on this listing." matches)
+  in
+  Lwt.return (listing_id, player_id, before, bid_id, bid, reason)
+
+let reject db season req body =
+  let* _, player_id, _, bid_id, bid, reason = decision db season req body in
+  if League.string "status" bid <> "PENDING" then
+    Error.conflict ~code:"BID_UNAVAILABLE" "This bid has already been decided.";
+  let team = League.string "team" bid in
+  let* team_id = League.team_id db team in
+  let* () =
+    exec db
+      ("UPDATE FreeAgentBid SET status='REJECTED', decidedAt=" ^ now
+     ^ " WHERE id=?")
+      [ int bid_id ]
+  in
+  let+ rows = bids db season "b.id=?" [ int bid_id ] in
+  let result = exactly_one "Read rejected bid" rows |> hide_listing_id in
+  let after =
+    Json.extend result [ ("reason", Json.option Json.string reason) ]
+  in
+  Office.change ~kind:Free_agent_bid ~player:player_id ~teams:[ team_id ]
+    ~bid:bid_id ~before:(hide_listing_id bid) ~after
+    ~summary:("The Office rejected a free-agent bid from " ^ team ^ ".")
+    result
+
+let award db season req body =
+  let* listing_id, player_id, before, bid_id, bid, reason =
+    decision db season req body
   in
   if not (League.boolean "valid" bid) then
     Error.conflict ~code:"BID_UNAVAILABLE" "This bid can no longer be awarded.";

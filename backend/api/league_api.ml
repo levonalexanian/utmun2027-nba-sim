@@ -142,6 +142,7 @@ let admin_routes office =
       (with_season (fun db season _ -> Free_agency.read db season));
     create "/free-agents" Free_agency.list_player;
     create "/free-agents/:id/bids" Free_agency.submit_bid;
+    mutate "/free-agents/:id/reject" Free_agency.reject;
     mutate "/free-agents/:id/award" Free_agency.award;
     mutate "/free-agents/:id/close" Free_agency.close;
     mutate "/players/:slug/release" Free_agency.release;

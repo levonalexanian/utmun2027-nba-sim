@@ -173,6 +173,7 @@ export function createClient(request: Transport) {
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
         listFreeAgent: (body: { playerSlug: string; allowedTeams: string[]; notes: string }) => write<FreeAgent>("/free-agents", { ...body, notes: optionalText(body.notes) }),
         bid: (id: number, body: { expectedBidRound: number; team: string; salaryCost: number; notes: string }) => write<Bid>(`/free-agents/${id}/bids`, { ...body, notes: optionalText(body.notes) }),
+        rejectBid: (id: number, bidId: number, reason: string) => write<Bid>(`/free-agents/${id}/reject`, { bidId, reason: optionalText(reason) }),
         award: (id: number, bidId: number, reason: string) => write<FreeAgent>(`/free-agents/${id}/award`, { bidId, reason: optionalText(reason) }),
         closeFreeAgent: (id: number, reason: string, expectedBidRound: number) => write<FreeAgent>(`/free-agents/${id}/close`, { expectedBidRound, reason: optionalText(reason) }),
         release: (slug: string, reason: string, fromTeam: string) => write<FreeAgent>(`/players/${key(slug)}/release`, { reason, fromTeam }),

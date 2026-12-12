@@ -22,12 +22,17 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
   const highest = pending.filter((bid) => bid.valid).reduce((max, bid) => Math.max(max, bid.salaryCost), 0);
   const eligible = (team: string) => (entry.allowedTeams.length === 0 || entry.allowedTeams.includes(team)) &&
     (entry.bidRound === 1 || (entry.attemptsUsed[team] ?? 0) < 2);
-  const showDecision = available && pending.some((bid) => bid.valid);
-  function award(bid: Bid) {
-    return <><button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`}
+  const showDecision = available && pending.length > 0;
+  function decisions(bid: Bid) {
+    return <div className="cluster">{bid.valid && <button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`}
       disabled={disabled} onClick={() => void action.run(() => action.api.award(entry.id, bid.id, reason.trim()), "Player signed.", {
         title: `Award ${entry.player.name} to ${bid.team}?`, detail: `Salary cost ${bid.salaryCost}. Remaining bids are closed.`, label: "Award bid",
-      })}>Award</button><span className="sr-only" id={`${bidId}-${bid.id}`}>{bid.team} bid {bid.attempt}</span></>;
+      })}>Award</button>}
+      <button type="button" className="action" aria-describedby={`${bidId}-${bid.id}`} disabled={disabled}
+        onClick={() => void action.run(() => action.api.rejectBid(entry.id, bid.id, reason.trim()), "Bid rejected.", {
+          title: `Reject ${bid.team} bid ${bid.attempt} for ${entry.player.name}?`, label: "Reject bid",
+          detail: `Salary cost ${bid.salaryCost}. This attempt still counts. Other bids stay open.`,
+        }, ["free-agency"])}>Reject</button><span className="sr-only" id={`${bidId}-${bid.id}`}>{bid.team} bid {bid.attempt}</span></div>;
   }
   return <Panel title={entry.player.name} actions={<span className="badge">{words(entry.status)}</span>}>
     <div className="panel-pad stack">
@@ -44,7 +49,7 @@ function AgentBids({ entry, biddingOpen, maxSalary, refreshing }: { entry: Offic
         { id: "status", label: "Status", cell: (bid) => bid.status !== "PENDING" || !available ? words(bid.status) :
           !bid.valid ? <span className="text-loss">× Invalid now</span> : bid.salaryCost === highest ? <span className="badge">Highest valid</span> : "✓ Valid" },
         ...(entry.bids.some((bid) => bid.notes) ? [{ id: "notes", label: "Note", cell: (bid: Bid) => <div className="free-text w-48 whitespace-pre-wrap">{bid.notes ?? missing}</div> }] : []),
-        ...(showDecision ? [{ id: "action", label: "Decision", cell: (bid: Bid) => bid.valid && bid.status === "PENDING" ? award(bid) : missing }] : []),
+        ...(showDecision ? [{ id: "action", label: "Decision", cell: (bid: Bid) => bid.status === "PENDING" ? decisions(bid) : missing }] : []),
       ]} /></div> : <p className="text-muted">No bids recorded in round {entry.bidRound}.</p>}
       {available && <>
         {Object.keys(entry.attemptsUsed).length > 0 && <p className="text-muted">Bids left this season · {Object.entries(entry.attemptsUsed).map(([abbr, used]) => `${abbr} ${2 - used}`).join(" · ")}</p>}

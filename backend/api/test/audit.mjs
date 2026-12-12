@@ -223,7 +223,19 @@ rehearsal("Draft selections, undo and unsigned classes follow the live player po
   const agent = (await write("/free-agents", { playerSlug: slug }, 201)).data;
   assert.ok(await pool("FREE_AGENT"));
   const bid = (await write("/free-agents/" + agent.id + "/bids", { team: "SEA", salaryCost: 1 }, 201)).data;
-  await write("/free-agents/" + agent.id + "/award", { bidId: bid.id });
+  const path = "/free-agents/" + agent.id;
+  const competing = (await write(path + "/bids", { team: "LVJ", salaryCost: 1 }, 201)).data;
+  const rejected = await write(path + "/reject", { bidId: competing.id, reason: "Declined" });
+  assert.equal(rejected.data.status, "REJECTED");
+  assert.ok(rejected.data.decidedAt);
+  assert.equal(rejected.data.valid, false);
+  await write(path + "/reject", { bidId: competing.id }, 409);
+  await write(path + "/award", { bidId: competing.id }, 409);
+  assert.equal((await write(path + "/bids", { team: "LVJ", salaryCost: 2 }, 201)).data.attempt, 2);
+  assert.equal((await get("/admin/free-agents")).freeAgents.find(a => a.id === agent.id)
+    .bids.find(b => b.id === bid.id).status, "PENDING");
+  assert.ok(!(await get("/transactions")).transactions.some(t => t.id === rejected.auditId));
+  await write(path + "/award", { bidId: bid.id });
   assert.ok(await pool("ROSTER"));
   assert.equal(await pool("FREE_AGENT"), false);
   await write("/players/" + slug + "/release", { reason: "Reopen" });
