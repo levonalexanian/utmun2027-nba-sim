@@ -167,7 +167,7 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
   expect(position.left).toBeGreaterThan(0);
   const margin = box.game.awayScore - box.game.homeScore;
   await expect(page.locator("tfoot tr td:last-child")).toHaveText(
-    [margin, -margin].map((value) => value > 0 ? "+" + value : String(value)));
+    [margin, -margin].map((value) => value > 0 ? "+" + String(value) : String(value)));
   await table.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
   for (const label of ["Starters", "Bench", /DNP ·/]) {
     const item = table.getByText(label).first();
