@@ -164,6 +164,17 @@ Team pages separate holdings in `picks` from `unassignedPicks`, which lists unre
 
 Prefix the paths in this section with `/api/admin`. Mutation response shapes of the form `Write<T>` are `{"data":T,"auditId":41,"undoable":true}`. Audited mutations accept an optional `actorNote`. Audit entries include the public transaction fields plus `actorNote`, `before`, `after`, `hasSnapshot`, `revertsId`, and `rolledBackById`. `before` and `after` are nullable JSON values. The server checks the phase and eligibility when each queued write runs. Writes that take the Office write lock receive `SIMULATION_BUSY` during a simulation. The job cancellation endpoint stays available during a run and accepts only `{}`.
 
+The Office sends the reviewed values with each applicable write. If another operator has changed them, the server rejects the request with HTTP 409. Refresh and review the change before retrying.
+
+| Operation | Value from the last read |
+| --- | --- |
+| Start simulation | `planVersion` from the matching preview |
+| Approve a trade override | `validationVersion` from trade validation, which also returns `canSubmit` for pending trades |
+| Save protections or undo a pick | `expectedPlayerSlugs` for the team or `expectedPickId` for the latest pick |
+| Bid or close a listing | `expectedBidRound` from the listing’s `bidRound` |
+| Edit a rotation, tactics or staff assignment | `expected` with the prior rotation rows (slug, rotationOrder, isStarter, targetMinutes), tactics or staff assignment, or null for an empty assignment |
+| Release a player or amend a contract | `fromTeam` with the current team abbreviation |
+
 ### Dashboard, simulation, and phases
 
 | Method and path | Body or query | Response |
@@ -249,6 +260,7 @@ The engine derives the lottery seed from the stored season seed. Reveals advance
 
 | Method and path | Body or query | Response |
 | --- | --- | --- |
+| GET `/free-agent-candidates` | | `{players: {slug, name}[]}` for eligible announcements |
 | GET `/free-agents` | | `{seasonYear, freeAgents: (FreeAgent & {bidRound: number, attemptsUsed: Record<string, number>, bids: Bid[]})[]}` |
 | POST `/free-agents` | `{"playerSlug":"player-a","allowedTeams":["SEA","LVJ"],"notes":"West Coast preference"}` | 201 `Write<FreeAgent>` |
 | POST `/free-agents/:id/bids` | `{"expectedBidRound":1,"team":"SEA","salaryCost":3,"notes":"Second offer"}` | 201 `Write<Bid>` |
