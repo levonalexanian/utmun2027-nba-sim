@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'garrison-mathews', 1629726, 'Garrison Mathews', 'SG', NULL,
-    77, 215, '1996-10-24', 'USA', 'Lipscomb', NULL,
+    77, 215, '1996-10-24', 'USA', 'Lipscomb', 'Lipscomb',
     NULL, NULL, 7, 627750
 );
 

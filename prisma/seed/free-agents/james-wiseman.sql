@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'james-wiseman', 1630164, 'James Wiseman', 'C', NULL,
-    84, 240, '2001-03-31', 'USA', 'Memphis', NULL,
-    2020, 2, 6, 1153330
+    84, 240, '2001-03-31', 'USA', 'Memphis', 'Memphis',
+    2020, 2, 5, 1153330
 );
 
 INSERT INTO "HistoricalSeasonStat" (

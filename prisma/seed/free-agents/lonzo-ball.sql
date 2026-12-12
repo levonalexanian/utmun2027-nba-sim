@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'lonzo-ball', 1628366, 'Lonzo Ball', 'PG', NULL,
-    77, 190, '1997-10-27', 'USA', 'UCLA', NULL,
-    2017, 2, 9, 10000000
+    77, 190, '1997-10-27', 'USA', 'UCLA', 'UCLA',
+    2017, 2, 7, 10000000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

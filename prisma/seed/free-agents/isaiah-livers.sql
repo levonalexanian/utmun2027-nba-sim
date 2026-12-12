@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'isaiah-livers', 1630587, 'Isaiah Livers', 'PF', 'SF',
-    78, 232, '1998-07-28', 'USA', 'Michigan', NULL,
+    78, 232, '1998-07-28', 'USA', 'Michigan', 'Michigan',
     2021, 42, 4, 636434
 );
 

@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'alondes-williams', 1631214, 'Alondes Williams', 'SG', NULL,
-    76, 210, '1999-06-19', 'USA', 'Triton College, Oklahoma, Wake Forest', NULL,
+    76, 210, '1999-06-19', 'USA', 'Wake Forest', 'Wake Forest',
     NULL, NULL, 4, 136717
 );
 

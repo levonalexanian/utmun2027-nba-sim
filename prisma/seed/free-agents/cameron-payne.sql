@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'cameron-payne', 1626166, 'Cameron Payne', 'PG', NULL,
-    74, 183, '1994-08-08', 'USA', 'Murray State', NULL,
+    74, 183, '1994-08-08', 'USA', 'Murray State', 'Murray State',
     2015, 14, 11, 1127841
 );
 

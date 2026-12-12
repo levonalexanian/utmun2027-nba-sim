@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'kennedy-chandler', 1631113, 'Kennedy Chandler', 'PG', NULL,
-    72, 170, '2002-09-16', 'USA', 'Tennessee', NULL,
+    72, 170, '2002-09-16', 'USA', 'Tennessee', 'Tennessee',
     2022, 38, 2, 235460
 );
 

@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'spencer-dinwiddie', 203915, 'Spencer Dinwiddie', 'PG', 'SG',
-    77, 215, '1993-04-06', 'USA', 'Colorado', NULL,
+    77, 215, '1993-04-06', 'USA', 'Colorado', 'Colorado',
     2014, 38, 11, 3634153
 );
 

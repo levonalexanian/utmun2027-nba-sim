@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'ej-liddell', 1630604, 'E.J. Liddell', 'PF', NULL,
-    78, 240, '2000-12-18', 'USA', 'Ohio State', NULL,
-    2022, 41, 4, 636434
+    78, 240, '2000-12-18', 'USA', 'Ohio State', 'Ohio State',
+    2022, 41, 3, 636434
 );
 
 INSERT INTO "HistoricalSeasonStat" (

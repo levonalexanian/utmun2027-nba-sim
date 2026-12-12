@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'christian-wood', 1626174, 'Christian Wood', 'PF', 'C',
-    80, 214, '1995-09-27', 'USA', 'UNLV', NULL,
-    NULL, NULL, 9, NULL
+    80, 214, '1995-09-27', 'USA', 'UNLV', 'UNLV',
+    NULL, NULL, 8, NULL
 );
 
 INSERT INTO "HistoricalSeasonStat" (

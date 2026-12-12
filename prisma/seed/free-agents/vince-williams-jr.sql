@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'vince-williams-jr', 1631246, 'Vince Williams Jr.', 'SG', 'PG',
-    76, 205, '2000-08-30', 'USA', 'VCU', NULL,
+    76, 205, '2000-08-30', 'USA', 'VCU', 'VCU',
     2022, 47, 4, 2301587
 );
 

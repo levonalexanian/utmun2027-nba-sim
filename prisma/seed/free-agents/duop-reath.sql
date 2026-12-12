@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'duop-reath', 1641871, 'Duop Reath', 'C', NULL,
-    82, 245, '1996-06-26', 'South Sudan', 'Lee College, LSU', NULL,
+    82, 245, '1996-06-26', 'South Sudan', 'LSU', 'Al Riyadi Beirut',
     NULL, NULL, 3, 2221677
 );
 

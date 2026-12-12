@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'victor-oladipo', 203506, 'Victor Oladipo', 'SG', NULL,
-    75, 213, '1992-05-04', 'USA', 'Indiana', NULL,
-    2013, 2, 11, NULL
+    75, 213, '1992-05-04', 'USA', 'Indiana', 'Indiana',
+    2013, 2, 10, NULL
 );
 
 INSERT INTO "HistoricalSeasonStat" (

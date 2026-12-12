@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'jaden-ivey', 1631093, 'Jaden Ivey', 'SG', NULL,
-    75, 195, '2002-02-13', 'USA', 'Purdue', NULL,
+    75, 195, '2002-02-13', 'USA', 'Purdue', 'Purdue',
     2022, 5, 4, 10107163
 );
 

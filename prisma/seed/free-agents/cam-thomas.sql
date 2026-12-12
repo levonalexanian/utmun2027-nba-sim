@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'cam-thomas', 1630560, 'Cam Thomas', 'SG', NULL,
-    75, 210, '2001-10-13', 'Japan', 'LSU', NULL,
+    75, 210, '2001-10-13', 'Japan', 'LSU', 'LSU',
     2021, 27, 5, 6898538
 );
 

@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'tyty-washington-jr', 1631102, 'TyTy Washington Jr.', 'PG', NULL,
-    75, 195, '2001-11-15', 'USA', 'Kentucky', NULL,
+    75, 195, '2001-11-15', 'USA', 'Kentucky', 'Kentucky',
     2022, 29, 4, 391370
 );
 

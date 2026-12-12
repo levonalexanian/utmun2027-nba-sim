@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'reggie-jackson', 202704, 'Reggie Jackson', 'PG', 'SG',
-    74, 208, '1990-04-16', 'USA', 'Boston College', NULL,
+    74, 208, '1990-04-16', 'USA', 'Boston College', 'Boston College',
     2011, 24, 14, NULL
 );
 

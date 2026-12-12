@@ -5,7 +5,7 @@ INSERT INTO "Player" (
 ) VALUES (
     'dante-exum', 203957, 'Dante Exum', 'PG', NULL,
     77, 214, '1995-07-13', 'Australia', NULL, 'Australian Institute of Sport',
-    2014, 5, 10, 3303770
+    2014, 5, 8, 3303770
 );
 
 INSERT INTO "HistoricalSeasonStat" (

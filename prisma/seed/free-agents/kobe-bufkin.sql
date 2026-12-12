@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'kobe-bufkin', 1641723, 'Kobe Bufkin', 'SG', NULL,
-    77, 195, '2003-09-21', 'USA', 'Michigan', NULL,
+    77, 195, '2003-09-21', 'USA', 'Michigan', 'Michigan',
     2023, 15, 3, 5612267
 );
 

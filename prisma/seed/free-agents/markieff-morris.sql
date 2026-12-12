@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'markieff-morris', 202693, 'Markieff Morris', 'PF', NULL,
-    81, 245, '1989-09-02', 'USA', 'Kansas', NULL,
+    81, 245, '1989-09-02', 'USA', 'Kansas', 'Kansas',
     2011, 13, 14, NULL
 );
 

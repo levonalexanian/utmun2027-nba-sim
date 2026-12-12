@@ -4,8 +4,8 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'tristan-thompson', 202684, 'Tristan Thompson', 'C', NULL,
-    81, 254, '1991-03-13', 'Canada', 'Texas', NULL,
-    2011, 4, 14, NULL
+    81, 254, '1991-03-13', 'Canada', 'Texas', 'Texas',
+    2011, 4, 13, NULL
 );
 
 INSERT INTO "HistoricalSeasonStat" (

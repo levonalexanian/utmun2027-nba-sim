@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'wendell-moore-jr', 1631111, 'Wendell Moore Jr.', 'SG', NULL,
-    77, 215, '2001-09-18', 'USA', 'Duke', NULL,
+    77, 215, '2001-09-18', 'USA', 'Duke', 'Duke',
     2022, 26, 4, 563281
 );
 

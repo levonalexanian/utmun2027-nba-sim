@@ -4,7 +4,7 @@ INSERT INTO "Player" (
     "draftYear", "draftPickNumber", "yearsPro", "salary2025Usd"
 ) VALUES (
     'cody-martin', 1628998, 'Cody Martin', 'SF', NULL,
-    78, 205, '1995-09-28', 'USA', 'NC State, Nevada', NULL,
+    78, 205, '1995-09-28', 'USA', 'Nevada', 'Nevada',
     2019, 36, 7, 165197
 );
 
