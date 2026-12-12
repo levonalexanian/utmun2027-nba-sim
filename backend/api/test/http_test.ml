@@ -125,7 +125,6 @@ let () =
     req
   in
   let ip = "192.0.2.10" in
-  let local = request `GET "127.0.0.1" ip in
   let env =
     [ "TRUST_CLOUDFLARE"; "ADMIN_TOKEN"; "APP_ENV"; "CREDENTIALS_DIRECTORY" ]
     |> List.map (fun k -> (k, Option.value ~default:"" (Sys.getenv_opt k)))
@@ -134,8 +133,9 @@ let () =
     ~finally:(fun () -> List.iter (fun (k, v) -> Unix.putenv k v) env)
     (fun () ->
       Unix.putenv "TRUST_CLOUDFLARE" "0";
-      assert (Http.client local = "127.0.0.1");
+      assert (Http.client (request `GET "127.0.0.1" ip) = "127.0.0.1");
       Unix.putenv "TRUST_CLOUDFLARE" "1";
+      let local = request `GET "127.0.0.1" ip in
       assert (Http.client local = ip);
       assert (Http.client (request `GET "127.0.0.1" "invalid") = "127.0.0.1");
       assert (Http.client (request `GET "192.0.2.11" ip) = "192.0.2.11");
@@ -206,14 +206,15 @@ let () =
 
 let () =
   let cache = Http.cache () in
-  let read key f = Http.cached cache "ip" (key, []) f in
+  let read ?(ip = "recovery") key f = Http.cached cache ip (key, []) f in
   let pending, finish = Lwt.wait () in
   for i = 1 to 128 do
-    Lwt.cancel (read (string_of_int i) (fun () -> pending))
+    let ip = string_of_int ((i - 1) / 32) in
+    Lwt.cancel (read ~ip (string_of_int i) (fun () -> pending))
   done;
   assert (cache.active = 0 && cache.fills = 128);
-  (match Lwt.state (read "extra" (fun () -> pending)) with
-  | Lwt.Fail (Error.Api error) -> assert (error.status = `Too_Many_Requests)
+  (match read "extra" (fun () -> pending) with
+  | exception Error.Api error -> assert (error.status = `Too_Many_Requests)
   | _ -> failwith "Producer limit not enforced");
   Lwt.wakeup finish `Null;
   drained cache;
