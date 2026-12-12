@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'kenrich-williams', 1629026, 'Kenrich Williams', 'PF', 'SF',
     79, 210, '1994-12-02', 'USA', 'TCU', 'TCU',
-    NULL, NULL, 8, '34', 7163000
+    2018, NULL, 8, '34', 7163000
 );
 
 INSERT INTO "HistoricalSeasonStat" (

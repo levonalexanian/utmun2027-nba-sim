@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'max-shulga', 1642917, 'Max Shulga', 'SG', 'PG',
     76, 210, '2002-06-25', 'Ukraine', 'VCU', 'VCU',
-    2025, 57, 1, '44', 212145
+    2025, 57, 1, '44', 742507
 );
 
 INSERT INTO "HistoricalSeasonStat" (
