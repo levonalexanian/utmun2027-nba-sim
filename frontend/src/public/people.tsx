@@ -145,7 +145,7 @@ export function PlayersPage() {
     <div className="panel panel-pad player-filters">
       <label className="form-label">Search<input className="field" type="search" value={draft} onChange={(event) => setDraft(event.target.value)}
         aria-invalid={invalid} aria-describedby={invalid ? searchHelp : undefined} placeholder="Player name" />
-        {invalid && <span id={searchHelp} role="alert">{playerSearchError}</span>}
+        {invalid && <span id={searchHelp} role="alert">{playerSearchError(draft)}</span>}
       </label>
       <TeamSelect {...teams} value={team} onChange={(value) => change("team", value)} />
       <label className="form-label">Position<select className="field" value={position} onChange={(event) => change("position", event.target.value)}>

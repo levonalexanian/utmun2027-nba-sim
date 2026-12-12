@@ -106,7 +106,7 @@ function AnnouncePlayer({ refreshing }: { refreshing: boolean }) {
           setSearch(event.target.value);
           setSlug("");
         }} /></label>
-        {!validTerm && <p role="alert" className="text-loss">{playerSearchError}</p>}
+        {!validTerm && <p role="alert" className="text-loss">{playerSearchError(term)}</p>}
         {validTerm && term.length >= 2 && <OfficeQueryView query={candidates}>{(players) => players.length ?
           <label className="form-label">Player<select className="field" value={slug} onChange={(event) => setSlug(event.target.value)} required>
             <option value="">Choose a player</option>
