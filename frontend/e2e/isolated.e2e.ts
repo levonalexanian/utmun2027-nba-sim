@@ -309,31 +309,37 @@ test.describe("season simulation", () => {
     expect(await (await office.request.get("/api/status")).json()).toMatchObject({ simDay: 1 });
   });
 
-  test("cancels a multi-batch run and resumes without replaying committed games", async ({ page: office }) => {
+  test("cancels a multi-batch run and resumes without replaying committed games", async ({ page: office, scenario }) => {
     await unlock(office);
     await advance(office, 2027, "Regular season");
-    const job = await startSimulation(office, "To end of season");
-    let progress: SimulationJob | undefined;
-    await expect.poll(async () => {
-      progress = await readJob(office, job.id);
-      return progress.completedBatches;
-    }, { intervals: [15, 20, 30], message: "The first batch should finish before requesting a stop" }).toBeGreaterThan(0);
-    expect(progress?.status).toBe("RUNNING");
-    await officeResponse<SimulationJob>(office, `/simulate/${job.id}/cancel`,
-      () => button(office, "Cancel after this batch").click());
+    const first = await simulate(office, "Day", { games: 8 });
+    expect(first.toDay).toBe(1);
+
+    const lock = new DatabaseSync(scenario.database);
+    let job: SimulationJob;
+    try {
+      lock.exec("BEGIN IMMEDIATE");
+      job = await startSimulation(office, "To end of season");
+      expect(job.fromDay).toBe(first.toDay + 1);
+      expect(job.gameCount).toBeGreaterThan(0);
+      expect(await readJob(office, job.id)).toMatchObject({ status: "RUNNING", completedBatches: 0 });
+      const cancellation = await officeResponse<SimulationJob>(office, `/simulate/${job.id}/cancel`,
+        () => button(office, "Cancel after this batch").click());
+      expect(cancellation.id).toBe(job.id);
+    } finally {
+      lock.close();
+    }
     const stopped = await finishedJob(office, "To end of season", job.id);
-    expect(stopped.status).toBe("CANCELLED");
-    expect(stopped.completedGames).toBe(stopped.gameIds.length);
-    expect(stopped.completedGames).toBeGreaterThan(0);
-    expect(stopped.completedGames).toBeLessThan(job.gameCount);
+    expect(stopped).toMatchObject({ status: "CANCELLED", completedBatches: 0, completedGames: 0, gameIds: [], toDay: first.toDay });
+    await expect(panel(office, "Simulation result")).toContainText("Cancelled · 0 games committed");
     const status = await office.request.get("/api/status");
     expect(status.status()).toBe(200);
-    expect(await status.json()).toMatchObject({ simDay: stopped.toDay });
+    expect(await status.json()).toMatchObject({ simDay: first.toDay });
 
-    const resumed = await simulate(office, "To end of season", { games: job.gameCount - stopped.completedGames });
+    const resumed = await simulate(office, "To end of season", { games: job.gameCount });
     expect(resumed.fromDay).toBe(stopped.toDay + 1);
     expect(resumed.toDay).toBe(job.toDay);
-    expect(new Set([...stopped.gameIds, ...resumed.gameIds]).size).toBe(job.gameCount);
+    expect(new Set([...first.gameIds, ...resumed.gameIds]).size).toBe(first.completedGames + job.gameCount);
   });
 });
 
