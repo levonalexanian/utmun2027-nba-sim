@@ -87,7 +87,8 @@ export function prepare(source, target, { synthetic }) {
       COMMIT;
     `);
     const tradablePick = db.prepare(`
-      SELECT d.id,t.abbreviation FROM DraftPick d JOIN Team t ON d.ownerTeamId=t.id
+      SELECT d.id,t.abbreviation,d.draftYear AS year,d.round,o.abbreviation AS originalTeam
+      FROM DraftPick d JOIN Team t ON d.ownerTeamId=t.id JOIN Team o ON d.originalTeamId=o.id
       WHERE draftYear=2027 AND t.abbreviation='BOS' AND round=1
     `).get();
     return { tradablePick };
