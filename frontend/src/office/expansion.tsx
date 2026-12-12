@@ -58,7 +58,10 @@ function ExpansionBoard({ draft, active, selectedTeam, setSelectedTeam, search, 
   const existing = teams.data?.filter((team) => !team.isExpansion) ?? [];
   const losingTeams = new Set(draft.picks.map((pick) => pick.fromTeam));
   const current = draft.onTheClock;
-  const pool = draft.available.filter((player) => searchText(`${player.name} ${player.team ?? ""}`).includes(searchText(search)));
+  const query = searchText(search);
+  const pool = draft.available.filter((player) =>
+    searchText(`${player.name} ${player.team ?? ""}`).includes(query) ||
+    searchText(player.slug.replaceAll("-", " ")).includes(query));
   const protections = new Map(draft.protections.map(({ team, playerSlugs }) => [team, playerSlugs]));
   const picks = { SEA: [], LVJ: [] } as Record<string, Expansion["picks"]>;
   for (const pick of draft.picks) picks[pick.toTeam]?.push(pick);
