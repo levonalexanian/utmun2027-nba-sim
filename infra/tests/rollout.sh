@@ -19,7 +19,7 @@ if [[ $# == 0 ]]; then
     python3 -B infra/tests/test_replica.py
     python3 -B infra/tests/test_local.py
     if sudo -n true 2>/dev/null; then
-        sudo -n env "PATH=$PATH" "LITESTREAM_BINARY=$LITESTREAM_BINARY" "$0" "$scratch/league.db"
+        sudo -n env "PATH=/usr/bin:$PATH" "LITESTREAM_BINARY=$LITESTREAM_BINARY" "$0" "$scratch/league.db"
     else
         "$0" "$scratch/league.db"
     fi
