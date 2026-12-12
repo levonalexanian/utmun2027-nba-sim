@@ -295,9 +295,10 @@ test("winner and attempt constraints are scoped by listing, round and team after
         INSERT INTO LeagueTransactionTeam VALUES (1,3)`);
     const read = () => ["FreeAgent", "FreeAgentBid", "LeagueTransactionTeam", "LeagueTransaction"]
         .map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all());
-    const before = read();
+    const [listings, bids, teams, entries] = read();
+    for (const entry of entries) entry.snapshotDigest = null;
     migrate(db, migrations.slice(roundsIndex));
-    assert.deepEqual(read(), before);
+    assert.deepEqual(read(), [listings, bids, teams, entries]);
     assert.deepEqual(db.prepare("SELECT b.id FROM FreeAgent f JOIN FreeAgentBid b ON b.freeAgentId=f.id AND b.bidRound=f.bidRound").all()
         .map(({id}) => id), [8]);
     const add = db.prepare("INSERT INTO FreeAgentBid (freeAgentId,teamId,attempt,salaryCost,status,bidRound) VALUES (?,4,?,1,?,?)");
