@@ -20,7 +20,7 @@ function optionalText(value: string | null | undefined) {
   return value?.trim() || undefined;
 }
 
-function tradeBody({ participants, assets, notes }: TradeRequest) {
+export function tradeBody({ participants, assets, notes }: TradeRequest) {
   return {
     participants,
     assets: assets.map(({ fromTeam, toTeam, playerSlug, pickId }) => ({ fromTeam, toTeam, playerSlug, pickId })),
@@ -155,9 +155,9 @@ export function createClient(request: Transport) {
         trade: (id: number, signal?: AbortSignal) => admin<Trade>(`/trades/${id}`, { signal }),
         validateTrade: (body: TradeRequest, signal?: AbortSignal) => admin<TradeValidation>("/trades/validate", { method: "POST", body: tradeBody(body), signal }),
         proposeTrade: (body: TradeRequest) => write<Trade>("/trades", tradeBody(body)),
-        approveNewTrade: (body: TradeRequest, overrideReason?: string) =>
-          write<Trade & { checklist: TradeAsset[] }>("/trades/approve", { ...tradeBody(body), overrideReason }),
-        approveTrade: (id: number, signatures: string[], overrideReason?: string) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures, overrideReason }),
+        approveNewTrade: (body: TradeRequest, overrideReason?: string, validationVersion?: string) =>
+          write<Trade & { checklist: TradeAsset[] }>("/trades/approve", { ...tradeBody(body), overrideReason, validationVersion }),
+        approveTrade: (id: number, signatures: string[], overrideReason?: string, validationVersion?: string) => write<Trade & { checklist: TradeAsset[] }>(`/trades/${id}/approve`, { signatures, overrideReason, validationVersion }),
         rejectTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/reject`, { reason: optionalText(reason) }),
         revertTrade: (id: number, reason: string) => write<Trade>(`/trades/${id}/revert`, { reason }),
         expansion: (signal?: AbortSignal) => admin<Expansion>("/expansion", { signal }),

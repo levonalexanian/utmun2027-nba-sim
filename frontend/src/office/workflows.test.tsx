@@ -76,8 +76,8 @@ function setupTrade({ override = false, pending = false, rejectApproval = false 
   };
   let saved = pending ? base : undefined;
   const result: TradeValidation = override ? {
-    valid: false, issues: [{ code: "ROSTER_LIMIT", message: "LAL would have 16 players, outside the 12–15 range.", team: "LAL", overridable: true }], teams: [],
-  } : { valid: true, issues: [], teams: [] };
+    canSubmit: true, validationVersion: "limit", valid: false, issues: [{ code: "ROSTER_LIMIT", message: "LAL would have 16 players, outside the 12–15 range.", team: "LAL", overridable: true }], teams: [],
+  } : { canSubmit: true, validationVersion: "valid", valid: true, issues: [], teams: [] };
   admin.mockImplementation((path, options) => {
     switch (`${options?.method ?? "GET"} ${path}`) {
       case "GET /admin/overview": return overview;
@@ -140,7 +140,7 @@ describe("Trade recovery", () => {
     await user.click(await screen.findByRole("button", { name: "Add third team" }));
     expect(await screen.findByRole("combobox", { name: "Team 3" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add third team" })).toBeNull();
-    await user.click(get("Remove team"));
+    await user.click(get("Remove Team 3 and its transfers"));
     await user.click(get("Add third team"));
     await enterTrade(user, true);
     await screen.findByText("✓ League checks passed");
@@ -196,7 +196,7 @@ describe("Trade recovery", () => {
     const confirm = await dialog("Approve with an override?");
     const apply = within(confirm).getByRole("button", { name: "Approve with override" });
     expect(disabled(apply)).toBe(true);
-    await user.type(within(confirm).getByRole("textbox", { name: "Override reason" }), "Temporary roster exception.");
+    await user.type(within(confirm).getByRole("textbox", { name: "Public override reason" }), "Temporary roster exception.");
     await user.click(apply);
     await screen.findByText("Trade approved.");
     expect(calls("/admin/trades/approve", "POST")[0]?.body).toEqual(expect.objectContaining({ overrideReason: "Temporary roster exception." }));

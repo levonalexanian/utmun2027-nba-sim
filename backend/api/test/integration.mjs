@@ -602,6 +602,7 @@ async function draftAndTrades(context) {
   assert.equal((await get(`/players/${lal.slug}`)).player.team, "LAL");
   const { id, abbreviation, year, round, originalTeam } = fixture.tradablePick;
   const opposite = abbreviation === "LAL" ? "BOS" : "LAL";
+  const tradePick = (await get("/teams/" + abbreviation)).picks.find((item) => item.id === id);
   const proposal = {
     participants: [ { team: "BOS", signed: true }, { team: "LAL", signed: false }, { team: "NYK", signed: true } ],
     assets: [
@@ -686,7 +687,8 @@ async function draftAndTrades(context) {
   const approval = await write(`/trades/${trade.id}/approve`, signatures);
   const expected = proposal.assets.map((asset, i) => asset.playerSlug
     ? { ...asset, playerName: [bos, lal, nyk][i].name }
-    : { ...asset, year, round, originalTeam });
+    : { ...asset, year, round, originalTeam,
+      pickNumber: tradePick.pickNumber, protectionNotes: tradePick.protectionNotes, resolutionNotes: tradePick.resolutionNotes });
   assert.deepEqual(approval.data.checklist, expected);
   assert.deepEqual(approval.data.assets, expected);
   const moved = assetState();

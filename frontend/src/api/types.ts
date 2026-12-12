@@ -121,10 +121,11 @@ export type SimulationJob = SimulationRange & {
     seasonCompleted: boolean; championTeamId: number | null;
   } | null;
 };
-export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number; year?: number; round?: number; originalTeam?: string });
+export type TradeAsset = { fromTeam: string; toTeam: string } & ({ playerSlug: string; playerName?: string; pickId?: never } | { playerSlug?: never; playerName?: never; pickId: number; year?: number; round?: number; originalTeam?: string; pickNumber?: number | null; protectionNotes?: string | null; resolutionNotes?: string | null });
 export type TradeRequest = { participants: { team: string; signed: boolean }[]; assets: TradeAsset[]; notes: string | null };
 export type Trade = TradeRequest & { id: number; seasonYear: number; status: "PENDING" | "APPROVED" | "REJECTED" | "REVERTED"; decisionNotes: string | null; createdAt: string; decidedAt: string | null; revertedAt: string | null };
 export type TradeValidation = {
+  canSubmit: boolean; validationVersion: string;
   valid: boolean; issues: { code: string; message: string; team: string | null; overridable: boolean }[];
   teams: { team: string; capBefore: number; capAfter: number; salaryCap: number; rosterBefore: number; rosterAfter: number; rosterMin: number; rosterMax: number }[];
 };

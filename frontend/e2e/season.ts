@@ -58,8 +58,13 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
     await expect(office.getByText("The trade deadline has passed.", exact)).toBeVisible();
     await expect(button(office, "Approve trade")).toBeDisabled();
     await expect(button(office, "Override with reason")).toHaveCount(0);
-    const { error } = await officeResponse<{ error: ApiProblem }>(office, "/trades",
-      () => button(office, "Save as pending").click(), { status: 409 });
+    await expect(button(office, "Save as pending")).toBeDisabled();
+    const response = await office.request.post("/api/admin/trades", {
+      headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
+      data: { participants: teams.map((team) => ({ team, signed: true })), assets },
+    });
+    expect(response.status()).toBe(409);
+    const { error } = await response.json() as { error: ApiProblem };
     expect(error).toMatchObject({ code: "TRADE_INVALID", message: "The trade deadline has passed." });
     await shot(office, "05-trade-deadline");
     return;
@@ -73,7 +78,7 @@ async function trade(office: Page, delegate: Page, scenario: "three-team" | "ove
   }
   await button(office, override ? "Override with reason" : "Approve trade").click();
   const { data } = await officeResponse<Write<Trade>>(office, "/trades/approve", () => override
-    ? confirm(office, "Approve with override", undefined, ["Override reason", reason])
+    ? confirm(office, "Approve with override", undefined, ["Public override reason", reason])
     : confirm(office, "Approve trade"), { status: 201 });
   expect(data.status).toBe("APPROVED");
   expect(data.assets).toHaveLength(assets.length);
