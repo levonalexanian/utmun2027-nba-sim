@@ -12,7 +12,7 @@ INSERT INTO "Player" (
 VALUES (
     'jahmir-young', 1642443, 'Jahmir Young', 'PG', 'SG',
     72, 185, '2000-10-07', 'USA', 'Maryland', 'Grand Rapids Gold',
-    2024, NULL, 2, '17', 656323
+    2024, NULL, 2, '17', 652666
 );
 
 INSERT INTO "HistoricalSeasonStat" (

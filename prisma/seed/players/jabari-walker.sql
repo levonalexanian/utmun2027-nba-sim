@@ -10,7 +10,7 @@ INSERT INTO "Player" (
 VALUES (
     'jabari-walker', 1631133, 'Jabari Walker', 'PF', NULL,
     79, 237, '2002-07-30', 'USA', 'Colorado', 'Colorado',
-    2022, 57, 4, '33', 724598
+    2022, 57, 4, '33', 1167176
 );
 
 INSERT INTO "HistoricalSeasonStat" (

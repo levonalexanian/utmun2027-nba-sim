@@ -12,7 +12,7 @@ INSERT INTO "Player" (
 VALUES (
     'jamal-cain', 1631288, 'Jamal Cain', 'SF', NULL,
     79, 191, '1999-03-20', 'USA', 'Oakland', 'Oakland',
-    2022, NULL, 4, '8', 813908
+    2022, NULL, 4, '8', 876771
 );
 
 INSERT INTO "HistoricalSeasonStat" (
