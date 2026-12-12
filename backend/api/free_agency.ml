@@ -267,7 +267,7 @@ let list_player db season _req body =
   in
   let+ result = listing db season listing_id in
   if before = Some result then Error.conflict "The listing is unchanged.";
-  Office.change ?before ~kind:"FREE_AGENT_LISTED" ~public:true ~player:player_id
+  Office.change ?before ~kind:Free_agent_listed ~public:true ~player:player_id
     ~after:result
     ~summary:(League.string "name" card ^ " entered free agency.")
     result
@@ -357,7 +357,7 @@ let submit_bid db season req body =
   let* bid_id = id db in
   let+ rows = bids db season "b.id=?" [ int bid_id ] in
   let result = exactly_one "Read submitted bid" rows |> hide_listing_id in
-  Office.change ~kind:"FREE_AGENT_BID" ~player:player_id ~teams:[ team_id ]
+  Office.change ~kind:Free_agent_bid ~player:player_id ~teams:[ team_id ]
     ~bid:bid_id ~after:result
     ~summary:(team ^ " submitted a free-agent bid.")
     result
@@ -404,7 +404,7 @@ let award db season req body =
   let after =
     Json.extend result [ ("reason", Json.option Json.string reason) ]
   in
-  Office.change ~kind:"FREE_AGENT_SIGNED" ~player:player_id ~teams:[ team_id ]
+  Office.change ~kind:Free_agent_signed ~player:player_id ~teams:[ team_id ]
     ~bid:bid_id ~public:true ~before ~after
     ~summary:(League.sentence (team ^ " signed " ^ player_name))
     result
@@ -431,7 +431,7 @@ let close db season req body =
   let after =
     Json.extend result [ ("reason", Json.option Json.string reason) ]
   in
-  Office.change ~kind:"FREE_AGENT_CLOSED" ~player ~before ~after
+  Office.change ~kind:Free_agent_closed ~player ~before ~after
     ~summary:"Closed a listing without a signing." result
 
 let release db season req body =
@@ -466,7 +466,7 @@ let release db season req body =
   let* listing_id = ensure_listing db season ~player_id ~teams:[] ~notes:None in
   let+ result = listing db season listing_id in
   let after = Json.extend result [ ("reason", Json.string reason) ] in
-  Office.change ~kind:"PLAYER_RELEASED" ~player:player_id ~teams:[ team_id ]
+  Office.change ~kind:Player_released ~player:player_id ~teams:[ team_id ]
     ~public:true ~before:card ~after
     ~summary:(League.sentence (team ^ " released " ^ League.string "name" card))
     result

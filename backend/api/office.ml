@@ -160,10 +160,7 @@ let change ?before ?after ?(public = false) ?(teams = []) ?player ?trade ?pick
     ?bid ?expansion ?reverts ?(supersedes = []) ?(revealed_games = []) ~kind
     ~summary result =
   {
-    kind =
-      (match Engine.Audit_kind.of_string kind with
-      | Some kind -> kind
-      | None -> invalid_arg ("Invalid audit kind " ^ kind));
+    kind;
     summary;
     before;
     after;
@@ -259,7 +256,7 @@ let publish_injuries db season ~source games =
       in
       let season = { season with public_day = key "simDay" } in
       let notice =
-        change ~kind:"INJURY_EDIT" ~public:true ~summary ~after
+        change ~kind:Injury_edit ~public:true ~summary ~after
           ~player:(key "playerId")
           ~teams:[ key "teamId" ]
           Json.null
@@ -612,8 +609,7 @@ let manual_snapshot office req body =
                    transaction ~write:true db (fun db ->
                        let* season = League.current db in
                        let change =
-                         change ~kind:"SNAPSHOT_CREATED" ~summary:reason
-                           Json.null
+                         change ~kind:Snapshot_created ~summary:reason Json.null
                        in
                        let* audit_id =
                          audit db season ~actor:(Input.actor body)
@@ -725,7 +721,7 @@ let rollback office req body ~undo =
                              let* restored = League.current db in
                              let status = League.status restored in
                              let change =
-                               change ~kind:"ROLLBACK" ~summary:reason
+                               change ~kind:Rollback ~summary:reason
                                  ~before:(League.status before) ~after:status
                                  ~reverts:entry_id status
                              in

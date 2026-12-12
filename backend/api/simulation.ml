@@ -482,7 +482,7 @@ let reveal db season _req body =
   let result =
     Json.obj [ ("revealedGameIds", Json.list (List.map (Json.get "id") games)) ]
   in
-  Office.change ~kind:"POSTSEASON_REVEAL" ~revealed_games:ids
+  Office.change ~kind:Postseason_reveal ~revealed_games:ids
     ~summary:"Revealed postseason results." ~after:result result
 
 let validate_rosters db season =
@@ -709,6 +709,6 @@ let advance db season _req body =
   in
   let+ updated = League.current db in
   let result = League.status updated in
-  Office.change ~kind:"PHASE_CHANGE" ~public:true
+  Office.change ~kind:Phase_change ~public:true
     ~summary:("Advanced the league to " ^ phase ^ ".")
     ~before:(League.status season) ~after:result result

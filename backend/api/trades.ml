@@ -549,7 +549,7 @@ let submit db season _req body =
   check Submit validation;
   let* trade_id = insert db season proposal validation in
   let+ result = get db trade_id in
-  Office.change ~kind:"TRADE_PENDING" ~trade:trade_id
+  Office.change ~kind:Trade_pending ~trade:trade_id
     ~teams:(List.map snd validation.team_ids)
     ~summary:"Saved a pending trade." ~after:result result
 
@@ -638,7 +638,7 @@ let approve_trade db season trade_id validation reason before =
         ~some:(fun reason -> " Override reason: " ^ reason)
         reason
   in
-  Office.change ~kind:"TRADE_APPROVED" ~trade:trade_id
+  Office.change ~kind:Trade_approved ~trade:trade_id
     ~teams:(List.map snd validation.team_ids)
     ~public:true ~summary
     ~before:
@@ -706,7 +706,7 @@ let reject_trade db season req body =
       [ int trade_id ]
   in
   let+ result = get db trade_id in
-  Office.change ~kind:"TRADE_REJECTED" ~trade:trade_id
+  Office.change ~kind:Trade_rejected ~trade:trade_id
     ~teams:(List.map Json.as_int teams)
     ~summary:"Rejected a trade." ~before ~after:result result
 
@@ -791,7 +791,7 @@ let revert db season req body =
       [ text reason; int trade_id ]
   in
   let+ result = get db trade_id in
-  Office.change ~kind:"TRADE_REVERTED" ~trade:trade_id ~reverts:original_id
+  Office.change ~kind:Trade_reverted ~trade:trade_id ~reverts:original_id
     ~teams:(List.map snd validation.team_ids)
     ~public:true
     ~summary:

@@ -231,7 +231,7 @@ let replace_protections db season req body =
       players
   in
   let+ after = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION" ~teams:[ team_id ]
+  Office.change ~kind:Expansion_selection ~teams:[ team_id ]
     ~summary:("Updated " ^ team ^ " expansion protections.")
     ~before:(Json.list before) ~after:(Json.strings slugs) after
 
@@ -265,7 +265,7 @@ let lock db season _req body =
       [ int season.id ]
   in
   let+ after = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION"
+  Office.change ~kind:Expansion_selection
     ~summary:"Locked expansion protections." ~before:current
     ~after:(header_fields after) after
 
@@ -285,7 +285,7 @@ let toss db season _req body =
       [ int team; int season.id ]
   in
   let+ after = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION" ~teams:[ team ]
+  Office.change ~kind:Expansion_selection ~teams:[ team ]
     ~summary:(winner ^ " won the expansion coin toss.")
     ~before:current ~after:(header_fields after) after
 
@@ -351,8 +351,8 @@ let select db season _req body =
       (fun row -> League.integer "id" row = pick_id)
       (Json.get "picks" after |> Json.as_list)
   in
-  Office.change ~kind:"EXPANSION_SELECTION" ~public:true
-    ~teams:[ from_id; to_id ] ~player ~expansion:pick_id
+  Office.change ~kind:Expansion_selection ~public:true ~teams:[ from_id; to_id ]
+    ~player ~expansion:pick_id
     ~summary:
       (team ^ " selected "
       ^ League.string "name" choice
@@ -397,7 +397,7 @@ let undo db season _req body =
   let* () = ensure_feasible db season in
   let* restored = League.roster_spot db player in
   let+ result = read db season in
-  Office.change ~kind:"EXPANSION_SELECTION" ~public:true ~player
+  Office.change ~kind:Expansion_selection ~public:true ~player
     ~teams:[ from_id; to_id ]
     ~reverts:(League.integer "id" audit)
     ~summary:"Undid the last expansion pick."
