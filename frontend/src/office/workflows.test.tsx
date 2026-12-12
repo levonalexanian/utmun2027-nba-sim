@@ -226,7 +226,9 @@ describe("Trade recovery", () => {
     const user = open("/office/trades");
     await enterTrade(user, false, true);
     await screen.findByText("Roster 15 → 16 · Outside limits");
-    expect(screen.getByText(/LAL would have 16/)).toBeTruthy();
+    const issue = "LAL would have 16 players, outside the 12–15 range.";
+    expect(screen.getByText(issue)).toBeTruthy();
+    expect(screen.getByText(`Trade issues · LAL · ${issue}`).getAttribute("role")).toBe("status");
     await waitFor(() => expect(disabled(get("Override with reason"))).toBe(false));
     await user.click(get("Override with reason"));
     const confirm = await dialog("Approve with an override?");
