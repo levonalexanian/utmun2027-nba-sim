@@ -1,6 +1,6 @@
 import { foldSlug } from "../ui/player-search";
-import { ApiError, type Query, type RequestOptions, type Transport } from "./transport";
-import { leaderStats, type Draft, type Game, type GameDetail, type LeaderStat, type Leaders, type PlayerCard,
+import { ApiError, invalidResponse, queryParams, type Query, type RequestOptions, type Transport } from "./transport";
+import { leaderStats, gameStages, positions, playerPools, type FreeAgentList, type Draft, type Game, type GameDetail, type LeaderStat, type Leaders, type PlayerCard,
   type PlayerDetail, type Playoffs, type Popularity, type Schedule, type Standings, type Status, type Team,
   type TeamDetail, type Transaction,
 } from "./types";
@@ -15,7 +15,7 @@ type Recording = {
   draft?: Draft;
   playoffs?: Playoffs;
   popularity?: Popularity;
-  freeAgents?: unknown;
+  freeAgents?: FreeAgentList;
   schedule?: Record<string, Schedule>;
   gameDetails?: Record<string, GameDetail>;
   leaders?: Partial<Record<LeaderStat, Leaders>>;
@@ -112,7 +112,47 @@ function readPlayers(players: PlayerCard[], query: Query) {
   return { players: items, nextOffset };
 }
 
-export function createFixtureTransport(phase: keyof typeof phases = "regular"): Transport {
+const kinds = [
+  "TRADE_APPROVED", "TRADE_PENDING", "TRADE_REJECTED", "TRADE_REVERTED", "FREE_AGENT_SIGNED",
+  "FREE_AGENT_LISTED", "FREE_AGENT_BID", "FREE_AGENT_CLOSED", "PLAYER_RELEASED", "DRAFT_SELECTION",
+  "DRAFT_PICK_RESOLVED", "DRAFT_PICK_PASSED", "DRAFT_RESET", "EXPANSION_SELECTION", "ROSTER_EDIT",
+  "CONTRACT_EDIT", "TACTICS_EDIT", "STAFF_EDIT", "SETTINGS_EDIT", "PHASE_CHANGE",
+  "POSTSEASON_REVEAL", "SNAPSHOT_CREATED", "SIM_RUN", "INJURY_EDIT", "POPULARITY_EDIT",
+  "DRAFT_LOTTERY", "ROLLBACK",
+];
+const filters: Record<string, string[]> = {
+  "/status": [], "/teams": [], "/standings": ["season"], "/draft": ["season", "year"],
+  "/playoffs": ["season"], "/free-agents": ["season"], "/leaders": ["season", "stat", "limit"],
+  "/players": ["q", "team", "position", "pool", "limit", "offset"],
+  "/schedule": ["season", "stage", "team", "day", "limit", "offset"],
+  "/transactions": ["season", "team", "kind", "limit", "offset"],
+  "/popularity": ["season", "limit", "offset"],
+};
+
+function checkQuery(path: string, query: Query, recording: Recording) {
+  const allowed = filters[path] ?? (/^\/players\/[^/]+$/.test(path) ? ["season"] : []);
+  for (const key of Object.keys(query)) if (!allowed.includes(key)) invalid(key, "Unknown query parameter.");
+  if (query.year !== undefined && query.season !== undefined) invalid("season", "Supply only one draft season.");
+  const year = integer(query, query.year === undefined ? "season" : "year", 2026, 9999);
+  if (year !== undefined && year !== recording.status.seasonYear) unavailable();
+  function check(field: string, choices: readonly string[]) {
+    if (query[field] !== undefined && !choices.includes(String(query[field]))) invalid(field, field + " has an invalid value.");
+  }
+  check("stage", gameStages);
+  check("position", positions);
+  check("pool", playerPools);
+  check("kind", kinds);
+  if (query.q !== undefined) {
+    const name = String(query.q).trim();
+    if (!name || new TextEncoder().encode(name).length > 80 || name.includes("\0")) invalid("q", "q must be between 1 and 80 bytes.");
+  }
+  if (query.team !== undefined) {
+    if (!/^[A-Z]{2,3}$/.test(String(query.team))) invalid("team", "A team must be an uppercase abbreviation.");
+    if (!recording.teams.teams.some(({ abbreviation }) => abbreviation === query.team)) unavailable();
+  }
+}
+
+export function createFixtureTransport(phase: keyof typeof phases): Transport {
   if (!Object.hasOwn(phases, phase)) throw new Error("Unrecognized fixture phase: " + phase);
   const recording: Recording = phases[phase];
   const games = recording.schedule && Object.values(recording.schedule).flatMap(({ games }) => games)
@@ -120,7 +160,7 @@ export function createFixtureTransport(phase: keyof typeof phases = "regular"): 
 
   function read(path: string, query: Query) {
     const seasonYear = recording.status.seasonYear;
-    if (query.season !== undefined && query.season !== seasonYear) unavailable();
+    checkQuery(path, query, recording);
     switch (path) {
       case "/status": return recording.status;
       case "/teams": return recording.teams;
@@ -151,13 +191,21 @@ export function createFixtureTransport(phase: keyof typeof phases = "regular"): 
         return { value, history: items.reverse(), nextOffset } satisfies Popularity;
       }
       default: {
-        const [, resource, id] = path.split("/");
-        if (!id) return undefined;
+        const match = /^\/(teams|players|games)\/([^/]+)$/.exec(path);
+        if (!match) return undefined;
+        const [, resource, id] = match;
         const decoded = decodeURIComponent(id);
-        if (resource === "teams" && Object.hasOwn(recording.teamProfiles ?? {}, decoded)) return recording.teamProfiles?.[decoded];
-        if (resource === "players" && Object.hasOwn(recording.playerProfiles ?? {}, decoded)) return recording.playerProfiles?.[decoded];
-        if (resource === "games" && Object.hasOwn(recording.gameDetails ?? {}, decoded)) return recording.gameDetails?.[decoded];
-        return undefined;
+        if (resource === "teams") {
+          if (!/^[A-Z]{2,3}$/.test(decoded)) invalid("team", "A team must be an uppercase abbreviation.");
+          return recording.teamProfiles?.[decoded];
+        }
+        if (resource === "players") {
+          if (!/^[a-zA-Z0-9_-]{1,80}$/.test(decoded)) invalid("player slug", "Invalid player slug.");
+          if (Object.hasOwn(recording.playerProfiles ?? {}, decoded)) return recording.playerProfiles?.[decoded];
+          return undefined;
+        }
+        const number = integer({ id: decoded }, "id", 1, Number.MAX_SAFE_INTEGER)!;
+        return recording.gameDetails?.[number];
       }
     }
   }
@@ -167,7 +215,8 @@ export function createFixtureTransport(phase: keyof typeof phases = "regular"): 
     if ((options.method ?? "GET") !== "GET" || options.token !== undefined || options.body !== undefined || path.startsWith("/admin/")) {
       throw new ApiError("The recorded demo only supports public reads.", 405, "FIXTURE_READ_ONLY");
     }
-    const result = read(path, options.query ?? {});
+    const result = read(path, Object.fromEntries(queryParams(options.query)));
+    if (result !== undefined && options.validate && !options.validate(result)) throw invalidResponse();
     return result === undefined ? unavailable() : structuredClone(result) as T;
   };
 }
