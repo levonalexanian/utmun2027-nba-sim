@@ -8,8 +8,8 @@ export function OfficeQueryView<T>({ query, rows, children }: {
   children: (data: T) => ReactNode;
 }) {
   return <>
-    {query.data !== undefined && query.error && <ErrorPanel error={query.error} retry={query.retry} />}
+    {query.data !== undefined && query.error && <ErrorPanel error={query.stale ? `Updates interrupted. Showing the last available data. ${query.error.message}` : query.error} retry={query.retry} />}
     {query.refreshing && !query.error && <p role="status" className="text-muted">Refreshing saved changes…</p>}
-    <QueryView query={query} rows={rows}>{children}</QueryView>
+    <QueryView query={{ ...query, stale: query.stale && !query.error }} rows={rows}>{children}</QueryView>
   </>;
 }

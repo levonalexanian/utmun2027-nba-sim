@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { OfficeApi } from "../api/client";
 import { ApiError } from "../api/transport";
 import type { SimulationJob, Write } from "../api/types";
@@ -7,7 +7,7 @@ import { useLeagueStatus } from "../ui/status";
 import { ErrorPanel } from "../ui/ui";
 import { readSession, writeSession } from "./session-storage";
 
-export type Confirmation = {
+type Confirmation = {
   title: string;
   detail?: string;
   content?: ReactNode;
@@ -15,6 +15,7 @@ export type Confirmation = {
   phrase?: string;
   danger?: boolean;
   reason?: { label: string; initial?: string };
+  signal?: AbortSignal;
 };
 type Approval = { approved: true; reason: string };
 type ConfirmationResult = Approval | { approved: false };
@@ -38,12 +39,13 @@ type OfficeContextValue = {
     dismiss: () => void;
   };
   confirm: (confirmation: Confirmation) => Promise<ConfirmationResult>;
-  perform: <T>(action: () => Promise<T>) => Promise<T | undefined>;
+  perform: <T>(action: () => Promise<T>, origin: HTMLElement | null, keepToast?: boolean) => Promise<T | undefined>;
   busy: boolean;
   versions: Partial<Record<Resource | "all", number>>;
   refresh: (changes: Changes) => void;
   changed: (result: Pick<Write<unknown>, "auditId" | "undoable">, message: string, changes: Changes, origin: HTMLElement | null) => void;
-  invalidateUndo: () => void;
+  undoChange: (id: number, origin: HTMLElement | null) => ReturnType<OfficeApi["undo"]>;
+  report: (error: Error) => void;
 };
 const Context = createContext<OfficeContextValue | null>(null);
 
@@ -72,6 +74,9 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   const [toast, setToast] = useState<Toast>();
   const [toastError, setToastError] = useState<Error>();
   const [toastFocused, setToastFocused] = useState(false);
+  const [failure, report] = useState<Error>();
+  const toastElement = useRef<HTMLDivElement>(null);
+  const restore = useRef<HTMLElement | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const resolver = useRef<(result: ConfirmationResult) => void>(null);
@@ -100,9 +105,16 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     refreshStatus();
   }
   function confirm(options: Confirmation): Promise<ConfirmationResult> {
-    if (resolver.current || running.current) return Promise.resolve({ approved: false });
+    if (options.signal?.aborted || resolver.current || running.current) return Promise.resolve({ approved: false });
     return new Promise((resolve) => {
-      resolver.current = resolve;
+      const cancel = () => finish(false);
+      options.signal?.addEventListener("abort", cancel, { once: true });
+      const origin = focusTarget();
+      resolver.current = (result) => {
+        options.signal?.removeEventListener("abort", cancel);
+        if (!result.approved && document.activeElement === document.body && origin?.isConnected) origin.focus();
+        resolve(result);
+      };
       setTyped("");
       setReason(options.reason?.initial ?? "");
       setPending(options);
@@ -116,48 +128,69 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
   }
   function changed(result: Pick<Write<unknown>, "auditId" | "undoable">, message: string, changes: Changes, origin: HTMLElement | null) {
     refresh(changes);
+    setToastFocused(false);
     setToastError(undefined);
     setToast({ id: result.auditId, undoable: result.undoable, message, origin });
   }
-  async function perform<T>(action: () => Promise<T>) {
+  async function perform<T>(action: () => Promise<T>, origin: HTMLElement | null, keepToast = false) {
     if (running.current || resolver.current) return undefined;
     running.current = true;
     setBusy(true);
+    if (!keepToast) setToast(undefined);
     try {
       return await action();
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === "TimeoutError")) throw cause;
+      refresh("all");
+      const warning = new Error("The request timed out. The change may have been saved. Check the audit log before trying again.");
+      report(warning);
+      await api.audit({ limit: 1 }).catch(() => undefined);
+      return undefined;
     } finally {
+      if (!keepToast) restore.current = origin;
       running.current = false;
       setBusy(false);
     }
   }
-  function invalidateUndo() {
-    setToast((current) => current && { ...current, undoable: false });
-    refresh([]);
-  }
+  useLayoutEffect(() => {
+    if (busy || !restore.current) return;
+    const origin = restore.current;
+    restore.current = null;
+    if (document.activeElement !== document.body) return;
+    const fallback = origin.closest("form, section")?.querySelector<HTMLElement>("input:enabled, select:enabled, textarea:enabled, button:enabled");
+    restoreFocus(origin.matches(":disabled") ? fallback ?? null : origin);
+  }, [busy]);
   function restoreFocus(origin: HTMLElement | null) {
     if (origin?.isConnected) origin.focus();
     if (document.activeElement !== origin || !origin?.isConnected) document.getElementById("office-main")?.focus();
   }
   function dismiss() {
-    if (toastFocused) restoreFocus(toast?.origin ?? null);
+    if (toastElement.current?.contains(document.activeElement)) restoreFocus(toast?.origin ?? null);
     setToastFocused(false);
     setToast(undefined);
+  }
+  async function undoChange(id: number, origin: HTMLElement | null) {
+    try {
+      const result = await api.undo(id);
+      if (toastElement.current?.contains(document.activeElement)) restoreFocus(origin);
+      dismissSimulation();
+      changed({ ...result, undoable: false }, "Change undone.", "all", origin);
+      return result;
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 404 || cause.code === "STALE_UNDO")) {
+        if (toastElement.current?.contains(document.activeElement)) restoreFocus(origin);
+        setToastFocused(false);
+        setToast((current) => current && { ...current, undoable: false });
+        refresh([]);
+      }
+      throw cause;
+    }
   }
   async function undo() {
     if (!toast || receipt) return;
     try {
-      await perform(async () => {
-        const result = await api.undo(toast.id);
-        if (toastFocused) restoreFocus(toast.origin);
-        setToastFocused(false);
-        changed({ ...result, undoable: false }, "Change undone.", "all", toast.origin);
-      });
+      await perform(() => undoChange(toast.id, toast.origin), toast.origin, true);
     } catch (cause) {
-      if (isUndoConflict(cause)) {
-        if (toastFocused) restoreFocus(toast.origin);
-        setToastFocused(false);
-        invalidateUndo();
-      }
       setToastError(asError(cause));
     }
   }
@@ -201,20 +234,22 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
     job, result: simulationResult, missing: simulationMissing, error: jobQuery.error,
     retry: jobQuery.retry, dismiss: dismissSimulation,
   };
-  const reasonTooLong = new TextEncoder().encode(reason.trim()).length > 1000;
-  return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, invalidateUndo }}>
+  const reasonTooLong = pending?.reason && new TextEncoder().encode(reason.trim()).length > 1000;
+  return <Context.Provider value={{ api, receipt, track, simulation, confirm, perform, busy, versions, refresh, changed, undoChange, report }}>
     <div className="office-top">
       {header}
-      {toast && <div className="office-toast" onFocus={() => setToastFocused(true)} onBlur={(event) => {
+      <div className="sr-only" role="status" aria-atomic="true">{toast && `Change #${toast.id}. ${toast.message}`}</div>
+      {failure && <div className="office-toast"><ErrorPanel error={failure} /><button className="action" onClick={() => report(undefined)}>Dismiss error</button></div>}
+      {toast && <div ref={toastElement} className="office-toast" onFocus={() => setToastFocused(true)} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setToastFocused(false);
       }}>
         <div>
-          <p role="status">{toast.message}</p>
+          <p>{toast.message}</p>
           {toastError && <div className="mt-2"><ErrorPanel error={toastError} /></div>}
         </div>
         <div className="cluster">
           {toast.undoable && <button className="action primary" type="button" onClick={undo} aria-disabled={busy || Boolean(pending) || Boolean(receipt)}>Undo</button>}
-          <button className="action" type="button" onClick={dismiss}>Dismiss</button>
+          <button className="action" type="button" disabled={busy} onClick={dismiss}>Dismiss</button>
         </div>
       </div>}
     </div>
@@ -234,21 +269,17 @@ export function OfficeProvider({ api, header, children }: { api: OfficeApi; head
           <input className="field" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} />
         </label>}
         {pending.reason && <label className="form-label">{pending.reason.label}
-          <input className="field" aria-invalid={reasonTooLong} value={reason} onChange={(event) => setReason(event.target.value)} required />
+          <input className="field" aria-invalid={Boolean(reasonTooLong)} value={reason} onChange={(event) => setReason(event.target.value)} required />
         </label>}
-        {reasonTooLong && <p role="alert" className="text-loss">Reasons are limited to 1,000 bytes.</p>}
+        {reasonTooLong && <p role="alert" className="text-loss">Keep the reason within 1,000 bytes.</p>}
         <div className="cluster justify-end">
           <button className="action" ref={cancel} type="button" onClick={() => finish(false)}>Cancel</button>
           <button className={`action ${pending.danger ? "danger" : "primary"}`} type="submit"
-            disabled={Boolean((pending.phrase && typed !== pending.phrase) || (pending.reason && (!reason.trim() || reasonTooLong)))}>{pending.label ?? "Confirm"}</button>
+            disabled={Boolean(reasonTooLong || (pending.phrase && typed !== pending.phrase) || (pending.reason && !reason.trim()))}>{pending.label ?? "Confirm"}</button>
         </div>
       </form>}
     </dialog>
   </Context.Provider>;
-}
-
-function isUndoConflict(cause: unknown) {
-  return cause instanceof ApiError && (cause.status === 409 || cause.status === 404);
 }
 
 export function asError(cause: unknown) {
@@ -272,13 +303,23 @@ export function useOfficeQuery<T>(key: string, fetchData: (signal: AbortSignal) 
 export function useOfficeAction(...resources: Resource[]) {
   const office = useOffice();
   const [error, setError] = useState<Error>();
+  const lifetime = useRef<AbortController>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
   async function perform<T>(action: (approval: Approval) => Promise<T>, confirmation?: Confirmation) {
+    const signal = lifetime.current!.signal;
+    const origin = focusTarget();
     setError(undefined);
     try {
-      const approval = confirmation ? await office.confirm(confirmation) : { approved: true as const, reason: "" };
-      if (approval.approved) return await office.perform(() => action(approval));
+      const approval = confirmation ? await office.confirm({ ...confirmation, signal }) : { approved: true as const, reason: "" };
+      if (approval.approved && !signal.aborted) return await office.perform(() => action(approval), origin);
     } catch (cause) {
-      setError(asError(cause));
+      const error = asError(cause);
+      if (signal.aborted) office.report(new Error(`${confirmation?.label ?? origin?.textContent ?? "Office action"} failed. ${error.message}`));
+      else setError(error);
     }
     return undefined;
   }
@@ -292,16 +333,7 @@ export function useOfficeAction(...resources: Resource[]) {
   }
   async function undo(id: number, confirmation: Confirmation) {
     const origin = focusTarget();
-    return perform(async () => {
-      try {
-        const result = await office.api.undo(id);
-        office.changed(result, "Change undone.", "all", origin);
-        return result.data;
-      } catch (cause) {
-        if (isUndoConflict(cause)) office.invalidateUndo();
-        throw cause;
-      }
-    }, confirmation);
+    return perform(async () => (await office.undoChange(id, origin)).data, confirmation);
   }
   return { ...office, run, undo, perform, error };
 }

@@ -800,7 +800,8 @@ let rollback office req body ~undo =
                        []
                    in
                    if latest <> entry_id then
-                     Error.conflict "Only the latest change can be undone.")
+                     Error.conflict ~code:"STALE_UNDO"
+                       "Only the latest change can be undone.")
                  else Lwt.return_unit
                in
                without_lost_snapshot office (fun rescue_key ->

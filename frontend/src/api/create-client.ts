@@ -65,7 +65,21 @@ function checked<T>(value: T, valid: (value: unknown) => boolean): T {
   return value;
 }
 
-export function createClient(request: Transport) {
+export function createClient(transport: Transport) {
+  async function request<T>(path: string, options: RequestOptions) {
+    if (options.signal) return transport<T>(path, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException("The request timed out.", "TimeoutError")), 30_000);
+    try {
+      return await Promise.race([
+        transport<T>(path, { ...options, signal: controller.signal }),
+        new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason))),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function get<T>(path: string, query?: Query, signal?: AbortSignal) {
     return request<T>(path, { query, signal });
   }

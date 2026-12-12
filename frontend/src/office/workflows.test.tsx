@@ -549,7 +549,7 @@ describe("Office write coordination", () => {
       if (path === "/admin/settings") return settings;
       if (path === "/admin/audit") return { entries: [entry], nextOffset: null };
       if (path === "/admin/snapshots" && options?.method === "POST") return { data: entry, auditId: 52, undoable: false };
-      if (path === "/admin/audit/11/undo" && options?.method === "POST") throw new ApiError("Only the latest change can be undone.", 409, "CONFLICT");
+      if (path === "/admin/audit/11/undo" && options?.method === "POST") throw new ApiError("Only the latest change can be undone.", 409, "STALE_UNDO");
       return unexpected(path, options);
     });
     const user = open("/office/settings");
