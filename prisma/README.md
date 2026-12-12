@@ -1,6 +1,6 @@
 # Migrations of the database
 
-This folder holds the schema of the app's SQLite database and its migrations. The OCaml backend applies the migrations at start (`backend/migrate`). The Prisma CLI only writes and checks them: there is no Prisma client, and the production image has no Node and no Prisma.
+This folder holds the schema of the app's SQLite database and its migrations. The OCaml backend applies the migrations at start (`backend/migrate`). The Prisma CLI generates, deploys and checks migrations locally and in CI. Production uses the backend without Node or a Prisma client.
 
 | Path | What |
 | --- | --- |
@@ -15,7 +15,7 @@ This folder holds the schema of the app's SQLite database and its migrations. Th
 
 At each start, in one `BEGIN IMMEDIATE` transaction, the backend applies each migration that the database lacks and records it in Prisma's own table `_prisma_migrations`. It uses the same columns, checksum (the SHA-256 of `migration.sql`) and timestamps (Unix milliseconds) as `prisma migrate deploy`. `prisma migrate status` checks the recorded migration history. Backend startup also compares the applied checksums with the migration files.
 
-The start stops, before any change, when:
+Startup checks existing migration history before switching to WAL and checks it again inside the transaction. It stops before applying schema or league changes when
 
 - the file of an applied migration changed (its checksum differs);
 - the database has a migration that the backend does not have, such as after a rollback to an older build;
@@ -30,28 +30,56 @@ Levon Alexanian is the migration owner for the schema and parallel build. Implem
 propose schema changes in their PRs. The migration owner coordinates the order and is the
 only person who lands migration changes.
 
-1. Edit `schema.prisma`.
-2. Generate the migration on a disposable, migrated database with
-   `make db-new NAME=<name> DB_PATH=/tmp/<scratch>/league.db`.
-3. Inspect the DDL and carry over hand-written CHECKs, partial indexes, triggers and
-   `WITHOUT ROWID` when a table is rebuilt. The init migration's placeholder `Team` table
-   needs to be empty because it lacks the metadata required by the league migration.
-   `make db-migrate` detects a populated placeholder and asks for a mapping from the
-   Character Guide or a rebuild of a disposable database.
-4. Run `make db-fresh` and inspect any schema differences. Column, default, and foreign-key
-   changes can affect the snapshot alongside changes to hand-written constraints.
-   Generate the snapshot into a scratch file, inspect the diff for any constraints that need
-   to be carried over, and copy the reviewed output to `prisma/constraints.expected.sql`.
-   Rerun `make check` and verify the same migrations with backend startup.
+1. Edit `schema.prisma`. Generate the migration on a disposable database. Use an absolute
+   `DB_PATH` without URL delimiters (`?`, `#`, `%`) so every tool opens the same file.
+2. Review the generated SQL. Preserve hand-written checks, custom collations, deferred foreign
+   keys, partial indexes, triggers, sequences and `WITHOUT ROWID` during rebuilds.
+3. Deploy the reviewed files to a **different, empty** scratch path. The database used by
+   `db-new` already has the original generated SQL. Inspect the snapshot diff before copying
+   the new output to `prisma/constraints.expected.sql`.
+4. Run `make db-fresh`, the Prisma tests and `make check` to verify both migration paths.
 
 ```sh
-DB_PATH=/tmp/<scratch>/league.db node prisma/check-constraints.mjs --print > /tmp/<scratch>/constraints.sql
-diff -u prisma/constraints.expected.sql /tmp/<scratch>/constraints.sql
+scratch=$(mktemp -d /tmp/nba-migrate.XXXXXXXX)
+make db-new NAME=add_players DB_PATH="$scratch/generate.db"
 ```
 
-Before upgrading a populated database, resolve existing `EXPIRING` contracts without an end
-year using the approved contract terms. The new constraint rejects those rows until they
-have an end year.
+After editing the SQL, run
+
+```sh
+export DB_PATH="$scratch/review.db"
+make db-migrate
+node prisma/check-constraints.mjs --print > "$scratch/constraints.sql"
+diff -u prisma/constraints.expected.sql "$scratch/constraints.sql"
+```
+
+### Upgrade a populated database
+
+Stop writers and back up the database and private checkpoints first. Run `make db-migrate`
+on a disposable copy before deploying a backend upgrade. The Make target checks legacy
+rows and rehearses pending SQL on a private temporary copy. Use enough temporary space
+for a second database. Direct Prisma commands bypass that preflight. The backend wraps
+the entire upgrade in one transaction.
+
+- The init migration's placeholder `Team` table must be empty. Export its rows, migrate an
+  empty placeholder and reimport the teams with Character Guide metadata. Adding columns
+  in place cannot work because the historical migration copies only IDs and names.
+  For disposable data, move the old dev database aside and run
+  `make db-fresh DB_PATH="$scratch/league.db"` in a fresh scratch directory.
+- Before the office audit migration, review flagged public event IDs. Set `isPublic=0`
+  on confirmed pending or rejected trades, bid submissions, listing closures, postseason
+  reveals and manual snapshots. Preserve visibility on genuine approvals and listings.
+- Confirm the approved end years of `EXPIRING` contracts and correct any injury linked to
+  a different season's game. Expansion timestamps must be parseable dates or integer
+  milliseconds. Correct invalid historical splits, shooting percentages and draft positions
+  from their sources before retrying.
+- The historical office migration can lose counters for deleted bids or transactions.
+  If preflight reports lost IDs, keep the original offline. Upgrade a **copy** with the backend
+  in isolation, before allowing writes. Restore each affected `sqlite_sequence.seq` to the
+  greater of its backed-up and upgraded values, inserting an absent counter if necessary.
+  Verify both counters, `PRAGMA integrity_check` and `PRAGMA foreign_key_check` before use.
+  The corrective migration recovers known bid IDs from audit payloads. Deleted IDs without
+  evidence require a pre-upgrade backup.
 
 ## Season and draft state
 
@@ -69,8 +97,8 @@ readers. Update popularity with a `PopularityLog`.
   Sort the remaining eligible teams by the prior season's regular-season record using the committee tiebreakers.
 
 `DraftClass.draftYear` identifies the 2026, 2027 and 2028 prospect pools. A pick is a tradable
-asset keyed by original franchise, year and round. Assets for 2029–31 are tradable during
-the committee even though those drafts are outside the simulation. For a
+asset keyed by original franchise, year and round. Only `AVAILABLE` assets with a known owner are tradable. The committee ends in 2028,
+so unresolved 2029–31 rights stay blocked under the active-draft resolution workflow. For a
 committee draft year Y, the corresponding session is the `SimSeason` with `startYear = Y`. A used
 pick references a prospect from that class and may carry a temporary morale boost.
 `SeasonTeam.lotteryOrder` belongs to the incoming season Y and the original franchise,
@@ -87,7 +115,7 @@ The office sees the complete result.
 validating all 30 teams' protected slots 1–8 and at least one eligible unprotected player
 per team. The office can make picks while locked and incomplete. Each original team can
 lose one player. SEA and LVJ alternate starting with the coin toss winner until each has
-12 picks. Set `completedAt` after the last pick. Reset and undo follow the audit rules below.
+12 picks. Set `completedAt` after the last pick. Store lock and completion times as Unix milliseconds. Reset and undo follow the audit rules below.
 
 ## Rosters and games
 
@@ -100,7 +128,9 @@ lose one player. SEA and LVJ alternate starting with the coin toss winner until 
 - `FreeAgent` is a seasonal unrestricted listing for an unrostered player with no contract.
   If an expiring player enters the pool, the office ends the contract and removes the
   roster spot in that transaction. Awarding a bid creates the contract and roster spot and
-  marks the listing `SIGNED`. `SIGNED` and `WITHDRAWN` rows retain the listing history.
+  marks the listing `SIGNED`. A single row holds the latest state for that player and season.
+  Reopening replaces the status, notes and allowed teams on the same ID. Prior rounds
+  are available through the bids and audit log.
   An empty allowed-team list means the league can bid. Within each listing round, SQLite keeps
   attempts 1 and 2 unique per team and allows one winning bid. `FreeAgent.bidRound` identifies
   the current round and `FreeAgentBid.bidRound` identifies the round of each bid. Reopening a
@@ -118,8 +148,8 @@ lose one player. SEA and LVJ alternate starting with the coin toss winner until 
   efficiency points per 100 for staff quality, and at most a 25% injury-risk reduction
   for load management and nutrition combined. Staff plan text is public on team pages. Keep private Office notes in `actorNote`.
 - `Game.day` is a positive stage-local index. Both team slots count toward a team's
-  single game per season, stage and day. Set the next stage's start after the previous
-  stage's last game. Final games have two unequal scores. Public standings derive from
+  single game per season, stage and day. Each stage starts at day 1. Only the calendar and API add the
+  preceding stage lengths, so play-in day 1 follows regular day 164 as calendar day 165. Final games have two unequal scores. Public standings derive from
   revealed final regular-season games. `SeasonTeam` stores postseason seeds.
 - A `BoxScoreLine` identifies the player's team at the game. Write zero minutes and
   zero stats with a nonempty `dnpReason` for DNPs. Count only positive minutes toward
@@ -139,7 +169,8 @@ Use these 15 season-unique playoff slots, with game numbers 1–7 in a best-of-s
 | Conference finals | `E-CF` | `W-CF` | Both winners feed `FINALS`. |
 | Finals | | | `FINALS`, with a NULL conference and home-court advantage based on regular-season record and tiebreakers. |
 
-The frontend renders placeholders for unfilled slots using the slot vocabulary. Insert the
+The API returns series with visible games. The frontend renders placeholders for unfilled
+slots using the slot vocabulary. Insert the
 `PlayoffSeries` rows for a new round once every series in the preceding round
 has a winner. A downstream matchup requires both feeder winners to be public.
 Set `Game.revealedAt` to release a final
@@ -183,40 +214,43 @@ or pick. Validate current ownership, budget, roster limits and deadline in the s
 transaction as the decision and audit entry. Record dais override reasons and retain
 asset rows after decisions.
 
-Write one `LeagueTransaction` per office mutation and one `SIM_RUN` per simulation
-request, including an interrupted run that committed some games. Use `simDay = 0` in
-the preseason, the elapsed regular season day during regular play, and add elapsed
-play-in and playoff days during the postseason. Use the ending committed sim day for a
-run. `LeagueTransactionTeam` links all involved teams, including every party in a trade.
-The public feed shows active entries with `isPublic` set and joins teams through that
-table. Keep tactics, staff edits, pending bids and rollback audit private. Store the
-operator's reason or note in `actorNote` and meaningful before/after JSON for mutations.
-For undo, append a compensating entry with `revertsId`. Keep both entries.
+Each office mutation has a primary `LeagueTransaction`. A simulation request writes a
+`SIM_RUN`, including an interrupted run that committed games. Simulations and postseason
+reveals may also publish one `INJURY_EDIT` per newly disclosed injury. Each notice points
+to the primary entry through `after.sourceAuditId`. The office audit list omits these notices.
+
+Ordinary edits record the pre-change public day, counting only revealed postseason days.
+Rollback records the restored public day. Injury notices use the game's calendar day.
+For a simulation, `simDay` records `throughDay`, which can precede the ending checkpoint
+in `after.day` when the batch ends on idle days.
+
+`LeagueTransactionTeam` links every involved team. As in [Feed.entries](../backend/api/feed.ml),
+the public feed requires `isPublic`, no `rolledBackById` and no active reversal targeting
+the entry via `revertsId`. Generated injury notices also require an active source.
+Keep tactics, staff edits, pending bids, rollback and before/after JSON private.
+`actorNote` is a separate optional private note. Action reasons may appear in summaries,
+including public trade override reasons. Snapshot and rollback summaries are private.
 
 ### Snapshots and rollback
 
-For every sim run and destructive admin action, serialize writes, take a consistent SQLite
-snapshot before the mutation (using the backup API or `VACUUM INTO`), and durably store
-it under a unique relative path or storage key in `LeagueTransaction.snapshotFile`.
-Commit that reference with the mutation. Capture a pre-restore snapshot for rollback itself.
-Keep snapshot keys and audit diffs private. Store entity identifiers and labels needed for
-historical display in audit JSON, since live foreign-key targets may disappear.
+The server stores private pre-action SQLite checkpoints under unique `snapshotFile` keys.
+It keeps the latest active reversible change for Undo separately from the newest
+`SNAPSHOT_LIMIT` checkpoints (default 16) across `SNAPSHOT_CREATED`, `SIM_RUN`, `PHASE_CHANGE`,
+`SETTINGS_EDIT`, `DRAFT_RESET` and `ROLLBACK`. A second ordinary edit can retire the first
+immediately. Pruning clears the key and removes the file while preserving the audit row.
+See the [API recovery guide](../docs/api.md#audit-snapshots-and-recovery).
 
-The service retains the 16 newest snapshots by default. Set `SNAPSHOT_LIMIT` to change
-the count. Pruning clears the older audit row's snapshot reference and removes the file.
-A NULL reference means the row has no available rollback target.
+Preview lists the entries a restore would discard or reactivate. With writes serialized,
+the service takes a rescue checkpoint, upgrades a private copy of the target if needed,
+attaches it to the live database and validates the schema. Inside one live transaction it
+restores the selected state tables, updates season columns and reconciles audit references.
+The live audit rows and team links remain. A private `ROLLBACK` points to the target via
+`revertsId` and to the rescue checkpoint via `snapshotFile`. Newly discarded rows reference
+the rollback in `rolledBackById`. Earlier rows recover their checkpoint flags.
 
-To roll back to an entry, restore its **pre-action** snapshot. With live writes paused, save
-the live audit entries and their team links, stage the target snapshot as a candidate DB,
-and verify its migration versions. Preserve the audit rows and active flags already present
-in the snapshot. Re-insert every later entry and team link with its original ID, timestamps,
-diffs and snapshot key. Populate live entity FKs only for targets present in the restored
-state. Insert a new private `ROLLBACK` entry with `revertsId` pointing to the target and
-`snapshotFile` pointing to the pre-restore snapshot. Mark the replayed rows
-`rolledBackById` in the same candidate transaction. Skip those rows in the public feed, keep
-them in the private audit log, and display which entries will be discarded before confirming.
-Check integrity and foreign keys before publishing the candidate, then reopen connections on
-the restored database. A failed candidate leaves the live DB unchanged.
+Review `state_tables`, the explicit `SimSeason` column list, audit link restoration and the
+rollback tests in [the office implementation](../backend/api/office.ml) when changing
+mutable schema. Retain historical labels and IDs in audit JSON if live entities can disappear.
 
 Enable SQLite foreign keys on every writer connection. The service owns cross-row rules
 such as roster membership and contract consistency, allowed bids, pick resolutions,

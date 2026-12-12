@@ -20,12 +20,13 @@ export function playerRatings(player, seasons, scoutingRank) {
     return {basis: "NBA_STATS", ...nbaRatings(seasons, player.draftYear)};
 }
 
-const seasonWeight = (year) => (year - historyYears[0] + 1) / historyYears.length;
+const seasonWeight = (year) => year - historyYears[0] + 1;
 
 function nbaRatings(seasons, draftYear) {
-    const total = (field) => seasons.reduce(
+    const weighted = (field) => seasons.reduce(
         (sum, row) => sum + seasonWeight(row.seasonYear) * row[field], 0,
     );
+    const total = (field) => weighted(field) / historyYears.length;
     const minutes = total("minutes");
     const per36 = (field, prior) => (36 * total(field) + 300 * prior) / (minutes + 300);
     const attempts = total("fieldGoalsAttempted") + 0.44 * total("freeThrowsAttempted");
@@ -39,11 +40,14 @@ function nbaRatings(seasons, draftYear) {
     const availability = seasons.reduce((sum, row) => (
         sum + seasonWeight(row.seasonYear) * Math.min(1, row.games / 82)
     ), 0) / weight;
+    // Combine both per-36 rates over one integer denominator so exact halves round up.
+    const playmaking = 48 + (432 * weighted("assists") - 180 * weighted("turnovers") + 37275)
+        / (2 * (weighted("minutes") + 1500));
     const ratings = {
         offense: rating(50 + 1.5 * (per36("points", 14) - 12) + 125 * (trueShooting - 0.53)),
         defense: rating(45 + 13 * per36("steals", 1) + 11 * per36("blocks", 0.55) + 1.25 * per36("defensiveRebounds", 4.3)),
         shooting: rating(48 + 155 * (threePct - 0.30) + 80 * (freeThrowPct - 0.65) + 2.5 * Math.min(per36("threesAttempted", 3.5), 12)),
-        playmaking: rating(48 + 6 * per36("assists", 2.8) - 2.5 * per36("turnovers", 1.75)),
+        playmaking: rating(playmaking),
         rebounding: rating(32 + 4 * per36("offensiveRebounds", 1.2) + 4.8 * per36("defensiveRebounds", 4.3)),
         durability: rating(35 + 65 * availability),
     };

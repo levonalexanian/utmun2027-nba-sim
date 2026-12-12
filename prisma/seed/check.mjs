@@ -1,4 +1,5 @@
-import {historyTotals, sameFacts, sameHistory} from "./inputs.mjs";
+import {isDeepStrictEqual} from "node:util";
+import {historyTotals, readUtf8, sameFacts, sameHistory} from "./inputs.mjs";
 import {opening} from "./league.mjs";
 import {checkProvenance} from "./provenance.mjs";
 import {playerRatings, salaryTier} from "./ratings.mjs";
@@ -17,6 +18,10 @@ function checkLeague(db, legacyTeams, expansionTeams, report) {
     const byTeam = new Map(teams.map((row) => [row.abbreviation, row]));
     report(teams.length === 32 && teams.filter((row) => row.conference === "EAST").length === 16,
         "Expected 32 teams with 16 in each conference");
+    for (const expected of opening.teams) {
+        const row = byTeam.get(expected.abbreviation);
+        report(row && sameFacts(row, expected), `${expected.abbreviation}: team identity differs from opening fixture`);
+    }
     report(expansion.join() === [...expansionTeams].sort().join(), "Expected only LVJ and SEA as expansion teams");
     report(byTeam.get("MIN")?.conference === "EAST" && byTeam.get("MIN")?.division === "CENTRAL",
         "Expected MIN in East/Central");
@@ -78,7 +83,7 @@ function validDate(value) {
     return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }
 
-function checkPeople(db, people, rosters, settings, team, report) {
+function checkPeople(db, people, rosters, openingSeason, team, report) {
     const manifestSlugs = team ? [...rosters].filter(([, assignment]) => assignment.team === team).map(([slug]) => slug) : [];
     const playerFilter = team ? `WHERE opening."abbreviation" = ? OR live."abbreviation" = ?
         ${manifestSlugs.length ? `OR p."slug" IN (${manifestSlugs.map(() => "?").join(", ")})` : ""}` : "";
@@ -103,7 +108,7 @@ function checkPeople(db, people, rosters, settings, team, report) {
         LEFT JOIN "DraftProspect" d ON d."playerId" = p."id"
         LEFT JOIN "FreeAgent" fa ON fa."playerId" = p."id" AND fa."seasonId" = ?
         ${playerFilter}
-    `).all(settings?.id ?? -1, ...(team ? [team, team, ...manifestSlugs] : []));
+    `).all(openingSeason?.id ?? -1, ...(team ? [team, team, ...manifestSlugs] : []));
     const bySlug = new Map(players.map((player) => [player.slug, player]));
     const historyQuery = `
         SELECT h.*, t."abbreviation", t."isExpansion"
@@ -128,7 +133,10 @@ function checkPeople(db, people, rosters, settings, team, report) {
         report(sameHistory(rows, stats), `${file}: loaded historical stats differ from file; rebuild the scratch DB`);
         report(player.openingSalaryCost === salaryTier(player.salary2025Usd),
             `${slug}: incorrect computed opening salary cost`);
-        for (const {seasonYear, teamCode, abbreviation, isExpansion} of rows) {
+        for (const {seasonYear, teamCode, abbreviation, isExpansion, games, minutes} of rows) {
+            if (minutes > games * 48) {
+                console.warn(`${slug}: verify overtime minutes for ${seasonYear} ${teamCode} against the box scores`);
+            }
             report(teamCode === "TOT" || (teamCode === abbreviation && !isExpansion),
                 `${slug}: ${seasonYear} has invalid historical team ${teamCode}`);
         }
@@ -139,7 +147,9 @@ function checkPeople(db, people, rosters, settings, team, report) {
                 `${slug}: NBA history requires nbaPlayerId, birthDate, heightInches and weightLbs`);
             report(player.noHistoryReason === null, `${slug}: omit noHistoryReason when providing history`);
         } else {
-            report(/https?:\/\/\S+/.test(player.noHistoryReason ?? ""),
+            const reason = player.noHistoryReason ?? "";
+            const urls = /https?:\/\/\S+/g;
+            report((reason.match(urls) ?? []).some((url) => URL.canParse(url)) && /\p{L}/u.test(reason.replace(urls, "")),
                 `${slug}: no NBA history requires a sourced noHistoryReason`);
         }
         report(sameFacts(player, playerRatings(player, totals, player.scoutingRank)), `${slug}: incorrect computed ratings`);
@@ -151,8 +161,8 @@ function checkPeople(db, people, rosters, settings, team, report) {
             report(player.currentTeam === team && player.currentOrder === rotationOrder && player.currentStarter === isStarter
                 && player.targetMinutes === null,
                 `${slug}: expected current assignment ${team} #${rotationOrder} with no target minutes`);
-            report(player.contractStatus === "ACTIVE" && player.startSeasonYear === 2026 && player.endSeasonYear === null
-                && player.salaryCost === player.openingSalaryCost && player.salaryCost <= settings?.maxIndividualSalary,
+            report(player.contractStatus === "ACTIVE" && player.startSeasonYear === openingSeason?.startYear && player.endSeasonYear === null
+                && player.salaryCost === player.openingSalaryCost && player.salaryCost <= openingSeason?.maxIndividualSalary,
             `${slug}: expected an opening contract at the computed cost within the individual maximum`);
             report(player.prospectYear === null && player.freeAgencyStatus === null, `${slug}: unexpected pool membership`);
             payroll.set(team, (payroll.get(team) ?? 0) + player.openingSalaryCost);
@@ -160,8 +170,8 @@ function checkPeople(db, people, rosters, settings, team, report) {
             report(player.openingTeam === null && player.currentTeam === null && player.contractStatus === null,
                 `${slug}: an opening pool player must be unrostered and have no contract`);
             if (prospect) {
-                report(player.draftPickNumber === null && draftYears.includes(prospect.draftYear) && player.prospectYear === prospect.draftYear
-                    && sameFacts({...player, draftYear: player.prospectYear}, prospect)
+                report(player.draftPickNumber === null && player.draftYear === player.prospectYear && draftYears.includes(prospect.draftYear) && player.prospectYear === prospect.draftYear
+                    && sameFacts(player, prospect)
                     && player.freeAgencyStatus === null,
                 `${slug}: expected matching ranked prospect in the ${prospect.draftYear} class`);
             } else {
@@ -172,8 +182,23 @@ function checkPeople(db, people, rosters, settings, team, report) {
         }
     }
     for (const [team, total] of payroll) {
-        report(total <= (settings?.salaryCap ?? 0),
-            `${team}: opening payroll ${total} exceeds cap ${settings?.salaryCap}; verify salaries or obtain a dais-approved starting cap`);
+        report(total <= (openingSeason?.salaryCap ?? 0),
+            `${team}: opening payroll ${total} exceeds cap ${openingSeason?.salaryCap}; verify salaries or obtain a dais-approved starting cap`);
+    }
+}
+
+function referenceRows(file) {
+    return readUtf8(new URL(file, import.meta.url)).trimEnd().split(/\r?\n/).slice(1).map((line) => line.split("\t"));
+}
+
+function checkBoards(db, report) {
+    const board = db.prepare(`
+        SELECT d.scoutingRank, p.slug FROM DraftProspect d JOIN Player p ON p.id=d.playerId
+        WHERE d.draftYear=? ORDER BY d.scoutingRank
+    `);
+    for (const year of draftYears) {
+        const expected = referenceRows(`prospects/board-${year}.tsv`).map(([rank, slug]) => [Number(rank), slug]);
+        report(isDeepStrictEqual(board.all(year).map(Object.values), expected), `${year}: prospects differ from pinned board`);
     }
 }
 
@@ -197,6 +222,12 @@ function checkPicks(db, picks, requiredTeams, mode, team, report) {
         }), `${file}: loaded opening picks differ from file; rebuild the scratch DB`);
     }
     if (mode === "full") {
+        const published = referenceRows("draft-picks/published-2026.tsv")
+            .map(([number, round, origin, owner]) => [Number(number), Number(round), origin, owner]);
+        const actual = [...loaded.values()].flat().filter((row) => row.originalPickNumber !== null)
+            .sort((a, b) => a.originalPickNumber - b.originalPickNumber)
+            .map((row) => [row.originalPickNumber, row.round, row.originalTeam, row.ownerTeam]);
+        report(isDeepStrictEqual(actual, published), "Opening assets differ from published 2026 draft order or ownership");
         const incomplete = [...requiredTeams].filter((abbr) => files.get(abbr)?.assets.length !== 12
             || loaded.get(abbr)?.length !== 12);
         report(incomplete.length === 0, `Expected 12 draft picks per team for 2026–31; incomplete: ${incomplete.join(", ")}`);
@@ -214,11 +245,25 @@ export function checkSeed(db, {people, picks}, rosters, legacyTeams, expansionTe
     report(integrity.join() === "ok", `SQLite integrity check failed: ${integrity.join("; ")}`);
     report(!db.prepare("PRAGMA foreign_key_check").get(), "SQLite foreign key check failed");
 
-    checkProvenance(people, picks, report);
-    const settings = checkLeague(db, legacyTeams, expansionTeams, report);
-    checkPeople(db, people, rosters, settings, team, report);
+    checkProvenance(people, picks, report, mode);
+    const openingSeason = checkLeague(db, legacyTeams, expansionTeams, report);
+    if (!team) {
+        report(!db.prepare("SELECT 1 FROM FreeAgent WHERE seasonId<>? LIMIT 1").get(openingSeason?.id ?? -1),
+            "Expected no future free-agent listings");
+    }
+    checkPeople(db, people, rosters, openingSeason, team, report);
     checkPicks(db, picks, new Set([...legacyTeams, ...expansionTeams]), mode, team, report);
     if (mode === "full") {
+        for (const table of ["Game", "PlayoffSeries", "Injury", "Trade", "LeagueTransaction", "PopularityLog"]) {
+            report(!db.prepare(`SELECT 1 FROM "${table}" LIMIT 1`).get(), `Expected no opening ${table} rows`);
+        }
+        const {rosterMin, rosterMax} = opening.settings;
+        const outside = db.prepare(`
+            SELECT t.abbreviation FROM Team t LEFT JOIN OpeningRosterSpot o ON t.id=o.teamId
+            WHERE NOT t.isExpansion GROUP BY t.id HAVING count(o.playerId) NOT BETWEEN ? AND ?
+        `).all(rosterMin, rosterMax);
+        report(!outside.length && rosterMax >= 12, "Configured roster limits cannot accommodate the opening draft and rosters");
+        checkBoards(db, report);
         const present = new Set(people.filter(({group}) => group === "players").map(({slug}) => slug));
         const missing = [...rosters.keys()].filter((slug) => !present.has(slug));
         report(missing.length === 0, `Missing ${missing.length} of 450 opening players; first missing: ${missing.slice(0, 12).join(", ")}`);

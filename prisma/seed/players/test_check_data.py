@@ -90,8 +90,10 @@ class OpeningAuditTest(unittest.TestCase):
     def test_invalid_published_pick(self):
         for number in (None, 61):
             with self.subTest(number=number):
+                self.db.execute("PRAGMA ignore_check_constraints=ON")
                 self.db.execute("UPDATE DraftPick SET originalPickNumber=? WHERE draftYear=2026 AND originalPickNumber=1",
                                 (number,))
+                self.db.execute("PRAGMA ignore_check_constraints=OFF")
                 with self.assertRaisesRegex(ValueError, "WAS round 1: invalid published pick"):
                     audit["check_picks"](self.db)
                 self.db.rollback()

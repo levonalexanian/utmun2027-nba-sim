@@ -7,9 +7,7 @@ VALUES
 CREATE TEMP VIEW "opening_settings" ("id", "currentYear", "rosterMin", "rosterMax", "popularity") AS
 VALUES (1, 2026, 12, 15, 50);
 
--- The checker executes only the fixture views above this boundary.
-
-WITH opening("name", "abbreviation", "conference", "division", "gmName", "isExpansion") AS (
+CREATE TEMP VIEW "opening_teams" ("name", "abbreviation", "conference", "division", "gmName", "isExpansion") AS
     VALUES
         ('Boston Celtics', 'BOS', 'EAST', 'ATLANTIC', 'Brad Stevens', 0),
         ('Brooklyn Nets', 'BKN', 'EAST', 'ATLANTIC', 'Sean Marks', 0),
@@ -42,10 +40,10 @@ WITH opening("name", "abbreviation", "conference", "division", "gmName", "isExpa
         ('Houston Rockets', 'HOU', 'WEST', 'SOUTHWEST', 'Rafael Stone', 0),
         ('Memphis Grizzlies', 'MEM', 'WEST', 'SOUTHWEST', 'Zack Kleiman', 0),
         ('New Orleans Pelicans', 'NOP', 'WEST', 'SOUTHWEST', 'Troy Weaver', 0),
-        ('San Antonio Spurs', 'SAS', 'WEST', 'SOUTHWEST', 'Brian Wright', 0)
-)
+        ('San Antonio Spurs', 'SAS', 'WEST', 'SOUTHWEST', 'Brian Wright', 0);
+
 INSERT INTO "Team" ("name", "abbreviation", "conference", "division", "gmName", "isExpansion")
-SELECT o.* FROM opening o
+SELECT o.* FROM "opening_teams" o
 WHERE NOT EXISTS (SELECT 1 FROM "Team" t WHERE t."abbreviation" = o."abbreviation");
 
 INSERT INTO "SimSeason" ("startYear", "seed", "phase", "salaryCap", "maxIndividualSalary")
@@ -79,5 +77,6 @@ INSERT INTO "ExpansionDraft" ("seasonId")
 VALUES ((SELECT "id" FROM "SimSeason" WHERE "startYear" = (SELECT "currentYear" FROM "opening_settings")))
 ON CONFLICT ("seasonId") DO NOTHING;
 
+DROP VIEW "opening_teams";
 DROP VIEW "opening_settings";
 DROP VIEW "opening_seasons";
