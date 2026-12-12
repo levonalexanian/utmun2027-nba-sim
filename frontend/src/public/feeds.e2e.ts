@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { test, unlock } from "../../e2e/scenario";
+import type { Draft, Write } from "../api/types";
+import { seedSeason, test, unlock } from "../../e2e/scenario";
 import { button, confirm, exact, officeResponse } from "../../e2e/office";
 import regular from "../api/fixtures/regular.json" with { type: "json" };
 
@@ -93,4 +94,34 @@ test("shares the latest reading, charts chronological changes and focuses paged 
   await button(page, "Newer changes").click();
   await expect(page.locator(".popularity-chart")).toBeVisible();
   await expect(page).toHaveURL(/\/popularity$/);
+});
+
+test.describe("drafted player details", () => {
+  test.use({ seed: { apply: (db) => seedSeason(db, "DRAFT") } });
+
+  test("keeps rookie status and pick number in sync with selection and undo", async ({ page }) => {
+    const headers = { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN };
+    const order = await page.request.put("/api/admin/draft/order", { headers, data: { expansionPicks: [
+      { team: "SEA", round: 1, pickNumber: 16 }, { team: "LVJ", round: 1, pickNumber: 24 },
+      { team: "SEA", round: 2, pickNumber: 48 }, { team: "LVJ", round: 2, pickNumber: 56 },
+    ] } });
+    expect(order.ok()).toBe(true);
+    const { data } = await order.json() as Write<Draft>;
+    const prospect = data.prospects.find(({ scoutingRank }) => scoutingRank === 1)!;
+    const pick = await page.request.post(`/api/admin/draft/picks/${data.onTheClock}/select`, {
+      headers, data: { prospectId: prospect.id, moraleBoost: false, expectedOwnerTeam: data.picks.find(({ id }) => id === data.onTheClock)!.ownerTeam },
+    });
+    expect(pick.ok()).toBe(true);
+    await page.goto("/players?q=" + prospect.player.slug);
+    const link = page.getByRole("link", { name: prospect.player.name });
+    await expect(link.getByText("Rookie")).toBeVisible();
+    await link.click();
+    await expect(page.getByText("2026 · #1", exact)).toBeVisible();
+    const undo = await page.request.post("/api/admin/draft/picks/undo", { headers, data: {} });
+    expect(undo.ok()).toBe(true);
+    await page.reload();
+    await expect(page.getByText("Draft class", exact)).toBeVisible();
+    await expect(page.getByText("2026 · #1", exact)).toHaveCount(0);
+    await expect(page.getByText("Prospect", exact)).toBeVisible();
+  });
 });
