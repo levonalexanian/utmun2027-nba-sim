@@ -96,8 +96,19 @@ async function publicAndRecovery(context) {
   assert.deepEqual(divisions.flatMap((d) => d.teams.map((team) => team.team)).sort(), teams.map((team) => team.abbreviation).sort());
   assert.deepEqual((await get("/schedule?team=LAL&limit=2")).games, []);
   assert.equal((await get("/teams/LAL")).cap.rosterCount, 15);
-  for (const name of ["josé núñez", "Jose Nunez", "NUÑEZ", "Jose%20Nunez"]) {
-    const query = name.includes("%") ? name : encodeURIComponent(name);
+  database((db) => db.exec(`
+    UPDATE Player SET position='PG' WHERE slug='api-fixture-bos-1';
+    UPDATE Player SET secondaryPosition='PG' WHERE slug='api-fixture-bos-2';
+  `));
+  const search = "/players?q=fixture%20bos&position=PG&limit=1";
+  const page = await get(search);
+  assert.deepEqual(page.players.map((p) => p.slug), ["api-fixture-bos-1"]);
+  assert.equal(page.nextOffset, 1);
+  const next = await get(search + "&offset=" + page.nextOffset);
+  assert.deepEqual(next.players.map((p) => p.slug), ["api-fixture-bos-2"]);
+  assert.equal(next.nextOffset, null);
+  for (const name of ["josé núñez", "Jose Nunez", "NUÑEZ"]) {
+    const query = encodeURIComponent(name);
     assert.equal((await get(`/players?q=${query}&position=SF&limit=1`)).players[0].slug, "jose-nunez");
   }
   assert.equal((await get("/leaders?stat=PTS")).minGames, 1);
@@ -1018,12 +1029,42 @@ await test("Serve the migrated production seed", async () => {
 });
 await test("Apply HTTP authentication and public rate limits", async () => runCase(authAndPublicLimits));
 await test("Validate HTTP contracts, audit changes, recover snapshots and export SQLite", async () => runCase(publicAndRecovery));
+await test("Follow popularity history past the old offset limit", () => runCase(async ({ get, database }) => {
+  database((db) => db.exec(`
+    WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<100002)
+    INSERT INTO PopularityLog(seasonId,previousValue,newValue,reason)
+      SELECT 1,50,51,'Edit '||i FROM seq
+  `));
+  const page = await get("/popularity?offset=100000&limit=1");
+  assert.equal(page.history[0].reason, "Edit 2");
+  assert.equal(page.nextOffset, 100001);
+  const last = await get("/popularity?offset=" + page.nextOffset);
+  assert.equal(last.history[0].reason, "Edit 1");
+  assert.equal(last.nextOffset, null);
+}));
 await test("Restore all mutable tables across an added-column migration", async (trial) => {
   const scratch = mkdtempSync(join(tmpdir(), "nba-upgrade-checkpoint-"));
   trial.after(() => rmSync(scratch, { recursive: true, force: true }));
   const dbPath = join(scratch, "league.db");
   const snapshotDir = join(scratch, "snapshots");
   prepare(seedPath, dbPath, { synthetic: true });
+  withDatabase(dbPath, (db) => db.exec(`
+    INSERT INTO PlayoffSeries(seasonId,round,conference,slot,higherSeedTeamId,lowerSeedTeamId)
+      VALUES(1,'FIRST_ROUND','EAST','E-1-8',1,2);
+    INSERT INTO Game(seasonId,stage,day,homeTeamId,awayTeamId,seed,status,homeScore,awayScore,seriesId,seriesGameNumber)
+      VALUES(1,'PLAYOFFS',1,1,2,1,'FINAL',100,90,last_insert_rowid(),1);
+    INSERT INTO BoxScoreLine SELECT g.id,r.playerId,r.teamId,1,30,NULL,2,0,0,0,0,0,0,0,0,1,1,0,0,0,0,10
+      FROM Game g JOIN RosterSpot r ON r.teamId=g.homeTeamId AND r.rotationOrder=1;
+    INSERT INTO Injury(playerId,seasonId,gameId,description,gamesOut,gamesRemaining)
+      SELECT playerId,1,gameId,'Recovery',2,1 FROM BoxScoreLine;
+    INSERT INTO FreeAgentBid(freeAgentId,teamId,attempt,salaryCost) SELECT min(id),1,1,2 FROM FreeAgent;
+    INSERT INTO Trade(seasonId) VALUES(1);
+    INSERT INTO TradeParticipant(tradeId,teamId,slot) SELECT id,1,1 FROM Trade UNION ALL SELECT id,2,2 FROM Trade;
+    INSERT INTO TradeAsset(tradeId,fromTeamId,toTeamId,playerId) SELECT id,1,2,playerId FROM Trade,BoxScoreLine;
+    INSERT INTO ExpansionProtection(seasonId,teamId,playerId,slot) SELECT 1,1,playerId,1 FROM BoxScoreLine;
+    INSERT INTO ExpansionPick(seasonId,pickNumber,fromTeamId,toTeamId,playerId)
+      SELECT 1,1,2,t.id,r.playerId FROM Team t,RosterSpot r WHERE t.abbreviation='SEA' AND r.teamId=2 AND r.rotationOrder=9;
+  `));
   const before = await serve({ executable, dbPath, snapshotDir });
   let checkpoint, original, tables;
   try {
@@ -1052,7 +1093,30 @@ await test("Restore all mutable tables across an added-column migration", async 
   const after = await serve({ executable, dbPath, snapshotDir, migrationsDir });
   try {
     await after.write("/popularity", { value: 60, reason: "Later change" });
-    withDatabase(dbPath, (db) => db.exec("UPDATE RosterSpot SET fixtureNote='later'"));
+    withDatabase(dbPath, (db) => {
+      db.exec(`
+        UPDATE RosterSpot SET fixtureNote='later';
+        UPDATE SimSeason SET salaryCap=49;
+        UPDATE SeasonTeam SET lotteryWeight=1;
+        UPDATE TeamTactics SET pace=1;
+        UPDATE TeamStaff SET quality=6;
+        UPDATE PlayerContract SET salaryCost=2;
+        UPDATE DraftPick SET protectionNotes='later';
+        DELETE FROM Injury;
+        DELETE FROM Game;
+        DELETE FROM PlayoffSeries;
+        DELETE FROM TradeAsset;
+        DELETE FROM Trade;
+        DELETE FROM FreeAgentBid;
+        DELETE FROM FreeAgent;
+        DELETE FROM ExpansionPick;
+        DELETE FROM ExpansionDraft;
+      `);
+      for (const [table, records] of tables) {
+        const live = db.prepare(`SELECT * FROM "${table}" ORDER BY 1`).all();
+        assert.notDeepEqual(live, records, table);
+      }
+    });
     assert.equal((await after.admin(`/snapshots/${checkpoint.auditId}`)).snapshot.recoverable, true);
     await after.write(`/snapshots/${checkpoint.auditId}/rollback`, {
       confirmation: "ROLLBACK", reason: "Restore the upgraded checkpoint",

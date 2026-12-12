@@ -70,8 +70,7 @@ let param_id req = Dream.param req "id" |> parse_int "id"
 
 let page req =
   ( query req "limit" (parse_int ~max:100 "limit") |> Option.value ~default:50,
-    query req "offset" (parse_int ~min:0 ~max:100000 "offset")
-    |> Option.value ~default:0 )
+    query req "offset" (parse_int ~min:0 "offset") |> Option.value ~default:0 )
 
 let fail_type name expected =
   Error.invalid ~field:name (name ^ " must be " ^ expected ^ ".")
