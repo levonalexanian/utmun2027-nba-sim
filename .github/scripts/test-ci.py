@@ -64,7 +64,7 @@ class Workflow(unittest.TestCase):
             "prisma/seed/players/SOURCES.md": "",
             "prisma/seed/free-agents/SOURCES.md": "backend database",
             "frontend/src/App.tsx": "frontend release",
-            "frontend/e2e/test.ts": "frontend",
+            "frontend/e2e/test.ts": "frontend release",
             "backend/api/test/integration.mjs": "backend",
             "backend/api/http.ml": "backend ops release",
             "backend/nba_sim.opam.locked": "backend ops release",

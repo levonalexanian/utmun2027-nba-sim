@@ -69,7 +69,7 @@ jobs:
               esac
               case "$path" in
                 .dockerignore|.github/scripts/test-context.sh|infra/Dockerfile|infra/host/*|infra/scripts/release.sh|infra/scripts/check-opam-lock.sh|infra/tests/release.sh|\
-                frontend/src/*|frontend/public/*|frontend/package*.json|frontend/index.html|frontend/tsconfig.json|frontend/vite.config.ts)
+                frontend/src/*|frontend/public/*|frontend/e2e/*.ts|frontend/package*.json|frontend/index.html|frontend/tsconfig.json|frontend/vite.config.ts)
                   release=true ;;
               esac
             done < "$changed"
