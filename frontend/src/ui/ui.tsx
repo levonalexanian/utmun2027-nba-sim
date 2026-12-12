@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { teamColor } from "../teams";
 
-export function TeamChip({ abbr, size = 28 }: { abbr?: string | null; size?: 20 | 28 | 40 | 160 }) {
+export function TeamChip({ abbr, size = 28 }: { abbr?: string | null | undefined; size?: 20 | 28 | 40 | 160 }) {
   const color = teamColor(abbr);
   return <span className="team-chip display" style={{
     "--chip-base-size": `${size}px`, "--team-primary": color?.primary, "--team-on": color?.onPrimary,
@@ -12,7 +12,7 @@ export function usePageTitle(title: string) {
   useEffect(() => { document.title = title + " · The League"; }, [title]);
 }
 
-export function PageTitle({ title, detail, actions }: { title: string; detail?: string; actions?: ReactNode }) {
+export function PageTitle({ title, detail, actions }: { title: string; detail?: string | undefined; actions?: ReactNode }) {
   usePageTitle(title);
   return <header className="flex flex-wrap items-end justify-between gap-4">
     <div>
@@ -46,7 +46,7 @@ export function ErrorPanel({ error, retry }: { error: Error | string; retry?: ()
   </div>;
 }
 
-export function Skeleton({ rows = 5 }: { rows?: number }) {
+export function Skeleton({ rows = 5 }: { rows?: number | undefined }) {
   return <div className="grid gap-1" role="status">
     <span className="sr-only">Loading</span>
     {Array.from({ length: rows }, (_, index) => <div key={index} className="skeleton" aria-hidden="true" />)}
@@ -80,7 +80,7 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, rowClass }: {
   columns: TableColumn<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string | number;
-  rowClass?: (row: Row) => string | undefined;
+  rowClass?: ((row: Row) => string | undefined) | undefined;
 }) {
   const [sort, setSort] = useState<{ id: string; descending: boolean }>();
   const active = columns.find((column) => column.id === sort?.id);

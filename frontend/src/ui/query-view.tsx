@@ -13,9 +13,9 @@ export function StaleNotice({ retry, compact = false }: { retry: () => void; com
 }
 
 export function QueryView<T>({ query, rows, children }: {
-  query: { data?: T; error?: Error; retry: () => void; stale: boolean };
-  rows?: number;
-  children: (data: T) => ReactNode;
+  query: { data?: T | undefined; error?: Error; retry: () => void; stale: boolean };
+  rows?: number | undefined;
+  children: (data: NoInfer<T>) => ReactNode;
 }) {
   if (query.data === undefined) {
     return query.error ? <ErrorPanel error={query.error} retry={query.retry} /> : <Skeleton rows={rows} />;

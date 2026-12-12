@@ -14,7 +14,7 @@ async function checkLayout(page: Page, name: string) {
   await shot(page, test.info().project.name + "-" + page.viewportSize()!.width + "-" + name);
 }
 
-for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
   test(`keeps the Office usable at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await unlock(page);
@@ -54,7 +54,8 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
 
     const status = { ...regular.status, phase: "FREE_AGENCY" };
     await record(page, "admin/overview", { status, pendingTrades: 0, pendingBids: 1, lastSimulation: null, audit: [] });
-    const listing = regular.freeAgents.freeAgents[0];
+    const [listing] = regular.freeAgents.freeAgents;
+    if (!listing) throw new Error("The fixture needs a free agent to bid on.");
     const freeAgents = [{
       ...listing, player: { ...listing.player, openingSalaryCost: listing.player.salaryCost, activeSalaryCost: null },
       status: "AVAILABLE", bidRound: 1, attemptsUsed: { SEA: 1 }, bids: [{

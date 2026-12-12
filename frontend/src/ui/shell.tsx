@@ -10,8 +10,8 @@ const links = [
   ["/standings", "Standings"], ["/schedule", "Schedule"], ["/teams", "Teams"],
   ["/players", "Players"], ["/leaders", "Leaders"], ["/playoffs", "Playoffs"],
   ["/draft", "Draft"], ["/transactions", "Transactions"],
-];
-const extras = [["/free-agents", "Free agents"], ["/popularity", "Popularity"]];
+] as const;
+const extras = [["/free-agents", "Free agents"], ["/popularity", "Popularity"]] as const;
 
 function Search({ initial, desktop = false }: { initial: string; desktop?: boolean }) {
   const navigate = useNavigate();

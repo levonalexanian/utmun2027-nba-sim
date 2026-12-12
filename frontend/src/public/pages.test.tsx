@@ -187,6 +187,7 @@ describe("delegate pages", () => {
   it("attributes the newest played simulation season to a league total after a trade", async () => {
     const profile = regular.playerProfiles["jayson-tatum"] as PlayerDetail;
     const stats = profile.currentSeasonStats ?? profile.historicalStats[0];
+    if (!stats) throw new Error("The player fixture needs at least one season of stats.");
     vi.spyOn(api, "player").mockResolvedValue({
       ...profile, player: { ...profile.player, team: "TOR" }, currentSeasonStats: null,
       seasonStats: [{ ...stats, seasonYear: 2026, games: 16 }, { ...stats, seasonYear: 2027, games: 5 }],

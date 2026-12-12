@@ -122,9 +122,10 @@ function setupTrade({ override = false, pending = false, rejectApproval = false 
       case "POST /admin/trades/approve": {
         if (rejectApproval) throw new ApiError("The trade exceeded the available salary cap.", 409, "TRADE_INVALID");
         const body = options?.body as TradeRequest;
-        const moved = body.assets.map((asset) => asset.playerSlug
-          ? { ...asset, playerName: assets.find(({ playerSlug }) => playerSlug === asset.playerSlug)?.playerName }
-          : asset);
+        const moved = body.assets.map((asset) => {
+          const playerName = assets.find(({ playerSlug }) => playerSlug === asset.playerSlug)?.playerName;
+          return asset.playerSlug && playerName !== undefined ? { ...asset, playerName } : asset;
+        });
         saved = { ...base, ...body, assets: moved, status: "APPROVED", decidedAt: "2026-12-11T01:00:00Z" };
         return { data: { ...saved, checklist: moved }, auditId: 11, undoable: true };
       }
@@ -691,17 +692,23 @@ describe("Roster corrections", () => {
     admin.mockImplementation((path, options) => path === "/admin/overview" ? overview : unexpected(path, options));
     const user = open("/office/rosters");
     await user.selectOptions(await screen.findByRole("combobox", { name: "Team" }), "BOS");
-    const minutes = await screen.findAllByRole("spinbutton", { name: /target minutes/ }) as HTMLInputElement[];
-    expect(minutes[0].checkValidity()).toBe(true);
-    await user.clear(minutes[0]);
-    await user.type(minutes[0], "49");
-    expect(minutes[0].checkValidity()).toBe(false);
+    const minutes = await screen.findAllByRole("spinbutton", { name: /target minutes/ });
+    const starter = minutes[0];
+    const firstReserve = minutes[5];
+    const secondReserve = minutes[6];
+    if (!(starter instanceof HTMLInputElement) || !firstReserve || !secondReserve) {
+      throw new Error("Expected minute controls for a starter and two reserves.");
+    }
+    expect(starter.checkValidity()).toBe(true);
+    await user.clear(starter);
+    await user.type(starter, "49");
+    expect(starter.checkValidity()).toBe(false);
     expect(disabled(get("Save rotation"))).toBe(true);
-    await user.clear(minutes[0]);
-    await user.type(minutes[0], "47");
-    await user.type(minutes[5], "1");
+    await user.clear(starter);
+    await user.type(starter, "47");
+    await user.type(firstReserve, "1");
     expect(disabled(get("Save rotation"))).toBe(false);
-    await user.type(minutes[6], "1");
+    await user.type(secondReserve, "1");
     expect(disabled(get("Save rotation"))).toBe(true);
   });
 

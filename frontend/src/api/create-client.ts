@@ -9,10 +9,10 @@ import type {
 
 const key = encodeURIComponent;
 
-type Pagination = { limit?: number; offset?: number };
-type SeasonalPage = Pagination & { season?: number };
-type ScheduleQuery = SeasonalPage & { day?: number; team?: string; stage?: Game["stage"] };
-type PlayerQuery = Pagination & { q?: string; team?: string; position?: typeof positions[number]; pool?: typeof playerPools[number] };
+export type Pagination = { limit?: number | undefined; offset?: number | undefined };
+type SeasonalPage = Pagination & { season?: number | undefined };
+type ScheduleQuery = SeasonalPage & { day?: number | undefined; team?: string | undefined; stage?: Game["stage"] | undefined };
+type PlayerQuery = Pagination & { q?: string; team?: string | undefined; position?: typeof positions[number]; pool?: typeof playerPools[number] };
 type LeaderQuery = { stat?: LeaderStat; season?: number; limit?: number };
 type TransactionQuery = Pagination & { team?: string; kind?: AuditKind | "" };
 type TradeQuery = Pagination & { status?: Trade["status"] | "" };
@@ -261,7 +261,7 @@ export function createClient(transport: Transport) {
         return { ...preview, affectedEntries, reactivatedEntries, nextOffset: null };
       }
       function simulationSelection(mode: SimulationMode, seriesId?: number): SimulationSelection {
-        if (mode === "FINISH_SERIES") return { mode, seriesId };
+        if (mode === "FINISH_SERIES") return seriesId === undefined ? { mode } : { mode, seriesId };
         if (seriesId !== undefined) throw new ApiError("A series may only be chosen for Finish series.", 400, "INVALID_REQUEST");
         return { mode };
       }

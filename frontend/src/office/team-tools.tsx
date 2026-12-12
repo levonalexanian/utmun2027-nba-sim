@@ -243,7 +243,7 @@ function TacticsEditor({ abbr, initial }: { abbr: string; initial: Tactics | nul
   </Panel>;
 }
 
-function StaffEditor({ abbr, role, initial }: { abbr: string; role: typeof staffRoles[number]; initial?: Staff }) {
+function StaffEditor({ abbr, role, initial }: { abbr: string; role: typeof staffRoles[number]; initial: Staff | undefined }) {
   const [edits, setEdits] = useState<Partial<Staff>>({});
   const form = { role, name: null, quality: 5, plan: null, ...initial, ...edits };
   const request = { ...form, name: optionalText(form.name), plan: optionalText(form.plan) };

@@ -25,7 +25,7 @@ function useAgencyQuery<T>(key: string, read: (signal: AbortSignal) => Promise<T
 }
 
 function AgentBids({ entry, biddingOpen, maxSalary, refreshing, names }: FormProps & {
-  entry: OfficeFreeAgent; biddingOpen: boolean; maxSalary?: number;
+  entry: OfficeFreeAgent; biddingOpen: boolean; maxSalary: number | undefined;
 }) {
   const action = useOfficeAction("free-agency", "teams", "contracts", "trade-validation");
   const [team, setTeam] = useState("");

@@ -56,7 +56,7 @@ function SettingsForm({ settings, disabled }: { settings: Settings; disabled: bo
         }
         try {
           return await action.api.patchSettings({ ...patch, expectedSettings, expectedSeasonYear: settings.seasonYear,
-            reason: reason.trim(), confirmation: caps ? "CAPS" : undefined });
+            reason: reason.trim(), ...(caps ? { confirmation: "CAPS" } : {}) });
         } catch (error) {
           if (error instanceof ApiError && error.status === 409) action.refresh(["settings"]);
           throw error;

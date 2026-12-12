@@ -184,7 +184,7 @@ test.describe("touch controls", () => {
   test("gives schedule arrows, player links and sort buttons 44px in both axes", async ({ page }) => {
     for (const width of [360, 768]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const [url, selector] of [["/schedule", '[aria-label="Day stepper"] button'], ["/teams/BOS", ".team-roster :is(button,a)"]]) {
+      for (const [url, selector] of [["/schedule", '[aria-label="Day stepper"] button'], ["/teams/BOS", ".team-roster :is(button,a)"]] as const) {
         await ready(page, url, selector);
         expect(await page.locator(selector).evaluateAll(els => els.filter(el => el.getBoundingClientRect().width < 44 || el.getBoundingClientRect().height < 44).map(el => el.textContent))).toEqual([]);
       }
@@ -201,13 +201,18 @@ test("maintains meter and placeholder contrast in both themes", async ({ page })
       function luminance(color: string) {
         canvas.fillStyle = color;
         canvas.fillRect(0, 0, 1, 1);
-        const rgb = Array.from(canvas.getImageData(0, 0, 1, 1).data).slice(0, 3).map(c => c / 255);
-        return rgb.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
-          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+        const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
+        if (r === undefined || g === undefined || b === undefined) throw new Error("Canvas pixel has no RGB channels.");
+        function linearize(channel: number) {
+          const c = channel / 255;
+          return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+        }
+        return .2126 * linearize(r) + .7152 * linearize(g) + .0722 * linearize(b);
       }
       function contrast(a: string, b: string) {
-        const [low, high] = [luminance(a), luminance(b)].sort((a,b) => a-b);
-        return (high + .05) / (low + .05);
+        const left = luminance(a);
+        const right = luminance(b);
+        return (Math.max(left, right) + .05) / (Math.min(left, right) + .05);
       }
       const input = document.querySelector(".nav-search input")!;
       const placeholder = getComputedStyle(input, "::placeholder");

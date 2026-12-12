@@ -14,7 +14,7 @@ import { OfficeTeamSelect } from "./fields";
 
 const newTrade: TradeRequest = { participants: [{ team: "", signed: false }, { team: "", signed: false }], assets: [], notes: "" };
 
-type BuilderAsset = TradeAsset & { pick?: Pick };
+type BuilderAsset = TradeAsset & { pick?: Pick | undefined };
 
 function assetKey(asset: TradeAsset) {
   return asset.playerSlug ?? `pick:${asset.pickId}`;
@@ -43,7 +43,7 @@ function Signature({ team, signed, disabled, onChange }: {
 function TradeColumn({ item, position, participants, assets, atLimit, disabled, onTeam, onSign, onAsset, onRemove }: {
   item: TradeRequest["participants"][number]; position: number;
   participants: TradeRequest["participants"]; assets: BuilderAsset[]; atLimit: boolean; disabled: boolean;
-  onTeam: (team: string) => void; onSign: (signed: boolean) => void; onAsset: (asset: BuilderAsset, selected: boolean) => void; onRemove?: () => void;
+  onTeam: (team: string) => void; onSign: (signed: boolean) => void; onAsset: (asset: BuilderAsset, selected: boolean) => void; onRemove: (() => void) | undefined;
 }) {
   const query = useOfficeQuery(`trade-team:${item.team}`, (signal) => item.team ? api.team(item.team, signal) : Promise.resolve(null), 0, "teams");
   const destinations = participants.filter(({ team }) => team && team !== item.team).map(({ team }) => team);

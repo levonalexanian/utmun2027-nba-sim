@@ -59,7 +59,8 @@ test("gives the More sheet native focus, searches at tablet width, and switches 
 test("renders one connected bracket on desktop and round tabs on a phone", async ({ page }) => {
   const fixture = playoffs.playoffs;
   const first = fixture.series[0];
-  const semifinal = fixture.series.find((item) => item.slot === "E-SF1")!;
+  const semifinal = fixture.series.find((item) => item.slot === "E-SF1");
+  if (!first || !semifinal) throw new Error("The playoffs fixture is missing its opener or semifinal.");
   await record(page, "/playoffs", fixture);
   await page.goto("/playoffs");
   const opener = page.getByRole("article", { name: `${first.higherSeedTeam} versus ${first.lowerSeedTeam}` });
@@ -171,11 +172,12 @@ test("keeps box-score headers pinned and popularity notes readable on a narrow s
 
 test("uses readable chip colors and visible focus in both themes", async ({ page }) => {
   const fixture = regular.standings;
-  const east = fixture.conferences[0];
+  const [east, west] = fixture.conferences;
+  if (!east || !west) throw new Error("The standings fixture needs both conferences.");
   const replacement = east.teams.findIndex(({ team }) => team !== "BOS");
   await record(page, "/standings", { ...fixture, conferences: [
     { ...east, teams: east.teams.map((row, index) => index === replacement ? { ...row, team: "ZZZ", streak: "W1" } : row) },
-    fixture.conferences[1],
+    west,
   ] });
   await record(page, "/teams", regular.teams);
   await page.goto("/standings");
@@ -187,9 +189,13 @@ test("uses readable chip colors and visible focus in both themes", async ({ page
       const contrast = await chip.evaluate((element) => {
         const style = getComputedStyle(element);
         function luminance(color: string) {
-          return color.match(/\d+/g)!.slice(0, 3).map(Number).map((value) => value / 255)
-            .map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
-            .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
+          const [r, g, b] = color.match(/\d+/g) ?? [];
+          if (r === undefined || g === undefined || b === undefined) throw new Error(`Expected an RGB color, received ${color}.`);
+          function linearize(channel: string) {
+            const value = Number(channel) / 255;
+            return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+          }
+          return .2126 * linearize(r) + .7152 * linearize(g) + .0722 * linearize(b);
         }
         const a = luminance(style.color);
         const b = luminance(style.backgroundColor);

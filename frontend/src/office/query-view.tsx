@@ -3,9 +3,9 @@ import { QueryView } from "../ui/query-view";
 import { ErrorPanel } from "../ui/ui";
 
 export function OfficeQueryView<T>({ query, rows, children }: {
-  query: { data?: T; error?: Error; retry: () => void; stale: boolean; refreshing?: boolean };
+  query: { data?: T | undefined; error?: Error; retry: () => void; stale: boolean; refreshing?: boolean };
   rows?: number;
-  children: (data: T) => ReactNode;
+  children: (data: NoInfer<T>) => ReactNode;
 }) {
   return <>
     {query.data !== undefined && query.error && <ErrorPanel error={query.stale ? `Updates interrupted. Showing the last available data. ${query.error.message}` : query.error} retry={query.retry} />}

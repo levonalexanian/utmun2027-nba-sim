@@ -52,8 +52,12 @@ function SimulationControls({ status, games, gamesReady, onStart }: {
   async function start(data: SimulationPreview) {
     await action.perform(async () => {
       try {
-        onStart(await action.api.simulate({ mode, seriesId: target, planVersion: data.planVersion,
-          confirmed: !single || undefined, confirmation: finish ? "FINISH" : undefined }));
+        onStart(await action.api.simulate({
+          mode, planVersion: data.planVersion,
+          ...(target === undefined ? {} : { seriesId: target }),
+          ...(single ? {} : { confirmed: true }),
+          ...(finish ? { confirmation: "FINISH" } : {}),
+        }));
       } catch (error) {
         if (error instanceof ApiError && error.code === "SIMULATION_PLAN_STALE") action.refresh(["simulation", "playoffs"]);
         throw error;

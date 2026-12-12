@@ -35,7 +35,7 @@ export function PickOrigin({ pick, round }: { pick: Pick; round: NumberedPick[] 
   </span>;
 }
 
-export function DraftBoard({ draft, selected }: { draft: Draft; selected?: number }) {
+export function DraftBoard({ draft, selected }: { draft: Draft; selected?: number | undefined }) {
   const visible = numberedPicks(draft.picks);
   return <>
     {[1, 2].map((round) => {

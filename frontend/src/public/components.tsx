@@ -14,7 +14,7 @@ export function PlayerLink({ slug, name, className, children, summary }: { slug:
   </Link>;
 }
 
-export function TeamLink({ abbr, name }: { abbr: string; name?: string }) {
+export function TeamLink({ abbr, name }: { abbr: string; name?: string | undefined }) {
   return <Link className="team-link" to={`/teams/${abbr}`} aria-label={name ? `${abbr} ${name}` : abbr}>
     <TeamChip abbr={abbr} size={20} />{name && <span>{name}</span>}
   </Link>;
@@ -85,7 +85,7 @@ export function releasedResults(games: Game[]) {
 }
 
 export function ScoreRows({ game, records, presentation = scorePresentation(game) }: {
-  game: Game; records?: Record<string, Standing>; presentation?: ReturnType<typeof scorePresentation>;
+  game: Game; records?: Record<string, Standing> | undefined; presentation?: ReturnType<typeof scorePresentation>;
 }) {
   const { final } = presentation;
   const rows = [[game.awayTeam, game.awayScore, game.homeScore], [game.homeTeam, game.homeScore, game.awayScore]] as const;
@@ -102,7 +102,7 @@ export function ScoreRows({ game, records, presentation = scorePresentation(game
   </div>;
 }
 
-export function ScoreTile({ game, records, detail }: { game: Game; records?: Record<string, Standing>; detail?: string }) {
+export function ScoreTile({ game, records, detail }: { game: Game; records?: Record<string, Standing> | undefined; detail?: string }) {
   const presentation = scorePresentation(game);
   const { status, label } = presentation;
   return <Link to={`/games/${game.id}`} className="panel score-tile" aria-label={detail ? `${detail}. ${label}` : label}>
@@ -114,7 +114,7 @@ export function ScoreTile({ game, records, detail }: { game: Game; records?: Rec
   </Link>;
 }
 
-export function ScoreGrid({ games, records }: { games: Game[]; records?: Record<string, Standing> }) {
+export function ScoreGrid({ games, records }: { games: Game[]; records?: Record<string, Standing> | undefined }) {
   return <div className="score-grid">{games.map((game) => <ScoreTile key={game.id} game={game} records={records} />)}</div>;
 }
 
@@ -132,7 +132,7 @@ export const transactionKinds: Partial<Record<AuditKind, readonly [tag: string, 
 export function TransactionFeed({ entries }: { entries: Transaction[] }) {
   return entries.length ? <ul className="divide-y divide-line">
     {entries.map((entry) => <li key={entry.id} className="transaction-row">
-      <span className="badge uppercase">{transactionKinds[entry.kind]?.[0] ?? "League"}</span>
+      <span className="badge uppercase">{Object.hasOwn(transactionKinds, entry.kind) ? transactionKinds[entry.kind]?.[0] ?? "League" : "League"}</span>
       <div className="flex flex-wrap gap-1">{entry.teams.map((abbr) => <TeamLink key={abbr} abbr={abbr} />)}</div>
       <div className="transaction-summary">{entry.summary}
         {entry.playerSlug && <PlayerLink className="transaction-player underline" slug={entry.playerSlug} summary={entry.summary} />}
@@ -147,7 +147,9 @@ export function CapMeter({ cap, abbr }: { cap: Cap; abbr: string }) {
   const [width, setWidth] = useState(0);
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
     observer.observe(bar.current);
     return () => observer.disconnect();
   }, []);
@@ -207,7 +209,7 @@ export function positionsFor(player: Player) {
 }
 
 export function PlayerPortrait({ player, bio = player, season, day, stats, simulated, className = "" }: {
-  player: Player; bio?: Partial<Bio>; season?: number; day?: number; stats?: SeasonStats | null; simulated?: boolean; className?: string;
+  player: Player; bio?: Partial<Bio>; season?: number | undefined; day?: number | undefined; stats?: SeasonStats | null; simulated?: boolean | undefined; className?: string;
 }) {
   const height = bio.heightInches;
   const age = seasonAge(bio.birthDate, season, day);

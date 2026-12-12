@@ -11,7 +11,7 @@ export type OfficePage = { path: string; label: string; shortcut?: string };
 const tokenStorage = "league-office-access";
 const officePath = (path: string) => path ? `/office/${path}` : "/office";
 
-function OfficeHeader({ live, lock }: { live: boolean; lock?: () => boolean }) {
+function OfficeHeader({ live, lock }: { live: boolean; lock: (() => boolean) | undefined }) {
   const navigate = useNavigate();
   return <header className="office-header">
     <Link to="/office" className="display text-[28px]">League Office</Link>
@@ -125,7 +125,7 @@ function GateTitle({ restoring }: { restoring: boolean }) {
 }
 
 function TokenGate({ unlocked, initialError, unsafeStorage }: {
-  unlocked: (token: string, overview: Overview) => void; initialError?: Error; unsafeStorage: boolean;
+  unlocked: (token: string, overview: Overview) => void; initialError: Error | undefined; unsafeStorage: boolean;
 }) {
   const [error, setError] = useState(initialError);
   const [waiting, setWaiting] = useState(false);

@@ -7,7 +7,7 @@ import { seasonLabel, words } from "./format";
 import { projectorPoll, publicPoll } from "./polling";
 import { RetryButton, StaleNotice } from "./query-view";
 
-const StatusContext = createContext<{ status?: Status; refresh: () => void } | null>(null);
+const StatusContext = createContext<{ status: Status | undefined; refresh: () => void } | null>(null);
 
 export function useLeagueStatus() {
   const context = useContext(StatusContext);

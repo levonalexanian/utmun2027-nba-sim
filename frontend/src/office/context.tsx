@@ -9,12 +9,12 @@ import { readSession, writeSession } from "./session-storage";
 
 type Confirmation = {
   title: string;
-  detail?: string;
+  detail?: string | undefined;
   content?: ReactNode;
   label?: string;
-  phrase?: string;
+  phrase?: string | undefined;
   danger?: boolean;
-  reason?: { label: string; initial?: string };
+  reason?: { label: string; initial?: string } | undefined;
   signal?: AbortSignal;
   actorNote?: string;
 };
@@ -29,13 +29,13 @@ const jobStorage = "league-office-simulation-job";
 
 type OfficeContextValue = {
   api: OfficeApi;
-  receipt?: Receipt;
+  receipt: Receipt | undefined;
   track: (job: SimulationJob) => void;
   simulation: {
-    job?: SimulationJob;
-    result?: SimulationJob;
+    job: SimulationJob | undefined;
+    result: SimulationJob | undefined;
     missing: boolean;
-    error?: Error;
+    error: Error | undefined;
     retry: () => void;
     dismiss: () => void;
   };
