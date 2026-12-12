@@ -57,13 +57,22 @@ export function StandingsPage() {
 const maxDay = 10_000;
 const stages = ["REGULAR_SEASON", "PLAY_IN", "PLAYOFFS"];
 
-function DayField({ navigation, day, min, max, select }: { navigation: string; day: number | undefined; min: number; max: number; select: (day: number) => void }) {
+function DayField({ navigation, day, min, max, select }: { navigation: string; day: number | undefined; min: number; max: number; select: (day: number) => string }) {
   const [draft, setDraft] = useState<string>();
-  useEffect(() => setDraft(undefined), [navigation]);
-  const parsed = draft === undefined ? day : parseInteger(draft, min, max);
+  const [submitted, setSubmitted] = useState<{ navigation: string; day: number }>();
+  useEffect(() => {
+    if (navigation !== submitted?.navigation) setDraft(undefined);
+    setSubmitted(undefined);
+  }, [navigation]);
+  const selectedDay = submitted?.day ?? day;
+  const parsed = draft === undefined ? selectedDay : parseInteger(draft, min, max);
   function commit(step = 0) {
-    if (parsed !== undefined && (step || draft !== undefined)) select(parsed + step);
     setDraft(undefined);
+    if (parsed !== undefined && (step || draft !== undefined)) {
+      const selected = parsed + step;
+      const next = select(selected);
+      setSubmitted(next === navigation ? undefined : { day: selected, navigation: next });
+    }
   }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") commit();
@@ -73,7 +82,7 @@ function DayField({ navigation, day, min, max, select }: { navigation: string; d
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) commit(); }}>
     <button className="action size-11" type="button" aria-label="Previous day" disabled={parsed === undefined || parsed <= min} onClick={() => commit(-1)}>←</button>
     <label className="form-label w-24">Day
-      <input className="field" type="number" min={min} max={max} value={draft ?? day ?? ""}
+      <input className="field" type="number" min={min} max={max} value={draft ?? selectedDay ?? ""}
         onChange={(event) => setDraft(event.currentTarget.value)} onKeyDown={onKeyDown} />
     </label>
     <button className="action size-11" type="button" aria-label="Next day" disabled={parsed === undefined || parsed >= max} onClick={() => commit(1)}>→</button>
@@ -100,7 +109,9 @@ export function SchedulePage() {
   const standings = useStandings(season);
   const records = standings.data?.seasonYear === query.data?.seasonYear ? recordsByTeam(standings.data) : undefined;
   function change(key: string, value: string | number) {
-    setParams(withFilters(params, { [key]: value }));
+    const next = withFilters(params, { [key]: value });
+    setParams(next);
+    return next.toString();
   }
   const allDays = withFilters(params, { fromDay: undefined, toDay: undefined, day });
   return <>
