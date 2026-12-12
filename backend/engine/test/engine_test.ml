@@ -370,6 +370,17 @@ let game () =
       (fun p -> minutes high_minutes_game p < reserve)
       (List.take 5 away.players));
   let configured f = { away with players = List.mapi f away.players } in
+  List.iter
+    (fun target ->
+      let invalid =
+        configured (fun i p ->
+            if i = 11 then { p with target_minutes = Some target } else p)
+      in
+      assert (
+        Result.is_error
+          (simulate_game ~calibration ~seed:0L ~stage:Regular_season
+             ~home:invalid ~away:home)))
+    [ -1; 49 ];
   let simulate ?(stage = Regular_season) home_lineup =
     unwrap
       (simulate_game ~calibration ~seed:0L ~stage ~home:home_lineup ~away:home)

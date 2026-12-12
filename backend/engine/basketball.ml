@@ -202,7 +202,14 @@ let create_team calibration rng stage ~home (lineup : lineup) =
   in
   let weights = rotation_weights stage in
   let rotation = choose_rotation weights roster in
-  if List.length rotation < lineup_size then
+  let invalid_target (player : player) =
+    Option.fold ~none:false
+      ~some:(fun minutes -> minutes < 0 || minutes > regulation_minutes)
+      player.target_minutes
+  in
+  if List.exists invalid_target lineup.players then
+    Error "Target minutes must be between 0 and 48"
+  else if List.length rotation < lineup_size then
     Error
       (Printf.sprintf "Team %d has fewer than five healthy players"
          lineup.team_id)
