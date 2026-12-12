@@ -1,4 +1,4 @@
-pool	slug	name	NBA stat rows	sources in seed
+pool	slug	name	NBA stat rows	sources at f50718d
 players	anthony-davis	Anthony Davis	7	https://www.nba.com/stats/player/203076?PerMode=Totals https://www.basketball-reference.com/players/d/davisan02.html https://www.salaryswish.com/players/anthony-davis
 players	bilal-coulibaly	Bilal Coulibaly	3	https://www.nba.com/stats/player/1641731?PerMode=Totals https://www.basketball-reference.com/players/c/coulibi01.html https://www.salaryswish.com/players/bilal-coulibaly
 players	bruce-brown	Bruce Brown	9	https://www.nba.com/stats/player/1628971 https://www.basketball-reference.com/players/b/brownbr01.html https://www.salaryswish.com/players/bruce-brown-jr

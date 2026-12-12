@@ -242,7 +242,7 @@ export function checkSeed(db, {people, picks}, rosters, legacyTeams, expansionTe
     report(integrity.join() === "ok", `SQLite integrity check failed: ${integrity.join("; ")}`);
     report(!db.prepare("PRAGMA foreign_key_check").get(), "SQLite foreign key check failed");
 
-    checkProvenance(people, picks, report);
+    checkProvenance(people, picks, report, mode);
     const openingSeason = checkLeague(db, legacyTeams, expansionTeams, report);
     if (!team) {
         report(!db.prepare("SELECT 1 FROM FreeAgent WHERE seasonId<>? LIMIT 1").get(openingSeason?.id ?? -1),
