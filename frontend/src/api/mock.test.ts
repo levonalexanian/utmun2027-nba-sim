@@ -36,7 +36,10 @@ it("matches display names and folded slugs and keeps the recorded catalog in liv
   }
   const found = await demo.players({ q: "lonzo-ball", pool: "FREE_AGENT" });
   const profile = await demo.player("lonzo-ball");
-  expect(found.players[0]).toEqual(profile.player);
+  expect(found.players[0]).toEqual({
+    ...profile.player, birthDate: profile.bio.birthDate, heightInches: profile.bio.heightInches, weightLbs: profile.bio.weightLbs,
+    draftYear: profile.bio.draftClassYear ?? profile.bio.draftYear,
+  });
   expect(profile.player.activeSalaryCost).toBeNull();
   expect((await demo.players()).players).toHaveLength(50);
   expect((await demo.players()).nextOffset).toBe(50);
@@ -111,7 +114,10 @@ it("uses the corresponding opening prospect and rostered profile in each draft s
   });
   expect(next.picks.find(({ id }) => id === next.onTheClock)?.pickNumber).toBe(2);
   expect(next.prospects.find(({ player }) => player.slug === "aj-dybantsa")).toBeUndefined();
-  expect((await clock.player("aj-dybantsa")).player).toMatchObject({ team: "WAS", openingSalaryCost: 1, activeSalaryCost: 1 });
+  expect(await clock.player("aj-dybantsa")).toMatchObject({
+    player: { team: "WAS", openingSalaryCost: 1, activeSalaryCost: 1 },
+    bio: { draftYear: 2026, draftPickNumber: 1 },
+  });
   await expect(opening.team("BOS")).rejects.toMatchObject({ status: 404 });
 });
 

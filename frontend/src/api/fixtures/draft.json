@@ -1714,6 +1714,7 @@
       "previousTeam": "BYU",
       "draftYear": 2026,
       "draftPickNumber": null,
+      "draftClassYear": 2026,
       "yearsPro": 0,
       "salary2025Usd": null,
       "noHistoryReason": "Entered the 2026 draft from BYU with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/aj-dybantsa"
@@ -1775,7 +1776,8 @@
         "college": "BYU",
         "previousTeam": "BYU",
         "draftYear": 2026,
-        "draftPickNumber": null,
+        "draftPickNumber": 1,
+        "draftClassYear": 2026,
         "yearsPro": 0,
         "salary2025Usd": null,
         "noHistoryReason": "Entered the 2026 draft from BYU with no prior NBA regular-season appearances. https://www.nba.com/draft/2026/prospects/aj-dybantsa"
