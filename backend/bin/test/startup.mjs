@@ -6,7 +6,7 @@ import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { withDatabase as database } from "../../api/test/fixture.mjs";
-import { launchServer } from "./server.mjs";
+import { availablePorts, launchServer, spawnServer } from "./server.mjs";
 
 const scratch = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
@@ -18,8 +18,8 @@ const migrationNames = readdirSync(migrations, { withFileTypes: true })
 const openingData = readFileSync("prisma/seed/00_league.sql", "utf8");
 const token = "startup-fixture-admin-token";
 
-function launch(path, overrides = {}, cwd = process.cwd(), waitForReady = false) {
-  return launchServer(executable, {
+function environment(path, overrides) {
+  return {
     ...process.env,
     DB_PATH: path,
     MIGRATIONS_DIR: migrations,
@@ -28,16 +28,16 @@ function launch(path, overrides = {}, cwd = process.cwd(), waitForReady = false)
     CREDENTIALS_DIRECTORY: "",
     BIND_ADDRESS: undefined,
     SNAPSHOT_DIR: undefined,
+    SNAPSHOT_LIMIT: undefined,
     REQUEST_LOG: "0",
     STATIC_DIR: "",
     ...overrides,
-  }, cwd, waitForReady ? 3 : 1);
+  };
 }
 
 async function withApp(path, overrides, use, cwd) {
-  const app = await launch(path, overrides, cwd, true);
+  const app = await launchServer(executable, environment(path, overrides), cwd);
   try {
-    await app.ready();
     await use(app.origin);
   } finally {
     await app.stop();
@@ -57,14 +57,15 @@ function writeMigration(directory, name, sql) {
 }
 
 async function failedStartup(path, env, pattern) {
-  const app = await launch(path, env);
-  const timeout = setTimeout(() => app.stop(), 5_000);
+  const app = await spawnServer(executable, environment(path, env), undefined, env.PORT);
   try {
-    const [code] = await app.closed;
+    const result = await app.waitForExit(5000);
+    assert.ok(result, `Startup timed out: ${app.log()}`);
+    const [code] = result;
     assert.equal(code, 1, app.log());
     assert.match(app.log(), pattern);
   } finally {
-    clearTimeout(timeout);
+    await app.stop();
   }
 }
 
@@ -104,13 +105,9 @@ async function testPopulatedUpgrade() {
       assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
     });
   });
-  const rerun = await launch(populated);
-  try {
-    await rerun.ready();
-  } finally {
-    const log = await rerun.stop();
-    assert.match(log, new RegExp(`is up to date at ${migrationNames.at(-1)}`));
-  }
+  const rerun = await launchServer(executable, environment(populated));
+  const log = await rerun.stop();
+  assert.match(log, new RegExp(`is up to date at ${migrationNames.at(-1)}`));
 }
 
 async function testRejectedMigrations() {
@@ -211,11 +208,15 @@ async function testConcurrentStartup(filename, lock) {
   reader.exec("CREATE TABLE StartupLock (id)");
   reader.exec(lock);
   reader.exec("SELECT * FROM StartupLock");
-  const left = await launch(path);
-  const right = await launch(path);
+  const servers = [];
   let readerOpen = true;
   try {
-    await Promise.all([left.waitForLog(/SQLite journal mode is locked/), right.waitForLog(/SQLite journal mode is locked/)]);
+    for (const port of await availablePorts(2)) {
+      servers.push(await spawnServer(executable, environment(path), undefined, port));
+    }
+    const [left, right] = servers;
+    assert.notEqual(left.origin, right.origin);
+    await Promise.all(servers.map((server) => server.waitForLog(/SQLite journal mode is locked/)));
     reader.exec("COMMIT");
     reader.close();
     readerOpen = false;
@@ -226,7 +227,10 @@ async function testConcurrentStartup(filename, lock) {
     });
   } finally {
     if (readerOpen) reader.close();
-    await Promise.all([left.stop(), right.stop()]);
+    const running = servers.every((server) => server.running());
+    const logs = await Promise.all(servers.map((server) => server.stop()));
+    for (const log of logs) assert.doesNotMatch(log, /address already in use|EADDRINUSE/i);
+    if (!readerOpen) assert.ok(running, logs.join("\n"));
   }
 }
 
@@ -339,12 +343,31 @@ async function testServing() {
     assert.deepEqual(await root.json(), await unknown.json());
   });
 
-  await withApp(path, { STATIC_DIR: "", BIND_ADDRESS: "0.0.0.0" }, async (origin) => {
+  await withApp(path, { STATIC_DIR: "" }, async (origin) => {
     assert.equal((await fetch(origin + "/")).status, 404);
     assert.equal((await fetch(origin + "/ordinary.txt")).status, 404);
   }, staticDir);
 }
 
+async function testLauncher() {
+  await assert.rejects(spawnServer(join(scratch, "missing-executable"), {}), { code: "ENOENT" });
+  const stubborn = join(scratch, "stubborn");
+  writeFileSync(stubborn, `#!/usr/bin/env node
+process.on("SIGTERM", () => {});
+console.log("started", process.env.PORT);
+setInterval(() => {}, 1000);
+`, { mode: 0o700 });
+  const child = await spawnServer(stubborn, { ...process.env, PORT: "0" });
+  try {
+    await child.waitForLog(/started/);
+    assert.equal(child.log().trim(), "started " + new URL(child.origin).port);
+  } finally {
+    await Promise.all([child.stop(), child.stop()]);
+    assert.deepEqual(await child.waitForExit(100), [null, "SIGKILL"]);
+  }
+}
+
+await testLauncher();
 await testPopulatedUpgrade();
 await testRejectedMigrations();
 await testConcurrentStartup("backend.db", "BEGIN");
