@@ -39,7 +39,7 @@ def check_player_facts(db):
         "jamal-shead": ("birthDate", "2002-07-24"),
         "dangelo-russell": ("jerseyNumber", None),
         "damian-lillard": ("salary2025Usd", 21_311_053 + 14_104_000),
-        "olivier-maxence-prosper": ("salary2025Usd", 1_002_360 + 962_193),
+        "olivier-maxence-prosper": ("salary2025Usd", 1_002_360 + round(636_435 * 134 / 174) + 527_879),
     }
     prorated = {
         "bryce-mcgowens": (122, 710_927), "jd-davison": (168, 82_030),

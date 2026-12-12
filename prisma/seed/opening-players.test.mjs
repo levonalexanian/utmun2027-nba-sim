@@ -68,13 +68,19 @@ test("two-way earnings stop the day before the standard contract starts", () => 
     const conversions = {
         "bryce-mcgowens": [122, 710_927],
         "jd-davison": [168, 82_030],
+        "naeqwan-tomlin": [113, 718_150],
+        "olivier-maxence-prosper": [134, 527_879, 1_002_360],
+        "pat-spencer": [109, 857_804],
+        "pete-nance": [153, 600_000],
+        "quenton-jackson": [130, 601_553],
         "ron-harper-jr": [165, 123_045],
         "ryan-nembhard": [130, 321_875],
         "sidy-cissoko": [122, 686_243],
         "spencer-jones": [121, 623_967],
         "tolu-smith": [168, 70_638],
+        "tristan-vukcevic": [123, 2_857_143],
     };
-    for (const [slug, [days, base]] of Object.entries(conversions)) {
-        assert.equal(player(slug).salary2025Usd, Math.round(636_435 * days / 174) + base, slug);
+    for (const [slug, [days, base, otherPay = 0]] of Object.entries(conversions)) {
+        assert.equal(player(slug).salary2025Usd, Math.round(636_435 * days / 174) + base + otherPay, slug);
     }
 });
