@@ -82,9 +82,12 @@ test("the League Office runs all three conference days with paced public release
     await expect(button(office, "Advance phase")).toHaveCount(0);
     const extra = await office.request.post("/api/admin/phase/advance", {
       headers: { Authorization: "Bearer " + process.env.E2E_ADMIN_TOKEN },
-      data: { confirmation: "ADVANCE", expectedPhase: "COMPLETE" },
+      data: { confirmation: "ADVANCE", expectedPhase: "COMPLETE", expectedSeasonYear: 2028 },
     });
     expect(extra.status()).toBe(409);
+    expect((await extra.json()).error).toMatchObject({
+      code: "CONFLICT", message: "The committee has completed its final season.",
+    });
     expect(await (await office.request.get("/api/status")).json()).toMatchObject({ seasonYear: 2028, phase: "COMPLETE" });
     await Promise.all([phase(delegate, 2028, "Complete", publicPoll + 5000), phase(projector, 2028, "Complete", projectorPoll + 5000)]);
     for (const page of [delegate, projector]) {
