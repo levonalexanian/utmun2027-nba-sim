@@ -1,7 +1,4 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { copyFile, mkdtemp } from "node:fs/promises";
-import { createServer } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test as base, type Page } from "@playwright/test";
@@ -31,41 +28,19 @@ export const test = base.extend<{ scenario: Scenario; seed: { apply: Seed } }>({
           } finally {
             db.close();
           }
-          const listener = createServer();
-          listener.listen(0, "127.0.0.1");
-          await once(listener, "listening");
-          const address = listener.address();
-          if (address === null || typeof address === "string") throw new Error("No loopback address for the scratch server.");
-          await new Promise<void>((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
-          const origin = "http://127.0.0.1:" + address.port;
-          const child = spawn(join(repo, "backend/_build/default/bin/main.exe"), [], {
-            cwd: repo,
-            env: {
-              ...process.env,
-              APP_ENV: "production", ADMIN_TOKEN: process.env.E2E_ADMIN_TOKEN,
-              CREDENTIALS_DIRECTORY: "", BIND_ADDRESS: "127.0.0.1", PORT: String(address.port),
-              DB_PATH: database, STATIC_DIR: join(repo, "frontend/dist"),
-              MIGRATIONS_DIR: join(repo, "prisma/migrations"), SNAPSHOT_DIR: join(directory, "snapshots"),
-              REQUEST_LOG: "0",
-            },
-            stdio: ["ignore", "pipe", "pipe"],
-          });
-          const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
-          let launchError: Error | undefined;
-          child.once("error", (error) => { launchError = error; });
-          child.stdout.on("data", (chunk) => { log = (log + chunk).slice(-20_000); });
-          child.stderr.on("data", (chunk) => { log = (log + chunk).slice(-20_000); });
-          stop = async () => {
-            child.kill("SIGTERM");
-            await closed;
-          };
-          await expect.poll(async () => {
-            if (launchError) throw launchError;
-            if (child.exitCode !== null) throw new Error(`Scratch server exited with ${child.exitCode}. ${log}`);
-            const response = await fetch(origin + "/api/health").catch(() => null);
-            return response?.status;
-          }, { message: "Wait for the scratch league", timeout: 10_000 }).toBe(200);
-          return origin;
+          const module = join(repo, "backend/bin/test/server.mjs");
+          const { launchServer } = await import(module);
+          const env = { ...process.env };
+          delete env.PORT;
+          const server: { origin: string; stop: () => Promise<string> } = await launchServer(
+            join(repo, "backend/_build/default/bin/main.exe"), {
+              ...env, APP_ENV: "production", ADMIN_TOKEN: process.env.E2E_ADMIN_TOKEN,
+              CREDENTIALS_DIRECTORY: "", BIND_ADDRESS: "127.0.0.1", DB_PATH: database,
+              STATIC_DIR: join(repo, "frontend/dist"), MIGRATIONS_DIR: join(repo, "prisma/migrations"),
+              SNAPSHOT_DIR: join(directory, "snapshots"), REQUEST_LOG: "0",
+            }, repo);
+          stop = async () => { log = await server.stop(); };
+          return server.origin;
         },
       });
     } finally {
