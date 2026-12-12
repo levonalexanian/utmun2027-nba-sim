@@ -166,10 +166,10 @@ export function createClient(request: Transport) {
         undoExpansionPick: () => write<Expansion>("/expansion/picks/undo"),
         draft: (signal?: AbortSignal) => admin<Draft>("/draft", { signal }),
         runLottery: () => write<Draft>("/lottery/run"),
-        revealLottery: () => write<Draft>("/lottery/reveal", { count: 1 }),
+        revealLottery: (expectedSeasonYear: number, expectedRevealedCount: number) => write<Draft>("/lottery/reveal", { count: 1, expectedSeasonYear, expectedRevealedCount }),
         draftOrder: (expansionPicks: { team: string; round: number; pickNumber: number }[]) => write<Draft>("/draft/order", { expansionPicks }, "PUT"),
-        resolvePick: (id: number, body: { status: string; ownerTeam: string | null; reason: string }) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
-        draftPick: (id: number, prospectId: number, moraleBoost: boolean) => write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost }),
+        resolvePick: (id: number, body: PickRuling) => write<Pick>(`/draft/picks/${id}`, body, "PATCH"),
+        draftPick: (id: number, prospectId: number, moraleBoost: boolean, expectedOwnerTeam: string) => write<Draft>(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam }),
         undoDraftPick: () => write<Draft>("/draft/picks/undo"),
         resetDraft: (confirmation: string) => write<Draft>("/draft/reset", { confirmation }),
         freeAgents: (signal?: AbortSignal) => admin<{ seasonYear: number; freeAgents: OfficeFreeAgent[] }>("/free-agents", { signal }),
@@ -197,5 +197,10 @@ export function createClient(request: Transport) {
   };
 }
 
+export type PickRuling = { reason: string } & (
+  | { expectedStatus: "UNRESOLVED"; status: "AVAILABLE"; ownerTeam: string }
+  | { expectedStatus: "UNRESOLVED"; status: "FORFEITED" }
+  | { expectedStatus: "AVAILABLE"; status: "FORFEITED"; expectedOwnerTeam: string }
+);
 type ContractPatch = { fromTeam: string; status?: string; salaryCost?: number; endSeasonYear?: number | null; reason: string };
 export type OfficeApi = ReturnType<ReturnType<typeof createClient>["office"]>;

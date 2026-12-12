@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { Draft, Phase, Pick, Write } from "../api/types";
+import type { Draft, Phase, Pick } from "../api/types";
+import type { PickRuling } from "../api/create-client";
 import { DraftBoard, LotterySlots, pickOnClock } from "../public/draft-board";
 import { OfficeQueryView } from "./query-view";
 import { DataTable, Empty, ErrorPanel, PageTitle, Panel, TeamChip } from "../ui/ui";
@@ -11,7 +12,7 @@ function Lottery({ draft, active }: { draft: Draft; active: boolean }) {
   const lottery = draft.lottery;
   const totalWeight = lottery.teams.reduce((sum, item) => sum + item.weight, 0);
   const remaining = lottery.total - lottery.revealedCount;
-  const reveal = () => action.run(action.api.revealLottery, "Lottery slot revealed.");
+  const reveal = () => action.run(() => action.api.revealLottery(draft.year, lottery.revealedCount), "Lottery slot revealed.", undefined, ["draft"]);
 
   const revealNext = useEffectEvent(() => { if (!action.busy) void reveal(); });
   useEffect(() => {
@@ -116,11 +117,12 @@ function ProspectPicker({ draft, rule }: { draft: Draft; rule: (pick: Pick, trig
       </> : <Empty>Prospect selection opens when a team is on the clock.</Empty>}
     </div> : <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
-      if (!clock || !prospect || action.busy) return;
+      if (!clock?.ownerTeam || !prospect || action.busy) return;
+      const owner = clock.ownerTeam;
       const selection = clock.ownerTeam + " selected " + prospect.player.name;
-      const result = await action.run(() => action.api.draftPick(clock.id, prospect.id, boost), sentence(selection), {
+      const result = await action.run(() => action.api.draftPick(clock.id, prospect.id, boost, owner), sentence(selection), {
         title: `Select ${prospect.player.name}?`, label: "Confirm pick", detail: `Pick ${clock.pickNumber} · ${clock.ownerTeam}${boost ? " · Morale boost" : ""}`,
-      });
+      }, ["draft"]);
       if (result) {
         setProspect(undefined);
         setBoost(false);
@@ -147,8 +149,6 @@ function ProspectPicker({ draft, rule }: { draft: Draft; rule: (pick: Pick, trig
   </Panel>;
 }
 
-type Ruling = { status: "AVAILABLE"; ownerTeam: string; reason: string } | { status: "FORFEITED"; reason: string };
-
 function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) => void }) {
   const action = useOfficeAction("draft", "teams", "trade-validation");
   const [ownerTeam, setTeam] = useState(pick.ownerTeam ?? "");
@@ -162,12 +162,14 @@ function PickResolution({ pick, close }: { pick: Pick; close: (saved: boolean) =
     <form className="panel-pad stack" onSubmit={async (event) => {
       event.preventDefault();
       if (action.busy || !reason.trim() || (!forfeit && !ownerTeam)) return;
-      const resolve = action.api.resolvePick as (id: number, body: Ruling) => Promise<Write<Pick>>;
-      const ruling: Ruling = forfeit ? { status: "FORFEITED", reason: reason.trim() } :
-        { status: "AVAILABLE", ownerTeam, reason: reason.trim() };
-      if (await action.run(() => resolve(pick.id, ruling), pass ? "Draft pick passed." : "Draft pick resolved.", {
+      const note = reason.trim();
+      const ruling: PickRuling = pass && pick.ownerTeam
+        ? { expectedStatus: "AVAILABLE", expectedOwnerTeam: pick.ownerTeam, status: "FORFEITED", reason: note }
+        : forfeit ? { expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: note }
+        : { expectedStatus: "UNRESOLVED", status: "AVAILABLE", ownerTeam, reason: note };
+      if (await action.run(() => action.api.resolvePick(pick.id, ruling), pass ? "Draft pick passed." : "Draft pick resolved.", {
         title: pass ? "Pass the on-the-clock pick?" : "Apply this pick ruling?", label,
-      })) close(true);
+      }, ["draft"])) close(true);
     }}>
       {action.error && <ErrorPanel error={action.error} />}
       {!pass && <div className="cluster items-end">
@@ -216,7 +218,7 @@ function DraftWorkspace({ draft, phase, ready }: { draft: Draft; phase: Phase; r
         </button>)}
       </div></Panel>}
     </>}
-    {edit && <PickResolution key={edit.id} pick={edit} close={(saved) => {
+    {edit && <PickResolution key={`${edit.id}-${edit.status}-${edit.ownerTeam}`} pick={edit} close={(saved) => {
       setEdit(undefined);
       if (saved) heading.current?.focus();
       else focusBoard();

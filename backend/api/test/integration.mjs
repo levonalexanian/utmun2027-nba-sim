@@ -398,36 +398,70 @@ async function draftAndTrades(context) {
   const { fixture } = context;
   const order = [ ["SEA", 1, 16], ["LVJ", 1, 24], ["SEA", 2, 48], ["LVJ", 2, 56] ];
   const body = { expansionPicks: order.map(([team, round, pickNumber]) => ({ team, round, pickNumber })) };
-  const board = (await write("/draft/order", body, 200, "PUT")).data;
+  const original = (await admin("/draft")).picks.filter((p) => p.originalPickNumber)
+    .sort((a, b) => a.originalPickNumber - b.originalPickNumber).map((p) => p.id);
+  const legacy = (draft) => draft.picks.filter((p) => !["SEA", "LVJ"].includes(p.originalTeam)).map((p) => p.id);
+  for (const [expansionPicks, field] of [
+    [[], "expansionPicks"],
+    [body.expansionPicks.with(1, { ...body.expansionPicks[1], team: "SEA" }), "expansionPicks[1].team"],
+    [body.expansionPicks.with(1, { ...body.expansionPicks[1], pickNumber: 16 }), "expansionPicks[1].pickNumber"],
+  ]) assert.equal((await write("/draft/order", { expansionPicks }, 400, "PUT")).error.details.field, field);
+  const ordered = await write("/draft/order", body, 200, "PUT");
+  const board = ordered.data;
+  assert.deepEqual(legacy(board), original);
+  await write("/draft/order", body, 409, "PUT");
+  assert.equal((await admin("/audit")).entries[0].id, ordered.auditId);
+  assert.equal((await admin("/audit")).entries[0].hasSnapshot, true);
   assert.deepEqual(board.picks.map((pick) => pick.pickNumber), Array.from({ length: 64 }, (_, i) => i + 1));
   const first = board.picks.find((pick) => pick.id === board.onTheClock);
   const firstProspect = board.prospects[0].id;
   assert.equal(first.status, "UNRESOLVED");
   await write(`/draft/picks/${first.id}/select`, { prospectId: firstProspect }, 409);
+  await write("/draft/picks/9999999/select", { prospectId: firstProspect }, 404);
+  await write(`/draft/picks/${board.picks[1].id}/select`, { prospectId: firstProspect }, 409);
   const adjudicate = (ownerTeam, code = 200) => write(`/draft/picks/${first.id}`, {
-    ownerTeam, status: "AVAILABLE", reason: "Protection conveyed",
+    expectedStatus: "UNRESOLVED", ownerTeam, status: "AVAILABLE", reason: "Protection conveyed",
   }, code, "PATCH");
   assert.equal((await adjudicate("XXX", 400)).error.details.field, "ownerTeam");
   const rawPick = () => database((db) => db.prepare(
     "SELECT status,ownerTeamId,resolutionNotes,resolvedAt FROM DraftPick WHERE id=?").get(first.id));
   const originalPick = rawPick();
-  await write(`/draft/picks/${first.id}`, { status: "FORFEITED", reason: "Incorrect forfeit" }, 200, "PATCH");
+  const stalePass = { expectedStatus: "AVAILABLE", expectedOwnerTeam: "BOS", status: "FORFEITED", reason: "Pass" };
+  const route = `/draft/picks/${first.id}`;
+  await write(route, stalePass, 409, "PATCH");
+  const award = await adjudicate("BOS");
+  const ruling = (await get("/transactions?team=ATL")).transactions[0];
+  assert.equal(ruling.id, award.auditId);
+  assert.deepEqual(ruling.teams, ["ATL", "BOS"]);
+  assert.match(ruling.summary, /2026 ATL round 1 pick #1 awarded to BOS/);
+  await write(route, { expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: "Stale ruling" }, 409, "PATCH");
+  const traded = await write("/trades/approve", {
+    participants: ["BOS", "LVJ"].map((team) => ({ team, signed: true })),
+    assets: [{ fromTeam: "BOS", toTeam: "LVJ", pickId: first.id }],
+  }, 201);
+  await write(route + "/select", { expectedOwnerTeam: "BOS", prospectId: firstProspect }, 409);
+  await write(route, stalePass, 409, "PATCH");
+  await write(`/audit/${traded.auditId}/undo`);
   await write("/draft/picks/undo");
   assert.deepEqual(rawPick(), originalPick);
-  await write(`/draft/picks/${first.id}`, { status: "FORFEITED", reason: "Incorrect forfeit again" }, 200, "PATCH");
+  await write(`/draft/picks/${first.id}`, { expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: "Incorrect forfeit" }, 200, "PATCH");
+  assert.match((await get("/transactions?team=ATL")).transactions[0].summary, /forfeited/);
+  await write("/draft/picks/undo");
+  assert.deepEqual(rawPick(), originalPick);
+  await write(`/draft/picks/${first.id}`, { expectedStatus: "UNRESOLVED", status: "FORFEITED", reason: "Incorrect forfeit again" }, 200, "PATCH");
   await write("/draft/reset", { confirmation: "RESET" });
   assert.deepEqual(rawPick(), originalPick);
   await adjudicate(first.originalTeam);
   const reordered = { expansionPicks: body.expansionPicks.map((selection) =>
     selection.team === "SEA" && selection.round === 1 ? { ...selection, pickNumber: 1 } : selection) };
-  await write("/draft/order", reordered, 200, "PUT");
+  assert.deepEqual(legacy((await write("/draft/order", reordered, 200, "PUT")).data), original);
   await write("/draft/picks/undo");
   assert.deepEqual(rawPick(), originalPick);
   assert.equal((await admin("/draft")).picks.find((p) => p.id === first.id).pickNumber, 2);
   await write("/draft/order", body, 200, "PUT");
   await adjudicate(first.originalTeam);
   const pick = (id, prospectId, moraleBoost, code = 200) =>
-    write(`/draft/picks/${id}/select`, { prospectId, moraleBoost }, code);
+    write(`/draft/picks/${id}/select`, { prospectId, moraleBoost, expectedOwnerTeam: board.picks.find((p) => p.id === id).ownerTeam }, code);
   assert.equal((await pick(first.id, 9999999, false, 400)).error.details.field, "prospectId");
   const firstSlug = board.prospects[0].player.slug;
   database((db) => db.prepare("UPDATE Player SET openingSalaryCost=4 WHERE slug=?").run(firstSlug));
@@ -441,10 +475,18 @@ async function draftAndTrades(context) {
   const recipient = first.originalTeam === "SEA" ? "LVJ" : "SEA";
   await write(`/players/${firstSlug}/contract`, { fromTeam: first.originalTeam, reason: "Reason alone" }, 400, "PATCH");
   await write(`/players/${firstSlug}/contract`, { fromTeam: first.originalTeam, salaryCost: 4, reason: "No change" }, 409, "PATCH");
-  const movedRookie = await write("/trades/approve", {
+  const rookieDeal = {
     participants: [first.originalTeam, recipient].map((team) => ({ team, signed: true })),
     assets: [{ playerSlug: firstSlug, fromTeam: first.originalTeam, toTeam: recipient }],
-  }, 201);
+  };
+  const pending = (await write("/trades", rookieDeal, 201)).data;
+  for (const [route, body] of [["/draft/picks/undo", {}], ["/draft/reset", { confirmation: "RESET" }]]) {
+    assert.equal((await write(route, body, 409)).error.details.tradeId, pending.id);
+  }
+  await write(`/trades/${pending.id}/reject`, { reason: "Unblock draft" });
+  await write("/draft/picks/undo");
+  await pick(first.id, firstProspect, true);
+  const movedRookie = await write("/trades/approve", rookieDeal, 201);
   await write(`/trades/${movedRookie.data.id}/revert`, { reason: "Restore drafted player" });
   assert.equal((await write("/draft/picks/undo")).data.onTheClock, first.id);
   await write(`/snapshots/${beforeRookieTrade.auditId}/rollback`, {
@@ -467,11 +509,21 @@ async function draftAndTrades(context) {
   assert.ok(!(await get("/transactions?kind=DRAFT_SELECTION")).transactions.some(
     (entry) => entry.id === selected.auditId));
   const beforeReset = await pick(first.id, firstProspect, true);
-  await write("/draft/reset", { confirmation: "RESET" });
+  const second = board.picks[1];
+  await write(`/draft/picks/${second.id}`, { status: "FORFEITED", expectedStatus: "AVAILABLE", expectedOwnerTeam: second.ownerTeam, reason: "Pass" }, 200, "PATCH");
+  const third = board.picks[2];
+  database((db) => db.prepare("UPDATE DraftPick SET status='UNRESOLVED',protectionNotes='Fixture' WHERE id=?").run(third.id));
+  await write(`/draft/picks/${third.id}`, { status: "FORFEITED", expectedStatus: "UNRESOLVED", reason: "Forfeit" }, 200, "PATCH");
+  const reset = await write("/draft/reset", { confirmation: "RESET" });
+  const history = (await admin("/audit?kind=DRAFT_RESET")).entries[0];
+  assert.deepEqual(history.before.map((p) => p.status), ["USED", "FORFEITED", "FORFEITED"]);
+  assert.deepEqual(history.after.map((p) => p.status), ["AVAILABLE", "AVAILABLE", "UNRESOLVED"]);
+  for (const p of [first, second, third]) assert.equal((await get("/transactions?team=" + p.ownerTeam)).transactions[0].id, reset.auditId);
+  await write(`/draft/picks/${third.id}`, { status: "AVAILABLE", expectedStatus: "UNRESOLVED", ownerTeam: third.ownerTeam, reason: "Restore" }, 200, "PATCH");
   assert.ok(!(await get("/transactions?kind=DRAFT_SELECTION")).transactions.some(
     (entry) => entry.id === beforeReset.auditId));
   const pass = (id, code = 200) => write(`/draft/picks/${id}`, {
-    status: "FORFEITED", reason: "The GM passed."
+    status: "FORFEITED", expectedStatus: "AVAILABLE", expectedOwnerTeam: board.picks.find((p) => p.id === id).ownerTeam, reason: "The GM passed."
   }, code, "PATCH");
   await pass(board.picks[1].id, 409);
   assert.equal((await pass(first.id)).data.status, "FORFEITED");
@@ -549,17 +601,18 @@ async function draftAndTrades(context) {
   await write("/trades/approve", { ...proposal, overrideReason: "A signature is still required." }, 409);
   assert.deepEqual((await admin("/trades")).trades, []);
   const signed = { ...proposal, participants: proposal.participants.map((item) => ({ ...item, signed: true })) };
+  const pendingBefore = (await admin("/audit?kind=TRADE_PENDING")).entries;
   const direct = await write("/trades/approve", signed, 201);
   assert.equal(direct.undoable, true);
   assert.equal(direct.data.checklist[0].playerName, bos.name);
-  assert.equal((await admin("/audit?kind=TRADE_PENDING")).entries.length, 0);
+  assert.deepEqual((await admin("/audit?kind=TRADE_PENDING")).entries, pendingBefore);
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "LAL");
   await write(`/audit/${direct.auditId}/undo`);
   assert.equal((await get(`/players/${bos.slug}`)).player.team, "BOS");
   assert.deepEqual((await admin("/trades")).trades, []);
   const trade = (await write("/trades", proposal, 201)).data;
   assert.equal((await admin(`/trades/${trade.id}`)).status, "PENDING");
-  assert.ok((await admin("/audit?kind=TRADE_PENDING")).entries.length > 0);
+  assert.ok((await admin("/audit?kind=TRADE_PENDING")).entries.length > pendingBefore.length);
   await write(`/trades/${trade.id}/approve`, { overrideReason: "The signature is still required." }, 409);
   const assetState = () => database((db) => ({
     players: [bos.slug, lal.slug, nyk.slug].map((slug) => db.prepare(`
@@ -981,6 +1034,7 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal((await admin(`/trades/${late.id}`)).status, "REJECTED");
   const closed = await write("/trades", postseasonTrade, 409);
   assert.equal(closed.error.details.issues.find((issue) => issue.code === "INVALID_PHASE").overridable, false);
+  database((db) => db.exec("UPDATE DraftPick SET ownerTeamId=2 WHERE draftYear=2027 AND originalTeamId=3 AND round=2"));
   const draft = await get("/draft?season=2027");
   assert.equal(draft.picks.find((pick) => pick.id === postseasonAsset.pickId).ownerTeam, postseasonAsset.fromTeam);
   assert.equal((await advance("COMPLETE")).data.seasonYear, 2027);
@@ -1003,6 +1057,17 @@ async function engineFlow(context, proposal, expiredSlug) {
   assert.equal((await advance("OFFSEASON")).data.phase, "DRAFT_LOTTERY");
   const lotteryBoard = (await write("/lottery/run")).data;
   const lottery = lotteryBoard.lottery;
+  const firstRound = lotteryBoard.picks.slice(0, 32);
+  const secondRound = lotteryBoard.picks.slice(32);
+  const draw = lottery.slots.map((slot) => slot.team).reverse();
+  assert.deepEqual(firstRound.slice(0, 16).map((p) => p.originalTeam), draw);
+  const worst = secondRound.map((p) => p.originalTeam);
+  assert.deepEqual(firstRound.slice(16).map((p) => p.originalTeam), worst.filter((team) => !draw.includes(team)));
+  const standings = (await get("/standings?season=2026")).conferences.flatMap((c) => c.teams);
+  const wins = worst.map((team) => standings.find((row) => row.team === team).wins);
+  assert.deepEqual(wins, [...wins].sort((a, b) => a - b));
+  const owners = new Map(draft.picks.map((p) => [p.id, p.ownerTeam]));
+  for (const pick of lotteryBoard.picks) assert.equal(pick.ownerTeam, owners.get(pick.id));
   assert.equal(lottery.slots.length, 16);
   assert.deepEqual((await get("/draft")).lottery.slots, []);
   const secretPicks = lotteryBoard.picks.filter((p) => p.pickNumber <= 16 && p.ownerTeam !== null);
@@ -1012,7 +1077,10 @@ async function engineFlow(context, proposal, expiredSlug) {
     assert.equal(team.picks.find((publicPick) => publicPick.id === pick.id)?.pickNumber, null);
   }));
   const revealedPick = secretPicks.find((pick) => pick.pickNumber === 16);
-  assert.equal((await write("/lottery/reveal")).data.lottery.revealedCount, 1);
+  const revealFirst = { expectedSeasonYear: 2027, expectedRevealedCount: 0 };
+  assert.equal((await write("/lottery/reveal", revealFirst)).data.lottery.revealedCount, 1);
+  await write("/lottery/reveal", revealFirst, 409);
+  await advance("DRAFT_LOTTERY", 409);
   const revealedTeam = await get(`/teams/${revealedPick.ownerTeam}`);
   assert.equal(revealedTeam.picks.find((publicPick) => publicPick.id === revealedPick.id).pickNumber, 16);
   const partial = await get("/draft");
@@ -1024,11 +1092,11 @@ async function engineFlow(context, proposal, expiredSlug) {
     const team = await get(`/teams/${pick.ownerTeam}`);
     assert.equal(team.picks.find((publicPick) => publicPick.id === pick.id).pickNumber, null);
   }
-  await write("/lottery/reveal", { count: 15 });
+  await write("/lottery/reveal", { count: 15, expectedSeasonYear: 2027, expectedRevealedCount: 1 });
   assert.equal((await get("/draft")).lottery.slots.length, 16);
   assert.equal((await advance("DRAFT_LOTTERY")).data.phase, "DRAFT");
   for (const pick of (await admin("/draft")).picks) {
-    await write(`/draft/picks/${pick.id}`, { status: "FORFEITED", reason: "Complete the rollover rehearsal" }, 200, "PATCH");
+    await write(`/draft/picks/${pick.id}`, { status: "FORFEITED", expectedStatus: pick.status, expectedOwnerTeam: pick.ownerTeam, reason: "Complete the rollover rehearsal" }, 200, "PATCH");
   }
   assert.equal((await advance("DRAFT")).data.phase, "FREE_AGENCY");
   const restricted = (await admin("/free-agents")).freeAgents.find((row) => row.player.slug === fixturePlayers[1]);
@@ -1361,3 +1429,23 @@ await test("Rehearse draft, trades, regular season, postseason and rollover over
 
 await test("Validate team changes atomically and reject stale or redundant edits", () => runCase(teamEdits));
 await test("Allow a complete temporary over-limit roster", () => runCase(oversizedRoster));
+
+await test("Settle and trade a future Denver first without changing the current clock", () =>
+  runCase(async ({ admin, write, database }) => {
+    database((db) => db.exec("UPDATE LeagueSettings SET currentSeasonId=(SELECT id FROM SimSeason WHERE startYear=2027); UPDATE SimSeason SET phase='DRAFT' WHERE startYear=2027"));
+    const { id } = database((db) => db.prepare(`
+      SELECT d.id FROM DraftPick d JOIN Team t ON t.id=d.originalTeamId
+      WHERE t.abbreviation='DEN' AND d.draftYear=2028 AND d.round=1 AND d.status='UNRESOLVED'
+    `).get());
+    const before = await admin("/draft");
+    const route = `/draft/picks/${id}`;
+    await write(route, { status: "FORFEITED", expectedStatus: "UNRESOLVED", reason: "Future pass" }, 409, "PATCH");
+    const result = await write(route, { status: "AVAILABLE", expectedStatus: "UNRESOLVED", ownerTeam: "DEN", reason: "Prior obligation conveyed" }, 200, "PATCH");
+    assert.equal(result.data.ownerTeam, "DEN");
+    await write(route + "/select", { prospectId: 1, expectedOwnerTeam: "DEN" }, 404);
+    await write("/trades/approve", {
+      participants: ["DEN", "BOS"].map((team) => ({ team, signed: true })),
+      assets: [{ pickId: id, fromTeam: "DEN", toTeam: "BOS" }],
+    }, 201);
+    assert.deepEqual(await admin("/draft"), before);
+  }, { synthetic: false }));

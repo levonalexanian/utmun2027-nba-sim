@@ -87,11 +87,11 @@ async function select(first) {
   const pick = board.picks.find(({ id }) => id === board.onTheClock);
   if (pick.status === "UNRESOLVED") {
     await admin(`/draft/picks/${pick.id}`, {
-      ownerTeam: pick.ownerTeam ?? pick.originalTeam, status: "AVAILABLE", reason: "Opening draft rehearsal ruling",
+      expectedStatus: "UNRESOLVED", ownerTeam: pick.ownerTeam ?? pick.originalTeam, status: "AVAILABLE", reason: "Opening draft rehearsal ruling",
     }, "PATCH");
   }
   const prospect = board.prospects[0];
-  board = (await admin(`/draft/picks/${pick.id}/select`, { prospectId: prospect.id, moraleBoost: first })).data;
+  board = (await admin(`/draft/picks/${pick.id}/select`, { expectedOwnerTeam: pick.ownerTeam ?? pick.originalTeam, prospectId: prospect.id, moraleBoost: first })).data;
   return board.picks.find(({ id }) => id === pick.id);
 }
 

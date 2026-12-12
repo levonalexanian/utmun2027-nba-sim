@@ -403,7 +403,10 @@ describe("Draft rulings", () => {
     await user.click(panel(`${label} 1`).getByRole("button", { name: label }));
     await confirm(user, initial === "AVAILABLE" ? "Pass the on-the-clock pick?" : "Apply this pick ruling?", label);
     await screen.findByText(initial === "AVAILABLE" ? "Draft pick passed." : "Draft pick resolved.");
-    expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({ status: "FORFEITED", reason: "No valid selection." });
+    expect(calls("/admin/draft/picks/88", "PATCH")[0]?.body).toEqual({
+      status: "FORFEITED", reason: "No valid selection.", expectedStatus: initial,
+      ...(initial === "AVAILABLE" ? { expectedOwnerTeam: "BOS" } : {}),
+    });
     await waitFor(() => expect(disabled(get("Undo last pick"))).toBe(false));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Draft board" }));
     expect(screen.queryByRole("heading", { name: "Draft lottery" })).toBeNull();
