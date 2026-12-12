@@ -12,7 +12,10 @@ def main():
         data = path.read_bytes()
         if not data or b"\0" in data:
             continue
-        if re.search(rb"[ \t\r]$", data, re.MULTILINE):
+        if b"\r" in data:
+            print(f"File {filename!r} has non-LF line endings.")
+            failed = True
+        if re.search(rb"[ \t](?=\r?$)", data, re.MULTILINE):
             print(f"File {filename!r} has trailing whitespace.")
             failed = True
         if data.endswith(b"\n\n"):
