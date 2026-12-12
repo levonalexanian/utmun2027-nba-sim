@@ -26,14 +26,25 @@ let pool ?(write = true) db_path =
       let module Connection = (val lease.connection) in
       if lease.reusable then Connection.disconnect () else Lwt.return_unit)
 
+let disconnect lease =
+  let module Connection = (val lease.connection) in
+  Lwt.catch Connection.disconnect (fun error ->
+      Dream.error (fun log ->
+          log "SQLite disconnect failed: %s" (Printexc.to_string error));
+      Lwt.return_unit)
+
 let borrow field req work =
   let pool = Option.get (Dream.field req field) in
   let* result =
     Pool.use
       (fun lease ->
-        Lwt.with_value active_lease (Some lease) (fun () ->
-            let+ value = work lease.connection in
-            Ok value))
+        Lwt.finalize
+          (fun () ->
+            Lwt.with_value active_lease (Some lease) (fun () ->
+                let+ value = work lease.connection in
+                Ok value))
+          (fun () ->
+            if lease.reusable then Lwt.return_unit else disconnect lease))
       pool
   in
   Caqti_lwt.or_fail result
@@ -41,14 +52,16 @@ let borrow field req work =
 let use req work = borrow request_pool req work
 let read req work = borrow reader_pool req work
 
-let discard (module Connection : Caqti_lwt.CONNECTION) operation error =
+let usable () =
+  Option.fold ~none:true
+    ~some:(fun lease -> lease.reusable)
+    (Lwt.get active_lease)
+
+let discard _db operation error =
   Dream.error (fun log ->
       log "%s failed: %s" operation (Printexc.to_string error));
   Option.iter (fun lease -> lease.reusable <- false) (Lwt.get active_lease);
-  Lwt.catch Connection.disconnect (fun error ->
-      Dream.error (fun log ->
-          log "SQLite disconnect failed: %s" (Printexc.to_string error));
-      Lwt.return_unit)
+  Lwt.return_unit
 
 type parameter = Int of int | Text of string | Null
 type params = Params : 'a Caqti_type.t * 'a -> params
@@ -121,12 +134,12 @@ let resource message = function
   | [] -> Error.not_found message
   | rows -> exactly_one message rows
 
-let one ?json ?booleans db fields sql args =
-  let+ result = rows ?json ?booleans db fields sql args in
+let one ?json db fields sql args =
+  let+ result = rows ?json db fields sql args in
   exactly_one sql result
 
-let maybe ?json ?booleans db fields sql args =
-  let+ result = rows ?json ?booleans db fields sql args in
+let maybe ?booleans db fields sql args =
+  let+ result = rows ?booleans db fields sql args in
   match result with [] -> None | _ -> Some (exactly_one sql result)
 
 let scalar db sql args =
@@ -144,7 +157,7 @@ let timestamp column =
   ^ "strftime('%Y-%m-%dT%H:%M:%fZ', " ^ column ^ " / 1000.0, 'unixepoch') "
   ^ "ELSE strftime('%Y-%m-%dT%H:%M:%fZ', " ^ column ^ ") END"
 
-let now = "CAST((julianday('now') - 2440587.5) * 86400000.0 AS INTEGER)"
+let now = Engine.Game_sql.now
 
 let transaction ?(write = false) db work =
   let* () = exec db (if write then "BEGIN IMMEDIATE" else "BEGIN") [] in
@@ -160,5 +173,3 @@ let transaction ?(write = false) db work =
           (discard db "SQLite rollback")
       in
       Lwt.fail error)
-
-let placeholders values = String.concat "," (List.map (fun _ -> "?") values)

@@ -49,6 +49,8 @@ module Sqlite_path : sig
 end
 
 module Game_sql : sig
+  val milliseconds : string -> string
+  val now : string
   val regular_final : string -> string
   val published_final : string -> string
   val published_regular : string -> string

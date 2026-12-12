@@ -1,3 +1,8 @@
+let milliseconds value =
+  "CAST(ROUND((julianday(" ^ value ^ ") - 2440587.5) * 86400000.0) AS INTEGER)"
+
+let now = milliseconds "'now'"
+
 let regular_final game =
   Printf.sprintf "%s.stage='REGULAR_SEASON' AND %s.status='FINAL'" game game
 

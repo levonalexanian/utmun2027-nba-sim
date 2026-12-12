@@ -325,11 +325,11 @@ module Q = struct
        (t6 (option int) (option int) (option int) (option int) (option int)
           (option int))
     ->! int)
-      {|INSERT INTO LeagueTransaction
+      ({|INSERT INTO LeagueTransaction
         (seasonId,kind,notes,"before","after",simDay,isPublic,actorNote,snapshotFile,
          playerId,tradeId,draftPickId,freeAgentBidId,expansionPickId,revertsId,createdAt)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CAST((julianday('now')-2440587.5)*86400000.0 AS INTEGER))
-        RETURNING id|}
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,|}
+     ^ Game_sql.now ^ ") RETURNING id")
 
   let audit_team =
     (t2 int int ->. unit)
