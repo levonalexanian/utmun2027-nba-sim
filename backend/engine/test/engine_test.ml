@@ -209,6 +209,22 @@ let check_box ~(home : lineup) ~(away : lineup) (result : game_result) =
          (List.map (fun (p : player) -> p.player_id) lineup.players))
       (List.sort Int.compare
          (List.map (fun (p : box_score) -> p.player_id) rows));
+    let opposing =
+      List.filter
+        (fun (row : box_score) -> row.team_id <> lineup.team_id)
+        result.box_scores
+    in
+    assert (
+      sum (fun (r : box_score) -> r.assists) rows
+      <= sum (fun (r : box_score) -> r.field_goals_made) rows);
+    assert (
+      sum (fun (r : box_score) -> r.steals) rows
+      <= sum (fun (r : box_score) -> r.turnovers) opposing);
+    assert (
+      sum (fun (r : box_score) -> r.blocks) rows
+      <= sum
+           (fun (r : box_score) -> r.field_goals_attempted - r.field_goals_made)
+           opposing);
     assert_equal score (sum (fun (line : box_score) -> line.points) rows);
     assert_equal
       (240 + (25 * result.overtime_periods))
@@ -304,7 +320,8 @@ let game () =
           ~away));
   let reason index =
     (List.find
-       (fun (line : box_score) -> line.player_id = (home.team_id * 100) + index)
+       (fun (line : box_score) ->
+         line.player_id = (List.nth home.players index).player_id)
        first.box_scores)
       .dnp_reason
   in
@@ -339,8 +356,70 @@ let game () =
   assert_equal
     (ids (List.take 5 away.players))
     (starter_ids high_minutes_reserve high_minutes_game);
+  check_box ~home:high_minutes_reserve ~away:home high_minutes_game;
+  let minutes game (player : player) =
+    (List.find
+       (fun (row : box_score) -> row.player_id = player.player_id)
+       game.box_scores)
+      .minutes
+  in
+  let reserve = minutes high_minutes_game (List.nth away.players 5) in
+  assert (
+    List.for_all
+      (fun p -> minutes high_minutes_game p < reserve)
+      (List.take 5 away.players));
+  let configured f = { away with players = List.mapi f away.players } in
+  let simulate ?(stage = Regular_season) home_lineup =
+    unwrap
+      (simulate_game ~calibration ~seed:0L ~stage ~home:home_lineup ~away:home)
+  in
+  let full =
+    configured (fun i p ->
+        if i < 5 then { p with target_minutes = Some 48 } else p)
+  in
+  let result = simulate full in
+  assert_equal 0 result.overtime_periods;
+  List.iteri
+    (fun i p -> assert_equal (if i < 5 then 48 else 0) (minutes result p))
+    full.players;
+  let extra =
+    configured (fun i p ->
+        if i = 11 then { p with target_minutes = Some 18 } else p)
+  in
+  List.iter
+    (fun stage ->
+      assert_equal 18
+        (minutes (simulate ~stage extra) (List.nth extra.players 11)))
+    [ Regular_season; Play_in; Playoffs ];
+  let reordered =
+    configured (fun i p ->
+        {
+          p with
+          starter = (i > 0 && i < 5) || i = 10;
+          rotation_order = Some (if i = 11 then 1 else i + 2);
+        })
+  in
+  List.iter
+    (fun scratched ->
+      let players =
+        List.mapi
+          (fun i (p : player) ->
+            if i = 1 && scratched then { p with injury = Some "Out" } else p)
+          reordered.players
+      in
+      let expected =
+        List.map (List.nth players)
+          (if scratched then [ 2; 3; 4; 10; 11 ] else [ 1; 2; 3; 4; 10 ])
+        |> ids
+      in
+      List.iter
+        (fun players ->
+          assert_equal expected
+            (starter_ids reordered (simulate { reordered with players })))
+        [ players; List.rev players ])
+    [ false; true ];
   check_box ~home ~away first;
-  let overtime_seed = 110L in
+  let overtime_seed = 3L in
   let extra = run overtime_seed in
   assert (extra.overtime_periods > 0);
   check_box ~home ~away extra;
@@ -349,6 +428,18 @@ let game () =
       (simulate_game ~calibration ~seed:1L ~stage:Playoffs
          ~home:{ home with players = List.take 4 players }
          ~away));
+  List.iter
+    (fun invalid ->
+      assert (
+        Result.is_error
+          (simulate_game ~calibration ~seed:1L ~stage:Playoffs ~home:invalid
+             ~away)))
+    [
+      { home with team_id = away.team_id };
+      { home with players = List.hd players :: players };
+      { home with players = List.hd away.players :: players };
+      { home with players = List.take 5 players };
+    ];
   let regular =
     unwrap
       (simulate_game ~calibration ~seed:1L ~stage:Regular_season ~home ~away)
@@ -363,7 +454,10 @@ let game () =
            line.team_id = away.team_id && line.minutes > 0)
          result.box_scores)
   in
-  assert (played playoff < played regular)
+  let play_in =
+    unwrap (simulate_game ~calibration ~seed:1L ~stage:Play_in ~home ~away)
+  in
+  assert_equal [ 10; 8; 8 ] (List.map played [ regular; play_in; playoff ])
 
 let rankings () =
   let a = Fixture.team 0

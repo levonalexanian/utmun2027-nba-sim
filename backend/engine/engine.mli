@@ -178,8 +178,6 @@ module Game : sig
     morale : float;
   }
 
-  val neutral_tactics : tactics
-
   module Lineup : sig
     type t = { team_id : int; players : player list; tactics : tactics }
   end

@@ -162,19 +162,6 @@ module Game_types = struct
     box_scores : box_score list;
     injuries : injury list;
   }
-
-  let neutral_tactics =
-    {
-      pace = 0;
-      three_point_emphasis = 0;
-      defensive_focus = Balanced;
-      load_management = 0;
-      development = General;
-      coaching = 5;
-      development_staff = 5;
-      nutrition = 5;
-      morale = 0.;
-    }
 end
 
 module Standings_types = struct
