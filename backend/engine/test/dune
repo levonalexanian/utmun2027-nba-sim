@@ -34,4 +34,11 @@
 (executable
  (name calibration_test)
  (modules calibration_test)
- (libraries test_db nba_sim.engine caqti.classic caqti-lwt lwt.unix unix))
+ (libraries
+  test_db
+  seed
+  nba_sim.engine
+  caqti.classic
+  caqti-lwt
+  lwt.unix
+  unix))
