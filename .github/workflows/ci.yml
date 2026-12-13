@@ -49,7 +49,7 @@ jobs:
           job: backend
 
       - name: Build, test, seed and exercise the API
-        run: mise exec node python opam -- make check-backend check-api SEED_CHECK_MODE=full
+        run: mise exec python opam -- make check-backend check-api SEED_CHECK_MODE=full
 
   terraform:
     name: Terraform

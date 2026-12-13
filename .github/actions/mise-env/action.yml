@@ -43,7 +43,7 @@ runs:
       run: |
         case "$JOB" in
           frontend) tools=node areas=frontend ;;
-          backend) tools="node python opam" areas=backend ;;
+          backend) tools="python opam" areas=backend ;;
           terraform) tools=terraform areas= ;;
           *) printf 'Unknown job %q\n' "$JOB" >&2; exit 1 ;;
         esac
