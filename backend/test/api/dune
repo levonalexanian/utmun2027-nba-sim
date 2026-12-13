@@ -7,3 +7,18 @@
  (name audit_test)
  (modules audit_test)
  (libraries harness seed cohttp lwt lwt.unix sqlite3 unix yojson))
+
+(executable
+ (name integration_test)
+ (modules integration_test api_http api_json team_edits game_reads)
+ (libraries
+  harness
+  seed
+  cohttp-lwt-unix
+  lwt
+  lwt.unix
+  re
+  sqlite3
+  unix
+  uri
+  yojson))
