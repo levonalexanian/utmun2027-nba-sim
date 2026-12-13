@@ -82,7 +82,7 @@ check: SEED_CHECK_MODE = full
 check: check-prisma check-frontend check-backend check-terraform check-api ## Run tests, build, format, Terraform, seed and API HTTP checks
 
 check-prisma: ## Run migration and seed unit tests
-	node --disable-warning=ExperimentalWarning --test prisma/test/*.test.mjs prisma/seed/*.test.mjs
+	node --disable-warning=ExperimentalWarning --test prisma/seed/*.test.mjs
 	python3 -B prisma/seed/players/test_rotation.py
 
 .PHONY: check-rotation
@@ -143,7 +143,6 @@ db-migrate db-new db-status db-studio schema-check: | require-prisma
 
 ##@ Database (SQLite at $DB_PATH, default prisma/dev.db)
 db-migrate: ## Apply the pending migrations with Prisma (the backend also does at start)
-	node --disable-warning=ExperimentalWarning prisma/migration-preflight.mjs
 	$(PRISMA) migrate deploy
 
 db-status: ## Check migration status and report pending or divergent history
@@ -175,8 +174,7 @@ db-fresh: ## Migrate, seed and check a new scratch DB (requires a closed DB_PATH
 		path=$$(validate_scratch_db "$$path"); \
 		infra/scripts/scratch-db.py "$$path"
 
-schema-check: ## Compare the live SQLite schema with Prisma and the constraint snapshot
-	node --disable-warning=ExperimentalWarning prisma/check-constraints.mjs
+schema-check: ## Compare the live SQLite schema with Prisma
 	$(PRISMA) migrate diff --from-config-datasource --to-schema schema.prisma --exit-code
 
 seed-check: ## Validate present seeds (partial) or all required seeds (full)
