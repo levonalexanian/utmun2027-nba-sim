@@ -4,27 +4,14 @@ open Engine
 open Test_db
 
 let seed path db_dir =
-  let script = input_file db_dir "seed/seed.mjs" in
-  ignore (input_file db_dir "seed/00_league.sql");
-  ignore (input_file db_dir "seed/opening-rosters.tsv");
-  List.iter
-    (fun name -> ignore (input_dir db_dir ("seed/" ^ name)))
-    [ "players"; "prospects"; "free-agents"; "draft-picks" ];
-  let env =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun entry ->
-        not (String.starts_with ~prefix:"DB_PATH=" entry))
-    |> List.cons ("DB_PATH=" ^ path)
-    |> Array.of_list
-  in
-  let pid =
-    Unix.create_process_env "node"
-      [| "node"; "--disable-warning=ExperimentalWarning"; script; "apply" |]
-      env Unix.stdin Unix.stdout Unix.stderr
-  in
-  match snd (Unix.waitpid [] pid) with
-  | Unix.WEXITED 0 -> ()
-  | _ -> failwith "The real league seed loader failed"
+  let seed_dir = input_dir db_dir "seed" in
+  try Seed.Main.apply ~seed_dir ~db_path:path
+  with
+  | Seed.Inputs.Error message
+  | Seed.League.Error message
+  | Seed.Sql.Error message
+  ->
+    failwith ("The real league seed loader failed: " ^ message)
 
 let fill_expansion_rosters =
   {|

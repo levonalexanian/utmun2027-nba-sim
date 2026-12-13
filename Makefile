@@ -15,6 +15,7 @@ export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM DEPLOY_ID EXPECTED_EPOCH
 OPAM := opam exec --
 SUBMAKE := $(MAKE)
 NBA_SIM := backend/_build/default/bin/main.exe
+NBA_SEED := backend/_build/default/seed/bin/nba_seed.exe
 
 DB_PATH_ORIGIN := $(origin DB_PATH)
 export DB_PATH ?= $(CURDIR)/db/dev.db
@@ -22,6 +23,7 @@ export MIGRATIONS_DIR := $(CURDIR)/db/migrations
 export ADMIN_TOKEN ?= dev
 export APP_URL ?= http://127.0.0.1:8080
 export SEED_CHECK_MODE ?= partial
+export SEED_DIR := $(CURDIR)/db/seed
 override export NAME := $(value NAME)
 export DEV_HOST ?= 127.0.0.1
 
@@ -29,7 +31,7 @@ export DEV_HOST ?= 127.0.0.1
 .PHONY: help install install-app install-frontend install-backend install-terraform
 .PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api fmt clean
 .PHONY: engine-db-smoke engine-calibration
-.PHONY: db-migrate db-status db-new db-seed db-fresh seed-check db-shell db-dump
+.PHONY: db-migrate db-status db-new db-seed db-fresh seed-check seed-sources seed-rotation db-shell db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate
 .PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
@@ -124,8 +126,8 @@ db-new: ## Start a hand-written migration with NAME=add_players
 	@[[ "$${NAME:-}" =~ ^[a-z][a-z0-9_]*$$ ]] || { echo 'Usage: make db-new NAME=add_players' >&2; exit 1; }
 	@dir=db/migrations/$$(date -u +%Y%m%d%H%M%S)_$$NAME; mkdir -p "$$dir"; touch "$$dir/migration.sql"; echo "Write $$dir/migration.sql"
 
-db-seed: ## Apply the SQL seeds to the migrated local database
-	node --disable-warning=ExperimentalWarning db/seed/seed.mjs apply
+db-seed: build-backend ## Apply the SQL seeds to the migrated local database
+	$(NBA_SEED) apply
 
 db-fresh: ## Migrate, seed and check a new scratch DB (requires a closed DB_PATH without sidecars)
 	@source backend/bin/scratch-db.sh; \
@@ -138,11 +140,14 @@ db-fresh: ## Migrate, seed and check a new scratch DB (requires a closed DB_PATH
 		path=$$(validate_scratch_db "$$path"); \
 		infra/scripts/scratch-db.py "$$path"
 
-seed-check: ## Validate present seeds (partial) or all required seeds (full)
-	node --disable-warning=ExperimentalWarning db/seed/seed.mjs check
-ifeq ($(SEED_CHECK_MODE),full)
-	python3 db/seed/players/check-data.py "$$DB_PATH" --database-only
-endif
+seed-check: build-backend ## Validate present seeds (partial) or all required seeds and the data audit (full)
+	$(NBA_SEED) check
+
+seed-sources: build-backend ## Print the regenerated sources.tsv
+	@$(NBA_SEED) sources
+
+seed-rotation: build-backend ## Verify opening rotations against ROTATION_SOURCES (per100.csv, box_scores.csv)
+	$(NBA_SEED) rotation --check --source-dir "$(ROTATION_SOURCES)"
 
 db-shell: ## Open the database in the sqlite3 shell
 	sqlite3 "$$DB_PATH"

@@ -31,3 +31,6 @@ nba-infra.env
 *.db-journal
 *.db.lock
 *.db.undo.tar.gz
+
+# Python
+__pycache__/

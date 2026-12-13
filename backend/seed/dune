@@ -1,0 +1,3 @@
+(library
+ (name seed)
+ (libraries sqlite3 str uunf uucp))
