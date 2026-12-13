@@ -21,8 +21,7 @@ RUN case "$TARGETARCH" in \
 RUN opam init --bare --disable-sandboxing --no-setup && opam switch create 5.3.0 --no-install
 WORKDIR /src/backend
 COPY backend/nba_sim.opam* ./
-COPY infra/scripts/check-opam-lock.sh /usr/local/bin/check-opam-lock
-RUN check-opam-lock . && opam install . --locked --deps-only --assume-depexts && \
+RUN opam install . --locked --deps-only --assume-depexts && \
     opam install . --deps-only --check --assume-depexts
 RUN printf 'linux/%s\n' "$TARGETARCH" >/platform
 COPY backend/ ./

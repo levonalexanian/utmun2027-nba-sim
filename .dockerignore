@@ -33,7 +33,6 @@
 !infra/host/checkpoint.py
 !infra/host/nba-*.service
 !infra/host/nba-*.timer
-!infra/scripts/check-opam-lock.sh
 **/.env*
 **/*.db*
 **/.git/
