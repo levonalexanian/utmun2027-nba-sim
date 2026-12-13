@@ -1,0 +1,12 @@
+(library
+ (name harness)
+ (libraries
+  cohttp-lwt-unix
+  digestif
+  lwt
+  lwt.unix
+  re
+  seed
+  sqlite3
+  unix
+  yojson))
