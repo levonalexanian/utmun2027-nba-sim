@@ -4,7 +4,6 @@ python = "3.13.11"
 opam = "2.6.1"
 terraform = "1.17.3"
 aws-cli = "2.43.3"
-gh = "2.106.1"
 
 [env]
 OPAMSWITCH = "{{config_root}}"
