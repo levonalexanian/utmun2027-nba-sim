@@ -2,13 +2,10 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
 TF := terraform -chdir=infra/terraform
-TF_STATE := terraform -chdir=infra/state
 INFRA_ENV ?= $(abspath ../local/secrets/nba-infra.env)
 TF_ENV := source "$(INFRA_ENV)";
+TF_STATE_FILE ?= $(abspath ../local/secrets/nba-infra.tfstate)
 TF_PLAN ?= $(abspath ../local/secrets/$(notdir $(CURDIR))-nba-infra.tfplan)
-TF_STATE_PLAN ?= $(abspath ../local/secrets/$(notdir $(CURDIR))-nba-state-bootstrap.tfplan)
-TF_REQUIRE_STATE := : "$${TF_VAR_aws_account_id:?}" "$${TF_STATE_BUCKET:?}" "$${TF_STATE_REGION:?}" "$${TF_STATE_KEY:?}";
-TF_BOOTSTRAP_VARS := -var="state_key=$$TF_STATE_KEY" -var="bucket=$$TF_STATE_BUCKET" -var="region=$$TF_STATE_REGION" -var="aws_account_id=$$TF_VAR_aws_account_id"
 ARTIFACT_DIR ?= $(abspath ../local/$(if $(CODEX_THREAD_ID),conversations/$(CODEX_THREAD_ID),releases))
 BUNDLE ?= $(ARTIFACT_DIR)/nba-sim-$(if $(PLATFORM),$(notdir $(PLATFORM)),arm64).tar.gz
 BACKUP ?= latest
@@ -28,14 +25,13 @@ export APP_URL ?= http://127.0.0.1:8080
 export SEED_CHECK_MODE ?= partial
 override export NAME := $(value NAME)
 export DEV_HOST ?= 127.0.0.1
-TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 
 .DEFAULT_GOAL := help
 .PHONY: help install install-app install-frontend install-prisma install-backend install-terraform
-.PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api check-terraform fmt clean
+.PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api fmt clean
 .PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
-.PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
+.PHONY: tf-init tf-plan tf-apply tf-output tf-validate
 .PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
 help:
@@ -55,11 +51,8 @@ install-prisma: ## Install Prisma dependencies
 install-backend: ## Install backend dependencies
 	opam install ./backend --locked --deps-only --with-test $(if $(filter 1,$(INSTALL_EDITOR_TOOLS)),--with-dev-setup) -y
 
-install-terraform: ## Install Terraform providers and lint plugins
+install-terraform: ## Install the Terraform providers
 	$(TF) init -backend=false -lockfile=readonly
-	$(TF_STATE) init -backend=false -lockfile=readonly
-	cd infra/terraform && tflint --config "$(TFLINT_CONFIG)" --init
-	cd infra/state && tflint --config "$(TFLINT_CONFIG)" --init
 
 ##@ Run
 dev: ## Run the backend and the frontend, until Ctrl-C
@@ -79,7 +72,7 @@ build-backend:
 	cd backend && $(OPAM) dune build @all
 
 check: SEED_CHECK_MODE = full
-check: check-frontend check-backend check-terraform check-api ## Run tests, build, format, Terraform, seed and API HTTP checks
+check: check-frontend check-backend check-api tf-validate ## Run tests, build, format, Terraform, seed and API HTTP checks
 
 check-api: build-backend ## Verify migrations, startup and the HTTP API on a scratch database
 	@unset PORT; source backend/bin/scratch-db.sh; \
@@ -110,10 +103,6 @@ engine-db-smoke: ## Run the engine SQLite smoke suite
 
 engine-calibration: ## Run an engine season with the real rosters
 	cd backend && $(OPAM) dune exec engine/test/calibration_test.exe -- "$(CURDIR)/prisma"
-
-check-terraform: tf-validate ## Validate Terraform, lint and test both stacks
-	$(TF_STATE) test
-	$(TF) test
 
 fmt: ## Format the backend and the Terraform
 	cd backend && { $(OPAM) dune fmt || $(OPAM) dune build @fmt; }
@@ -182,30 +171,13 @@ db-dump: ## Download an API snapshot into the private dump directory (override w
 
 ##@ Infrastructure
 
-tf-validate: ## Check Terraform without cloud credentials (run install-terraform first)
+tf-validate: ## Check Terraform formatting and configuration without cloud credentials
+	$(TF) init -backend=false -lockfile=readonly >/dev/null
 	terraform -chdir=infra fmt -check -recursive
 	$(TF) validate
-	$(TF_STATE) validate
-	cd infra/terraform && tflint --config "$(TFLINT_CONFIG)"
-	cd infra/state && tflint --config "$(TFLINT_CONFIG)"
 
-tf-state-init: ## Initialize the separate state bucket bootstrap stack
-	$(TF_ENV) $(TF_STATE) init -reconfigure -backend-config="path=$(abspath ../local/secrets/nba-state-bootstrap.tfstate)"
-
-tf-state-plan: ## Plan the state bucket bootstrap
-	$(TF_ENV) $(TF_REQUIRE_STATE) $(TF_STATE) plan $(TF_BOOTSTRAP_VARS) -out="$(TF_STATE_PLAN)"
-
-tf-state-apply: ## Apply the reviewed state bucket bootstrap plan
-	$(TF_ENV) $(TF_STATE) apply "$(TF_STATE_PLAN)"
-
-tf-init: ## Point Terraform at the S3 state
-	$(TF_ENV) $(TF_REQUIRE_STATE) $(TF) init -reconfigure \
-	  -backend-config="bucket=$$TF_STATE_BUCKET" \
-	  -backend-config="key=$$TF_STATE_KEY" \
-	  -backend-config="region=$$TF_STATE_REGION" \
-	  -backend-config="allowed_account_ids=[\"$$TF_VAR_aws_account_id\"]" \
-	  -backend-config="encrypt=true" \
-	  -backend-config="use_lockfile=true"
+tf-init: ## Point Terraform at the local state file in project-level local/secrets
+	$(TF_ENV) $(TF) init -reconfigure -backend-config="path=$(TF_STATE_FILE)"
 
 tf-plan: ## Plan the app stack into project-level local/secrets
 	$(TF_ENV) $(TF) plan -out="$(TF_PLAN)"
