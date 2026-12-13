@@ -17,6 +17,8 @@ depends: [
   "uucp"
   "uunf"
   "uutf"
+  "cohttp-lwt-unix" {with-test}
+  "re"
   "ocamlformat" {= "0.30.0" & with-test}
   "ocaml-lsp-server" {with-dev-setup}
   "utop" {with-dev-setup}
