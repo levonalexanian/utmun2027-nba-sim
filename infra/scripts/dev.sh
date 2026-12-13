@@ -16,7 +16,7 @@ case ${1:-both} in
     backend)
         cd backend
         export BIND_ADDRESS=127.0.0.1
-        exec opam exec -- dune exec --watch ./bin/main.exe
+        exec opam exec -- dune exec --watch ./src/bin/main.exe
         ;;
     frontend)
         export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--dns-result-order=ipv4first"
