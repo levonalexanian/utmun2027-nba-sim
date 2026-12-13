@@ -7,11 +7,17 @@ export function useDesktop() {
 }
 
 function desktop() {
-  return window.matchMedia?.(desktopQuery).matches ?? false;
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(desktopQuery).matches
+  );
 }
 
 function subscribe(change: () => void) {
-  const media = window.matchMedia?.(desktopQuery);
-  media?.addEventListener("change", change);
-  return () => media?.removeEventListener("change", change);
+  if (typeof window.matchMedia !== "function") return () => undefined;
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener("change", change);
+  return () => {
+    media.removeEventListener("change", change);
+  };
 }

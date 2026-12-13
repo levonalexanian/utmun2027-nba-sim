@@ -1,5 +1,6 @@
 **
 !backend/.ocamlformat
+!backend/dune
 !backend/dune-project
 !backend/nba_sim.opam
 !backend/nba_sim.opam.locked

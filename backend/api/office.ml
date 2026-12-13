@@ -776,7 +776,8 @@ let rollback office req body ~undo =
   let actor = Input.actor body in
   if not undo then Input.confirmation "ROLLBACK" body;
   let revision =
-    if undo then None else Some (Input.require "revision" Input.int_field body)
+    if undo then None
+    else Some (Input.require "revision" Input.positive_int_field body)
   in
   let reason =
     if undo then "Undo the latest change."

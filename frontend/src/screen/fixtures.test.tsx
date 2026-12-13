@@ -2,22 +2,33 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 import App from "../App";
-import type { createFixtureTransport } from "../api/mock";
+import type { FixturePhase } from "../api/mock";
 import type { Transport } from "../api/transport";
 import type { Schedule } from "../api/types";
 
-const scenario = vi.hoisted(() => ({ phase: "regular" as Parameters<typeof createFixtureTransport>[0], hide: false }));
+const scenario = vi.hoisted((): { phase: FixturePhase; hide: boolean } => ({
+  phase: "regular",
+  hide: false,
+}));
 
 vi.mock("../api/client", async () => {
   const { createClient } = await import("../api/create-client");
   const { createFixtureTransport } = await import("../api/mock");
-  const transport: Transport = async <T,>(path: string, options?: Parameters<Transport>[1]) => {
+  const transport: Transport = async <T,>(
+    path: string,
+    options?: Parameters<Transport>[1],
+  ) => {
     const request = createFixtureTransport(scenario.phase);
     if (scenario.hide && path === "/schedule") {
       const schedule = await request<Schedule>(path, options);
       return {
-        ...schedule, games: schedule.games.map((game) => ({
-          ...game, revealed: false, status: "SCHEDULED", homeScore: null, awayScore: null,
+        ...schedule,
+        games: schedule.games.map((game) => ({
+          ...game,
+          revealed: false,
+          status: "SCHEDULED",
+          homeScore: null,
+          awayScore: null,
         })),
       } as T;
     }
@@ -29,19 +40,28 @@ vi.mock("../api/client", async () => {
 function open(route: string, phase: typeof scenario.phase, hide = false) {
   scenario.phase = phase;
   scenario.hide = hide;
-  render(<MemoryRouter initialEntries={[route]}><App /></MemoryRouter>);
+  render(
+    <MemoryRouter initialEntries={[route]}>
+      <App />
+    </MemoryRouter>,
+  );
 }
 
 it("renders the captured playoff final on the results projector", async () => {
   open("/screen/results", "playoffs");
   expect(await screen.findByText("Day 214", { exact: true })).toBeTruthy();
   const score = await screen.findByRole("article");
-  for (const text of ["MIL", "LAC", "112", "99"]) expect(within(score).getByText(text)).toBeTruthy();
+  for (const text of ["MIL", "LAC", "112", "99"])
+    expect(within(score).getByText(text)).toBeTruthy();
 });
 
 it("hides withheld postseason scores and waits for the League Office", async () => {
   open("/screen/results", "playoffs", true);
-  expect(await screen.findByText("Scores appear as the League Office releases the results.")).toBeTruthy();
+  expect(
+    await screen.findByText(
+      "Scores appear as the League Office releases the results.",
+    ),
+  ).toBeTruthy();
   expect(screen.queryByRole("article")).toBeNull();
   expect(screen.queryByText("112")).toBeNull();
 });

@@ -46,7 +46,7 @@ let parse ~start body =
     Input.require "mode" (Input.enum_field (List.map fst modes)) body
     |> Fun.flip List.assoc modes
   in
-  let series_id = Input.optional "seriesId" Input.int_field body in
+  let series_id = Input.optional "seriesId" Input.positive_int_field body in
   if series_id <> None && mode <> Series then
     Error.invalid ~field:"seriesId" "seriesId only applies to FINISH_SERIES.";
   (if start then
@@ -448,7 +448,9 @@ let reveal db season _req body =
   League.demand_phase season [ Play_in; Playoffs ];
   let body = Input.object_ ~allow_actor:true [ "gameIds" ] "body" body in
   let ids =
-    Input.require "gameIds" (Input.an_array ~max:112 Input.int_field) body
+    Input.require "gameIds"
+      (Input.an_array ~max:112 Input.positive_int_field)
+      body
     |> Input.unique "gameIds"
   in
   if ids = [] then Error.invalid ~field:"gameIds" "Supply at least one game ID.";
@@ -703,7 +705,7 @@ let validate_advance season body =
   let expected =
     Input.require "expectedPhase" (Input.enum_field League.phases) body
   in
-  let year = Input.require "expectedSeasonYear" Input.int_field body in
+  let year = Input.require "expectedSeasonYear" Input.positive_int_field body in
   if
     year <> season.League.year
     || Some season.phase <> Engine.Phase.of_string expected

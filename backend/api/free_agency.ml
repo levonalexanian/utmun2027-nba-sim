@@ -288,8 +288,8 @@ let list_player db season _req body =
     result
 
 let check_round body round =
-  if Input.require "expectedBidRound" Input.int_field body <> round then
-    Error.conflict "This listing has reopened. Review the current round."
+  if Input.require "expectedBidRound" Input.positive_int_field body <> round
+  then Error.conflict "This listing has reopened. Review the current round."
 
 let submit_bid db season req body =
   demand_free_agency season;
@@ -302,7 +302,7 @@ let submit_bid db season req body =
   let team = Input.require "team" Input.team_field body in
   let salary =
     Input.require "salaryCost"
-      (Input.int_field ~max:season.League.max_salary)
+      (Input.int_field ?min:None ~max:season.League.max_salary)
       body
   in
   let notes = Input.optional "notes" Input.note body in
@@ -383,7 +383,7 @@ let decision db season req body =
     Input.object_ ~allow_actor:true [ "bidId"; "reason" ] "body" body
   in
   let listing_id = Input.param_id req in
-  let bid_id = Input.require "bidId" Input.int_field body in
+  let bid_id = Input.require "bidId" Input.positive_int_field body in
   let reason = Input.optional "reason" Input.note body in
   let* before = listing db season listing_id in
   let player_id = player_for_open_listing before in

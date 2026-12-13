@@ -5,7 +5,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/context"/{frontend/{dist,src,public,e2e},backend/api,backend/bin,infra/host,prisma/migrations/001}
 cp .dockerignore "$scratch/context/"
 cd "$scratch/context"
-files=(backend/api/league_api.mli backend/bin/static_open.c frontend/src/App.tsx frontend/e2e/scenario.ts frontend/public/icon.svg
+files=(backend/dune backend/api/league_api.mli backend/bin/static_open.c frontend/src/App.tsx frontend/e2e/scenario.ts frontend/public/icon.svg
        infra/host/ops.sh infra/host/checkpoint.py prisma/migrations/001/migration.sql)
 touch "${files[@]}" frontend/.npmrc frontend/dist/old.js frontend/e2e/local.db frontend/src/.env.local backend/api/private.db \
     infra/host/notes infra/host/debug.sh prisma/migrations/001/old.sql

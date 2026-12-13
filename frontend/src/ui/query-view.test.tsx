@@ -1,4 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { useQuery } from "../api/use-query";
@@ -22,7 +28,13 @@ function advance(ms = 0) {
   return act(() => vi.advanceTimersByTimeAsync(ms));
 }
 
-function Board({ load, interval }: { load: () => Promise<string>; interval?: number }) {
+function Board({
+  load,
+  interval,
+}: {
+  load: () => Promise<string>;
+  interval?: number;
+}) {
   const query = useQuery("/api/board", load, interval);
   return <QueryView query={query}>{(text) => <p>{text}</p>}</QueryView>;
 }
@@ -33,7 +45,11 @@ async function retry() {
 }
 
 it("keeps a failed one-shot refresh visible with a retry alongside retained data", async () => {
-  const load = vi.fn().mockResolvedValueOnce("Old").mockRejectedValueOnce(new Error("offline")).mockResolvedValue("New");
+  const load = vi
+    .fn()
+    .mockResolvedValueOnce("Old")
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue("New");
   const page = render(<Board load={load} />);
   expect(screen.getByText("Loading")).toBeTruthy();
   await advance();
@@ -41,7 +57,9 @@ it("keeps a failed one-shot refresh visible with a retry alongside retained data
   render(<Board load={load} />);
   await advance();
   expect(screen.getByText("Old")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toMatch(/Showing the last available data/);
+  expect(screen.getByRole("status").textContent).toMatch(
+    /Showing the last available data/,
+  );
   await retry();
   expect(screen.getByText("New")).toBeTruthy();
   expect(screen.queryByRole("status")).toBeNull();
@@ -49,7 +67,11 @@ it("keeps a failed one-shot refresh visible with a retry alongside retained data
 });
 
 it("retries an initial error and waits thirty seconds before reporting a polling failure", async () => {
-  const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce("Old").mockRejectedValue(new Error("offline"));
+  const load = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce("Old")
+    .mockRejectedValue(new Error("offline"));
   render(<Board load={load} interval={publicPoll} />);
   await advance();
   expect(screen.getByRole("alert").textContent).toContain("offline");
@@ -65,15 +87,27 @@ it("retries an initial error and waits thirty seconds before reporting a polling
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-const status = { seasonYear: 2026, phase: "PLAYOFFS", simDay: 176, popularity: 55, tradeDeadlinePassed: true } as const;
+const status = {
+  seasonYear: 2026,
+  phase: "PLAYOFFS",
+  simDay: 176,
+  popularity: 55,
+  tradeDeadlinePassed: true,
+} as const;
 
 it("recovers the compact status strip after initial and polling errors", async () => {
   const offline = new Error("offline");
-  const load = vi.spyOn(api, "status").mockRejectedValueOnce(offline).mockResolvedValueOnce(status).mockRejectedValue(offline);
+  const load = vi
+    .spyOn(api, "status")
+    .mockRejectedValueOnce(offline)
+    .mockResolvedValueOnce(status)
+    .mockRejectedValue(offline);
   render(<StatusProvider>League</StatusProvider>);
   expect(screen.getByText("Loading league status")).toBeTruthy();
   await advance();
-  expect(screen.getByRole("alert").textContent).toBe("League status unavailable");
+  expect(screen.getByRole("alert").textContent).toBe(
+    "League status unavailable",
+  );
   await retry();
   await advance(publicPoll + 29_999);
   expect(screen.queryByRole("status")).toBeNull();
@@ -89,7 +123,11 @@ it("recovers the compact status strip after initial and polling errors", async (
 it("loads the projector immediately and staggers subsequent refreshes after mount and resume", async () => {
   const strip = vi.spyOn(api, "status").mockResolvedValue(status);
   const board = vi.fn().mockResolvedValue("Board");
-  render(<StatusProvider projector><Board load={board} interval={projectorPoll} /></StatusProvider>);
+  render(
+    <StatusProvider projector>
+      <Board load={board} interval={projectorPoll} />
+    </StatusProvider>,
+  );
   for (const start of ["mount", "resume"]) {
     if (start === "resume") {
       const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);

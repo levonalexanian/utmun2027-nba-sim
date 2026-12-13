@@ -448,7 +448,7 @@ let transaction ((module Db : Caqti_lwt.CONNECTION) as db) action =
 
 let write_audit db entry =
   transaction db (fun () ->
-      let json = Option.map Yojson.Safe.to_string in
+      let json = Option.map (fun value -> Yojson.Safe.to_string value) in
       let* audit_id =
         find db Q.audit
           ( ( entry.season_id,

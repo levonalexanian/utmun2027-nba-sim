@@ -37,7 +37,7 @@ let parse ?(fields = []) body =
     let kind =
       match
         ( Input.optional ~at:name "playerSlug" Input.slug_field obj,
-          Input.optional ~at:name "pickId" Input.int_field obj )
+          Input.optional ~at:name "pickId" Input.positive_int_field obj )
       with
       | Some slug, None -> Player slug
       | None, Some id -> Pick id

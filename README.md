@@ -46,6 +46,18 @@ For app-only development, use `mise run setup app` to skip the Terraform plugin 
 
 The loopback development token defaults to `dev`. To expose Vite on a test network, set `DEV_ALLOW_NETWORK=1`, `DEV_HOST=0.0.0.0`, and a disposable `ADMIN_TOKEN` of at least 32 characters from `A–Z`, `a–z`, `0–9`, or `._~-` (for example, generate one with `openssl rand -hex 32`). Network development serves public reads only, over plain HTTP. Use a trusted isolated network and keep production credentials out of development. Use loopback for League Office. Set `PORT` and `DEV_PORT` to override the backend and Vite ports.
 
+Run `make check` for the full suite. `make check-frontend` runs ESLint with zero warnings, checks Prettier formatting, runs the tests, and type-checks the production build. Run `npm --prefix frontend run format` to apply Prettier's changes.
+
+`make check-backend` includes `dune build @fmt`. Dune treats enabled OCaml warnings as errors in every profile, including release. The build excludes the following warnings.
+
+- 4 allows intentional fallback branches to keep handling variants when they gain constructors.
+- 40 allows type-directed selection of constructors and record fields from another module.
+- 41 allows inferred choices where multiple types have the same field or constructor name.
+- 42 omits compatibility warnings for type-directed disambiguation on OCaml versions older than the pinned compiler.
+- 44 allows local opens to shadow identifiers, such as operators in database expressions.
+- 45 allows local opens to expose overlapping constructor and field names.
+- 70 allows executable, test and internal modules to omit a separate interface file.
+
 Keep savepoints local to their migration file. The backend owns the outer transaction and rejects SQL that tries to start, commit, or roll back that transaction. It validates migration history and checks foreign keys before committing an upgrade.
 
 `make db-dump` writes a private admin dump under project-level `local/secrets/dumps/`. Set `DUMP_DIR` to choose another destination. Export the target's `ADMIN_TOKEN` from its private credential file before running `make db-dump APP_URL=https://nba.example.org`. Remote URLs require HTTPS. Loopback URLs can use HTTP.

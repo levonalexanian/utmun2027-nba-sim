@@ -381,7 +381,7 @@ let select db season _req body =
 
 let undo db season _req body =
   let body = Input.object_ ~allow_actor:true [ "expectedPickId" ] "body" body in
-  let expected = Input.require "expectedPickId" Input.int_field body in
+  let expected = Input.require "expectedPickId" Input.positive_int_field body in
   League.demand_phase season [ Expansion_draft ];
   let* rows = picks db season ~latest:true in
   let chosen =

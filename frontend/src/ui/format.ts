@@ -9,13 +9,20 @@ export function fraction(value: number | null | undefined) {
 }
 
 export function signed(value: number | null | undefined) {
-  return value == null ? missing : value > 0 ? `+${value}` : String(value);
+  return value == null
+    ? missing
+    : value > 0
+      ? `+${String(value)}`
+      : String(value);
 }
 
 export function words(value: string) {
-  return value.toLowerCase().replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+  return value
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/^./, (letter) => letter.toUpperCase());
 }
 
 export function seasonLabel(year: number) {
-  return `${year}–${String(year + 1).slice(-2)}`;
+  return `${String(year)}–${String(year + 1).slice(-2)}`;
 }

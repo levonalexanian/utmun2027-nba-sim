@@ -8,14 +8,22 @@ import { playerSearchError } from "./player-search";
 
 it("recovers a failed player page through the header without changing paths", async () => {
   const user = userEvent.setup();
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(api, "players").mockResolvedValueOnce({} as Awaited<ReturnType<typeof api.players>>);
-  render(<MemoryRouter initialEntries={["/players?q=bad"]}><App /></MemoryRouter>);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(api, "players").mockResolvedValueOnce(
+    {} as Awaited<ReturnType<typeof api.players>>,
+  );
+  render(
+    <MemoryRouter initialEntries={["/players?q=bad"]}>
+      <App />
+    </MemoryRouter>,
+  );
   await screen.findByText("Page unavailable");
   const search = screen.getByRole("searchbox", { name: "Search players" });
   await user.clear(search);
   await user.type(search, "Jayson{Enter}");
-  expect(await screen.findByRole("link", { name: "Jayson Tatum" })).toBeTruthy();
+  expect(
+    await screen.findByRole("link", { name: "Jayson Tatum" }),
+  ).toBeTruthy();
   expect(screen.queryByText("Page unavailable")).toBeNull();
 });
 

@@ -136,11 +136,12 @@ let patch_value name decode obj default =
 
 let string_field ?max name value = a_string name value |> text ?max name
 let int_field ?min ?max name value = an_int name value |> integer ?min ?max name
+let positive_int_field name value = int_field name value
 let team_field name value = a_string name value |> team ~name
 let slug_field name value = a_string name value |> token name
 let enum_field values name value = a_string name value |> choice name values
-let note = string_field
-let actor body = optional "actorNote" (note ~max:300) body
+let note name value = string_field name value
+let actor body = optional "actorNote" (string_field ~max:300) body
 
 let object_ ?(allow_actor = false) allowed name value =
   let fields = an_object name value in
