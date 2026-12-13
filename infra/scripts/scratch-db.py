@@ -52,7 +52,7 @@ def main():
     if any(char in sys.argv[1] for char in "?#%\r\n"):
         raise SystemExit("Invalid scratch database path.")
     result = subprocess.run(
-        ["bash", "-ec", 'source backend/bin/scratch-db.sh; validate_scratch_db "$1"', "bash", sys.argv[1]],
+        ["bash", "-ec", 'source backend/scripts/scratch-db.sh; validate_scratch_db "$1"', "bash", sys.argv[1]],
         cwd=root, check=True, stdout=subprocess.PIPE, text=True,
     )
     path = Path(result.stdout.rstrip("\n"))

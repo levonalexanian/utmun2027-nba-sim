@@ -14,16 +14,16 @@ export DUMP_DIR ?= $(abspath ../local/secrets/dumps)
 export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM DEPLOY_ID EXPECTED_EPOCH
 OPAM := opam exec --
 SUBMAKE := $(MAKE)
-NBA_SIM := backend/_build/default/bin/main.exe
-NBA_SEED := backend/_build/default/seed/bin/nba_seed.exe
+NBA_SIM := backend/_build/default/src/bin/main.exe
+NBA_SEED := backend/_build/default/src/bin/nba_seed.exe
 
 DB_PATH_ORIGIN := $(origin DB_PATH)
-export DB_PATH ?= $(CURDIR)/db/dev.db
-export MIGRATIONS_DIR := $(CURDIR)/db/migrations
+export DB_PATH ?= $(CURDIR)/backend/dev.db
+export MIGRATIONS_DIR := $(CURDIR)/backend/migrations
 export ADMIN_TOKEN ?= dev
 export APP_URL ?= http://127.0.0.1:8080
 export SEED_CHECK_MODE ?= partial
-export SEED_DIR := $(CURDIR)/db/seed
+export SEED_DIR := $(CURDIR)/backend/seed
 override export NAME := $(value NAME)
 export DEV_HOST ?= 127.0.0.1
 
@@ -73,16 +73,16 @@ check: SEED_CHECK_MODE = full
 check: check-frontend check-backend check-api tf-validate ## Run tests, build, format, Terraform, seed and API HTTP checks
 
 check-api: build-backend ## Verify migrations, startup and the HTTP API on a scratch database
-	@unset PORT; source backend/bin/scratch-db.sh; \
+	@unset PORT; source backend/scripts/scratch-db.sh; \
 		scratch=$$(scratch_directory nba-api-check); \
 		trap 'rm -rf -- "$$scratch"' EXIT; \
-		bash backend/bin/test/scratch-db.sh "$$scratch"; \
+		bash backend/test/startup/scratch-db.sh "$$scratch"; \
 		$(SUBMAKE) db-fresh DB_PATH="$$scratch/league.db" TEAM=; \
-		node --disable-warning=ExperimentalWarning backend/bin/test/startup.mjs "$$scratch" backend/_build/default/bin/main.exe; \
+		node --disable-warning=ExperimentalWarning backend/test/startup/startup.mjs "$$scratch" backend/_build/default/src/bin/main.exe; \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/league.db"; \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/backend.db"; \
-		node --disable-warning=ExperimentalWarning backend/api/test/audit.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe; \
-		node --disable-warning=ExperimentalWarning backend/api/test/integration.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe
+		node --disable-warning=ExperimentalWarning backend/test/api/audit.mjs "$$scratch/league.db" backend/_build/default/src/bin/main.exe; \
+		node --disable-warning=ExperimentalWarning backend/test/api/integration.mjs "$$scratch/league.db" backend/_build/default/src/bin/main.exe
 
 check-frontend: ## Lint, check formatting, test, typecheck and build the frontend
 	npm --prefix frontend run lint
@@ -97,10 +97,10 @@ check-backend: build-backend ## Build, format-check and test the backend
 	$(MAKE) engine-calibration
 
 engine-db-smoke: ## Run the engine SQLite smoke suite
-	cd backend && $(OPAM) dune exec engine/test/database_test.exe -- "$(CURDIR)/db"
+	cd backend && $(OPAM) dune exec test/engine/database_test.exe -- "$(CURDIR)/backend"
 
 engine-calibration: ## Run an engine season with the real rosters
-	cd backend && $(OPAM) dune exec engine/test/calibration_test.exe -- "$(CURDIR)/db"
+	cd backend && $(OPAM) dune exec test/engine/calibration_test.exe -- "$(CURDIR)/backend"
 
 fmt: ## Format the backend and the Terraform
 	cd backend && { $(OPAM) dune fmt || $(OPAM) dune build @fmt; }
@@ -115,7 +115,7 @@ validate-db-path:
 
 dev dev-backend db-seed db-fresh db-migrate db-status db-shell seed-check: | validate-db-path
 
-##@ Database (SQLite at $DB_PATH, default db/dev.db)
+##@ Database (SQLite at $DB_PATH, default backend/dev.db)
 db-migrate: build-backend ## Apply the pending migrations (the backend also does at start)
 	$(NBA_SIM) migrate
 
@@ -124,13 +124,13 @@ db-status: build-backend ## Report pending migrations and reject divergent histo
 
 db-new: ## Start a hand-written migration with NAME=add_players
 	@[[ "$${NAME:-}" =~ ^[a-z][a-z0-9_]*$$ ]] || { echo 'Usage: make db-new NAME=add_players' >&2; exit 1; }
-	@dir=db/migrations/$$(date -u +%Y%m%d%H%M%S)_$$NAME; mkdir -p "$$dir"; touch "$$dir/migration.sql"; echo "Write $$dir/migration.sql"
+	@dir=backend/migrations/$$(date -u +%Y%m%d%H%M%S)_$$NAME; mkdir -p "$$dir"; touch "$$dir/migration.sql"; echo "Write $$dir/migration.sql"
 
 db-seed: build-backend ## Apply the SQL seeds to the migrated local database
 	$(NBA_SEED) apply
 
 db-fresh: ## Migrate, seed and check a new scratch DB (requires a closed DB_PATH without sidecars)
-	@source backend/bin/scratch-db.sh; \
+	@source backend/scripts/scratch-db.sh; \
 		path="$$DB_PATH"; \
 		if [[ "$(DB_PATH_ORIGIN)" == undefined ]]; then \
 			scratch=$$(scratch_directory nba-seed); \

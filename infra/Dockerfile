@@ -25,7 +25,7 @@ RUN opam install . --locked --deps-only --assume-depexts && \
     opam install . --deps-only --check --assume-depexts
 RUN printf 'linux/%s\n' "$TARGETARCH" >/platform
 COPY backend/ ./
-RUN opam exec -- dune build --profile release bin/main.exe
+RUN opam exec -- dune build --profile release src/bin/main.exe
 
 FROM --platform=$BUILDPLATFORM amazonlinux:2023.12.20261127.0@sha256:3d8551cc614021b91b8079a8924cc32b8e95c556da686740db2ac38dec438987 AS runtime-tools
 ARG TARGETARCH
@@ -43,9 +43,9 @@ RUN case "$TARGETARCH" in \
 
 FROM scratch AS release
 COPY --from=backend /platform /platform
-COPY --from=backend /src/backend/_build/default/bin/main.exe /nba-sim
+COPY --from=backend /src/backend/_build/default/src/bin/main.exe /nba-sim
 COPY --from=frontend /src/frontend/dist /static/
 COPY --from=runtime-tools /tools/cloudflared /cloudflared
 COPY --from=runtime-tools /tools/litestream /litestream
-COPY db/migrations/ /migrations/
+COPY backend/migrations/ /migrations/
 COPY infra/host/ /host/

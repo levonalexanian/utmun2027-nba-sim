@@ -1,11 +1,10 @@
 # Migrations of the database
 
-This folder holds the schema of the app's SQLite database as hand-written SQL migrations. The OCaml backend applies them at start (`backend/migrate`), and `make db-migrate` and `make db-status` run the same code through `nba-sim migrate` and `nba-sim migrate-status`.
+This folder holds the schema of the app's SQLite database as hand-written SQL migrations. The OCaml backend applies them at start (`backend/src/migrate`), and `make db-migrate` and `make db-status` run the same code through `nba-sim migrate` and `nba-sim migrate-status`.
 
 | Path | What |
 | --- | --- |
-| `migrations/<name>/migration.sql` | One migration each, applied in name order. The migrations are the source of truth of the schema. |
-| [`seed/`](seed/README.md) | Opening league data and conventions for writing seed files. |
+| `<name>/migration.sql` | One migration each, applied in name order. The migrations are the source of truth of the schema. |
 
 ## How the backend applies the migrations
 
@@ -170,7 +169,7 @@ Rollback records the restored public day. Injury notices use the game's calendar
 For a simulation, `simDay` records `throughDay`, which can precede the ending checkpoint
 in `after.day` when the batch ends on idle days.
 
-`LeagueTransactionTeam` links every involved team. As in [Feed.entries](../backend/api/feed.ml),
+`LeagueTransactionTeam` links every involved team. As in [Feed.entries](../src/api/feed.ml),
 the public feed requires `isPublic`, no `rolledBackById` and no active reversal targeting
 the entry via `revertsId`. Generated injury notices also require an active source.
 Keep tactics, staff edits, pending bids, rollback and before/after JSON private.
@@ -195,7 +194,7 @@ The live audit rows and team links remain. A private `ROLLBACK` points to the ta
 the rollback in `rolledBackById`. Earlier rows recover their checkpoint flags.
 
 Review `state_tables`, season column restoration, audit link restoration and the
-rollback tests in [the office implementation](../backend/api/office.ml) when changing
+rollback tests in [the office implementation](../src/api/office.ml) when changing
 mutable schema. Retain historical labels and IDs in audit JSON if live entities can disappear.
 
 Enable SQLite foreign keys on every writer connection. The service owns cross-row rules

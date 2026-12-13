@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, utimesSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { launchServer, spawnServer } from "../../bin/test/server.mjs";
+import { launchServer, spawnServer } from "../startup/server.mjs";
 import { prepare, withDatabase } from "./fixture.mjs";
 
 const seed = resolve(process.argv[2]);
@@ -19,7 +19,7 @@ function rehearsal(name, run, { synthetic = true, empty = false } = {}) {
     const fixture = empty ? null : prepare(seed, db, { synthetic });
     const server = await launchServer(executable, {
       ...process.env, ADMIN_TOKEN: token, CREDENTIALS_DIRECTORY: "", APP_ENV: "development",
-      BIND_ADDRESS: "127.0.0.1", DB_PATH: db, MIGRATIONS_DIR: resolve("db/migrations"),
+      BIND_ADDRESS: "127.0.0.1", DB_PATH: db, MIGRATIONS_DIR: resolve("backend/migrations"),
       SNAPSHOT_DIR: snapshots, REQUEST_LOG: "0",
     });
     const api = server.origin + "/api";
@@ -88,7 +88,7 @@ test("Production and network startup enforce the deployment token alphabet", asy
       for (const value of ["weak", "🏀".repeat(8), token + " space", token + "\nline"]) {
         const server = await spawnServer(executable, { ...process.env,
           BIND_ADDRESS: address, ADMIN_TOKEN: value, CREDENTIALS_DIRECTORY: "",
-          DB_PATH: join(dir, "db"), MIGRATIONS_DIR: resolve("db/migrations"),
+          DB_PATH: join(dir, "db"), MIGRATIONS_DIR: resolve("backend/migrations"),
           APP_ENV: address === "0.0.0.0" ? "development" : "production",
         });
         try {

@@ -2,7 +2,15 @@
  (name main)
  (public_name nba-sim)
  (package nba_sim)
+ (modules main)
  (foreign_stubs
   (language c)
   (names static_open))
  (libraries league_api migrate dream lwt lwt.unix unix caqti-driver-sqlite3))
+
+(executable
+ (name nba_seed)
+ (public_name nba-seed)
+ (package nba_sim)
+ (modules nba_seed)
+ (libraries seed sqlite3))

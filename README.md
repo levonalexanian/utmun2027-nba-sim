@@ -7,8 +7,10 @@ The UTMUN 2027 NBA Committee simulation serves league state and League Office wo
 | Folder | What it is |
 |---|---|
 | `frontend/` | The React, TypeScript, and Tailwind web app, built with Vite. |
-| `backend/` | The OCaml server. `api/` handles HTTP, `engine/` runs the simulation, and `migrate/` applies the SQL migrations at startup. |
-| `db/` | The SQLite [schema and migrations](db/README.md) and the [opening seed data](db/seed/README.md). |
+| `backend/src/` | The OCaml server and tools. `api/` handles HTTP, `engine/` runs the simulation, `migrate/` applies the SQL migrations at startup, `seed/` loads and checks the seed data, and `bin/` holds the `nba-sim` and `nba-seed` executables. |
+| `backend/test/` | Backend tests: engine and API unit tests, startup checks and the HTTP API suite. |
+| `backend/migrations/` | The SQLite [schema and migrations](backend/migrations/README.md). |
+| `backend/seed/` | The [opening seed data](backend/seed/README.md). |
 | `infra/` | Cloudflare Tunnel and caching, a small AWS Graviton origin, and continuous SQLite replication and nightly S3 backups. |
 
 ## Getting started
