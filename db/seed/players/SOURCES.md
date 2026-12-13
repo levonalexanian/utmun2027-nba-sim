@@ -129,7 +129,7 @@ checks. To also verify the rotation, build a full scratch database and download
 2025–26 dataset into that scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
 
 ```sh
-python3 prisma/seed/players/check-data.py /tmp/league.db /tmp
+python3 db/seed/players/check-data.py /tmp/league.db /tmp
 ```
 
 The Python check recomputes all 30 opening rotations from published minutes and ESPN starts.

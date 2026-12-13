@@ -1,47 +1,31 @@
 # Migrations of the database
 
-This folder holds the schema of the app's SQLite database and its migrations. The OCaml backend applies the migrations at start (`backend/migrate`). The Prisma CLI generates, deploys and checks migrations locally and in CI. Production uses the backend without Node or a Prisma client.
+This folder holds the schema of the app's SQLite database as hand-written SQL migrations. The OCaml backend applies them at start (`backend/migrate`), and `make db-migrate` and `make db-status` run the same code through `nba-sim migrate` and `nba-sim migrate-status`.
 
 | Path | What |
 | --- | --- |
-| `schema.prisma` | The source of truth of the schema. |
-| `migrations/<name>/migration.sql` | One migration each, applied in name order. `prisma migrate dev` writes them. |
-| `migrations/migration_lock.toml` | Prisma's record of the provider. |
-| `prisma.config.ts` | The settings of the CLI: `DATABASE_URL`. |
-| `package.json`, `package-lock.json` | The pinned Prisma CLI. |
+| `migrations/<name>/migration.sql` | One migration each, applied in name order. The migrations are the source of truth of the schema. |
 | [`seed/`](seed/README.md) | Opening league data and conventions for writing seed files. |
 
 ## How the backend applies the migrations
 
-At each start, in one `BEGIN IMMEDIATE` transaction, the backend applies each migration that the database lacks and records it in Prisma's own table `_prisma_migrations`. It uses the same columns, checksum (the SHA-256 of `migration.sql`) and timestamps (Unix milliseconds) as `prisma migrate deploy`. `prisma migrate status` checks the recorded migration history. Backend startup also compares the applied checksums with the migration files.
+At each start, in one `BEGIN IMMEDIATE` transaction, the backend applies each migration that the database lacks and records it in the `_migrations` table with its checksum (the SHA-256 of `migration.sql`) and timestamps (Unix milliseconds). Backend startup and `make db-status` compare the applied checksums with the migration files.
 
 Startup checks existing migration history before switching to WAL and checks it again inside the transaction. It stops before applying schema or league changes when
 
 - the file of an applied migration changed (its checksum differs);
 - the database has a migration that the backend does not have, such as after a rollback to an older build;
-- `_prisma_migrations` holds a failed migration that nobody resolved.
+- `_migrations` holds a failed migration that nobody resolved.
 
-Never edit a migration that a database has applied. Write a new one. Omit generated
-headings that merely restate the SQL when preparing a new migration.
+Never edit a migration that a database has applied. Write a new one.
 
 ## Change the schema
 
-Levon Alexanian is the migration owner for the schema and parallel build. Implementers can
-propose schema changes in their PRs. The migration owner coordinates the order and is the
-only person who lands migration changes.
-
-1. Edit `schema.prisma`. Generate the migration on a disposable database. Use an absolute
-   `DB_PATH` without URL delimiters (`?`, `#`, `%`) so every tool opens the same file.
-2. Review the generated SQL. Preserve hand-written checks, custom collations, deferred foreign
-   keys, partial indexes, triggers, sequences and `WITHOUT ROWID` during rebuilds.
-3. Deploy the reviewed files to a **different, empty** scratch path. The database used by
-   `db-new` already has the original generated SQL.
-4. Run `make db-fresh` and `make check`.
-
-```sh
-scratch=$(mktemp -d /tmp/nba-migrate.XXXXXXXX)
-make db-new NAME=add_players DB_PATH="$scratch/generate.db"
-```
+1. Run `make db-new NAME=add_players` and write the SQL in the new `migration.sql`.
+2. To rebuild a table, create the new table, copy the rows, drop the old one and rename it.
+   Keep hand-written checks, custom collations, deferred foreign keys, partial indexes,
+   triggers, sequences and `WITHOUT ROWID`. Keep savepoints local to the migration file.
+3. Run `make db-fresh` and `make check`.
 
 ## Season and draft state
 

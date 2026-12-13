@@ -12,12 +12,12 @@ import { availablePorts, launchServer, spawnServer } from "./server.mjs";
 
 const scratch = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
-const migrations = resolve("prisma/migrations");
+const migrations = resolve("db/migrations");
 const migrationNames = readdirSync(migrations, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
-const openingData = readFileSync("prisma/seed/00_league.sql", "utf8");
+const openingData = readFileSync("db/seed/00_league.sql", "utf8");
 const token = "startup-fixture-admin-token-for-tests";
 
 function environment(path, overrides) {
@@ -48,7 +48,7 @@ async function withApp(path, overrides, use, cwd) {
 
 function migrationHistory(db) {
   return db.prepare(
-    "SELECT migration_name AS name FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY migration_name",
+    "SELECT migration_name AS name FROM _migrations WHERE rolled_back_at IS NULL ORDER BY migration_name",
   ).all().map(({ name }) => name);
 }
 
@@ -150,7 +150,7 @@ async function testRejectedMigrations() {
     assert.equal(db.prepare("SELECT label FROM Events").get().label, "child; COMMIT;");
     assert.deepEqual(db.prepare("SELECT id FROM Parent ORDER BY id").all().map(({ id }) => id), [1, 2]);
     const entries = db.prepare(
-      `SELECT *, typeof(started_at) AS startType, typeof(finished_at) AS finishType FROM _prisma_migrations`,
+      `SELECT *, typeof(started_at) AS startType, typeof(finished_at) AS finishType FROM _migrations`,
     ).all();
     for (const entry of entries) {
       const { id, migration_name, checksum, started_at, finished_at } = entry;
@@ -165,7 +165,7 @@ async function testRejectedMigrations() {
   });
 
   const state = () => database(candidate, (db) =>
-    ["sqlite_schema", "_prisma_migrations", "Parent", "Child", "Events"].map((table) =>
+    ["sqlite_schema", "_migrations", "Parent", "Child", "Events"].map((table) =>
       db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()), { readOnly: true });
   const original = state();
   writeMigration(fixture, "03_change", "ALTER TABLE Events ADD COLUMN extra; UPDATE Events SET label='changed';");
@@ -188,22 +188,22 @@ async function testRejectedMigrations() {
   writeMigration(fixture, "01_first", initial);
 
   database(candidate, (db) => db.exec(
-    "INSERT INTO _prisma_migrations (id, checksum, migration_name) VALUES ('failed', '', '02_second')",
+    "INSERT INTO _migrations (id, checksum, migration_name) VALUES ('failed', '', '02_second')",
   ));
   await failedStartup(candidate, overrides, /02_second failed in the database and is not resolved/);
-  database(candidate, (db) => db.exec("UPDATE _prisma_migrations SET rolled_back_at=1 WHERE id='failed'"));
+  database(candidate, (db) => db.exec("UPDATE _migrations SET rolled_back_at=1 WHERE id='failed'"));
   await withApp(candidate, overrides, async () => {
     database(candidate, (db) => assert.deepEqual(migrationHistory(db), ["01_first", "02_second"]));
   });
 
   database(candidate, (db) => db.exec(
-    "INSERT INTO _prisma_migrations (id, checksum, migration_name, finished_at) " +
-    "SELECT 'duplicate', checksum, migration_name, finished_at FROM _prisma_migrations " +
+    "INSERT INTO _migrations (id, checksum, migration_name, finished_at) " +
+    "SELECT 'duplicate', checksum, migration_name, finished_at FROM _migrations " +
     "WHERE migration_name = '02_second' AND rolled_back_at IS NULL",
   ));
   await failedStartup(candidate, overrides, /02_second has duplicate successful history entries/);
   database(candidate, (db) => db.exec(
-    "DELETE FROM _prisma_migrations WHERE id='duplicate' OR migration_name='01_first'",
+    "DELETE FROM _migrations WHERE id='duplicate' OR migration_name='01_first'",
   ));
   await failedStartup(candidate, overrides, /01_first is missing before the applied migration 02_second/);
 
@@ -260,7 +260,7 @@ async function testInvalidCheckpoints(origin, log, path, snapshot, auditId) {
     "UPDATE LeagueTransaction SET snapshotDigest=? WHERE id=?",
   ).run(createHash("sha256").update(bytes).digest("hex"), auditId));
   for (const [sql, diagnostic, databaseOptions] of [
-    ["DELETE FROM _prisma_migrations", /checkpoint has no applied migration history/],
+    ["DELETE FROM _migrations", /checkpoint has no applied migration history/],
     ["PRAGMA ignore_check_constraints=ON; UPDATE LeagueSettings SET popularity=101",
       /CHECK constraint failed in LeagueSettings/],
     [`DROP INDEX Team_abbreviation_key;

@@ -3,12 +3,12 @@ open Caqti_type
 open Engine
 open Test_db
 
-let seed path prisma =
-  let script = input_file prisma "seed/seed.mjs" in
-  ignore (input_file prisma "seed/00_league.sql");
-  ignore (input_file prisma "seed/opening-rosters.tsv");
+let seed path db_dir =
+  let script = input_file db_dir "seed/seed.mjs" in
+  ignore (input_file db_dir "seed/00_league.sql");
+  ignore (input_file db_dir "seed/opening-rosters.tsv");
   List.iter
-    (fun name -> ignore (input_dir prisma ("seed/" ^ name)))
+    (fun name -> ignore (input_dir db_dir ("seed/" ^ name)))
     [ "players"; "prospects"; "free-agents"; "draft-picks" ];
   let env =
     Unix.environment () |> Array.to_list
@@ -219,10 +219,10 @@ let test path =
       Lwt.return_unit)
 
 let () =
-  let prisma = prisma_argument () in
+  let db_dir = db_argument () in
   with_scratch (fun directory ->
       let path = Filename.concat directory "league.db" in
-      migrate path prisma;
-      seed path prisma;
+      migrate path db_dir;
+      seed path db_dir;
       Lwt_main.run (test path));
   print_endline "Real-roster engine calibration passed"

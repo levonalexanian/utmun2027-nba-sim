@@ -1372,7 +1372,7 @@ await test("Restore all mutable tables across an added-column migration", async 
     ).get(checkpoint.auditId).snapshotFile));
     tables = withDatabase(original, (db) => {
       const immutable = new Set(["Team", "Player", "OpeningRosterSpot", "HistoricalSeasonStat", "PlayerRating",
-        "DraftClass", "DraftProspect", "LeagueTransaction", "LeagueTransactionTeam", "_prisma_migrations"]);
+        "DraftClass", "DraftProspect", "LeagueTransaction", "LeagueTransactionTeam", "_migrations"]);
       return new Map(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
         .filter(({ name }) => !immutable.has(name))
         .map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}" ORDER BY 1`).all()]));
@@ -1382,7 +1382,7 @@ await test("Restore all mutable tables across an added-column migration", async 
   }
   const savedBytes = readFileSync(original);
   const migrationsDir = join(scratch, "migrations");
-  cpSync(resolve("prisma/migrations"), migrationsDir, { recursive: true });
+  cpSync(resolve("db/migrations"), migrationsDir, { recursive: true });
   const migration = join(migrationsDir, "99991231000000_checkpoint_fixture");
   mkdirSync(migration);
   writeFileSync(join(migration, "migration.sql"),

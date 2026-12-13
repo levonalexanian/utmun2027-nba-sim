@@ -14,12 +14,11 @@ export DUMP_DIR ?= $(abspath ../local/secrets/dumps)
 export INIT_DB RESTORE_DB RESTORE_REPLICA PLATFORM DEPLOY_ID EXPECTED_EPOCH
 OPAM := opam exec --
 SUBMAKE := $(MAKE)
-PRISMA := cd prisma && ./node_modules/.bin/prisma
+NBA_SIM := backend/_build/default/bin/main.exe
 
 DB_PATH_ORIGIN := $(origin DB_PATH)
-export DB_PATH ?= $(CURDIR)/prisma/dev.db
-export MIGRATIONS_DIR := $(CURDIR)/prisma/migrations
-override export DATABASE_URL := file:$(DB_PATH)
+export DB_PATH ?= $(CURDIR)/db/dev.db
+export MIGRATIONS_DIR := $(CURDIR)/db/migrations
 export ADMIN_TOKEN ?= dev
 export APP_URL ?= http://127.0.0.1:8080
 export SEED_CHECK_MODE ?= partial
@@ -27,10 +26,10 @@ override export NAME := $(value NAME)
 export DEV_HOST ?= 127.0.0.1
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-app install-frontend install-prisma install-backend install-terraform
+.PHONY: help install install-app install-frontend install-backend install-terraform
 .PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api fmt clean
 .PHONY: engine-db-smoke engine-calibration
-.PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
+.PHONY: db-migrate db-status db-new db-seed db-fresh seed-check db-shell db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate
 .PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
@@ -38,15 +37,12 @@ help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
 ##@ Setup
-install-app: install-frontend install-prisma install-backend ## Install local app dependencies
+install-app: install-frontend install-backend ## Install local app dependencies
 
 install: install-app install-terraform ## Install every project dependency
 
 install-frontend: ## Install frontend dependencies
 	npm --prefix frontend ci
-
-install-prisma: ## Install Prisma dependencies
-	npm --prefix prisma ci
 
 install-backend: ## Install backend dependencies
 	opam install ./backend --locked --deps-only --with-test $(if $(filter 1,$(INSTALL_EDITOR_TOOLS)),--with-dev-setup) -y
@@ -99,10 +95,10 @@ check-backend: build-backend ## Build, format-check and test the backend
 	$(MAKE) engine-calibration
 
 engine-db-smoke: ## Run the engine SQLite smoke suite
-	cd backend && $(OPAM) dune exec engine/test/database_test.exe -- "$(CURDIR)/prisma"
+	cd backend && $(OPAM) dune exec engine/test/database_test.exe -- "$(CURDIR)/db"
 
 engine-calibration: ## Run an engine season with the real rosters
-	cd backend && $(OPAM) dune exec engine/test/calibration_test.exe -- "$(CURDIR)/prisma"
+	cd backend && $(OPAM) dune exec engine/test/calibration_test.exe -- "$(CURDIR)/db"
 
 fmt: ## Format the backend and the Terraform
 	cd backend && { $(OPAM) dune fmt || $(OPAM) dune build @fmt; }
@@ -111,37 +107,25 @@ fmt: ## Format the backend and the Terraform
 clean: ## Remove build outputs
 	rm -rf frontend/dist backend/_build
 
-.PHONY: validate-db-path require-prisma
+.PHONY: validate-db-path
 validate-db-path:
 	@[[ "$$DB_PATH" == /* && "$$DB_PATH" != *[?#%]* ]] || { echo 'Use an absolute DB_PATH without URL delimiters (question marks, #, %).' >&2; exit 1; }
 
-require-prisma:
-	@test -x prisma/node_modules/.bin/prisma || { echo 'Run make install-prisma first.' >&2; exit 1; }
+dev dev-backend db-seed db-fresh db-migrate db-status db-shell seed-check: | validate-db-path
 
-dev dev-backend db-seed db-fresh db-migrate db-new db-status db-studio schema-check seed-check: | validate-db-path
-db-migrate db-new db-status db-studio schema-check: | require-prisma
+##@ Database (SQLite at $DB_PATH, default db/dev.db)
+db-migrate: build-backend ## Apply the pending migrations (the backend also does at start)
+	$(NBA_SIM) migrate
 
-##@ Database (SQLite at $DB_PATH, default prisma/dev.db)
-db-migrate: ## Apply the pending migrations with Prisma (the backend also does at start)
-	$(PRISMA) migrate deploy
+db-status: build-backend ## Report pending migrations and reject divergent history
+	$(NBA_SIM) migrate-status
 
-db-status: ## Check migration status and report pending or divergent history
-	$(PRISMA) migrate status
-
-db-new: ## Make a migration with NAME=add_players and an explicit scratch DB_PATH
-	@source backend/bin/scratch-db.sh; \
-		usage='Usage: scratch=$$(mktemp -d) && make db-new NAME=add_players DB_PATH="$$scratch/league.db"'; \
-		if [[ ! "$${NAME:-}" =~ ^[a-z][a-z0-9_]*$$ || "$(DB_PATH_ORIGIN)" == undefined ]]; then \
-			echo "$$usage" >&2; exit 1; \
-		fi; \
-		if ! path=$$(validate_scratch_db "$$DB_PATH"); then \
-			echo "$$usage" >&2; exit 1; \
-		fi; \
-		export DATABASE_URL="file:$$path"; \
-		$(PRISMA) migrate dev --name "$$NAME"
+db-new: ## Start a hand-written migration with NAME=add_players
+	@[[ "$${NAME:-}" =~ ^[a-z][a-z0-9_]*$$ ]] || { echo 'Usage: make db-new NAME=add_players' >&2; exit 1; }
+	@dir=db/migrations/$$(date -u +%Y%m%d%H%M%S)_$$NAME; mkdir -p "$$dir"; touch "$$dir/migration.sql"; echo "Write $$dir/migration.sql"
 
 db-seed: ## Apply the SQL seeds to the migrated local database
-	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs apply
+	node --disable-warning=ExperimentalWarning db/seed/seed.mjs apply
 
 db-fresh: ## Migrate, seed and check a new scratch DB (requires a closed DB_PATH without sidecars)
 	@source backend/bin/scratch-db.sh; \
@@ -154,17 +138,14 @@ db-fresh: ## Migrate, seed and check a new scratch DB (requires a closed DB_PATH
 		path=$$(validate_scratch_db "$$path"); \
 		infra/scripts/scratch-db.py "$$path"
 
-schema-check: ## Compare the live SQLite schema with Prisma
-	$(PRISMA) migrate diff --from-config-datasource --to-schema schema.prisma --exit-code
-
 seed-check: ## Validate present seeds (partial) or all required seeds (full)
-	node --disable-warning=ExperimentalWarning prisma/seed/seed.mjs check
+	node --disable-warning=ExperimentalWarning db/seed/seed.mjs check
 ifeq ($(SEED_CHECK_MODE),full)
-	python3 prisma/seed/players/check-data.py "$$DB_PATH" --database-only
+	python3 db/seed/players/check-data.py "$$DB_PATH" --database-only
 endif
 
-db-studio: ## Browse and edit the data in Prisma Studio (:5555)
-	export DATABASE_URL=$$(node -p 'require("node:url").pathToFileURL(process.env.DB_PATH).href'); $(PRISMA) studio --port 5555 --browser none
+db-shell: ## Open the database in the sqlite3 shell
+	sqlite3 "$$DB_PATH"
 
 db-dump: ## Download an API snapshot into the private dump directory (override with DUMP_DIR)
 	python3 infra/scripts/dump.py "$(DUMP_DIR)"

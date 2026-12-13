@@ -14,7 +14,7 @@ description = "Install dependencies for one area or the whole project"
 shell = "bash -c"
 usage = '''
 arg "[area]" default="all" {
-  choices "all" "app" "frontend" "backend" "prisma" "terraform"
+  choices "all" "app" "frontend" "backend" "terraform"
 }
 '''
 run = """

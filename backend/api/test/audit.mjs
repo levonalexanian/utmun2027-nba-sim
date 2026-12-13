@@ -19,7 +19,7 @@ function rehearsal(name, run, { synthetic = true, empty = false } = {}) {
     const fixture = empty ? null : prepare(seed, db, { synthetic });
     const server = await launchServer(executable, {
       ...process.env, ADMIN_TOKEN: token, CREDENTIALS_DIRECTORY: "", APP_ENV: "development",
-      BIND_ADDRESS: "127.0.0.1", DB_PATH: db, MIGRATIONS_DIR: resolve("prisma/migrations"),
+      BIND_ADDRESS: "127.0.0.1", DB_PATH: db, MIGRATIONS_DIR: resolve("db/migrations"),
       SNAPSHOT_DIR: snapshots, REQUEST_LOG: "0",
     });
     const api = server.origin + "/api";
@@ -88,7 +88,7 @@ test("Production and network startup enforce the deployment token alphabet", asy
       for (const value of ["weak", "🏀".repeat(8), token + " space", token + "\nline"]) {
         const server = await spawnServer(executable, { ...process.env,
           BIND_ADDRESS: address, ADMIN_TOKEN: value, CREDENTIALS_DIRECTORY: "",
-          DB_PATH: join(dir, "db"), MIGRATIONS_DIR: resolve("prisma/migrations"),
+          DB_PATH: join(dir, "db"), MIGRATIONS_DIR: resolve("db/migrations"),
           APP_ENV: address === "0.0.0.0" ? "development" : "production",
         });
         try {

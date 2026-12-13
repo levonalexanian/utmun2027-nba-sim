@@ -31,7 +31,7 @@ def rebuild(path, stage_dir):
     ensure_closed(path)
     with tempfile.TemporaryDirectory(prefix=".nba-db-", dir=stage_dir) as stage:
         candidate = Path(stage, "league.db")
-        for targets in (["db-migrate"], ["db-seed"], ["schema-check", "seed-check"]):
+        for targets in (["db-migrate"], ["db-seed"], ["db-status", "seed-check"]):
             subprocess.run(["make", *targets, f"DB_PATH={candidate}"], check=True)
         inspect(candidate)
         inspect(path)

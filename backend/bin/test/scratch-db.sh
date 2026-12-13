@@ -27,7 +27,7 @@ reject() {
 db="$scratch/explicit.db"
 repo=$PWD
 [[ $(cd "$scratch" && validate_scratch_db "$db") == "$db" ]]
-(cd "$scratch" && RUNNER_TEMP="$repo/prisma" reject validate_scratch_db "$repo/prisma/dev.db")
+(cd "$scratch" && RUNNER_TEMP="$repo/db" reject validate_scratch_db "$repo/db/dev.db")
 RUNNER_TEMP="$scratch" reject validate_scratch_db /etc/outside.db
 mkdir "$scratch/directory.db" "$scratch/parent"
 for path in relative.db "$scratch/invalid.sqlite" "$scratch/directory.db" "$scratch/absent/file.db"; do
@@ -45,7 +45,7 @@ done
 
 printf 'preserve\n' > "$scratch/target"
 cp "$scratch/target" "$db"
-reject make db-new NAME=check_path DB_PATH="$db?x=copy.db"
+reject make db-status DB_PATH="$db?x=copy.db"
 grep -Fq 'Use an absolute DB_PATH without URL delimiters' "$scratch/output"
 cmp "$scratch/target" "$db"
 rm "$db"

@@ -21,7 +21,7 @@ let sqlite operation run =
     fail "%s: %s" operation message
 
 let create_migrations_table =
-  {|CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
+  {|CREATE TABLE IF NOT EXISTS "_migrations" (
     "id"                    TEXT PRIMARY KEY NOT NULL,
     "checksum"              TEXT NOT NULL,
     "finished_at"           DATETIME,
@@ -115,10 +115,10 @@ module Names = Set.Make (String)
 module Checksums = Map.Make (String)
 
 let read_history db =
-  let operation = "read _prisma_migrations" in
+  let operation = "read _migrations" in
   with_statement db operation
     {|SELECT migration_name, checksum, finished_at IS NOT NULL, rolled_back_at IS NOT NULL
-      FROM "_prisma_migrations"|}
+      FROM "_migrations"|}
     (fun stmt ->
       let rec rows entries =
         match Sqlite3.step stmt with
@@ -152,7 +152,8 @@ let pending_migrations db migrations =
         else if not entry.finished then
           fail
             "the migration %s failed in the database and is not resolved: \
-             repair the database, then mark it with prisma migrate resolve"
+             repair the database, then delete or mark its history row as \
+             rolled back"
             name
         else if Names.mem name applied_names then
           fail "the migration %s has duplicate successful history entries" name
@@ -190,7 +191,7 @@ let pending_migrations db migrations =
 let record_migration db (migration : migration) ~id ~started =
   let operation = "record " ^ migration.name in
   with_statement db operation
-    {|INSERT INTO "_prisma_migrations"
+    {|INSERT INTO "_migrations"
         (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
       VALUES (?1, ?2, ?3, ?4, ?5, 1)|}
     (fun stmt ->
@@ -219,18 +220,18 @@ let journal_mode db operation sql =
   | Sqlite3.Rc.BUSY -> raise Wal_busy
   | rc -> bad_rc db operation rc
 
-let preflight_history db migrations =
+let has_history db =
   let operation = "check for migration history" in
-  let exists =
-    with_statement db operation
-      "SELECT 1 FROM sqlite_schema WHERE type='table' AND \
-       name='_prisma_migrations'" (fun stmt ->
-        match Sqlite3.step stmt with
-        | Sqlite3.Rc.ROW -> true
-        | Sqlite3.Rc.DONE -> false
-        | rc -> bad_rc db operation rc)
-  in
-  if exists then ignore (pending_migrations db migrations)
+  with_statement db operation
+    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='_migrations'"
+    (fun stmt ->
+      match Sqlite3.step stmt with
+      | Sqlite3.Rc.ROW -> true
+      | Sqlite3.Rc.DONE -> false
+      | rc -> bad_rc db operation rc)
+
+let preflight_history db migrations =
+  if has_history db then ignore (pending_migrations db migrations)
 
 let enable_wal path migrations on_busy =
   let operation = "enable WAL for " ^ path in
@@ -340,11 +341,11 @@ let run_with_journal_hook ~on_journal_busy ~db_path ~migrations_dir =
   enable_wal db_path migrations on_journal_busy;
   with_database db_path (fun db ->
       Sqlite3.busy_timeout db 5000;
-      (* Prisma rebuilds tables with foreign keys disabled outside the transaction. *)
+      (* Table rebuilds need foreign keys disabled outside the transaction. *)
       exec db "disable foreign key enforcement for table rebuilds"
         "PRAGMA foreign_keys=OFF";
       transaction db (fun () ->
-          exec db "create _prisma_migrations" create_migrations_table;
+          exec db "create _migrations" create_migrations_table;
           let pending = pending_migrations db migrations in
           let applied_names =
             List.map
@@ -360,3 +361,28 @@ let run_with_journal_hook ~on_journal_busy ~db_path ~migrations_dir =
           { applied_names; head }))
 
 let run = run_with_journal_hook ~on_journal_busy:(fun () -> ())
+
+type status = { applied : string list; pending : string list }
+
+let status ~db_path ~migrations_dir =
+  let migrations = read_migrations migrations_dir in
+  if not (Sys.file_exists db_path) then fail "%s does not exist" db_path;
+  with_database db_path (fun db ->
+      let pending =
+        if has_history db then pending_migrations db migrations else migrations
+      in
+      let pending = List.map (fun migration -> migration.name) pending in
+      let applied =
+        List.filter_map
+          (fun { name; _ } -> if List.mem name pending then None else Some name)
+          migrations
+      in
+      { applied; pending })
+
+let use_rollback_journal ~db_path =
+  with_database db_path (fun db ->
+      Sqlite3.busy_timeout db 5000;
+      match journal_mode db "disable WAL" "PRAGMA journal_mode=DELETE" with
+      | "delete" -> ()
+      | mode -> fail "disable WAL: SQLite returned journal mode %s" mode
+      | exception Wal_busy -> fail "disable WAL: database is locked")
