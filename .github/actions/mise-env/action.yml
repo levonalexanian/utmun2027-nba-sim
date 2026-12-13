@@ -43,8 +43,7 @@ runs:
       run: |
         case "$JOB" in
           frontend) tools=node areas=frontend ;;
-          database) tools="node python" areas=prisma ;;
-          backend) tools="node python opam" areas="backend prisma" ;;
+          backend) tools="node python opam" areas=backend ;;
           terraform) tools=terraform areas= ;;
           *) printf 'Unknown job %q\n' "$JOB" >&2; exit 1 ;;
         esac
@@ -69,11 +68,11 @@ runs:
         key: opam-switch-v2-ubuntu-24.04-${{ runner.arch }}-${{ steps.plan.outputs.opam }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked') }}
 
     - name: Cache npm downloads
-      if: steps.plan.outputs.areas != ''
+      if: contains(steps.plan.outputs.areas, 'frontend')
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.npm/_cacache
-        key: npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-${{ contains(steps.plan.outputs.areas, 'frontend') && hashFiles('frontend/package-lock.json') || '' }}-${{ contains(steps.plan.outputs.areas, 'prisma') && hashFiles('prisma/package-lock.json') || '' }}
+        key: npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-${{ hashFiles('frontend/package-lock.json') }}
 
     - name: Cache frontend dependencies
       if: contains(steps.plan.outputs.areas, 'frontend')
@@ -82,14 +81,6 @@ runs:
       with:
         path: frontend/node_modules
         key: npm-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json') }}
-
-    - name: Cache Prisma dependencies
-      if: contains(steps.plan.outputs.areas, 'prisma')
-      id: prisma-cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: prisma/node_modules
-        key: npm-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-prisma-${{ hashFiles('prisma/package-lock.json', 'prisma/package.json') }}
 
     - name: Cache Dune build outputs
       if: contains(steps.plan.outputs.areas, 'backend')
@@ -106,10 +97,9 @@ runs:
       env:
         AREAS: ${{ steps.plan.outputs.areas }}
         FRONTEND_CACHE_HIT: ${{ steps.frontend-cache.outputs.cache-hit }}
-        PRISMA_CACHE_HIT: ${{ steps.prisma-cache.outputs.cache-hit }}
       run: |
         for area in $AREAS; do
-          if [[ $area == frontend && $FRONTEND_CACHE_HIT == true || $area == prisma && $PRISMA_CACHE_HIT == true ]]; then continue; fi
+          if [[ $area == frontend && $FRONTEND_CACHE_HIT == true ]]; then continue; fi
           mise run --skip-tools setup "$area"
         done
 

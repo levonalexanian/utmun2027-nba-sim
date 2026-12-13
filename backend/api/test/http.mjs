@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 
 import { launchServer } from "../../bin/test/server.mjs";
 
-const migrations = resolve("prisma/migrations");
+const migrations = resolve("db/migrations");
 const token = "nba-api-rehearsal-fixture-token-for-http";
 
 const environment = { ...process.env };

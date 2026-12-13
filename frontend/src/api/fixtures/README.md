@@ -17,7 +17,7 @@ Run this from the repository root in Bash with two unused loopback ports. Set `T
   make build-backend
   make db-fresh DB_PATH="$scratch/opening.db" SEED_CHECK_MODE=full
   export ADMIN_TOKEN=$(node -p 'crypto.randomUUID()')
-  export BIND_ADDRESS=127.0.0.1 MIGRATIONS_DIR="$PWD/prisma/migrations"
+  export BIND_ADDRESS=127.0.0.1 MIGRATIONS_DIR="$PWD/db/migrations"
   start_league() {
     DB_PATH="$scratch/$1.db" SNAPSHOT_DIR="$scratch/$1-snapshots" PORT="$2" \
       ./backend/_build/default/bin/main.exe >"$scratch/$1.log" 2>&1 &

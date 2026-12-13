@@ -286,7 +286,12 @@ let static_routes db_path =
         Dream.head "/**" serve;
       ]
 
-let () =
+let db_path () =
+  let path = required "DB_PATH" in
+  if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
+  else path
+
+let serve () =
   let port = port () in
   let address = bind_address port in
   let auth =
@@ -295,11 +300,7 @@ let () =
     | exception Failure message ->
         startup_error "League Office authentication" message
   in
-  let path = required "DB_PATH" in
-  let db_path =
-    if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
-    else path
-  in
+  let db_path = db_path () in
   let migrations_dir = required "MIGRATIONS_DIR" in
   let routes =
     match League_api.routes ~auth ~db_path ~migrations_dir with
@@ -311,3 +312,31 @@ let () =
   Dream.run ~interface:address ~port
   @@ (if Sys.getenv_opt "REQUEST_LOG" = Some "0" then Fun.id else Dream.logger)
   @@ Dream.router routes
+
+let migrate_status () =
+  match
+    Migrate.status ~db_path:(db_path ())
+      ~migrations_dir:(required "MIGRATIONS_DIR")
+  with
+  | { applied; pending = [] } ->
+      Printf.printf "Up to date with %d applied migrations.\n"
+        (List.length applied)
+  | { pending; _ } ->
+      List.iter (Printf.printf "Pending: %s\n") pending;
+      exit 1
+  | exception Migrate.Error message ->
+      startup_error "Cannot read the migration history" message
+
+let () =
+  match List.tl (Array.to_list Sys.argv) with
+  | [] -> serve ()
+  | [ "migrate" ] -> (
+      let db_path = db_path () in
+      migrate ~db_path ~migrations_dir:(required "MIGRATIONS_DIR");
+      try Migrate.use_rollback_journal ~db_path
+      with Migrate.Error message ->
+        startup_error "Cannot migrate the database" message)
+  | [ "migrate-status" ] -> migrate_status ()
+  | _ ->
+      prerr_endline "Usage: nba-sim [migrate | migrate-status]";
+      exit 2

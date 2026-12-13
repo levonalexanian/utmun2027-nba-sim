@@ -11,3 +11,10 @@ val run_with_journal_hook :
   result
 
 val inspect_checkpoint : db_path:string -> migrations_dir:string -> bool
+
+type status = { applied : string list; pending : string list }
+
+val status : db_path:string -> migrations_dir:string -> status
+
+val use_rollback_journal : db_path:string -> unit
+(** Leaves a closed database without WAL sidecars for offline tools. *)

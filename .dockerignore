@@ -25,8 +25,7 @@
 !frontend/vite.config.ts
 !frontend/src/**
 !frontend/public/**
-!prisma/migrations/migration_lock.toml
-!prisma/migrations/*/migration.sql
+!db/migrations/*/migration.sql
 !infra/Dockerfile
 !infra/host/ops.sh
 !infra/host/validate-release.sh

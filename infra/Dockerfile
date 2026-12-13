@@ -47,5 +47,5 @@ COPY --from=backend /src/backend/_build/default/bin/main.exe /nba-sim
 COPY --from=frontend /src/frontend/dist /static/
 COPY --from=runtime-tools /tools/cloudflared /cloudflared
 COPY --from=runtime-tools /tools/litestream /litestream
-COPY prisma/migrations/ /migrations/
+COPY db/migrations/ /migrations/
 COPY infra/host/ /host/

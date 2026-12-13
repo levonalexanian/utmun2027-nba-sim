@@ -20,15 +20,6 @@ updates:
     groups:
       frontend:
         patterns: ["*"]
-  - package-ecosystem: npm
-    directory: /prisma
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      prisma:
-        patterns: ["*"]
   - package-ecosystem: terraform
     directory: /infra/terraform
     schedule:

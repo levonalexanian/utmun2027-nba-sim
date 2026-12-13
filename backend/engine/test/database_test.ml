@@ -3,8 +3,8 @@ open Caqti_request.Infix
 open Caqti_type
 open Test_db
 
-let fixture db_path prisma =
-  migrate db_path prisma;
+let fixture db_path db_dir =
+  migrate db_path db_dir;
   let db = Sqlite3.db_open db_path in
   Fun.protect
     ~finally:(fun () ->
@@ -13,7 +13,7 @@ let fixture db_path prisma =
     (fun () ->
       let league =
         In_channel.with_open_text
-          (input_file prisma "seed/00_league.sql")
+          (input_file db_dir "seed/00_league.sql")
           In_channel.input_all
       in
       sqlite_exec db "PRAGMA foreign_keys = ON";
@@ -1492,7 +1492,7 @@ let effective_contracts { db; exec; snapshot; assert_sql_int; _ } =
 
 let () =
   Printexc.record_backtrace true;
-  let prisma = prisma_argument () in
+  let db_dir = db_argument () in
   let scenarios =
     [
       ("SQLite modes", connection_modes);
@@ -1513,7 +1513,7 @@ let () =
         match
           with_scratch (fun directory ->
               let path = Filename.concat directory "league.db" in
-              fixture path prisma;
+              fixture path db_dir;
               Lwt_main.run (with_scenario directory path (test directory)))
         with
         | () -> None
