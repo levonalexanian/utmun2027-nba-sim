@@ -1,5 +1,0 @@
-(executable
- (name nba_seed)
- (public_name nba-seed)
- (package nba_sim)
- (libraries seed sqlite3))

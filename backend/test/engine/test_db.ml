@@ -59,7 +59,7 @@ let check_audit_kinds db_path =
 let db_argument () =
   match Array.to_list Sys.argv with
   | [ _; path ] -> path
-  | _ -> failwith "Pass the database directory as the sole argument"
+  | _ -> failwith "Pass the backend directory as the sole argument"
 
 let fixture_key name = Digest.(string name |> to_hex) ^ ".db"
 let connection path = Caqti_lwt_unix.connect (Engine.Sqlite_path.uri path)

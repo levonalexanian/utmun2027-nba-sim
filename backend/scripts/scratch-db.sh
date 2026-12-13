@@ -36,7 +36,7 @@ validate_scratch_db() {
 			;;
 	esac
 	path="$dir/${path##*/}"
-	if [[ ! -d $dir || $path == "$(scratch_realpath -m "$nba_scratch_project/db/dev.db")" ]]; then
+	if [[ ! -d $dir || $path == "$(scratch_realpath -m "$nba_scratch_project/backend/dev.db")" ]]; then
 		echo 'Use a scratch DB_PATH with an existing parent directory' >&2
 		return 1
 	fi

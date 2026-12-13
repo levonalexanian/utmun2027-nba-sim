@@ -1382,7 +1382,7 @@ await test("Restore all mutable tables across an added-column migration", async 
   }
   const savedBytes = readFileSync(original);
   const migrationsDir = join(scratch, "migrations");
-  cpSync(resolve("db/migrations"), migrationsDir, { recursive: true });
+  cpSync(resolve("backend/migrations"), migrationsDir, { recursive: true });
   const migration = join(migrationsDir, "99991231000000_checkpoint_fixture");
   mkdirSync(migration);
   writeFileSync(join(migration, "migration.sql"),

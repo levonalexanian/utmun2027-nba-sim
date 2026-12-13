@@ -107,7 +107,7 @@ Keep the Cup semifinals.
 
 Download `per100.csv` and `box_scores.csv` from the pinned dataset into a directory, then run
 `make seed-rotation ROTATION_SOURCES=/that/directory` to verify the order against them. Run
-`backend/_build/default/seed/bin/nba_seed.exe rotation --source-dir /that/directory` with `SEED_DIR`
+`backend/_build/default/src/bin/nba_seed.exe rotation --source-dir /that/directory` with `SEED_DIR`
 set to print the regenerated manifest for review. The command takes team membership from the
 manifest, which follows the Character Guide.
 
@@ -171,7 +171,7 @@ payroll exceeds the cap, bring the totals to the dais. Record an approved openin
 
 ### Ratings
 
-The executable formulas are in [`ratings.ml`](../../backend/seed/ratings.ml). Use 2021–22 through 2025–26
+The executable formulas are in [`ratings.ml`](../src/seed/ratings.ml). Use 2021–22 through 2025–26
 season weights **0.2, 0.4, 0.6, 0.8, 1.0**. Select one total per season, `TOT` if the
 player played for multiple teams. Missing seasons contribute no counting totals. Let `W(field)`
 be the sum of each season's total for that field multiplied by its weight. Use:

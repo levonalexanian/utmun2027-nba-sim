@@ -1,5 +1,5 @@
 set -euo pipefail
-source backend/bin/scratch-db.sh
+source backend/scripts/scratch-db.sh
 
 scratch=$(RUNNER_TEMP="$1" scratch_directory nba-scratch-tests)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -27,7 +27,7 @@ reject() {
 db="$scratch/explicit.db"
 repo=$PWD
 [[ $(cd "$scratch" && validate_scratch_db "$db") == "$db" ]]
-(cd "$scratch" && RUNNER_TEMP="$repo/db" reject validate_scratch_db "$repo/db/dev.db")
+(cd "$scratch" && RUNNER_TEMP="$repo/backend" reject validate_scratch_db "$repo/backend/dev.db")
 RUNNER_TEMP="$scratch" reject validate_scratch_db /etc/outside.db
 mkdir "$scratch/directory.db" "$scratch/parent"
 for path in relative.db "$scratch/invalid.sqlite" "$scratch/directory.db" "$scratch/absent/file.db"; do

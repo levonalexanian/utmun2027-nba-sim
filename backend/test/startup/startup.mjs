@@ -7,17 +7,17 @@ import { connect } from "node:net";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { withDatabase as database } from "../../api/test/fixture.mjs";
+import { withDatabase as database } from "../api/fixture.mjs";
 import { availablePorts, launchServer, spawnServer } from "./server.mjs";
 
 const scratch = resolve(process.argv[2]);
 const executable = resolve(process.argv[3]);
-const migrations = resolve("db/migrations");
+const migrations = resolve("backend/migrations");
 const migrationNames = readdirSync(migrations, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
-const openingData = readFileSync("db/seed/00_league.sql", "utf8");
+const openingData = readFileSync("backend/seed/00_league.sql", "utf8");
 const token = "startup-fixture-admin-token-for-tests";
 
 function environment(path, overrides) {

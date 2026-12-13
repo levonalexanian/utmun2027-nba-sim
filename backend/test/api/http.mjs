@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 
-import { launchServer } from "../../bin/test/server.mjs";
+import { launchServer } from "../startup/server.mjs";
 
-const migrations = resolve("db/migrations");
+const migrations = resolve("backend/migrations");
 const token = "nba-api-rehearsal-fixture-token-for-http";
 
 const environment = { ...process.env };
