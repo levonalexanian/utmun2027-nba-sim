@@ -81,7 +81,7 @@ check-api: build-backend ## Verify migrations, startup and the HTTP API on a scr
 		backend/_build/default/test/startup/startup_test.exe "$$scratch" $(NBA_SIM); \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/league.db"; \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/backend.db"; \
-		node --disable-warning=ExperimentalWarning backend/test/api/audit.mjs "$$scratch/league.db" backend/_build/default/src/bin/main.exe; \
+		backend/_build/default/test/api/audit_test.exe "$$scratch/league.db" $(NBA_SIM); \
 		node --disable-warning=ExperimentalWarning backend/test/api/integration.mjs "$$scratch/league.db" backend/_build/default/src/bin/main.exe
 
 check-frontend: ## Lint, check formatting, test, typecheck and build the frontend

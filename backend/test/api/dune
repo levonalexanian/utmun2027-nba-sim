@@ -1,3 +1,9 @@
 (tests
  (names db_test http_test)
+ (modules db_test http_test)
  (libraries caqti-driver-sqlite3 dream league_api lwt.unix))
+
+(executable
+ (name audit_test)
+ (modules audit_test)
+ (libraries harness seed cohttp lwt lwt.unix sqlite3 unix yojson))
