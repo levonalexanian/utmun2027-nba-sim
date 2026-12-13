@@ -1,7 +1,0 @@
-rules:
-  self-repository:
-    disable: true # actionlint 1.7.12 cannot parse the `$/` syntax.
-  unpinned-uses:
-    config:
-      policies:
-        "*": hash-pin
