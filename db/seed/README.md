@@ -49,7 +49,7 @@ generator reads those rows and URLs in SQL files outside the free-agent pool. Us
 tables is excluded. Shared rankings and the published pick order are indexed by year.
 The Character Guide defines opening assignments and committee pick terms.
 
-Rebuild [sources.tsv](sources.tsv) with `node db/seed/provenance.mjs > /tmp/nba-seed-sources.tsv`
+Rebuild [sources.tsv](sources.tsv) with `make seed-sources > /tmp/nba-seed-sources.tsv`
 and copy the reviewed output into place. Full mode compares every expected citation list,
 including shared rows, and rejects orphaned keys. Partial mode checks the selected files
 and their shared references. These checks compare citations without fetching the pages.
@@ -105,10 +105,11 @@ and 962 minutes respectively. Exclude ESPN game `401809839`, the Spurs–Knicks 
 Keep the Cup semifinals.
 [NBA Stats totals and ESPN box scores](https://github.com/ismayc/nba-season-data/tree/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26)
 
-Run `python3 db/seed/rotation.py --check` to verify the order against the pinned CSVs.
-Omit `--check` to print the regenerated manifest for review. The command takes team
-membership from the manifest, which follows the Character Guide. Use `--source-dir`
-with a directory containing `per100.csv` and `box_scores.csv` for an offline run.
+Download `per100.csv` and `box_scores.csv` from the pinned dataset into a directory, then run
+`make seed-rotation ROTATION_SOURCES=/that/directory` to verify the order against them. Run
+`backend/_build/default/seed/bin/nba_seed.exe rotation --source-dir /that/directory` with `SEED_DIR`
+set to print the regenerated manifest for review. The command takes team membership from the
+manifest, which follows the Character Guide.
 
 ## Historical statistics
 
@@ -170,7 +171,7 @@ payroll exceeds the cap, bring the totals to the dais. Record an approved openin
 
 ### Ratings
 
-The executable formulas are in [`ratings.mjs`](ratings.mjs). Use 2021–22 through 2025–26
+The executable formulas are in [`ratings.ml`](../../backend/seed/ratings.ml). Use 2021–22 through 2025–26
 season weights **0.2, 0.4, 0.6, 0.8, 1.0**. Select one total per season, `TOT` if the
 player played for multiple teams. Missing seasons contribute no counting totals. Let `W(field)`
 be the sum of each season's total for that field multiplied by its weight. Use:

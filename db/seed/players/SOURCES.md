@@ -124,14 +124,13 @@ Filter to `lg = NBA`, `g > 0` and ending year `season <= 2021`. Omit zero counts
 The audit adds distinct seasons with appearances from the five seeded years.
 
 `make seed-check SEED_CHECK_MODE=full` runs the offline player, prospect and draft-pick
-checks. To also verify the rotation, build a full scratch database and download
-`per100.csv` and `box_scores.csv` from the pinned
-2025–26 dataset into that scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
+checks. To also verify the rotation, download `per100.csv` and `box_scores.csv` from the pinned
+2025–26 dataset into a scratch directory. [NBA totals](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/per100.csv) · [ESPN box scores](https://raw.githubusercontent.com/ismayc/nba-season-data/b5b96b7dd49c9ffce1fee5ab23b7337de4ae612b/data/2025-26/box_scores.csv)
 
 ```sh
-python3 db/seed/players/check-data.py /tmp/league.db /tmp
+make seed-rotation ROTATION_SOURCES=/tmp
 ```
 
-The Python check recomputes all 30 opening rotations from published minutes and ESPN starts.
-It also checks selected player facts, known prospect ages, the three pinned boards, linked protections
+The rotation check recomputes all 30 opening rotations from published minutes and ESPN starts.
+The full seed check also checks selected player facts, known prospect ages, the three pinned boards, linked protections
 and the published 2026 picks. The partial seed check validates the loaded database against the SQL.
