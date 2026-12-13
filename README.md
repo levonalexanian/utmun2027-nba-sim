@@ -1,6 +1,6 @@
 # UTMUN 2027 NBA Simulation
 
-The UTMUN 2027 NBA Committee simulation serves league state and League Office workflows through its [HTTP API](docs/api.md). The [simulation engine](docs/simulation.md) runs the committee's seasons, drafts, and games. The [browser app](frontend/README.md) gives delegates read-only league pages at `/`, the dais controls at `/office`, and the room a projector view at `/screen/standings`.
+The UTMUN 2027 NBA Committee simulation serves league state and League Office workflows through its HTTP API. The simulation engine runs the committee's seasons, drafts, and games. The [browser app](frontend/README.md) gives delegates read-only league pages at `/`, the dais controls at `/office`, and the room a projector view at `/screen/standings`.
 
 ## Layout
 
@@ -13,7 +13,7 @@ The UTMUN 2027 NBA Committee simulation serves league state and League Office wo
 
 ## Getting started
 
-`mise.toml` pins the project tools, including Node.js 26 LTS for the frontend and database tooling. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev). The same packages are listed in the [workspace setup script](.cursor/install.sh).
+`mise.toml` pins the project tools, including Node.js 26 LTS for the frontend and database tooling. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev).
 
 ```sh
 sudo apt-get update
@@ -40,7 +40,7 @@ make db-seed
 make dev
 ```
 
-For app-only development, use `mise run setup app` to skip the Terraform plugin downloads.
+For app-only development, use `mise run setup app` to skip the Terraform provider downloads.
 
 `mise run setup` creates an OCaml 5.3.0 switch in `_opam/` and installs the locked backend dependencies and project tools. Use `make help` to list commands. With `make dev` running, open `http://127.0.0.1:5173` and run `curl --fail http://127.0.0.1:5173/api/status`. A fresh league returns HTTP 200 with `seasonYear: 2026` and phase `EXPANSION_DRAFT`.
 
@@ -62,25 +62,12 @@ Keep savepoints local to their migration file. The backend owns the outer transa
 
 `make db-dump` writes a private admin dump under project-level `local/secrets/dumps/`. Set `DUMP_DIR` to choose another destination. Export the target's `ADMIN_TOKEN` from its private credential file before running `make db-dump APP_URL=https://nba.example.org`. Remote URLs require HTTPS. Loopback URLs can use HTTP.
 
-The [repository ruleset](.github/rulesets/ci-passed.json) specifies merge commits, a pull request, and successful CI, TruffleHog and CodeQL jobs against current main. Wait for the named jobs to run on a PR before requiring them. A successful analysis job does not itself enforce an alert severity threshold. An administrator can import it from **Settings → Rules → Rulesets → New ruleset → Import a ruleset** on first setup. When the JSON changes, update the existing active ruleset through settings or the Rulesets API. Check its live configuration without changing it with the following commands. [GitHub ruleset management](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)
-
-```sh
-ruleset_id=$(gh api 'repos/{owner}/{repo}/rulesets' --jq '.[] | select(.name == "ci-passed") | .id')
-gh api "repos/{owner}/{repo}/rulesets/$ruleset_id" |
-  jq -e --slurpfile expected .github/rulesets/ci-passed.json '
-    def policy:
-      {name, enforcement, target, bypass_actors, conditions, rules}
-      | .rules |= (sort_by(.type) | map(
-          if .type == "required_status_checks" then
-            .parameters |= (.do_not_enforce_on_create //= false | .required_status_checks |= sort_by(.context))
-          else . end));
-    policy == ($expected[0] | policy)'
-```
-
-Run `mise run lint-workflows` to test the CI policy locally. Update the Node version in `mise.toml` and the pinned frontend image in `infra/Dockerfile` together.
+Update the Node version in `mise.toml` and the pinned frontend image in `infra/Dockerfile` together.
 
 ## Hosting
 
-The production origin serves the Vite build and API through Cloudflare. Run `make install-terraform` to initialize providers and plugins before running the credential-free `make tf-validate`. For the first deployment, prepare the full opening database with private season seeds and pass it as `RESTORE_DB` with `EXPECTED_EPOCH=none` on an empty origin. Follow the [provisioning runbook](docs/infra.md#provision-and-deploy).
+The production origin serves the Vite build and API through Cloudflare Tunnel from a small AWS Graviton instance, with Litestream replication and nightly S3 snapshots. Terraform state lives in project-level `local/secrets/nba-infra.tfstate`. Run `make tf-validate` to check the configuration without credentials.
 
-For subsequent deployments, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot, and `make restore BACKUP=snapshots/EXACT-KEY.db OUT=/absolute/project/local/secrets/recovered.db` downloads and verifies a chosen backup locally. See the [recovery runbook](docs/infra.md#backup-and-recovery).
+Copy `infra/terraform/.env.example` to `../local/secrets/nba-infra.env` and fill it in. Then run `make tf-init && make tf-plan`, review the plan, and run `make tf-apply` and `make configure-secrets`. For the first deployment, prepare the full opening database with private season seeds and pass it as `RESTORE_DB` with `EXPECTED_EPOCH=none` on an empty origin.
+
+For subsequent deployments, `make release && make deploy` builds and rolls out an ARM64 bundle. `make backup` takes an immediate S3 snapshot, and `make restore BACKUP=snapshots/EXACT-KEY.db OUT=/absolute/project/local/secrets/recovered.db` downloads and verifies a chosen backup locally.

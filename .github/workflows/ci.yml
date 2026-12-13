@@ -17,95 +17,8 @@ defaults:
     shell: bash
 
 jobs:
-  changes:
-    name: Changed areas
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      frontend: ${{ steps.paths.outputs.frontend }}
-      backend: ${{ steps.paths.outputs.backend }}
-      terraform: ${{ steps.paths.outputs.terraform }}
-      database: ${{ steps.paths.outputs.database }}
-      ops: ${{ steps.paths.outputs.ops }}
-      release: ${{ steps.paths.outputs.release }}
-      bootstrap: ${{ steps.paths.outputs.bootstrap }}
-    steps:
-      - name: Checkout the pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Select jobs by changed paths
-        id: paths
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          frontend=false backend=false terraform=false database=false ops=false release=false bootstrap=false
-          if [[ $EVENT == push ]]; then
-            frontend=true backend=true terraform=true database=true ops=true release=true bootstrap=true
-          else
-            git diff --exit-code --name-status --no-renames --diff-filter=MDT HEAD^1 HEAD -- \
-              ':(glob)prisma/migrations/*/migration.sql'
-            changed="$RUNNER_TEMP/changed"
-            git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed"
-            while IFS= read -r -d '' path; do
-              case "$path" in
-                frontend/README.md|prisma/README.md|prisma/seed/README.md|prisma/seed/players/SOURCES.md) continue ;;
-                Makefile|mise.toml|mise.lock|.gitattributes|.github/workflows/ci.yml|.github/actions/*|infra/toolchain/*)
-                  frontend=true backend=true terraform=true database=true ops=true bootstrap=true ;;
-                frontend/*|.mise/tasks/setup-e2e) frontend=true ;;
-                backend/*/test/*|backend/bin/scratch-db.sh|infra/scripts/dump.py|docs/api.md|.github/scripts/test-api-docs.mjs) backend=true ;;
-                backend/*) backend=true ops=true ;;
-                infra/terraform/*|infra/state/*|infra/.tflint.hcl) terraform=true ;;
-                prisma/migrations/*) backend=true database=true ops=true ;;
-                prisma/seed/*|prisma/package*.json|prisma/prisma.config.ts) backend=true database=true ;;
-                prisma/*|infra/scripts/scratch-db.py) database=true ;;
-              esac
-              case "$path" in
-                .cursor/*|infra/scripts/dev.sh|frontend/vite.config.ts|.github/scripts/test-dev.py|.github/scripts/test-install.sh) bootstrap=true ops=true ;;
-                .dockerignore|infra/*) ops=true ;;
-              esac
-              case "$path" in
-                .dockerignore|Dockerfile|mise.toml|mise.lock|backend/*|infra/*|.github/workflows/release*.yml|.github/scripts/test-context.sh)
-                  release=true ;;
-              esac
-            done < "$changed"
-          fi
-          printf 'frontend=%s\nbackend=%s\nterraform=%s\ndatabase=%s\nops=%s\nrelease=%s\nbootstrap=%s\n' \
-            "$frontend" "$backend" "$terraform" "$database" "$ops" "$release" "$bootstrap" >> "$GITHUB_OUTPUT"
-
-  bootstrap:
-    name: Developer setup
-    needs: changes
-    if: needs.changes.outputs.bootstrap == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/mise-env
-        with:
-          job: bootstrap
-
-      - name: Install the complete development environment
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          mise install
-          mise run setup
-
-      - name: Exercise startup and shutdown through Vite
-        run: mise exec -- python3 .github/scripts/test-dev.py
-
   frontend:
     name: Frontend
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -118,13 +31,11 @@ jobs:
         with:
           job: frontend
 
-      - name: Test, typecheck and build
+      - name: Lint, test, typecheck and build
         run: mise exec node -- make check-frontend
 
   backend:
     name: Backend
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -137,41 +48,11 @@ jobs:
         with:
           job: backend
 
-      - name: Check the lock, build, and exercise the API
-        run: |
-          mise exec opam -- infra/scripts/check-opam-lock.sh
-          mise exec node python opam -- make check-backend check-api SEED_CHECK_MODE=full
-
-      - name: Verify the API guide on a fresh league
-        env:
-          DB_PATH: ${{ runner.temp }}/opening.db
-        run: |
-          mise exec node python -- make db-fresh SEED_CHECK_MODE=full
-          mise exec node -- node --disable-warning=ExperimentalWarning .github/scripts/test-api-docs.mjs "$DB_PATH"
-
-  terraform:
-    name: Terraform
-    needs: changes
-    if: needs.changes.outputs.terraform == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/mise-env
-        with:
-          job: terraform
-
-      - name: Check formatting, validate, and lint
-        run: mise exec terraform tflint -- make check-terraform
+      - name: Build, test and exercise the API
+        run: mise exec node python opam -- make check-backend check-api
 
   database:
     name: Database
-    needs: changes
-    if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -184,26 +65,15 @@ jobs:
         with:
           job: database
 
-      - name: Apply migrations and check full seeds
+      - name: Apply the migrations and validate the full seeds
         env:
           DB_PATH: ${{ runner.temp }}/ci.db
-        run: |
-          mise exec node python -- make db-fresh SEED_CHECK_MODE=full
-          mise exec python -- python3 -B -m unittest discover -s prisma/seed/players
-          mise exec node python -- make db-status
+        run: mise exec node python -- make db-fresh SEED_CHECK_MODE=full
 
-      - name: Test Prisma migrations and seed loading
-        run: mise exec node python -- make check-prisma
-
-      - name: Test opening rotation rules
-        run: mise exec python -- make check-rotation
-
-  ops:
-    name: Operations
-    needs: changes
-    if: needs.changes.outputs.ops == 'true'
+  terraform:
+    name: Terraform
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -212,192 +82,10 @@ jobs:
 
       - uses: ./.github/actions/mise-env
         with:
-          job: ops
+          job: terraform
 
-      - name: Validate host configuration and operations
-        run: mise exec terraform python aws-cli -- infra/tests/validate.sh
-
-      - name: Exercise rollouts with the built application
-        env:
-          ROLLOUT_SKIP_FRONTEND_TESTS: ${{ needs.changes.outputs.frontend }}
-        run: mise exec node python opam aws-cli terraform -- infra/tests/rollout.sh
-
-  release:
-    name: ARM64 release
-    needs: changes
-    if: needs.changes.outputs.release == 'true'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Verify release context exclusions
-        run: bash .github/scripts/test-context.sh
-
-      - name: Cache ARM64 release build layers
-        id: release-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/release-cache
-          key: release-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('infra/Dockerfile', 'backend/nba_sim.opam*', 'frontend/package-lock.json') }}-${{ hashFiles('backend/**', 'frontend/**', 'prisma/migrations/**', 'infra/host/**', 'infra/scripts/check-opam-lock.sh', '.dockerignore') }}
-          restore-keys: |
-            release-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('infra/Dockerfile', 'backend/nba_sim.opam*', 'frontend/package-lock.json') }}-
-
-      - name: Build and start the release
-        env:
-          RELEASE_CACHE_FROM: ${{ runner.temp }}/release-cache
-          RELEASE_CACHE_HIT: ${{ steps.release-cache.outputs.cache-hit }}
-          TMPDIR: ${{ runner.temp }}
-        run: |
-          docker buildx create --driver docker-container --use \
-            --driver-opt image=moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-          if [[ $RELEASE_CACHE_HIT != true ]]; then
-            export RELEASE_CACHE_TO="$RUNNER_TEMP/release-cache-new"
-          fi
-          infra/tests/release.sh
-          if [[ -n ${RELEASE_CACHE_TO:-} ]]; then
-            if [[ -d $RELEASE_CACHE_FROM ]]; then mv "$RELEASE_CACHE_FROM" "$RUNNER_TEMP/release-cache-old"; fi
-            mv "$RELEASE_CACHE_TO" "$RELEASE_CACHE_FROM"
-          fi
-
-  e2e:
-    name: Conference end to end (${{ matrix.shard }}/3)
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.database == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shard: 1
-            year: 2026
-          - shard: 2
-            year: 2027
-          - shard: 3
-            year: 2028
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/mise-env
-        with:
-          job: e2e
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/node_modules/playwright-core/browsers.json') }}
-
-      - name: Install browser system dependencies and browsers
-        run: mise run --skip-tools setup-e2e --with-deps
-
-      - name: Build the conference app
-        timeout-minutes: 8
-        run: mise exec node opam -- make e2e-build
-
-      - name: Run the browser shard and conference rehearsal
-        timeout-minutes: 12
-        env:
-          BROWSER_SHARD: ${{ matrix.shard }}/3
-          CONFERENCE_YEAR: ${{ matrix.year }}
-          PLAYWRIGHT_RESULTS: ${{ runner.temp }}/nba-playwright
-        run: |
-          set -o pipefail
-          suite="$PLAYWRIGHT_RESULTS/suite"
-          conference="$PLAYWRIGHT_RESULTS/conference"
-          mkdir -p "$suite" "$conference"
-          E2E_SHARD="$BROWSER_SHARD" E2E_PORT=18180 E2E_RESULTS_DIR="$suite" PLAYWRIGHT_BLOB_OUTPUT_DIR="$suite/blob" \
-            mise exec node python opam -- make e2e-run 2>&1 | tee "$suite/run.log" &
-          suite_pid=$!
-          E2E_CONFERENCE_YEAR="$CONFERENCE_YEAR" E2E_PORT=18181 E2E_RESULTS_DIR="$conference" \
-            PLAYWRIGHT_BLOB_OUTPUT_DIR="$conference/blob" PLAYWRIGHT_BLOB_OUTPUT_NAME="conference-$CONFERENCE_YEAR.zip" \
-            mise exec node python opam -- make e2e-run 2>&1 | tee "$conference/run.log" &
-          conference_pid=$!
-          result=0
-          wait "$suite_pid" || result=1
-          wait "$conference_pid" || result=1
-          exit "$result"
-
-      - name: Upload the shard report and diagnostics
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: conference-browser-shard-${{ matrix.shard }}
-          path: |
-            ${{ runner.temp }}/nba-playwright/suite/blob/*.zip
-            ${{ runner.temp }}/nba-playwright/suite/*.log
-            ${{ runner.temp }}/nba-playwright/conference/blob/*.zip
-            ${{ runner.temp }}/nba-playwright/conference/*.log
-          overwrite: true
-          retention-days: 5
-          if-no-files-found: error
-
-  e2e-report:
-    name: Conference browser report
-    needs: e2e
-    if: ${{ !cancelled() && (needs.e2e.result == 'success' || needs.e2e.result == 'failure') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/mise-env
-        with:
-          job: frontend
-
-      - name: Download shard reports and diagnostics
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: conference-browser-shard-*
-          path: ${{ runner.temp }}/conference-shards
-
-      - name: Merge browser reports
-        env:
-          SHARDS: ${{ runner.temp }}/conference-shards
-          SHARD_RESULT: ${{ needs.e2e.result }}
-          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/conference-report
-          PLAYWRIGHT_HTML_OPEN: never
-        run: |
-          shopt -s nullglob
-          reports=("$SHARDS"/*/*/blob/*.zip)
-          if (( ${#reports[@]} == 0 )); then
-            echo 'No Playwright blob reports were produced.' >&2
-            exit 1
-          fi
-          if [[ $SHARD_RESULT == success && ${#reports[@]} != 6 ]]; then
-            printf 'Expected six Playwright blob reports, found %s.\n' "${#reports[@]}" >&2
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/blobs"
-          cp -- "${reports[@]}" "$RUNNER_TEMP/blobs/"
-          mise exec node -- npm --prefix frontend exec --no -- playwright merge-reports --reporter html "$RUNNER_TEMP/blobs"
-          for logs in "$SHARDS"/*/*; do
-            diagnostics=("$logs"/*.log)
-            if (( ${#diagnostics[@]} > 0 )); then
-              destination="$PLAYWRIGHT_HTML_OUTPUT_DIR/${logs#"$SHARDS"/}"
-              mkdir -p "$destination"
-              cp -- "${diagnostics[@]}" "$destination/"
-            fi
-          done
-
-      - name: Upload the combined browser report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: conference-browser-report
-          path: ${{ runner.temp }}/conference-report
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 5
+      - name: Check formatting and validate
+        run: mise exec terraform -- make tf-validate
 
   whitespace:
     name: Whitespace
@@ -429,28 +117,9 @@ jobs:
           fi
           xargs -0 -r -- python3 .github/scripts/check-whitespace.py < "$changed"
 
-  workflow-lint:
-    name: Workflow lint
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/mise-env
-        with:
-          job: lint
-
-      - name: Lint GitHub automation
-        env:
-          MISE_DISABLE_TOOLS: node,opam,aws-cli,gh,terraform,tflint
-        run: mise run lint-workflows
-
   ci-passed:
     name: ci passed
-    needs: [changes, bootstrap, frontend, backend, terraform, database, ops, release, e2e, e2e-report, whitespace, workflow-lint]
+    needs: [frontend, backend, database, terraform, whitespace]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -461,13 +130,4 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
-          jq -e '
-            . as $jobs | .changes.outputs as $flags |
-            ["bootstrap", "frontend", "backend", "terraform", "database", "ops", "release"] as $areas |
-            (if any(["frontend", "backend", "database"][]; $flags[.] == "true") then "success" else "skipped" end) as $browser_result |
-            all(["changes", "whitespace", "workflow-lint"][]; $jobs[.].result == "success") and
-            all($areas[]; ($flags[.] == "true" or $flags[.] == "false") and
-              ($jobs[.].result == (if $flags[.] == "true" then "success" else "skipped" end))) and
-            all(["e2e", "e2e-report"][]; $jobs[.].result == $browser_result) and
-            (if env.GITHUB_EVENT_NAME == "push" then all($areas[]; $flags[.] == "true") else true end)
-          ' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

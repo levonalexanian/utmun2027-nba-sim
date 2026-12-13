@@ -27,7 +27,6 @@ locals {
     "BACKUP_BUCKET='${aws_s3_bucket.backups.bucket}'",
     "DATA_VOLUME='${aws_ebs_volume.sqlite.id}'",
     "SECRET_PREFIX='${local.secret_prefix}'",
-    "METRIC_NAMESPACE='${local.backup_metrics}'",
   ])
 }
 
@@ -49,12 +48,4 @@ output "cloudflare_account_id" {
 output "aws_region" {
   description = "Applied region of the origin and S3 backups."
   value       = var.aws_region
-}
-
-output "recovery_alarms" {
-  description = "CloudWatch alarms and metrics to verify after confirming the SNS subscription."
-  value = {
-    for alarm in concat(aws_cloudwatch_metric_alarm.backup, aws_cloudwatch_metric_alarm.replica) :
-    alarm.alarm_name => { namespace = alarm.namespace, metric = alarm.metric_name }
-  }
 }

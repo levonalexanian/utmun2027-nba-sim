@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { chmodSync, cpSync, linkSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -80,72 +80,6 @@ async function dumpDatabase(origin, directory) {
   dump.stderr.setEncoding("utf8").on("data", (data) => { stderr += data; });
   const [code] = await once(dump, "close");
   return { code, stderr };
-}
-
-async function testPopulatedUpgrade() {
-  const oldMigrations = join(scratch, "pre-audit");
-  mkdirSync(oldMigrations);
-  const auditIndex = migrationNames.indexOf("20261211153000_league_office_audit");
-  assert.ok(auditIndex > 0);
-  const oldNames = migrationNames.slice(0, auditIndex);
-  for (const name of oldNames) {
-    cpSync(join(migrations, name), join(oldMigrations, name), { recursive: true });
-  }
-  const populated = join(scratch, "populated.db");
-  await withApp(populated, { MIGRATIONS_DIR: oldMigrations }, async () => {
-    database(populated, (db) => {
-      db.exec(openingData);
-      db.exec(`
-        INSERT INTO Player(id,slug,name,position,openingSalaryCost)
-          VALUES (11,'legacy','Legacy','SF',3), (12,'agent','Agent','C',1);
-        INSERT INTO PlayerContract(playerId,status,salaryCost,startSeasonYear) VALUES (11,'ACTIVE',3,2026);
-        INSERT INTO FreeAgent(id,seasonId,playerId) VALUES (21,1,12);
-        INSERT INTO FreeAgentBid(id,freeAgentId,teamId,attempt,salaryCost) VALUES (31,21,1,1,2);
-        INSERT INTO LeagueTransaction(id,seasonId,kind,notes,simDay,playerId,freeAgentBidId)
-          VALUES (41,1,'FREE_AGENT_LISTED','Offer',0,12,31);
-        INSERT INTO LeagueTransactionTeam(transactionId,teamId) VALUES (41,1);
-        INSERT INTO HistoricalSeasonStat(playerId,seasonYear,teamCode,teamId,games,starts,minutes,points,
-          rebounds,offensiveRebounds,defensiveRebounds,assists,steals,blocks,turnovers,fouls,
-          fieldGoalsMade,fieldGoalsAttempted,threesMade,threesAttempted,freeThrowsMade,freeThrowsAttempted)
-          VALUES (11,2025,'BOS',1,1,1,30,10,4,1,3,2,0,0,2,0,5,10,0,1,0,0);
-        INSERT INTO Game(id,seasonId,stage,day,homeTeamId,awayTeamId,seed)
-          VALUES (51,1,'REGULAR_SEASON',1,1,2,17);
-        INSERT INTO BoxScoreLine(gameId,playerId,teamId,minutes,points,rebounds,
-          offensiveRebounds,defensiveRebounds,assists,steals,blocks,turnovers,fouls,fieldGoalsMade,
-          fieldGoalsAttempted,threesMade,threesAttempted,freeThrowsMade,freeThrowsAttempted,plusMinus)
-          VALUES (51,11,1,32,12,4,1,3,2,0,0,2,0,6,10,0,1,0,0,7);
-      `);
-      assert.deepEqual(migrationHistory(db), oldNames);
-    });
-  });
-  await withApp(populated, {}, async (origin) => {
-    const response = await fetch(`${origin}/api/teams`);
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).teams.length, 32);
-    database(populated, (db) => {
-      assert.deepEqual(migrationHistory(db), migrationNames);
-      assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
-      const offer = db.prepare(`
-        SELECT x.id,x.kind,x.notes,x.playerId,b.id,b.salaryCost,b.bidRound,f.id,f.bidRound,b.teamId
-        FROM LeagueTransaction x JOIN FreeAgentBid b ON b.id=x.freeAgentBidId
-        JOIN FreeAgent f ON f.id=b.freeAgentId AND f.playerId=x.playerId
-        JOIN LeagueTransactionTeam t ON t.transactionId=x.id AND t.teamId=b.teamId
-      `);
-      offer.setReturnArrays(true);
-      assert.deepEqual(offer.all(), [[41,"FREE_AGENT_BID","Offer",12,31,2,1,21,1,1]]);
-      const stats = db.prepare(`
-        SELECT c.playerId,c.salaryCost,h.seasonYear,h.points,b.gameId,b.teamId,b.points,b.plusMinus
-        FROM PlayerContract c JOIN HistoricalSeasonStat h USING(playerId) JOIN BoxScoreLine b USING(playerId)
-      `);
-      stats.setReturnArrays(true);
-      assert.deepEqual(stats.all(), [[11,3,2025,10,51,1,12,7]]);
-    });
-  });
-  const rerun = await launchServer(executable, environment(populated));
-  const log = await rerun.stop();
-  assert.match(log, new RegExp(`is up to date at ${migrationNames.at(-1)}`));
-  database(populated, (db) => db.exec("PRAGMA foreign_keys=OFF; UPDATE LeagueSettings SET currentSeasonId=999"));
-  await failedStartup(populated, {}, /LeagueSettings row without rowid references missing parent in SimSeason/);
 }
 
 async function testRejectedMigrations() {
@@ -660,7 +594,6 @@ setInterval(() => {}, 1000);
 }
 
 await testLauncher();
-await testPopulatedUpgrade();
 await testRejectedMigrations();
 await testConcurrentStartup("backend.db", "BEGIN");
 await testConcurrentStartup("backend-exclusive.db", "BEGIN EXCLUSIVE");

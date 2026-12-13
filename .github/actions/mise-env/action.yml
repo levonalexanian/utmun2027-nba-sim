@@ -10,40 +10,25 @@ runs:
   using: composite
   steps:
     - name: Cache mise tools
-      if: inputs.job != 'bootstrap'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.local/share/mise
-        key: mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('mise.toml', 'infra/toolchain/mise.env') }}
+        key: mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('mise.toml') }}
         restore-keys: |
           mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-
-
-    - name: Read the mise release pin
-      id: mise
-      shell: bash
-      env:
-        RUNNER_ARCHITECTURE: ${{ runner.arch }}
-      run: |
-        source infra/toolchain/mise.env
-        case "$RUNNER_ARCHITECTURE" in
-          X64) checksum=$MISE_SHA256_X64 ;;
-          ARM64) checksum=$MISE_SHA256_ARM64 ;;
-          *) printf 'Unsupported architecture: %s\n' "$RUNNER_ARCHITECTURE" >&2; exit 1 ;;
-        esac
-        printf 'version=%s\nsha256=%s\n' "$MISE_VERSION" "$checksum" >> "$GITHUB_OUTPUT"
 
     - name: Install mise
       uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       with:
-        version: ${{ steps.mise.outputs.version }}
-        sha256: ${{ steps.mise.outputs.sha256 }}
+        version: 2026.12.4
+        sha256: afd33f0ecd6682a1760541af388d3b3edb005b7b225193af87221cba0bc45128
         install: "false"
         cache: "false"
         add_shims_to_path: "false"
         env: "false"
 
     - name: Install OCaml system dependencies
-      if: contains(fromJSON('["backend","ops","e2e","bootstrap"]'), inputs.job)
+      if: inputs.job == 'backend'
       shell: bash
       run: |
         sudo apt-get update
@@ -60,10 +45,7 @@ runs:
           frontend) tools=node areas=frontend ;;
           database) tools="node python" areas=prisma ;;
           backend) tools="node python opam" areas="backend prisma" ;;
-          e2e) tools="node python opam" areas="backend frontend prisma" ;;
-          ops) tools="node python opam terraform aws-cli" areas="backend frontend prisma" ;;
-          terraform) tools="terraform tflint" areas=terraform ;;
-          lint|bootstrap) exit 0 ;;
+          terraform) tools=terraform areas= ;;
           *) printf 'Unknown job %q\n' "$JOB" >&2; exit 1 ;;
         esac
         echo "areas=$areas" >> "$GITHUB_OUTPUT"
@@ -87,7 +69,7 @@ runs:
         key: opam-switch-v2-ubuntu-24.04-${{ runner.arch }}-${{ steps.plan.outputs.opam }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked') }}
 
     - name: Cache npm downloads
-      if: contains(steps.plan.outputs.areas, 'frontend') || contains(steps.plan.outputs.areas, 'prisma')
+      if: steps.plan.outputs.areas != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.npm/_cacache
@@ -110,43 +92,29 @@ runs:
         key: npm-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-prisma-${{ hashFiles('prisma/package-lock.json', 'prisma/package.json') }}
 
     - name: Cache Dune build outputs
-      if: contains(steps.plan.outputs.areas, 'backend') || inputs.job == 'bootstrap'
+      if: contains(steps.plan.outputs.areas, 'backend')
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: backend/_build
-        key: dune-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked', 'mise.toml') }}-${{ hashFiles('backend/**', '!backend/_build/**') }}
+        key: dune-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked', 'mise.toml') }}-${{ hashFiles('backend/**', '!backend/_build/**') }}
         restore-keys: |
-          dune-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked', 'mise.toml') }}-
-
-    - name: Cache Terraform providers and TFLint plugins
-      if: inputs.job == 'terraform'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ~/.terraform.d/plugin-cache
-          ~/.tflint.d/plugins
-        key: plugins-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('infra/*/.terraform.lock.hcl', 'infra/.tflint.hcl') }}
+          dune-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked', 'mise.toml') }}-
 
     - name: Install project dependencies
       if: steps.plan.outputs.areas != ''
       shell: bash
       env:
         AREAS: ${{ steps.plan.outputs.areas }}
-        GITHUB_TOKEN: ${{ inputs.job == 'terraform' && github.token || '' }}
         FRONTEND_CACHE_HIT: ${{ steps.frontend-cache.outputs.cache-hit }}
         PRISMA_CACHE_HIT: ${{ steps.prisma-cache.outputs.cache-hit }}
       run: |
-        if [[ $AREAS == terraform ]]; then
-          export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
-          mkdir -p "$TF_PLUGIN_CACHE_DIR"
-        fi
         for area in $AREAS; do
           if [[ $area == frontend && $FRONTEND_CACHE_HIT == true || $area == prisma && $PRISMA_CACHE_HIT == true ]]; then continue; fi
           mise run --skip-tools setup "$area"
         done
 
     - name: Cache Vite and Vitest data
-      if: inputs.job == 'frontend' || inputs.job == 'ops'
+      if: inputs.job == 'frontend'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: frontend/node_modules/.vite

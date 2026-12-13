@@ -21,7 +21,3 @@ Run `make check-frontend` from the repository root for the checks CI runs. From 
 Typed ESLint uses the TypeScript 6 compiler API supported by typescript-eslint. `npm run typecheck` uses the TypeScript 7 compiler through the `typescript-native` package alias.
 
 Run `npm test` and `VITE_API_MODE=http npm run build` to verify the frontend and produce a live build. The build includes type checking. Run `npm run typecheck` for a standalone check.
-
-After installing dependencies, run `mise run setup-e2e` and `make e2e` at the repository root. The full three-day conference runs once in Chromium. Public, projector and focused Office layout checks run in Chromium and Firefox. The tests use a release build on loopback with a fresh scratch league. Set `E2E_SHOTS` to an absolute directory to save phase screenshots or `E2E_PORT` to change the default port of 18180.
-
-Set `E2E_RESULTS_DIR` to choose where to save diagnostics. The printed **E2E diagnostics** directory contains the server log and a `playwright/` subdirectory with traces for failed tests. Setup can fail before a trace exists. The scratch league is deleted on exit.

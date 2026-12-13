@@ -14,7 +14,7 @@ if [[ $(cat "$release/platform") != "$platform" ]]; then
 fi
 for file in static/index.html host/ops.sh host/checkpoint.py host/validate-release.sh \
     host/nba-app.service host/nba-replica.service host/nba-tunnel.service \
-    host/nba-backup.service host/nba-backup.timer host/nba-replica-probe.service host/nba-replica-probe.timer; do
+    host/nba-backup.service host/nba-backup.timer; do
     [[ -f $release/$file && -s $release/$file ]] || { printf 'Release is missing %s.\n' "$file" >&2; exit 1; }
 done
 [[ -x $release/host/ops.sh ]] || { echo 'host/ops.sh must be executable.' >&2; exit 1; }

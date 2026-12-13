@@ -35,51 +35,13 @@ only person who lands migration changes.
 2. Review the generated SQL. Preserve hand-written checks, custom collations, deferred foreign
    keys, partial indexes, triggers, sequences and `WITHOUT ROWID` during rebuilds.
 3. Deploy the reviewed files to a **different, empty** scratch path. The database used by
-   `db-new` already has the original generated SQL. Inspect the snapshot diff before copying
-   the new output to `prisma/constraints.expected.sql`.
-4. Run `make db-fresh`, the Prisma tests and `make check` to verify both migration paths.
+   `db-new` already has the original generated SQL.
+4. Run `make db-fresh` and `make check`.
 
 ```sh
 scratch=$(mktemp -d /tmp/nba-migrate.XXXXXXXX)
 make db-new NAME=add_players DB_PATH="$scratch/generate.db"
 ```
-
-After editing the SQL, run
-
-```sh
-export DB_PATH="$scratch/review.db"
-make db-migrate
-node prisma/check-constraints.mjs --print > "$scratch/constraints.sql"
-diff -u prisma/constraints.expected.sql "$scratch/constraints.sql"
-```
-
-### Upgrade a populated database
-
-Stop writers and back up the database and private checkpoints first. Run `make db-migrate`
-on a disposable copy before deploying a backend upgrade. The Make target checks legacy
-rows and rehearses pending SQL on a private temporary copy. Use enough temporary space
-for a second database. Direct Prisma commands bypass that preflight. The backend wraps
-the entire upgrade in one transaction.
-
-- The init migration's placeholder `Team` table must be empty. Export its rows, migrate an
-  empty placeholder and reimport the teams with Character Guide metadata. Adding columns
-  in place cannot work because the historical migration copies only IDs and names.
-  For disposable data, move the old dev database aside and run
-  `make db-fresh DB_PATH="$scratch/league.db"` in a fresh scratch directory.
-- Before the office audit migration, review flagged public event IDs. Set `isPublic=0`
-  on confirmed pending or rejected trades, bid submissions, listing closures, postseason
-  reveals and manual snapshots. Preserve visibility on genuine approvals and listings.
-- Confirm the approved end years of `EXPIRING` contracts and correct any injury linked to
-  a different season's game. Expansion timestamps must be parseable dates or integer
-  milliseconds. Correct invalid historical splits, shooting percentages and draft positions
-  from their sources before retrying.
-- The historical office migration can lose counters for deleted bids or transactions.
-  If preflight reports lost IDs, keep the original offline. Upgrade a **copy** with the backend
-  in isolation, before allowing writes. Restore each affected `sqlite_sequence.seq` to the
-  greater of its backed-up and upgraded values, inserting an absent counter if necessary.
-  Verify both counters, `PRAGMA integrity_check` and `PRAGMA foreign_key_check` before use.
-  The corrective migration recovers known bid IDs from audit payloads. Deleted IDs without
-  evidence require a pre-upgrade backup.
 
 ## Season and draft state
 
@@ -238,7 +200,6 @@ It keeps the latest active reversible change for Undo separately from the newest
 `SNAPSHOT_LIMIT` checkpoints (default 16) across `SNAPSHOT_CREATED`, `SIM_RUN`, `PHASE_CHANGE`,
 `SETTINGS_EDIT`, `DRAFT_RESET` and `ROLLBACK`. A second ordinary edit can retire the first
 immediately. Pruning clears the key and removes the file while preserving the audit row.
-See the [API recovery guide](../docs/api.md#audit-snapshots-and-recovery).
 
 Preview lists the entries a restore would discard or reactivate. With writes serialized,
 the service takes a rescue checkpoint, upgrades a private copy of the target if needed,

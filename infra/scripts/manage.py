@@ -1,6 +1,5 @@
 import argparse
 import contextlib
-from datetime import datetime, timezone
 import base64
 import hashlib
 import json
@@ -141,37 +140,6 @@ def run_on_host(outputs, script):
                 return
         time.sleep(min(5, max(0, deadline - time.monotonic())))
     raise SystemExit(f"SSM command {run_id} may still be running ({details}). Query it before retrying.")
-
-
-def check_alerts(outputs):
-    alarms = outputs["recovery_alarms"]
-    if not alarms:
-        raise SystemExit("Set alert_email, apply Terraform and confirm the SNS subscription first.")
-    region = outputs["aws_region"]
-    start = datetime.now(timezone.utc).replace(second=0, microsecond=0).isoformat()
-    run_on_host(outputs, "systemctl start nba-backup.service && systemctl start nba-replica-probe.service")
-    pending = set(alarms)
-    deadline = time.monotonic() + 900
-    while time.monotonic() < deadline:
-        for name in list(pending):
-            metric = alarms[name]
-            values = json.loads(aws(
-                "cloudwatch", "get-metric-statistics", "--namespace", metric["namespace"],
-                "--metric-name", metric["metric"], "--period", "60", "--statistics", "Sum",
-                "--start-time", start, "--end-time", datetime.now(timezone.utc).isoformat(),
-                "--output", "json", region=region,
-            ))
-            if any(point["Sum"] >= 1 for point in values["Datapoints"]):
-                pending.remove(name)
-        if not pending:
-            response = json.loads(aws("cloudwatch", "describe-alarms", "--alarm-names", *alarms,
-                                      "--output", "json", region=region))
-            ok = {alarm["AlarmName"] for alarm in response["MetricAlarms"] if alarm["StateValue"] == "OK"}
-            if ok == set(alarms):
-                print("Nightly backup and replica metrics arrived and both alarms are OK.")
-                return
-        time.sleep(30)
-    raise SystemExit("Recovery alarm verification timed out. Inspect CloudWatch metrics and alarm states.")
 
 
 def digest(path):
@@ -319,7 +287,7 @@ def restore(output, key, outputs):
 def parse_args():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("secrets", "configure-host", "backup", "resize", "check-alerts"):
+    for name in ("secrets", "configure-host", "backup", "resize"):
         commands.add_parser(name)
     commands.add_parser("deploy").add_argument("bundle", type=Path)
     restore_parser = commands.add_parser("restore")
@@ -355,8 +323,6 @@ def main():
     verify_account()
     outputs = terraform_outputs()
     match args.command:
-        case "check-alerts":
-            check_alerts(outputs)
         case "secrets":
             set_secrets(outputs)
         case "deploy":
