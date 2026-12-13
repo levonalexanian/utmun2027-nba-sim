@@ -1,6 +1,6 @@
 # UTMUN 2027 NBA Simulation
 
-The UTMUN 2027 NBA Committee simulation serves league state and League Office workflows through its [HTTP API](docs/api.md). The [simulation engine](docs/simulation.md) runs the committee's seasons, drafts, and games. The [browser app](frontend/README.md) gives delegates read-only league pages at `/`, the dais controls at `/office`, and the room a projector view at `/screen/standings`.
+The UTMUN 2027 NBA Committee simulation serves league state and League Office workflows through its HTTP API. The simulation engine runs the committee's seasons, drafts, and games. The [browser app](frontend/README.md) gives delegates read-only league pages at `/`, the dais controls at `/office`, and the room a projector view at `/screen/standings`.
 
 ## Layout
 

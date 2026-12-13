@@ -238,7 +238,6 @@ It keeps the latest active reversible change for Undo separately from the newest
 `SNAPSHOT_LIMIT` checkpoints (default 16) across `SNAPSHOT_CREATED`, `SIM_RUN`, `PHASE_CHANGE`,
 `SETTINGS_EDIT`, `DRAFT_RESET` and `ROLLBACK`. A second ordinary edit can retire the first
 immediately. Pruning clears the key and removes the file while preserving the audit row.
-See the [API recovery guide](../docs/api.md#audit-snapshots-and-recovery).
 
 Preview lists the entries a restore would discard or reactivate. With writes serialized,
 the service takes a rescue checkpoint, upgrades a private copy of the target if needed,
