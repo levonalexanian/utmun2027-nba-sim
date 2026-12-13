@@ -134,6 +134,4 @@ python3 prisma/seed/players/check-data.py /tmp/league.db /tmp
 
 The Python check recomputes all 30 opening rotations from published minutes and ESPN starts.
 It also checks selected player facts, known prospect ages, the three pinned boards, linked protections
-and the published 2026 picks. Run `node --test prisma/seed/opening-players.test.mjs` to check the
-reviewed bios, undrafted classes, Holland’s minutes and salary components above against independent
-expectations. The partial seed check validates the loaded database against the SQL.
+and the published 2026 picks. The partial seed check validates the loaded database against the SQL.

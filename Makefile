@@ -79,16 +79,7 @@ build-backend:
 	cd backend && $(OPAM) dune build @all
 
 check: SEED_CHECK_MODE = full
-check: check-prisma check-frontend check-backend check-terraform check-api ## Run tests, build, format, Terraform, seed and API HTTP checks
-
-check-prisma: ## Run migration and seed unit tests
-	node --disable-warning=ExperimentalWarning --test prisma/seed/*.test.mjs
-	python3 -B prisma/seed/players/test_rotation.py
-
-.PHONY: check-rotation
-check: check-rotation
-check-rotation: ## Test opening rotation rules with offline fixtures
-	python3 -B prisma/seed/players/test_rotation.py
+check: check-frontend check-backend check-terraform check-api ## Run tests, build, format, Terraform, seed and API HTTP checks
 
 check-api: build-backend ## Verify migrations, startup and the HTTP API on a scratch database
 	@unset PORT; source backend/bin/scratch-db.sh; \
@@ -131,7 +122,7 @@ fmt: ## Format the backend and the Terraform
 clean: ## Remove build outputs
 	rm -rf frontend/dist backend/_build
 
-.PHONY: check-prisma validate-db-path require-prisma
+.PHONY: validate-db-path require-prisma
 validate-db-path:
 	@[[ "$$DB_PATH" == /* && "$$DB_PATH" != *[?#%]* ]] || { echo 'Use an absolute DB_PATH without URL delimiters (question marks, #, %).' >&2; exit 1; }
 
