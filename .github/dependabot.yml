@@ -20,6 +20,11 @@ updates:
     groups:
       frontend:
         patterns: ["*"]
+    ignore:
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: terraform
     directory: /infra/terraform
     schedule:
