@@ -7,13 +7,13 @@ The UTMUN 2027 NBA Committee simulation serves league state and League Office wo
 | Folder | What it is |
 |---|---|
 | `frontend/` | The React, TypeScript, and Tailwind web app, built with Vite. |
-| `backend/` | The OCaml server. `api/` handles HTTP, `engine/` runs the simulation, and `migrate/` applies Prisma migrations at startup. |
-| `prisma/` | The SQLite [schema and migrations](prisma/README.md) and the [opening seed data](prisma/seed/README.md). |
+| `backend/` | The OCaml server. `api/` handles HTTP, `engine/` runs the simulation, and `migrate/` applies the SQL migrations at startup. |
+| `db/` | The SQLite [schema and migrations](db/README.md) and the [opening seed data](db/seed/README.md). |
 | `infra/` | Cloudflare Tunnel and caching, a small AWS Graviton origin, and continuous SQLite replication and nightly S3 backups. |
 
 ## Getting started
 
-`mise.toml` pins the project tools, including Node.js 26 LTS for the frontend and database tooling. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev).
+`mise.toml` pins the project tools, including Node.js 26 LTS for the frontend. On Ubuntu, install the native dependencies before running [mise](https://mise.jdx.dev).
 
 ```sh
 sudo apt-get update
