@@ -9,13 +9,18 @@ type response = {
 let header response name =
   List.assoc_opt (String.lowercase_ascii name) response.headers
 
-let request ?(meth = `GET) ?(headers = []) ?body ?(timeout = 10.) url =
+let request ?(meth = `GET) ?(headers = []) ?body ?chunks ?(timeout = 10.) url =
+  let body, chunked =
+    match chunks with
+    | Some chunks ->
+        (Some (Cohttp_lwt.Body.of_stream (Lwt_stream.of_list chunks)), Some true)
+    | None -> (Option.map Cohttp_lwt.Body.of_string body, None)
+  in
   let call =
     let* response, body =
       Cohttp_lwt_unix.Client.call
         ~headers:(Cohttp.Header.of_list headers)
-        ?body:(Option.map Cohttp_lwt.Body.of_string body)
-        meth (Uri.of_string url)
+        ?body ?chunked meth (Uri.of_string url)
     in
     let* text = Cohttp_lwt.Body.to_string body in
     Lwt.return
