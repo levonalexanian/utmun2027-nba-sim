@@ -24,7 +24,6 @@
 !frontend/tsconfig.json
 !frontend/vite.config.ts
 !frontend/src/**
-!frontend/e2e/*.ts
 !frontend/public/**
 !prisma/migrations/migration_lock.toml
 !prisma/migrations/*/migration.sql

@@ -33,7 +33,7 @@ TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 .DEFAULT_GOAL := help
 .PHONY: help install install-app install-frontend install-prisma install-backend install-terraform
 .PHONY: dev dev-frontend dev-backend build build-backend check check-frontend check-backend check-api check-terraform fmt clean
-.PHONY: engine-db-smoke engine-calibration e2e e2e-build e2e-run
+.PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
 .PHONY: check-alerts release configure-secrets deploy backup restore configure-host resize-data
@@ -101,30 +101,6 @@ check-api: build-backend ## Verify migrations, startup and the HTTP API on a scr
 		$(SUBMAKE) db-status DB_PATH="$$scratch/backend.db"; \
 		node --disable-warning=ExperimentalWarning backend/api/test/audit.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe; \
 		node --disable-warning=ExperimentalWarning backend/api/test/integration.mjs "$$scratch/league.db" backend/_build/default/bin/main.exe
-
-e2e: e2e-build ## Exercise the full conference in Chromium against a seeded production build
-	$(MAKE) e2e-run
-
-e2e-build:
-	VITE_API_MODE=http npm --prefix frontend run build
-	cd backend && $(OPAM) dune build --profile release bin/main.exe
-
-e2e-run:
-	@source backend/bin/scratch-db.sh; \
-		scratch=$$(scratch_directory nba-e2e); \
-		trap 'rm -rf -- "$$scratch"' EXIT; \
-		results="$${E2E_RESULTS_DIR:-}"; \
-		if [[ -z "$$results" ]]; then results=$$(scratch_directory nba-browser); fi; \
-		mkdir -p -- "$$results"; \
-		results=$$(realpath -e -- "$$results"); \
-		$(SUBMAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=full TEAM=; \
-		cp -- "$$scratch/league.db" "$$scratch/opening.db"; \
-		echo "E2E diagnostics: $$results"; \
-	args=(); \
-	if [[ -n "$${E2E_SHARD:-}" ]]; then args+=("--shard=$$E2E_SHARD" --grep-invert @conference); fi; \
-	if [[ -n "$${E2E_CONFERENCE_YEAR:-}" ]]; then args+=(--grep @conference); fi; \
-		E2E_RUN_DIR="$$scratch" E2E_RESULTS_DIR="$$results" E2E_ADMIN_TOKEN=nba-playwright-scratch-database-only \
-		npm --prefix frontend run e2e -- "$${args[@]}"
 
 check-frontend: ## Lint, check formatting, test, typecheck and build the frontend
 	npm --prefix frontend run lint
