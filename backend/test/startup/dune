@@ -1,0 +1,3 @@
+(executable
+ (name startup_test)
+ (libraries harness seed digestif lwt lwt.unix re uri unix yojson))

@@ -78,7 +78,7 @@ check-api: build-backend ## Verify migrations, startup and the HTTP API on a scr
 		trap 'rm -rf -- "$$scratch"' EXIT; \
 		bash backend/test/startup/scratch-db.sh "$$scratch"; \
 		$(SUBMAKE) db-fresh DB_PATH="$$scratch/league.db" TEAM=; \
-		node --disable-warning=ExperimentalWarning backend/test/startup/startup.mjs "$$scratch" backend/_build/default/src/bin/main.exe; \
+		backend/_build/default/test/startup/startup_test.exe "$$scratch" $(NBA_SIM); \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/league.db"; \
 		$(SUBMAKE) db-status DB_PATH="$$scratch/backend.db"; \
 		node --disable-warning=ExperimentalWarning backend/test/api/audit.mjs "$$scratch/league.db" backend/_build/default/src/bin/main.exe; \
