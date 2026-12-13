@@ -104,16 +104,6 @@ variable "hostname" {
   }
 }
 
-variable "alert_email" {
-  description = "Optional notification email for backup and replication failures and low CPU credits."
-  type        = string
-  default     = null
-  validation {
-    condition     = var.alert_email == null ? true : can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", var.alert_email))
-    error_message = "Omit alert_email or supply an email address without spaces."
-  }
-}
-
 variable "bot_fight_mode" {
   description = "Enable zone-wide Bot Fight Mode. Use the SSM loopback path for operator dumps when enabled."
   type        = bool

@@ -93,8 +93,7 @@ resource "aws_s3_bucket_policy" "backups" {
 }
 
 locals {
-  secret_prefix  = "/${var.project_name}/${var.environment}"
-  backup_metrics = "${var.project_name}/${var.environment}"
+  secret_prefix = "/${var.project_name}/${var.environment}"
 }
 
 data "aws_iam_policy_document" "backups" {
@@ -130,15 +129,6 @@ data "aws_iam_policy_document" "backups" {
       for key in ["admin-token", "tunnel-token"] :
       "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter${local.secret_prefix}/${key}"
     ]
-  }
-  statement {
-    actions   = ["cloudwatch:PutMetricData"]
-    resources = ["*"]
-    condition {
-      test     = "StringEquals"
-      variable = "cloudwatch:namespace"
-      values   = [local.backup_metrics]
-    }
   }
 }
 

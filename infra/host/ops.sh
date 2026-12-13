@@ -13,7 +13,7 @@ uuid_pattern='^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
 checkpoint=$(dirname -- "${BASH_SOURCE[0]}")/checkpoint.py
 if [[ ${NBA_ROLLOUT_LOCK_HELD:-} != 1 ]]; then
     exec 9>/run/lock/nba-sim
-    if [[ ${1:-} == probe ]]; then flock -n 9 || exit 0; else flock 9; fi
+    flock 9
 fi
 set -a
 # shellcheck source=/dev/null
@@ -99,10 +99,6 @@ copy_db() {
     [[ -s $1 ]] && sqlite_as_app -readonly "$1" ".timeout 5000" ".backup '$2'" && valid_snapshot "$2"
 }
 
-metric() {
-    aws_cli cloudwatch put-metric-data --namespace "$METRIC_NAMESPACE" --metric-name "$1" --value 1
-}
-
 upload_snapshot() {
     aws_cli s3api put-object --bucket "$BACKUP_BUCKET" --key "$1" --body "$2" --if-none-match '*' >/dev/null
 }
@@ -123,7 +119,6 @@ snapshot() {
     printf 'Uploaded %s\n' "$key"
     case $label in
         predeploy|failed) persist "$dataset/recovery" "$key" || return ;;
-        nightly) metric SnapshotUploaded || echo 'Snapshot uploaded. The nightly CloudWatch heartbeat failed.' >&2 ;;
     esac
 }
 
@@ -518,8 +513,8 @@ deploy() {
         fail 'Restored replica does not match the candidate league.'
     verify_dump "$candidate/credentials/admin-token"
     snapshot rollout "$candidate"
-    systemctl enable nba-replica.service nba-app.service nba-tunnel.service nba-backup.timer nba-replica-probe.timer
-    systemctl start nba-backup.timer nba-replica-probe.timer
+    systemctl enable nba-replica.service nba-app.service nba-tunnel.service nba-backup.timer
+    systemctl start nba-backup.timer
     systemctl stop nba-app.service
     start_tunnel
     keep_maintenance maintenance
@@ -547,16 +542,6 @@ case ${1:-} in
         [[ ! -f $journal && ! -f $gate ]] || fail 'A rollout needs recovery before taking a backup.'
         dataset=$(mounted_live)
         snapshot "${1/backup/manual}" "$dataset"
-        ;;
-    probe)
-        [[ ! -f $journal && ! -f $gate ]] || exit 0
-        dataset=$(mounted_live)
-        wait_for_replica "$dataset" 35
-        probe_key="replica/probes/${dataset##*/}"
-        aws_cli s3api put-object --bucket "$BACKUP_BUCKET" --key "$probe_key" --body "$dataset/litestream.yml" >/dev/null
-        aws_cli s3api get-object --bucket "$BACKUP_BUCKET" --key "$probe_key" "$work/probe" >/dev/null
-        cmp "$dataset/litestream.yml" "$work/probe"
-        metric ReplicaSyncSucceeded
         ;;
     resize)
         device=$(data_device)

@@ -36,7 +36,7 @@ TFLINT_CONFIG := $(abspath infra/.tflint.hcl)
 .PHONY: engine-db-smoke engine-calibration
 .PHONY: db-migrate db-status db-new db-seed db-fresh schema-check seed-check db-studio db-dump
 .PHONY: tf-init tf-plan tf-apply tf-output tf-validate tf-state-init tf-state-plan tf-state-apply
-.PHONY: check-alerts release configure-secrets deploy backup restore configure-host resize-data
+.PHONY: release configure-secrets deploy backup restore configure-host resize-data
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -225,8 +225,6 @@ configure-secrets: ## Write the admin and Cloudflare connector tokens to Paramet
 deploy: ## Deploy BUNDLE through SSM (use make release first)
 	$(TF_ENV) python3 infra/scripts/manage.py deploy "$(BUNDLE)"
 
-check-alerts: ## Run nightly backup and replica probes and verify their CloudWatch alarms after SNS confirmation
-	$(TF_ENV) python3 infra/scripts/manage.py check-alerts
 
 backup: ## Trigger an immediate verified S3 snapshot through SSM
 	$(TF_ENV) python3 infra/scripts/manage.py backup
