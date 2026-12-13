@@ -14,7 +14,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.local/share/mise
-        key: mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('mise.toml', 'infra/toolchain/mise.env', '.github/actions/mise-env/action.yml') }}
+        key: mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('mise.toml', 'infra/toolchain/mise.env') }}
+        restore-keys: |
+          mise-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-
 
     - name: Read the mise release pin
       id: mise
@@ -91,6 +93,31 @@ runs:
         path: ~/.npm/_cacache
         key: npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-${{ contains(steps.plan.outputs.areas, 'frontend') && hashFiles('frontend/package-lock.json') || '' }}-${{ contains(steps.plan.outputs.areas, 'prisma') && hashFiles('prisma/package-lock.json') || '' }}
 
+    - name: Cache frontend dependencies
+      if: contains(steps.plan.outputs.areas, 'frontend')
+      id: frontend-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frontend/node_modules
+        key: npm-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json') }}
+
+    - name: Cache Prisma dependencies
+      if: contains(steps.plan.outputs.areas, 'prisma')
+      id: prisma-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: prisma/node_modules
+        key: npm-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-prisma-${{ hashFiles('prisma/package-lock.json', 'prisma/package.json') }}
+
+    - name: Cache Dune build outputs
+      if: contains(steps.plan.outputs.areas, 'backend') || inputs.job == 'bootstrap'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: backend/_build
+        key: dune-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked', 'mise.toml') }}-${{ hashFiles('backend/**', '!backend/_build/**') }}
+        restore-keys: |
+          dune-ubuntu-24.04-${{ runner.arch }}-${{ inputs.job }}-${{ hashFiles('backend/nba_sim.opam', 'backend/nba_sim.opam.locked', 'mise.toml') }}-
+
     - name: Cache Terraform providers and TFLint plugins
       if: inputs.job == 'terraform'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -106,11 +133,23 @@ runs:
       env:
         AREAS: ${{ steps.plan.outputs.areas }}
         GITHUB_TOKEN: ${{ inputs.job == 'terraform' && github.token || '' }}
+        FRONTEND_CACHE_HIT: ${{ steps.frontend-cache.outputs.cache-hit }}
+        PRISMA_CACHE_HIT: ${{ steps.prisma-cache.outputs.cache-hit }}
       run: |
         if [[ $AREAS == terraform ]]; then
           export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
         fi
         for area in $AREAS; do
+          if [[ $area == frontend && $FRONTEND_CACHE_HIT == true || $area == prisma && $PRISMA_CACHE_HIT == true ]]; then continue; fi
           mise run --skip-tools setup "$area"
         done
+
+    - name: Cache Vite and Vitest data
+      if: inputs.job == 'frontend' || inputs.job == 'ops'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frontend/node_modules/.vite
+        key: vite-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**', 'frontend/*config.*') }}
+        restore-keys: |
+          vite-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.node }}-${{ hashFiles('frontend/package-lock.json') }}-

@@ -26,7 +26,7 @@ import {
   shot,
 } from "./office";
 
-const openingRosters = new Map<string, string[]>();
+export const openingRosters = new Map<string, string[]>();
 for (const row of readFileSync(
   new URL("../../prisma/seed/opening-rosters.tsv", import.meta.url),
   "utf8",

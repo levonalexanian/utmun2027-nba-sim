@@ -61,7 +61,10 @@ export default defineConfig({
   timeout: 480_000,
   expect: { timeout: 10_000 },
   workers: 1,
-  reporter: "list",
+  fullyParallel: Boolean(process.env.E2E_SHARD),
+  reporter: process.env.PLAYWRIGHT_BLOB_OUTPUT_DIR
+    ? [["list"], ["blob"]]
+    : "list",
   use: {
     baseURL,
     viewport: { width: 1440, height: 900 },

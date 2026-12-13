@@ -120,8 +120,11 @@ e2e-run:
 		$(SUBMAKE) db-fresh DB_PATH="$$scratch/league.db" SEED_CHECK_MODE=full TEAM=; \
 		cp -- "$$scratch/league.db" "$$scratch/opening.db"; \
 		echo "E2E diagnostics: $$results"; \
+	args=(); \
+	if [[ -n "$${E2E_SHARD:-}" ]]; then args+=("--shard=$$E2E_SHARD" --grep-invert @conference); fi; \
+	if [[ -n "$${E2E_CONFERENCE_YEAR:-}" ]]; then args+=(--grep @conference); fi; \
 		E2E_RUN_DIR="$$scratch" E2E_RESULTS_DIR="$$results" E2E_ADMIN_TOKEN=nba-playwright-scratch-database-only \
-			npm --prefix frontend run e2e
+		npm --prefix frontend run e2e -- "$${args[@]}"
 
 check-frontend: ## Lint, check formatting, test, typecheck and build the frontend
 	npm --prefix frontend run lint

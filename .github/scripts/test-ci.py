@@ -63,27 +63,29 @@ class Workflow(unittest.TestCase):
             "prisma/seed/README.md": "",
             "prisma/seed/players/SOURCES.md": "",
             "prisma/seed/free-agents/SOURCES.md": "backend database",
-            "frontend/src/App.tsx": "frontend release",
-            "frontend/e2e/test.ts": "frontend release",
-            "backend/api/test/integration.mjs": "backend",
+            "frontend/src/App.tsx": "frontend",
+            "frontend/e2e/test.ts": "frontend",
+            "backend/api/test/integration.mjs": "backend release",
             "backend/api/http.ml": "backend ops release",
             "backend/nba_sim.opam.locked": "backend ops release",
-            "infra/terraform/network.tf": "terraform ops",
+            "infra/terraform/network.tf": "terraform ops release",
             "infra/tests/release.sh": "release ops",
-            "infra/scripts/dump.py": "backend ops",
-            "infra/scripts/dev.sh": "bootstrap ops",
+            "infra/scripts/dump.py": "backend ops release",
+            "infra/scripts/dev.sh": "bootstrap ops release",
+            "Dockerfile": "release",
+            "mise.toml": " ".join(areas),
             "prisma/package.json": "backend database",
             "prisma/package-lock.json": "backend database",
             "prisma/prisma.config.ts": "backend database",
-            "prisma/migrations/new/migration.sql": "backend database release ops",
+            "prisma/migrations/new/migration.sql": "backend database ops",
             "docs/api.md": "backend",
         }.items():
             with self.subTest(path=path):
                 self.assertEqual(self.select(path), set(expected.split()))
         self.assertEqual(self.select(event="push"), areas)
-        self.assertEqual(self.select(".github/workflows/ci.yml"), areas)
+        self.assertEqual(self.select(".github/workflows/ci.yml"), areas - {"release"})
         self.assertEqual(self.select("prisma/test/x", before=("frontend/src/old name.ts",)),
-                         {"frontend", "release", "database"})
+                         {"frontend", "database"})
 
     def test_applied_history(self):
         for paths in [(), (migration,), ("prisma/migrations/renamed/migration.sql",)]:
@@ -102,10 +104,15 @@ class Workflow(unittest.TestCase):
                 invalid = copy.deepcopy(results)
                 invalid[key]["result"] = value
                 self.assertFalse(passes(invalid), (key, value))
+        results["changes"]["outputs"]["release"] = "false"
+        results["release"]["result"] = "skipped"
+        self.assertTrue(passes(results))
+        self.assertFalse(passes(results, "push"))
         for key in areas:
             results["changes"]["outputs"][key] = "false"
             results[key]["result"] = "skipped"
         results["e2e"]["result"] = "skipped"
+        results["e2e-report"]["result"] = "skipped"
         self.assertTrue(passes(results))
         self.assertFalse(passes(results, "push"))
         del results["changes"]["outputs"]["frontend"]
@@ -134,12 +141,19 @@ class Workflow(unittest.TestCase):
 
     def test_warm_npm_setup(self):
         steps = yaml(".github/actions/mise-env/action.yml")["runs"]["steps"]
+        setup = next(step for step in steps if step["name"] == "Install project dependencies")
         with tempfile.TemporaryDirectory() as tmp:
-            result = run('mise() { echo "$@"; }\n' + steps[-1]["run"], tmp,
-                         AREAS="frontend prisma", NPM_CACHE_HIT="true")
-            self.assertEqual(result.returncode, 0, result)
-            self.assertEqual(result.stdout.splitlines(),
-                             ["run --skip-tools setup frontend", "run --skip-tools setup prisma"])
+            for frontend_hit, prisma_hit, missing in [
+                ("true", "true", []),
+                ("true", "false", ["prisma"]),
+                ("false", "true", ["frontend"]),
+                ("false", "false", ["frontend", "prisma"]),
+            ]:
+                result = run('mise() { echo "$@"; }\n' + setup["run"], tmp, AREAS="backend frontend prisma",
+                             FRONTEND_CACHE_HIT=frontend_hit, PRISMA_CACHE_HIT=prisma_hit)
+                self.assertEqual(result.returncode, 0, result)
+                self.assertEqual(result.stdout.splitlines(),
+                                 [f"run --skip-tools setup {area}" for area in ["backend", *missing]])
 
 
 if __name__ == "__main__":
