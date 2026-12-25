@@ -5,7 +5,7 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-FROM amazonlinux:2023.12.20261127.0@sha256:3d8551cc614021b91b8079a8924cc32b8e95c556da686740db2ac38dec438987 AS backend
+FROM amazonlinux:2023.12.20261217.0@sha256:420626b3a88df1e5f87b9edb925aabe5ba35d1637b7ada340221f84895b61586 AS backend
 ARG TARGETARCH
 ARG BUILD_JOBS=4
 ENV OPAMYES=1 OPAMJOBS=$BUILD_JOBS OPAMROOT=/opt/opam
@@ -27,7 +27,7 @@ RUN printf 'linux/%s\n' "$TARGETARCH" >/platform
 COPY backend/ ./
 RUN opam exec -- dune build --profile release src/bin/main.exe
 
-FROM --platform=$BUILDPLATFORM amazonlinux:2023.12.20261127.0@sha256:3d8551cc614021b91b8079a8924cc32b8e95c556da686740db2ac38dec438987 AS runtime-tools
+FROM --platform=$BUILDPLATFORM amazonlinux:2023.12.20261217.0@sha256:420626b3a88df1e5f87b9edb925aabe5ba35d1637b7ada340221f84895b61586 AS runtime-tools
 ARG TARGETARCH
 RUN dnf install -y tar gzip && dnf clean all
 WORKDIR /tools
